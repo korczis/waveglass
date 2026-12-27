@@ -135,6 +135,14 @@ def main : IO Unit := do
           let b : Modules.Candidate := ⟨q, h, v⟩
           let first := if Modules.rank b < Modules.rank a then 1 else 0
           IO.println s!"[\"module\",{p},{g},{s},{q},{h},{v},{first}]"
+  -- the receiver after a tune, and whether there is anything to hear: receivers 0 to 2 are in the radio, 2 is mute
+  for hand in [false, true] do
+    for now in [0, 1, 2, 3] do
+      for mode in [0, 1, 2, 3] do
+        for audible in [false, true] do
+          let has := fun r => decide (r < 3)
+          let band := some (AutoReceiver.Band.mk mode audible)
+          IO.println s!"[\"receiver\",{hand},{now},{mode},{audible},{AutoReceiver.after has hand now band},{AutoReceiver.silent (fun r => decide (r < 2)) hand now band}]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]

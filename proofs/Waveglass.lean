@@ -53,4 +53,5 @@ import Waveglass.Ws
 import Waveglass.Reading
 import Waveglass.FramingEdges
 import Waveglass.Bands
+import Waveglass.AutoReceiver
 import Waveglass.Tree

@@ -31,6 +31,19 @@ fn the_rank_is_the_proven_one() {
 }
 
 #[test]
+fn a_tune_may_leave_the_receiver_to_the_frequency() {
+    let now = json!({ "freq": 98_000_000, "listen": 0, "mode": "wfm" });
+    let sent = |u| automatic(u, &now);
+    assert_eq!(sent(json!({ "listen": 121_500_000, "mode": "auto" })), json!({ "listen": 121_500_000, "mode": "am" }));
+    assert_eq!(sent(json!({ "freq": 202_000_000, "listen": 204_600_000, "mode": "auto" }))["mode"], "waveglass.profile.analysis.spectrum", "DAB is not wireless microphones");
+    assert_eq!(sent(json!({ "mode": "auto" }))["mode"], "wfm", "the place the radio is at");
+    assert_eq!(sent(json!({ "freq": 300_000_000, "mode": "auto" })), json!({ "freq": 300_000_000 }), "no module: it keeps its receiver");
+    for as_it_was in [json!({ "listen": 121_500_000 }), json!({ "mode": "nfm" }), json!([]), json!(null)] {
+        assert_eq!(sent(as_it_was.clone()), as_it_was);
+    }
+}
+
+#[test]
 fn an_answer_carries_the_module_and_its_decoders_and_a_wrong_question_is_refused() {
     let planes = told(1090.0).unwrap();
     assert_eq!((planes["schema"].as_str(), planes["by"].as_str(), planes["mhz"].as_f64()), (Some("waveglass-module/1"), Some("channel"), Some(1090.0)));

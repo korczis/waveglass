@@ -9,7 +9,7 @@ import '../src/allocations.js';
 import '../src/modules.js';
 import '../src/profiles.js';
 
-const { trim, ask, views, script, here, signals } = globalThis.WaveglassAllocations;
+const { trim, ask, views, script, here, signals, modulated } = globalThis.WaveglassAllocations;
 const { check, complete, interpreter } = globalThis.WaveglassBands;
 const { resolve } = globalThis.WaveglassModules;
 const at = (all, tuning, how) => resolve(all, tuning, how).band;
@@ -20,8 +20,8 @@ const { protocols: PROTOCOLS } = JSON.parse(read('server/protocols.json'));
 const RECEIVERS = globalThis.WaveglassProfiles.of(JSON.parse(read('server/profiles.json')).registry.profiles);
 const SCHEMA = JSON.parse(read('server/band.schema.json'));
 const names = (hz, near) => ask(CZ, hz, near).uses.map((u) => CZ.uses[u.id].name.en);
-const NOBODY = { places: [], names: {} };
-const words = { known: NOBODY, page: (id) => `signals/${id}/`, newTab: '', say: (t) => t, esc: (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;') };
+const NOBODY = { places: [], names: {}, uses: {}, modulations: {} };
+const words = { known: NOBODY, page: (id) => `signals/${id}/`, modulation: (id) => `modulations/${id}/`, newTab: '', say: (t) => t, esc: (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;') };
 
 test('a frequency has the narrowest use first, and each use once', () => {
   assert.equal(names(446.00625e6)[0], 'PMR 446');
@@ -118,11 +118,17 @@ test('the answer names who has the frequency, who uses it and where it is writte
 });
 test('the signals of the knowledge base that are on the air there are named, four at most, the narrowest first', () => {
   const known = { places: [[1e6, 30e6, 'wide'], [10e6, 12e6, 'talk'], [11e6, 11e6, 'beep'], [11e6, 11e6, 'beep'], [1e6, 31e6, 'c'], [1e6, 32e6, 'd']],
-    names: Object.fromEntries(['wide', 'talk', 'beep', 'c', 'd'].map((id) => [id, { en: `The ${id}<` }])) };
-  assert.deepEqual(signals(known, 11.001e6, 6250), ['beep', 'talk', 'wide', 'c', 'd']);
-  assert.deepEqual(signals(known, 11.001e6), ['talk', 'wide', 'c', 'd']);
+    names: Object.fromEntries(['wide', 'talk', 'beep', 'c', 'd'].map((id) => [id, { en: `The ${id}<` }])),
+    uses: { wide: ['fm'], talk: ['fm', 'nameless'], beep: ['ook'], c: [], d: [] }, modulations: { fm: 'FM', ook: 'OOK' } };
+  assert.deepEqual([modulated(known, 11.001e6, 6250), modulated(known, 11.001e6), modulated(known, 40e6)], [['ook', 'fm'], ['fm'], []], 'each modulation once');
+  assert.deepEqual(signals(known, 11.001e6, 6250), ['beep', 'talk'], 'a place wider than an octave is not named beside a narrower one');
+  assert.deepEqual(signals(known, 11.001e6), ['talk']);
+  assert.deepEqual(signals(known, 20e6), ['wide', 'c', 'd'], 'and is where nothing else lies');
   const html = here(SMALL, 'en', 11e6, { ...words, known });
-  assert.deepEqual([...html.matchAll(/href="(signals\/[^"]+)"/g)].map((m) => m[1]), ['signals/beep/', 'signals/talk/', 'signals/wide/', 'signals/c/']);
+  assert.deepEqual([...html.matchAll(/href="(signals\/[^"]+)"/g)].map((m) => m[1]), ['signals/beep/', 'signals/talk/']);
+  const six = { ...known, places: ['wide', 'talk', 'beep', 'c', 'd'].map((id) => [11e6, 11e6, id]) };
+  assert.equal([...here(SMALL, 'en', 11e6, { ...words, known: six }).matchAll(/href="signals\//g)].length, 4, 'four at most');
   assert.ok(html.includes('The beep&lt;') && html.includes('Learn about'));
+  assert.match(html, /Modulation<.*href="modulations\/ook\/">OOK<.*href="modulations\/fm\/">FM</);
   assert.ok(!here(SMALL, 'en', 11e6, words).includes('Learn about'), 'nothing is said where nothing is known');
 });

@@ -119,6 +119,8 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modules.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/auto-receiver.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/modulations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/module-example.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-path.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-editor.test.mjs
@@ -194,6 +196,11 @@ jobs:
         run: |
           rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/plates.mjs --check || rc=$?
           if [ "$rc" = 12 ]; then echo "::warning::algoglyph's catalogue could not be fetched: the plate links were not checked"; exit 0; fi
+          exit "$rc"
+      - name: The receiver menu has every modulation algoglyph has or plans
+        run: |
+          rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/modulations.mjs --check || rc=$?
+          if [ "$rc" = 12 ]; then echo "::warning::algoglyph could not be asked: its modulations were not checked"; exit 0; fi
           exit "$rc"
       - name: Leak scan (generic)
         run: scripts/leak-scan.sh

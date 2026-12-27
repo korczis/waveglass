@@ -1,0 +1,88 @@
+// The menu of every modulation (src/modulations.js) and the snapshot it is drawn from (scripts/modulations.mjs).
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import '../src/profiles.js';
+import '../src/modulations.js';
+import { main, planned, snapshot, text } from '../scripts/modulations.mjs';
+
+const json = (f) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
+const { modulations } = json('server/modulations.json');
+const { profiles } = json('server/profiles.json').registry;
+const { families, counts, menu, STATES } = globalThis.WaveglassModulations;
+const kinds = globalThis.WaveglassProfiles.of(profiles);
+const plain = { esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), word: (w) => (w && w.en) || String(w), say: (s) => s };
+
+test('every modulation is in the menu once, under its family, and only what the radio receives can be chosen', () => {
+  const groups = families(modulations, kinds);
+  assert.deepEqual(groups.flatMap((g) => g.rows.map((r) => r.id)), modulations.map((m) => m.id));
+  const n = counts(groups);
+  assert.equal(STATES.reduce((sum, s) => sum + n[s], 0), modulations.length);
+  assert.ok(n.here >= 3 && n.planned > 0);
+  const html = menu(modulations, kinds, plain);
+  assert.equal(html.match(/data-modulation=/g).length, modulations.length);
+  for (const [, state, rest] of html.matchAll(/data-state="(\w+)"([^>]*)>/g)) assert.equal(rest.includes('disabled'), state !== 'here');
+  assert.match(html, /<option value="waveglass\.profile\.analysis\.spectrum"/, 'a receiver that is no modulation stays');
+});
+test('a row opens by itself once a profile brings its block, and one receiver is offered once', () => {
+  const usb = { ...profiles[0], id: 'x.upper', aliases: [], compose: { receiver: { block: 'waveglass.block.algoglyph.usb' } }, presentation: { ...profiles[0].presentation, quick: undefined } };
+  const more = globalThis.WaveglassProfiles.of([...profiles, usb]);
+  const at = (k, id) => families(modulations, k).flatMap((g) => g.rows).find((r) => r.id === id);
+  assert.deepEqual([at(kinds, 'usb').state, at(more, 'usb').state, at(more, 'usb').receiver], ['live', 'here', 'x.upper']);
+  assert.equal(at(kinds, 'ofdm').state, 'read');
+  const heard = families(modulations, kinds, json('server/protocols.json').protocols).flatMap((g) => g.rows).filter((r) => r.state === 'devices').map((r) => r.id);
+  assert.deepEqual(heard, ['ook', 'ppm'], 'remotes and aircraft are read without choosing a receiver');
+  const twice = [{ id: 'usb', name: 'A', family: 'f', family_name: 'F' }, { id: 'usb', name: 'B', family: 'f', family_name: 'F' }];
+  assert.equal(menu(twice, more, plain).match(/value="x\.upper"/g).length, 1);
+});
+
+test('what is used at a frequency stands first, with the receiver of the band there', () => {
+  const names = { fm: 'FM', ofdm: 'OFDM', 'am-dsb': 'AM (A3E)', odd: 'Odd' };
+  const { protocols } = json('server/protocols.json');
+  const { used } = globalThis.WaveglassModulations;
+  const at = (ids, mode) => used(ids, names, modulations, kinds, protocols, mode);
+  assert.deepEqual(['wfm', 'nfm', 'am'].map((m) => kinds.name(at(['fm'], m)[0].receiver)), ['wfm', 'nfm', 'nfm']);
+  assert.deepEqual(at(['ofdm', 'odd'], 'nfm').map((r) => [r.state, r.receiver]), [['read', null], ['read', null]]);
+  const html = menu(modulations, kinds, plain, protocols, at(['am-dsb', 'ofdm'], 'am'));
+  assert.match(html, /<optgroup label="Used at this frequency"><option value="[^"]+" data-used="am-dsb" data-state="here">AM \(A3E\)<\/option><option value="" data-used="ofdm" data-state="read" disabled>/);
+  // every modulation a signal of the knowledge base is sent in has its row
+  const records = json('server/knowledge.json').records;
+  const sent = [...new Set(records.filter((r) => r.kind === 'signal').flatMap((r) => r.modulation || []))];
+  assert.deepEqual(sent.filter((id) => !used([id], {}, modulations, kinds, protocols, 'nfm')[0].state), []);
+});
+
+const row = { id: 'qam-4', name: '4-QAM', family: 'q', family_name: 'Q', aliases: [], live: true, source: 's', settings: [] };
+const entry = (id, status) => ({ id, status, title: id });
+const REV = 'a'.repeat(40);
+const net = (answers) => async (url) => {
+  const found = Object.entries(answers).find(([end]) => url.endsWith(end));
+  if (!found) throw new Error('no network');
+  const [, body] = found;
+  return typeof body === 'number' ? { ok: false, status: body } : { ok: true, headers: new Headers(), json: async () => body, text: async () => body };
+};
+test('a planned modulation is one no row is yet', () => {
+  assert.deepEqual(planned([entry('qam-modulation', 'planned'), entry('delta-modulation', 'planned'), entry('am-modulation', 'live'), entry('gold-codes', 'planned')], [row]).map((p) => p.id), ['delta-modulation']);
+  assert.throws(() => snapshot({}, [], REV), /no list/);
+});
+test('the snapshot is written, checked, and says when it cannot tell', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-mod-'));
+  mkdirSync(join(dir, 'server'));
+  const said = [];
+  const run = (answers, ...argv) => main(['--root', dir, ...argv], { log: (l) => said.push(l), err: (l) => said.push(l), fetchImpl: net(answers) });
+  const good = { 'catalogue.json': { entries: [entry('delta-modulation', 'planned')] }, 'revision.txt': REV, 'reference.result.json': { result: { modulations: [row] } } };
+  try {
+    assert.equal(await run(good), 0);
+    const kept = JSON.parse(readFileSync(join(dir, 'server/modulations.json'), 'utf8'));
+    assert.deepEqual([kept.revision, kept.modulations.map((m) => m.id), 'settings' in kept.modulations[0]], [REV, ['qam-4', 'delta-modulation'], false]);
+    assert.equal(await run({ ...good, 'revision.txt': 'b'.repeat(40) }, '--check'), 0, 'another revision with the same rows is no change');
+    writeFileSync(join(dir, 'server/modulations.json'), text({ ...kept, modulations: [] }));
+    assert.equal(await run(good, '--check'), 1);
+    assert.equal(await run({}, '--check'), 12);
+    assert.equal(await run({ ...good, 'revision.txt': 'x' }, '--check'), 12);
+    assert.equal(await run({ 'catalogue.json': good['catalogue.json'], 'revision.txt': REV }), 12);
+    assert.equal(await run({ ...good, 'reference.result.json': 500 }), 12);
+    assert.equal(await run({ ...good, 'reference.result.json': 404 }), 1);
+  } finally { rmSync(dir, { recursive: true }); }
+});

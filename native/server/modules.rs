@@ -79,6 +79,21 @@ static MODULES: LazyLock<Vec<Module>> = LazyLock::new(|| {
     list(&all["modules"]).map(Module::new).collect()
 });
 
+/// A tune that leaves the receiver to the frequency (`"mode": "auto"`), with the receiver of the module
+/// it goes to; where none has the frequency, the radio keeps the one it has. Any other tune is as it was.
+pub fn automatic(mut update: Value, now: &Value) -> Value {
+    if update["mode"] != "auto" {
+        return update;
+    }
+    let hz = |key: &str| update.get(key).unwrap_or(&now[key]).as_f64().filter(|hz| *hz > 0.0);
+    let module = hz("listen").or_else(|| hz("freq")).and_then(|hz| told(hz / 1e6).ok()).unwrap_or_default();
+    match &module["module"]["mode"] {
+        Value::Null => drop(update.as_object_mut().and_then(|u| u.remove("mode"))),
+        own => update["mode"] = own.clone(),
+    }
+    update
+}
+
 /// The module of `mhz` and why it is that one; `module` is null where none has the frequency.
 pub fn told(mhz: f64) -> Result<Value, String> {
     if !RANGE.contains(&mhz) {
