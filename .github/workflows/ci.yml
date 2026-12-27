@@ -73,16 +73,21 @@ jobs:
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
           if-no-files-found: error
 
-  test:
-    name: Unit, build, browser (sim + demo)
+  # Built once: the parts below test these very files, and Pages publishes them. One job ran it all, one
+  # step after another, for 56 minutes (run 51981753928). Each part waits for a runner of its own and
+  # sets itself up in about 40 s, so there are few of them, each about as long as the longest suite.
+  # A new browser suite goes into the shortest part; the coverage job finds its reading by itself
+  # (scripts/readings.mjs).
+  build:
+    name: Receiver, page (one build)
     runs-on: ubuntu-latest
-    timeout-minutes: 60  # measured: 40 min did not reach the last six steps (run 51914480471), about 45 in all
+    timeout-minutes: 30
     env:
       NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # the coverage gate diffs the change against its base
+          fetch-depth: 0  # a script that asks git sees the whole history
       - name: Rust, at the version the repository pins (.rust-version)
         id: rust
         run: echo "version=$(tr -d '[:space:]' < .rust-version)" >> "$GITHUB_OUTPUT"
@@ -101,17 +106,7 @@ jobs:
         run: node test/lockfiles.test.mjs
       - name: librsvg, which renders each page's card as PNG (scripts/og.mjs)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
-      - name: Zola, at the version and checksum the repository pins (ADR 0004)
-        env:
-          # sha256 of zola-v<version>-x86_64-unknown-linux-gnu.tar.gz for .zola-version
-          ZOLA_SHA256: 8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4
-        run: |
-          version="$(tr -d '[:space:]' < .zola-version)"
-          archive="zola-v${version}-x86_64-unknown-linux-gnu.tar.gz"
-          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/$archive" "https://github.com/getzola/zola/releases/download/v${version}/${archive}"
-          echo "${ZOLA_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
-          mkdir -p "$RUNNER_TEMP/zola" && tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/zola"
-          echo "$RUNNER_TEMP/zola" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/zola
       - name: The receive profiles are what their packages say (ADR 0026)
         run: NODE_V8_COVERAGE=$NODECOV node scripts/profiles.mjs --check && NODE_V8_COVERAGE=$NODECOV node test/profiles.test.mjs
       - name: The bands are what their Rhai scripts say, and a broken script is refused (ADR 0006)
@@ -135,6 +130,44 @@ jobs:
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/build.mjs
+      - name: Node's coverage of the scripts, kept for the coverage job
+        run: mkdir -p test/.out && cp -R "$NODECOV" test/.out/nodecov
+      - name: What the parts test, in one file, so the server stays a program
+        run: tar -cf "$RUNNER_TEMP/built.tar" dist src/wasm server/native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built
+          path: ${{ runner.temp }}/built.tar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4  # the radio Verify production opens from the published page
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: server-native
+          path: server/native/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-build
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  test:
+    name: Unit, gates, browser (remote radio, selector, landing)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # its gates diff the change against its base
+      - uses: ./.github/actions/built
+      - uses: ./.github/actions/zola
       - name: README figures are current
         run: NODE_V8_COVERAGE=$NODECOV node scripts/figures.mjs --check
       - name: Published Markdown, no broken relative link or anchor and no skipped heading level, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
@@ -191,29 +224,9 @@ jobs:
           exit "$rc"
       - name: Leak scan (generic)
         run: scripts/leak-scan.sh
-      - name: Start the simulated server and a static server
-        run: |
-          mkdir -p "$RUNNER_TEMP/state"
-          echo '{"schema":"waveglass-radios/1","revision":1,"radios":[{"id":"ci","name":"ci","driver":"sim","enabled":true}]}' > "$RUNNER_TEMP/state/radios.json"
-          WAVEGLASS_STATE="$RUNNER_TEMP/state" WAVEGLASS_PORT=8075 server/native/waveglass serve &
-          node scripts/serve.mjs dist 8076 &
-          for i in $(seq 1 30); do curl -fsS 127.0.0.1:8075/api/status && curl -fsS -o /dev/null 127.0.0.1:8076/ && break; sleep 1; done
-      - name: The selector and Flipper example agrees over HTTP and stdio MCP
-        run: node examples/flipper.mjs http://127.0.0.1:8075
-      - name: The interference example reads the HTTP stream and the MCP tool
-        run: node examples/interference.mjs http://127.0.0.1:8075
-      - name: Flipper in both languages, cold start and USB recovery in Chrome
-        run: WG_COVERAGE=test/.out/cov-flipper.json node test/flipper-ui.cjs http://127.0.0.1:8076/
-      - name: Browser test, simulated server
-        run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
-      - name: Browser test, static demo
-        run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
-      - name: A device page draws its burst without JavaScript, and the live figure replaces it
-        run: node test/static-waveform.test.mjs
-      - name: Browser test, a web server and two radio bridges (it starts them itself)
-        run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs
-      - name: Browser test, one server with many radios (it starts them itself)
-        run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs
+      - name: The readings of every part are asked for, and a missing one is refused
+        run: NODE_V8_COVERAGE=$NODECOV node test/readings.test.mjs
+      - uses: ./.github/actions/servers
       - name: Browser test, a radio behind NAT over WebRTC (it starts the radio, its remote side and the rendezvous itself)
         run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs
       - name: Browser test, a guest's link from the command that prints it until it is revoked
@@ -224,16 +237,99 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-profiles.json node test/profiles.cjs
       - name: Browser test, the landing
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
+      - name: Node's coverage of the scripts, kept for the coverage job
+        run: mkdir -p test/.out && cp -R "$NODECOV" test/.out/nodecov
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-test
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  sim:
+    name: Browser (simulated server)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/built
+      - uses: ./.github/actions/servers
+      - name: The selector and Flipper example agrees over HTTP and stdio MCP
+        run: node examples/flipper.mjs http://127.0.0.1:8075
+      - name: The interference example reads the HTTP stream and the MCP tool
+        run: node examples/interference.mjs http://127.0.0.1:8075
+      - name: Flipper in both languages, cold start and USB recovery in Chrome
+        run: WG_COVERAGE=test/.out/cov-flipper.json node test/flipper-ui.cjs http://127.0.0.1:8076/
+      - name: Browser test, simulated server
+        run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-sim
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  demo:
+    name: Browser (static demo, bridges, many radios)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/built
+      - uses: ./.github/actions/servers
+      - name: Browser test, static demo
+        run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
+      - name: A device page draws its burst without JavaScript, and the live figure replaces it
+        run: node test/static-waveform.test.mjs
+      - name: Browser test, a web server and two radio bridges (it starts them itself)
+        run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs
+      - name: Browser test, one server with many radios (it starts them itself)
+        run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-demo
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  entities:
+    name: Browser (entity pages, site bar)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/built
+      - uses: ./.github/actions/servers
       - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
         run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
       - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
         run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-entities
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  pages:
+    name: Browser (every page, site audit)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # its gates diff the change against its base
+      - uses: ./.github/actions/built
       - name: Every page opens, and a link of each kind on each kind of page arrives
         run: WG_COVERAGE=test/.out/cov-ui.json node test/ui.cjs
       - name: The gate over the controls refuses what it must
         run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/browser-coverage.test.mjs
-      - name: Every control was used by a test in a real browser (rule project.every-control-tested)
-        run: NODE_V8_COVERAGE=$NODECOV node scripts/ui-tested.mjs test/.out/cov-*.ui.json
       - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -247,27 +343,18 @@ jobs:
       - name: The coverage gate refuses what it must
         run: NODE_V8_COVERAGE=$NODECOV node test/coverage-gate.test.mjs
       - name: Node's coverage of the scripts, kept for the coverage job
-        run: cp -R "$NODECOV" test/.out/nodecov
-      - uses: actions/upload-artifact@v4
+        run: mkdir -p test/.out && cp -R "$NODECOV" test/.out/nodecov
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
-          name: e2e-screenshots
+          name: readings-pages
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
-      - uses: actions/upload-artifact@v4  # the radio Verify production opens from the published page
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: server-native
-          path: server/native/
-      - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: dist
 
-  # Reads what both jobs ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
+  # Reads what every job ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
   coverage:
     name: Changed lines ran under tests
-    needs: [rust, test]
+    needs: [rust, build, test, sim, demo, entities, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -276,30 +363,32 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0  # the gate diffs the change against its base
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+      - uses: ./.github/actions/built
       - uses: actions/download-artifact@v4
         with:
-          name: e2e-screenshots
-          path: test/.out
+          pattern: readings-*
+          path: test/.out/parts
       - uses: actions/download-artifact@v4
         with:
           name: rust-coverage
           path: test/.out/rust
-      - name: Both jobs left their readings
+      - name: Every crate left its readings
         run: |
           crates=$(git ls-files 'native/Cargo.toml' 'native/*/Cargo.toml' | wc -l)
           [ "$(ls test/.out/rust/*.lcov | wc -l)" -eq $((2 * crates)) ] || { echo "not two readings for each of $crates crates"; exit 1; }
-          ls "$NODECOV"/*.json > /dev/null
+      - name: Every part left its readings, those of each of its suites
+        id: readings
+        run: node scripts/readings.mjs test/.out/parts test/.out > "$RUNNER_TEMP/readings"
+      - name: Every control was used by a test in a real browser (rule project.every-control-tested)
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/ui-tested.mjs test/.out/cov-*.ui.json
       - name: Every changed line ran under the tests (rule project.new-code-tested)
+        if: ${{ !cancelled() && steps.readings.outcome == 'success' }}  # a control nobody used hides no line
         env:
           COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
           rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-profiles.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
-          readings="$readings --browser test/.out/cov-flipper.json"
+          readings="$(cat "$RUNNER_TEMP/readings") $rust--node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
           # and the page's code whole, not only what the change touches
@@ -307,7 +396,7 @@ jobs:
 
   deploy:
     name: Deploy Pages
-    needs: [rust, test, coverage]
+    needs: [rust, build, test, sim, demo, entities, pages, coverage]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -354,6 +443,10 @@ jobs:
           chmod +x server/native/waveglass  # an artifact forgets it
           # the radio serves the page itself too, and this job builds none: the published one is the same file
           mkdir -p dist/app && curl -fsSL --retry 5 --retry-all-errors -o dist/app/index.html "$app"
+          # and the parts it loads beside it, by the names the page itself says
+          parts=$(grep -oE '[a-z0-9-]+\.wasm' dist/app/index.html | sort -u)
+          [ -n "$parts" ] || { echo "the published page names no .wasm"; exit 1; }
+          for part in $parts; do curl -fsSL --retry 5 --retry-all-errors -o "dist/app/$part" "$app$part"; done
           node test/radios.cjs --url "$app"
       - name: The production landing works in a real browser, every link opened
         run: node test/landing.cjs --external --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"

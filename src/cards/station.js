@@ -17,8 +17,10 @@
     at('rds-rt').title = say('RadioText');
     const badge = at('stereo-badge');
     badge.title = say('The 19 kHz stereo pilot, and how much L-R the receiver lets in');
-    const empty = node('<p id="rds-empty" class="text-sm text-body"></p>');
-    empty.textContent = say('Pick a station from the list or the spectrum: its name, what it plays and its stereo pilot show here.');
+    // beside the station list of the FM view a few words are enough, and more would not fit the card
+    const empty = node('<p id="rds-empty" class="text-sm text-body"><span class="[.fm-desk_&]:hidden"></span><span class="hidden [.fm-desk_&]:inline"></span></p>');
+    empty.firstChild.textContent = say('Pick a station from the list or the spectrum: its name, what it plays and its stereo pilot show here.');
+    empty.lastChild.textContent = say('Pick a station from the list.');
     const quality = facts({ snr: say('Audio SNR'), cut: say('Treble to'), pilot: say('Pilot'), rds: say('RDS blocks') }, { id: 'quality' });
     root.append(row, empty, quality.root);
     return { paint({ name, station, channel, quality: q, playing, line }) {

@@ -338,7 +338,7 @@ export function siteModels(ctx) {
 
 /** What the pages of `dist` load, and every derived file beside them. */
 export function writeSite(ctx, { dist, css, nm }) {
-  const { root, r, revision, ext } = ctx;
+  const { root, r, ext } = ctx;
   write(join(dist, 'assets/site.css'), css);
   copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
   // the node graphs' libraries and their component, which src/graph-figure.js loads on use
@@ -381,7 +381,7 @@ export function writeSite(ctx, { dist, css, nm }) {
     writeCards([...r.kinds.map((k) => ({ path: at + k.path, title: t(k.title), kind: t('Catalogue'), description: t(k.about) })),
       ...r.entities.map((e) => ({ path: at + e.path, title: title(e), kind: t(r.byKey.get(e.plural).title.replace(/s$/, '')), description: t(e.summary) })),
       ...(at ? [] : [{ path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }])],
-    { dir: join(dist, 'og'), site: r.site, revision, ext });
+    { dir: join(dist, 'og'), site: r.site, ext });
     write(join(dist, at, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: t(k.title), k: t('catalogue'), s: t(k.about), p: at + k.path })),
       ...r.entities.map((e) => ({ t: title(e), k: t(e.kind), s: t(e.summary), p: at + e.path }))])}\n`);
   }

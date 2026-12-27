@@ -40,5 +40,5 @@ deploy needs the job that runs it.
 ```sh
 WG_COVERAGE=test/.out/cov-ui.json node test/ui.cjs
 node --test test/ui-tested.test.mjs
-node scripts/ui-tested.mjs test/.out/cov-*.ui.json   # after every browser suite
+node scripts/ui-tested.mjs test/.out/cov-*.ui.json   # after every browser suite; in CI scripts/readings.mjs first asks every job for its own
 ```
