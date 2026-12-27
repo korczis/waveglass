@@ -135,6 +135,15 @@ def main : IO Unit := do
       for centre in [a, (a + b) / 2, b + 2000000] do
         let opened := match Bands.opens lo hi a b centre with | some f => toString f | none => "null"
         IO.println s!"[\"band\",{lo},{hi},{a},{b},{centre},\"{(Bands.reach lo hi a b).said}\",{opened}]"
+  -- which of two bands has the frequency, for every origin and hold of both
+  for (p, q) in [(false, false), (false, true), (true, false), (true, true)] do
+    for g in [(0 : Nat), 1, 2] do
+      for h in [(0 : Nat), 1, 2] do
+        for (s, v) in [(false, false), (false, true), (true, false)] do
+          let a : Modules.Candidate := ⟨p, g, s⟩
+          let b : Modules.Candidate := ⟨q, h, v⟩
+          let first := if Modules.rank b < Modules.rank a then 1 else 0
+          IO.println s!"[\"module\",{p},{g},{s},{q},{h},{v},{first}]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]

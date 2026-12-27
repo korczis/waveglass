@@ -5,8 +5,8 @@
 //   trim(plan, hz)                 the plan up to `hz`, as the build puts it in the page
 //   ask(plan, hz, near)            { block, uses, channels }: what one frequency is for, the narrowest use first,
 //                                  and the numbered channels it lies in
-//   views(plan, lang, bands, how)  a band (src/bands.js) for each place of the plan a receiver has a use for;
-//                                  `how` are the receivers (src/profiles.js)
+//   views(plan, lang, bands, how, protocols)  a band (src/bands.js) for each place of the plan a receiver has a use for;
+//                                  `how` are the receivers (src/profiles.js), `protocols` what is decoded
 //   script(band)                   the Rhai script that says the same band, to be changed in the page
 //   signals(known, hz, near)       the signals of the knowledge base that are on the air there, the narrowest first
 //   here(plan, lang, hz, words)    the answer for one frequency, as HTML
@@ -56,7 +56,7 @@
   /** Somebody has written a script for it: the same limits, to a twentieth of its width. */
   const written = (bands, from, to) => bands.some((b) => { const e = edges(b); return Math.abs(e.from - from) + Math.abs(e.to - to) <= (to - from) / 20; });
 
-  function views(plan, lang, bands, how) {
+  function views(plan, lang, bands, how, protocols) {
     const out = new Map();
     for (const [from, end, id] of plan.places) {
       const to = Math.min(end, TOP);
@@ -75,8 +75,10 @@
       const wide = Math.min(...numbered.filter(([a, b]) => b > a).map(([a, b]) => b - a));
       const step = spacing(plan, id, from, to);
       const panels = use.panels && [...use.panels, ...(numbered.length && !use.panels.includes('channels') ? ['channels'] : [])];
-      out.set(key, { use: id, ...complete(key, { label: name, kind: use.kind, about: plan.kinds[use.kind][lang], mhz: Math.round((from + to) / 2) / HZ, mode: use.mode || 'nfm',
-        audible: heard, parts: [{ from: from / HZ, to: to / HZ, name }], plan: plain, ...(panels ? { panels } : {}), ...(step ? { step } : {}), ...(wide < Infinity ? { width: wide } : {}) }, how) });
+      const made = { use: id, ...complete(key, { label: name, kind: use.kind, about: plan.kinds[use.kind][lang], mhz: Math.round((from + to) / 2) / HZ, mode: use.mode || 'nfm',
+        audible: heard, parts: [{ from: from / HZ, to: to / HZ, name }], plan: plain, ...(panels ? { panels } : {}), ...(step ? { step } : {}), ...(wide < Infinity ? { width: wide } : {}) }, how) };
+      made.panels = g.WaveglassModules.fills(made, protocols); // no tab for what no decoder reads there
+      out.set(key, made);
     }
     // the narrowest first: the most exact view a frequency has is the one it opens with
     const width = (b) => { const e = edges(b); return e.to - e.from; };

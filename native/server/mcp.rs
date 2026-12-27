@@ -305,6 +305,7 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
         "status" => api.get("/api/status"),
         "bridges" => api.get("/api/bridges"),
         "presets" => Ok(PRESETS.clone()),
+        "module" => crate::modules::told(args["mhz"].as_f64().unwrap_or(f64::NAN)),
         "dsp_chain" => Ok(PLATES.clone()),
         "entity" => entity(args),
         "tune" => api.post("/api/tune", &tuning(args)?),
