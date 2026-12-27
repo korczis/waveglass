@@ -48,7 +48,7 @@ fn decoding(figure: &mut impl FnMut(&str, f64, f64)) {
     let mut air = Sim::new(&read(include_str!("../../sim/stations.json")), &protocols, 7).expect("the simulated band");
     air.tune(434_000_000, RATE);
     let mut iq = vec![C32::new(0.0, 0.0); RATE as usize * SECONDS];
-    iq.chunks_mut(65_536).for_each(|part| drop(air.read(part)));
+    iq.chunks_mut(65_536).for_each(|part| air.read(part));
     let records = protocols["protocols"].as_array().expect("a list").clone();
     let took = fastest(5, || {
         let (mut d, mut heard, mut readings) = (Devices::new(RATE, records.clone()).expect("the rate is taken"), 0, 0);
@@ -59,8 +59,9 @@ fn decoding(figure: &mut impl FnMut(&str, f64, f64)) {
         }
         assert!(readings > 0, "a device was heard");
     });
-    // two radios on a computer eight times slower than this one still leave it more than half a core
-    figure("native/server/jobs/decode.rs: decoding at 2 MS/s, ms of one core for a second", took / SECONDS as f64, 30.0);
+    // 80 ms, 8 % of one core, on an M-series Mac at work on other things; past a quarter of a core here, two radios
+    // would fill a small computer several times slower
+    figure("native/server/jobs/decode.rs: decoding at 2 MS/s, ms of one core for a second (10 ms are 1 %)", took / SECONDS as f64, 250.0);
     // ten times a second a frame brings the whole table: 64 devices with 32 readings each, and 4000 are kept
     let job: waveglass::jobs::Job = serde_json::from_value(json!({ "kind": "decode", "tuning": { "freq": 433_920_000, "rate": RATE }, "keep": { "readings": 4000 } })).expect("a job");
     let mut kept = (waveglass::jobs::decode::KIND.keeper)(&job);

@@ -301,7 +301,7 @@ const DERIVED = {
       html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` };
   },
   job: (e, ctx) => {
-    const file = 'examples/jobs/watch-433-mhz.json';
+    const file = 'examples/jobs/decode-433-mhz.json';
     return { type: 'prose', id: 'job-file', wide: true, title: 'A job, whole', source: file,
       html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` };
   },

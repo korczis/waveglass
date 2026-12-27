@@ -417,6 +417,16 @@ function site() {
       watch(868);
       await page.close();
       await is('running');
+      // it decodes with nobody there, and an agent in a page that comes later reads what it kept
+      radio('job', 'cellar', 'decode', 'freq=434000000', 'rate=2000000', 'protocols=nexus-th,ev1527');
+      for (const end = Date.now() + 60000; ((await job()).last || {}).devices !== 2 && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 200); });
+      const later = await open('?bridge=cellar');
+      await later.waitForFunction(() => window.WaveglassApp && window.__sdr.last, null, { timeout: 25000 });
+      const kept = await later.evaluate(() => window.WaveglassApp.AGENT.readings({ limit: 2 }));
+      assert.equal(kept.readings.length, 2, JSON.stringify(kept));
+      assert.ok(kept.readings.every((x) => x.device && !('id' in x.values)) && kept.devices.length, JSON.stringify(kept));
+      await assert.rejects(later.evaluate(() => window.WaveglassApp.AGENT.readings({ count: 1 })), /unknown argument\(s\): count/);
+      await later.close();
       radio('remove', 'cellar');
       assert.deepEqual(await job(), {});
     });

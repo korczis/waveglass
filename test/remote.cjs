@@ -206,6 +206,8 @@ const pages = () => new Promise((resolve) => {
     assert.match(await page.textContent('#station-list'), /on the radio's own computer[\s\S]*needs the key/);
     assert.equal(await page.isVisible('#token-form'), false);
     assert.equal(await page.isVisible('#rx-where-row'), false);
+    // what a job of the radio kept is asked over the same connection; this one has no job
+    assert.match(await page.evaluate(() => window.WaveglassApp.AGENT.readings({}).then(() => 'answered', (e) => e.message)), /^not found|no job that keeps readings/);
     assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).then(() => 'tuned', (e) => e.message)), 'tuning this radio needs its key');
     await page.click('#radio-panel-close');
     await require('./observe.cjs').observe(page);

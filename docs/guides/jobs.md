@@ -10,20 +10,25 @@ left, the server lets the device go. A radio with a job is read by the server it
 page open. One can stand on [433 MHz](band:433-mhz-ism) while you listen to
 [FM broadcast](band:fm-broadcast) on the other.
 
-There is one kind of job so far, `watch`: the radio stands on a band. The server keeps one small result of it:
-when it last received, the noise floor, the strongest signal, and the last frame as a coarse row of at most
-{{job_row}} levels.
+There are two kinds of job:
+
+- **watch**: the radio stands on a band. The server keeps one small result of it: when it last received, the noise
+  floor, the strongest signal, and the last frame as a coarse row of at most {{job_row}} levels.
+- **decode**: the radio stands on a band and the server keeps what the devices there said, by the
+  [protocol records](feature:device-protocols): the temperature of a thermometer, the door contact that opened.
 
 ## Give a radio its job
 
-A job is a few lines of data in the radio's record: its kind and its tuning. The one below is
-[a file of the repository](file:examples/jobs/watch-433-mhz.json):
+A job is a few lines of data in the radio's record: its kind, its tuning and what its kind takes beside them. The
+one below is [a file of the repository](file:examples/jobs/decode-433-mhz.json), and there is
+[one that only watches](file:examples/jobs/watch-433-mhz.json):
 
 ```sh
 export WAVEGLASS_ADMIN_KEY=...          # the key the server manages its radios with
-waveglass radio job garden examples/jobs/watch-433-mhz.json
-waveglass radio job garden watch freq=433920000 rate=2000000   # the same, in words
+waveglass radio job garden examples/jobs/decode-433-mhz.json
+waveglass radio job garden decode freq=434000000 rate=2000000 protocols=nexus-th,ev1527   # or in words
 waveglass radio job garden              # what it is for, and how that fares
+waveglass radio readings garden         # what it received, the newest last
 waveglass radio job garden stop         # and start, remove
 ```
 
@@ -34,6 +39,28 @@ sees its job, in [the list of radios](operation:get-api-bridges) and in
 not show jobs yet.
 
 <!-- spec:job -->
+
+## What a decode job keeps
+
+It decodes at 433 MHz on one radio while somebody listens to another one, and it keeps the newest {{job_readings}}
+readings, none older than {{job_age_h}} hours. `keep` in the job changes both, up to {{job_readings_max}} readings and
+{{job_age_max_d}} days; the oldest go first. `protocols` names those you want; without it every device that sends in
+the band is kept. A protocol the server does not know, or one that sends elsewhere, is refused when the job is saved,
+and so is a band no known protocol sends in.
+
+Tune **beside** the frequency of the devices, as the example does with 434 MHz for those near 433.92: at the very
+middle of a band stands the radio's own spike, and a device that sends there is not heard.
+
+The list of radios carries a short form: how many devices, how many readings, and the newest one. All of them are one
+[request](operation:get-api-readings) away, and an agent asks the tool [`readings`](tool:readings).
+
+**A restart of the server forgets the readings**: they are kept in memory only. So does another job, and a changed
+`keep` or `protocols` makes it another one. A job that is stopped, or whose radio was tuned elsewhere, keeps what it
+has until it is too old.
+
+A device has only the number this job gave it, in the order they were heard. What it sends of itself on the air is
+never given out, here as in the page, so after its radio started again the same thermometer is a new device. Car
+keys, rolling codes and tyre sensors are not among the protocols.
 
 ## What its state says
 
@@ -62,8 +89,7 @@ it back, is not there yet.
 
 It never puts a voltage on an antenna, and it never transmits: a tuning that names either is refused when it is
 saved, and once more before it runs. That no antenna gets a voltage, and that a stopped job never holds a radio,
-is [proven in Lean](file:proofs/Waveglass/Jobs.lean), and the server's tests replay the proof's own cases.
+is [proven in Lean](file:proofs/Waveglass/Jobs.lean), and so is
+[the bound of what it keeps](file:proofs/Waveglass/Readings.lean); the server's tests replay the proofs' own cases.
 
-A job of today decodes nothing, records nothing and keeps no history: its result is the last frame's, and a
-restart of the server forgets it. A sensor's readings are decoded in an open page, by the
-[protocol records](feature:device-protocols).
+A job of today records no samples and no sound, and what it keeps does not survive a restart of the server.

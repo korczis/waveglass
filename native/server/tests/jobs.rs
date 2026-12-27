@@ -642,3 +642,25 @@ fn a_decode_job_is_what_its_example_says_and_a_stopped_one_keeps_what_it_heard()
     s.until("forgotten", |t| t.get("last").is_none());
     assert!(Stage::runs().runner.readings("a", 9).is_none() && s.runner.readings("b", 9).is_none());
 }
+
+/// Why the example is tuned to 434 MHz. When the decoder hears a device at the very middle too, this turns round, and
+/// the sentence about it leaves docs/guides/jobs.md, README.md and server/openapi.json.
+#[test]
+fn a_device_at_the_very_middle_of_the_band_is_not_heard_yet() {
+    use spectrum_core::block::{Block, Format};
+    use waveglass_dsp::{devices::Devices, sim::Sim, C32};
+    let read = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+    let (stations, protocols) = (read(include_str!("../../../sim/stations.json")), read(include_str!("../../../server/protocols.json")));
+    let heard = |freq: i64| {
+        let mut air = Sim::new(&stations, &protocols, 7).unwrap();
+        air.tune(freq, 2_000_000);
+        let mut d = Devices::new(2_000_000, protocols["protocols"].as_array().unwrap().clone()).unwrap();
+        let mut iq = vec![C32::new(0.0, 0.0); 100_000];
+        for n in 1..=130_u64 { // 6.5 s: the thermometer sends every 5
+            air.read(&mut iq);
+            d.process(&Block { source: 0, epoch: 0, first: (n - 1) * 100_000, count: 100_000, rate: 2_000_000, centre: freq, format: Format::F32 }, &iq, n as f64 / 20.0);
+        }
+        d.report()["devices"].as_array().unwrap().iter().any(|d| d["protocol"] == "nexus-th")
+    };
+    assert_eq!((heard(434_000_000), heard(433_920_000)), (true, false));
+}

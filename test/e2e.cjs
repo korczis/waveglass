@@ -1347,6 +1347,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
+    if (simulated) assert.match((await call('readings')).value, /^this radio has no job/);
     assert.deepEqual((await call('presets')).value, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'bands.json'), 'utf8')).bands.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })));
     // a server with its own radio is its one bridge, so there is nothing to choose; the demo has none
     const there = (await call('bridges')).value.bridges;

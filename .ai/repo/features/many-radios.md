@@ -15,11 +15,11 @@ tags: [server, ui]
 
 ## What it does
 
-The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A driver of your own is a script in Rhai that may stand on a shipped one; `waveglass driver check` says what is wrong with it, with line and column. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios. A radio can have a job, `watch`: it stands on a band with no page open, and the server says when it last received, the noise floor and the strongest signal. The job is set from the command line or the API.
+The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A driver of your own is a script in Rhai that may stand on a shipped one; `waveglass driver check` says what is wrong with it, with line and column. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios. A radio can have a job, which it does with no page open. With `watch` it stands on a band and the server says when it last received, the noise floor and the strongest signal. With `decode` the server keeps what the thermometers, contacts, remotes or aircraft of the band said, within a bound of number and age. The job is set from the command line or the API.
 
 ## What it does not do
 
-It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job decodes and records nothing and keeps no history, the page does not show it yet, and whoever may tune may still take its radio elsewhere. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
+It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded is forgotten when the server restarts, the page does not show it yet, and whoever may tune may still take its radio elsewhere. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
 
 ## Evidence
 
@@ -37,6 +37,7 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why
 - test: what_would_do_damage_or_is_no_record_is_refused_with_its_reason
 - test: a_radio_does_its_job_with_no_page_open_and_says_when_it_was_tuned_elsewhere
+- test: a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what_it_kept
 - test: a_job_that_powers_an_antenna_or_says_what_it_may_not_is_never_saved
 - test: a radio does its job with no page open, waits for a page that listens, and says when it was tuned elsewhere
 - doc: **Give a radio a job.**
@@ -44,5 +45,7 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - explained: Each radio runs as a process of its own, so changing one leaves the others playing.
 - ui: btn-setup
 - api: /api/radios
+- api: /api/readings
 - mcp: bridges
+- mcp: readings
 - opens: ?setup=1
