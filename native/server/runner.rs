@@ -549,7 +549,7 @@ impl Work {
         drop(taken);
         match said {
             Tuned::Band(freq, rate) => {
-                (self.band, self.asked, self.heard, self.other) = ((freq, rate), centre, Instant::now(), false);
+                (self.band, self.asked, self.unsaid, self.heard, self.other) = ((freq, rate), centre, None, Instant::now(), false);
                 if self.reader.is_none() {
                     self.reader = self.reach.read(&self.radio.id);
                 }
@@ -566,7 +566,7 @@ impl Work {
     /// Whether a frame shows that the radio took the step whose answer was lost; then it stands there.
     fn took(&mut self, frame: &Frame) -> bool {
         let Some((band, hz)) = self.unsaid.filter(|(band, _)| *band == (frame.freq, frame.rate)) else { return false };
-        (self.band, self.asked) = (band, Some(hz));
+        (self.band, self.asked, self.unsaid) = (band, Some(hz), None);
         lock(&self.seen).band = Some(band);
         true
     }
@@ -579,7 +579,8 @@ impl Work {
                 Err(why) => self.go(Event::Break, Some((Reason::Unreadable, why))),
                 Ok(mut frame) if (frame.freq, frame.rate) == self.band || self.took(&frame) => {
                     self.heard = Instant::now();
-                    (self.left, self.unsaid, self.configuration) = (None, None, frame.configuration);
+                    // a step nobody answered is remembered still: this may be a late frame of the band before it
+                    (self.left, self.configuration) = (None, frame.configuration);
                     let mut seen = lock(&self.seen);
                     if seen.band == Some(self.band) {
                         seen.kept.iter_mut().for_each(|kept| kept.take(std::mem::take(&mut frame)));

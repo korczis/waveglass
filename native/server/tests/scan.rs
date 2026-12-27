@@ -46,7 +46,7 @@ fn frame(t: f64, freq: f64, rate: f64) -> Value {
         "peaks": here.iter().map(|s| json!({ "hz": s, "db": -50.0, "name": if *s < 102e6 { json!("Test FM") } else { json!(null) } })).collect::<Vec<_>>() })
 }
 
-struct Tuner { freq: f64, rate: f64, stale: Vec<(f64, f64)>, viewers: usize, listeners: usize, asked: Vec<Value>, answers: Vec<Tuned>, highest: f64, back: bool, number: u64, first: Option<f64>, lost: bool, unread: usize }
+struct Tuner { freq: f64, rate: f64, stale: Vec<(f64, f64, u64)>, viewers: usize, listeners: usize, asked: Vec<Value>, answers: Vec<Tuned>, highest: f64, back: bool, number: u64, first: Option<f64>, lost: bool, unread: usize }
 struct Air { tuner: Arc<Mutex<Tuner>>, hub: Hub }
 impl Air {
     fn new(rate: f64) -> Arc<Self> {
@@ -54,7 +54,7 @@ impl Air {
         let (of, sent) = (tuner.clone(), AtomicU32::new(0));
         let hub = Hub::new(Bounds { readers: 4, queue: 64, patience: 64 }, move |feed| {
             while feed.wanted() {
-                let ((freq, rate), number) = { let mut t = of.lock().unwrap(); (t.stale.pop().unwrap_or((t.freq, t.rate)), t.number) };
+                let (freq, rate, number) = { let mut t = of.lock().unwrap(); t.stale.pop().unwrap_or((t.freq, t.rate, t.number)) };
                 let n = f64::from(sent.fetch_add(1, Relaxed)) * 0.05; // its clock runs twenty-five times as fast as ours
                 let mut said = frame(n, freq, rate);
                 said["configuration"] = json!(number);
@@ -108,7 +108,7 @@ impl Reach for Air {
             if tuning.get("expect").is_some_and(|seen| *seen != json!(t.number)) { return Tuned::Since; }
             let freq = tuning["freq"].as_f64().unwrap();
             if freq > t.highest { return Tuned::Refused(format!("the radio reaches {} Hz", t.highest)); }
-            t.stale = vec![(t.freq, t.rate); 3];
+            t.stale = vec![(t.freq, t.rate, t.number); 3]; // and they say which tuning they are of
             t.number += 1;
             if !t.back { t.freq = freq; } // else somebody tunes it back at once
             if std::mem::take(&mut t.lost) { return Tuned::Again("not a word".into()); }
