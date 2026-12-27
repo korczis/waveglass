@@ -19,13 +19,14 @@ The closest hold on the frequency wins: a channel, a part, then the whole band. 
 
 ## What it does not do
 
-Tuning by hand into another band does not change the receiver: the step shows both and changes it when pressed. A link names a module and never carries a script.
+A receiver picked by hand stays, whatever band the dial goes to, until Auto is pressed; until then the receiver follows the frequency. A link names a module and never carries a script.
 
 ## Evidence
 
 - test: the way from the frequency to the view is drawn
 - test: a link needs only a frequency or a module
 - test: a module of one's own is written where there is none
+- test: the receiver follows the dial until one is picked by hand
 - test: a kept module that does not run, or has a name every object has
 - doc: **Shows how a frequency became a view.**
 - explained: The dial is here, and this chooses the rest.

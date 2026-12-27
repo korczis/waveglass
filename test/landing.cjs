@@ -16,7 +16,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { patient } = require('./request.cjs');
+const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 
 const argv = process.argv.slice(2);
@@ -40,6 +40,7 @@ async function step(name, fn) {
 }
 
 (async () => {
+  await ours(URL);
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
   const page = patient(await browser.newPage({ viewport: { width: 1440, height: 900 } }));

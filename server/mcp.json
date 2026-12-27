@@ -58,7 +58,7 @@
           },
           "mode": {
             "type": "string",
-            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives"
+            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives; auto takes the one of the band the tune goes to"
           },
           "deemph": {
             "type": "integer",
@@ -254,6 +254,15 @@
           }
         },
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "modulations",
+      "description": "Every modulation algoglyph has or plans, by family: whether it is followed live, only read from recorded samples, or planned. What this radio receives now is receiver_profiles.",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
       }
     },
     {

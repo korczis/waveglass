@@ -31,6 +31,7 @@ fn file(text: &str) -> Value {
 }
 static BANDS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/bands.json")));
 static SPEC: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/mcp.json")));
+static MODULATIONS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/modulations.json")));
 static PLATES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/algoglyph-plates.json")));
 static ENTITIES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/entities.json")));
 static PRESETS: LazyLock<Value> = LazyLock::new(|| {
@@ -307,6 +308,7 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
         "presets" => Ok(PRESETS.clone()),
         "module" => crate::modules::told(args["mhz"].as_f64().unwrap_or(f64::NAN)),
         "dsp_chain" => Ok(PLATES.clone()),
+        "modulations" => Ok(MODULATIONS.clone()),
         "entity" => entity(args),
         "tune" => api.post("/api/tune", &tuning(args)?),
         "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
