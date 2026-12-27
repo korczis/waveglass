@@ -116,14 +116,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
   }
   // The ADS-B Map tab's basemap (OpenFreeMap tiles) is a free online enhancement; the panel is built
   // to place the aircraft without it (src/panels/map.js: the markers are DOM overlays added whether or
-  // not the style loads). Answer the tile host with an empty but valid MapLibre style instead of the
+  // not the style loads). Answer the tile host with a blank but valid MapLibre style instead of the
   // CDN — in the simulated/demo runs and on production alike — so this suite needs no network for the
   // basemap and the Map-tab step below still proves the reader sees the aircraft over a blank basemap.
-  // An empty style references no sprite, glyph or tile, so nothing else is fetched; and fulfilling
-  // (rather than aborting) logs no net::ERR_FAILED, which the "no console errors" step would catch.
-  const EMPTY_BASEMAP = JSON.stringify({ version: 8, sources: {}, layers: [] });
+  // The style draws nothing (an empty geojson source, used by a layer with no features) but carries an
+  // attribution, so MapLibre still shows its attribution control — the #panel-map summary button that
+  // every-control-tested expects a test to click. It references no sprite, glyph or tile, so nothing
+  // else is fetched; and fulfilling (not aborting) logs no net::ERR_FAILED for "no console errors".
+  const BLANK_BASEMAP = JSON.stringify({
+    version: 8,
+    sources: { 'wg-blank': { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '© OpenFreeMap' } },
+    layers: [{ id: 'wg-blank', type: 'circle', source: 'wg-blank' }],
+  });
   await page.context().route(/openfreemap\.org/, (route) => route.fulfill({
-    status: 200, contentType: 'application/json', body: EMPTY_BASEMAP,
+    status: 200, contentType: 'application/json', body: BLANK_BASEMAP,
   }));
   const pageOf = (key) => ENTITIES.entities.find((e) => `${e.kind}:${e.id}` === key);
   // A link to an entity: the page entities.json names for it, one dist/ holds, opened in a new tab.
