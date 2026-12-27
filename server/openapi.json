@@ -1449,6 +1449,13 @@
             },
             "description": "The noise floor along the band, dBFS: 33 places evenly from its lower edge to its upper, straight between two of them. A radio older than this leaves it out"
           },
+          "noise": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "The noise measured at the same places as floors, in one hertz of the band, dBFS: a receiver of w Hz reads 10 log10 w dB more. A radio older than this leaves it out"
+          },
           "peaks": {
             "type": "array",
             "items": {

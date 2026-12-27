@@ -4,6 +4,7 @@
 //
 //   WaveglassFloor.at(frame, hz)     the floor there, dBFS; past an edge, that of the edge
 //   WaveglassFloor.bins(frame)       the floor under each level of `frame.db`
+//   WaveglassFloor.noise(frame, hz)  the noise of one hertz there, dBFS: a receiver of w Hz reads 10 log10 w more
 //   WaveglassFloor.above(frame, p)   how far a peak stands over the floor of its own place, dB
 //
 // proofs/Waveglass/Floor.lean: between two places the floor is never outside what they say.
@@ -19,11 +20,15 @@
   }
   const given = (frame) => (frame.floors && frame.floors.length ? frame.floors : [frame.floor]);
   const at = (frame, hz) => along(given(frame), (hz - frame.freq) / frame.rate + 0.5);
+  // A floor is where the highest of several bins stands, so it says the noise of a width only roughly: a radio
+  // measures that apart. One too old to say it is read from its floor.
+  const noise = (frame, hz) => (frame.noise && frame.noise.length ? along(frame.noise, (hz - frame.freq) / frame.rate + 0.5)
+    : at(frame, hz) - 10 * Math.log10(frame.rate / frame.bins));
   const kept = new WeakMap(); // several readers ask for one frame
   function bins(frame) {
     if (!kept.has(frame)) kept.set(frame, Float64Array.from({ length: frame.bins }, (_, i) => along(given(frame), (i + 0.5) / frame.bins)));
     return kept.get(frame);
   }
   const above = (frame, p) => (Number.isFinite(p.above) ? p.above : p.db - at(frame, p.hz));
-  g.WaveglassFloor = { along, at, bins, above };
+  g.WaveglassFloor = { along, at, noise, bins, above };
 })(globalThis);

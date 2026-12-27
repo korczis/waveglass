@@ -24,6 +24,9 @@ pub const BINS: usize = 1024;
 /// The points of the noise floor a frame carries, evenly from one edge of the band to the other;
 /// between two of them it runs straight.
 pub const FLOORS: usize = 33;
+/// How many bins wide the noise is that a bin holds behind algoglyph's window, the 4-term Blackman-Harris:
+/// the sum of its squares over the square of its sum.
+const WINDOW: f64 = 2.0044;
 /// A broadcast band shows more than ten stations in 8 MHz.
 const RULES: PeakRules = PeakRules { count: 16, min_separation: 8, margin_db: 6.0 };
 
@@ -51,6 +54,10 @@ pub struct Look {
     /// The noise floor along the band at [`FLOORS`] places, dBFS: where the levels of `db` stand
     /// half the time when nobody transmits.
     pub floors: Vec<f32>,
+    /// The noise at the same places as [`Look::floors`], in one hertz of the band, dBFS: what a receiver of
+    /// `w` Hz reads of it lies `10 log10 w` dB higher, whatever the block's size. It is what was measured,
+    /// also when somebody decided on floors of their own.
+    pub noise: Vec<f32>,
     curve: Vec<f32>,
     /// Strongest first.
     pub peaks: Vec<Peak>,
@@ -77,13 +84,14 @@ pub struct Analyzer {
     block: SpectrumAnalyzer,
     spike: bool,
     floor: LocalFloor,
+    noise: Vec<f32>,
 }
 
 impl Analyzer {
     /// `spike`: the radio puts its own carrier at the centre. None for a size it cannot take.
     pub fn new(size: usize, spike: bool) -> Option<Self> {
         let rules = FloorRules { points: FLOORS, ..FloorRules::default() };
-        Some(Self { block: SpectrumAnalyzer::new(size, BINS)?, spike, floor: LocalFloor::new(size, rules)? })
+        Some(Self { block: SpectrumAnalyzer::new(size, BINS)?, spike, floor: LocalFloor::new(size, rules)?, noise: Vec::new() })
     }
     /// What a frame says of `iq`, sampled at `rate` around `freq`; None under one whole block.
     pub fn look(&mut self, iq: &[C32], freq: f64, rate: f64) -> Option<Look> {
@@ -104,6 +112,9 @@ impl Analyzer {
         // half of those lie above this, so what stands so far above the floor says the same as ever.
         let merged = size / seen.db().len();
         let lift = noise_quantile_db(seen.averages(), 0.5f64.powf(1.0 / merged as f64)) as f32;
+        // one of the transform's bins holds the noise of so many hertz
+        let wide = (10.0 * (WINDOW * rate / size as f64).log10()) as f32;
+        self.noise = self.floor.points().iter().map(|f| f - wide).collect();
         let floors: Vec<f32> = self.floor.points().iter().map(|f| f + lift).collect();
         self.stand(freq, rate, &floors)
     }
@@ -144,6 +155,6 @@ impl Analyzer {
         }
         let mut order = floors.to_vec();
         order.sort_unstable_by(f32::total_cmp);
-        Some(Look { db, averages: seen.averages(), floor: order[order.len() / 2], floors: floors.to_vec(), curve, peaks })
+        Some(Look { db, averages: seen.averages(), floor: order[order.len() / 2], floors: floors.to_vec(), noise: self.noise.clone(), curve, peaks })
     }
 }

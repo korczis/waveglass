@@ -19,6 +19,7 @@
   const AVERAGES = 8; // transforms averaged into a frame
   const MERGED = 4; // transform bins under one bin of the display
   const NOISE_DBFS = -67.3; // the converter's mean noise in one transform bin at 4096 points
+  const HEARD_DBFS = -70; // the noise its receiver is given, over the whole span, as native/sim.rs makes it
   const AIR_DBFS = -87; // the noise off the antenna in it at the stock gain; it rises with the gain
 
   // Seeded PRNG (mulberry32) and a Gaussian, so a demo run is reproducible.
@@ -170,7 +171,7 @@
       const { peaks } = floors ? findPeaks(db, params.freq, params.rate, undefined, undefined, undefined, window.WaveglassFloor.bins({ bins: 1024, floor, floors })) : seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: AVERAGES, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, ...(floors && { floors }), peaks, db, rules: window.WaveglassRules.said(rules, by), devices: ear(params, ears, Date.now() / 1000),
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, ...(floors && { floors }), noise: [HEARD_DBFS - 10 * Math.log10(params.rate)], peaks, db, rules: window.WaveglassRules.said(rules, by), devices: ear(params, ears, Date.now() / 1000),
         channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop
@@ -208,7 +209,7 @@
             const near = stations.filter((st) => params.listen && !st.protocol && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
             // the noise rides on a silent carrier, so it is there with or without a station
             const txs = [{ mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0,
-              noise: -70 + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
+              noise: HEARD_DBFS + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
             for (const st of near) {
               txs.push({ mode: KIND[st.kind] || 'nfm', offset: Math.round(st.mhz * 1e6 - params.listen),
                 level: st.dbfs + gainDb(params), tone: st.tone_hz || 0,

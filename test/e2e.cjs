@@ -336,6 +336,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(await page.evaluate(() => window.__sdr.wfRows) >= 10, 'waterfall rows');
   });
 
+  await step('the spectrum draws where the noise stands along the band, and the reading at the dial is measured from it', async () => {
+    const drawn = await page.waitForFunction(() => {
+      const frame = window.__sdr.last;
+      const chart = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+      const line = chart && chart.getOption().series.find((s) => s.id === 'floor');
+      if (!frame || !line || line.data.length !== frame.bins) return null;
+      return { floors: (frame.floors || []).length, levels: line.data.map((d) => d[1]), median: Array.from(frame.db).sort((x, y) => x - y)[frame.bins >> 1],
+        said: document.getElementById('rf-floor').textContent };
+    }).then((h) => h.jsonValue());
+    assert.equal(drawn.floors, MODE === 'demo' ? 0 : 33, 'a curve of the radio; the noise the page makes itself is flat');
+    assert.ok(drawn.levels.every(Number.isFinite));
+    if (simulated) for (const v of drawn.levels) assert.ok(Math.abs(v - drawn.median) < 6, `a level noise: ${v} at ${drawn.median}`);
+    assert.match(drawn.said, /dBFS$/);
+  });
+
   await step('the radio fits one screen: no page scroll, the charts take most of it', async () => {
     try {
     for (const [w, h] of [[1600, 1000], [1366, 768], [1280, 768]]) {

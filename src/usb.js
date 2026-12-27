@@ -188,10 +188,10 @@
       const seen = look.take(params.freq, params.rate);
       const { rules } = pick.how;
       const by = window.WaveglassRules.floors(asks(rules), seen);
-      const { db, averages, floor, floors, peaks } = (by && look.stand(params.freq, params.rate, by.value)) || seen;
+      const { db, averages, floor, floors, noise, peaks } = (by && look.stand(params.freq, params.rate, by.value)) || seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: BINS, rbw: params.rate / params.fft, averages, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: false, source: 'usb', floor, floors, peaks, db, rules: window.WaveglassRules.said(rules, by),
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: false, source: 'usb', floor, floors, noise, peaks, db, rules: window.WaveglassRules.said(rules, by),
         devices: ear.heard(params.rate, params.freq),
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
     };

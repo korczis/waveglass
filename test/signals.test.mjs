@@ -16,13 +16,16 @@ test('the level of a channel is the proven one', () => {
   for (const [[freq, rate, db, from, to, spike], is, line] of guards('Meter', 'level')) assert.equal(level({ freq, rate, bins: db.length, db }, from, to, spike), is, line);
 });
 test('a sideband is metered by its receiver, against the noise of its own width, as proven', () => {
-  const kHz = 1000; // one bin of this frame
-  for (const [[reading, floor, p], is, line] of guards('Meter', 'heard')) {
-    const channel = reading ? { bandwidth: reading[0] * kHz, db: reading[1] } : undefined;
-    const said = heard({ rate: 2048 * kHz, bins: 2048, floor, channel }, 10 ** p * kHz);
-    assert.deepEqual(said && [said.level, said.snr], is, line);
+  const band = { freq: 1e6, listen: 1e6, rate: 2048 * 1000, bins: 2048, floor: -90 };
+  for (const [[reading, one, p], is, line] of guards('Meter', 'heard')) {
+    const channel = reading ? { bandwidth: reading[0], db: reading[1] } : undefined;
+    const said = heard({ ...band, noise: [one], channel }, 10 ** p);
+    assert.deepEqual(said && [said.level, Math.round(said.snr * 1e6) / 1e6], is, line);
   }
-  assert.equal(heard({ rate: 2048 * kHz, bins: 2048, floor: -90, channel: { bandwidth: 10 * kHz } }, 10 * kHz), null, 'a channel whose level was not read');
+  for (const [[measured, floor, b], is, line] of guards('Meter', 'noise')) {
+    assert.equal(Math.round(globalThis.WaveglassFloor.noise({ ...band, rate: 2048 * 10 ** b, floor, noise: measured === null ? undefined : [measured] }, 1e6) * 1e6) / 1e6, is, line);
+  }
+  assert.equal(heard({ ...band, channel: { bandwidth: 10000 } }, 10000), null, 'a channel whose level was not read');
 });
 
 const PTY = { 10: 'Pop' };

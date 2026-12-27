@@ -172,3 +172,23 @@ fn the_page_is_told_what_the_server_is() {
     wg_look_free(0);
     assert_eq!(wg_look_new(3000, 1), 0);
 }
+/// What the meter of a narrow receiver is held against (src/signals.js): the noise of its own width, whatever the
+/// size of the transform, and also when a profile decided on a floor of its own.
+#[test]
+fn the_noise_of_a_width_is_the_same_at_every_size_of_the_transform() {
+    const LEVEL: f64 = -40.0; // of all of the band
+    for size in [1024, 4096, 16384] {
+        let mut a = Analyzer::new(size, true).unwrap();
+        let l = a.look(&noise(size.max(4096) * 16, LEVEL, 11), 0.0, RATE).unwrap();
+        assert_eq!(l.noise.len(), FLOORS);
+        for width in [2_800.0_f64, 12_000.0] {
+            let there = LEVEL + 10.0 * (width / RATE).log10();
+            for n in &l.noise {
+                let read = there - (f64::from(*n) + 10.0 * width.log10());
+                assert!(read.abs() < 1.0, "{size}: noise alone in {width} Hz reads {read:.2} dB");
+            }
+        }
+        let own = a.stand(0.0, RATE, &[-20.0]).unwrap();
+        assert_eq!((own.floor, &own.noise), (-20.0, &l.noise));
+    }
+}

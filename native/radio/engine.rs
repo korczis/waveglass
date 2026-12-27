@@ -551,7 +551,7 @@ impl<'a> Work<'a> {
         let seq = { let mut s = lock(&i.state); s.frames += 1; s.frames };
         let mut head = json!({ "schema": FRAME, "t": now, "seq": seq, "freq": t.freq, "rate": t.rate, "bins": seen.db.len(), "listen": t.listen,
             "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": i.tuned.load(Relaxed), "simulated": i.simulated(), "floor": tenth(seen.floor),
-            "floors": seen.floors.iter().map(|f| tenth(*f)).collect::<Vec<_>>(), "peaks": [] });
+            "floors": seen.floors.iter().map(|f| tenth(*f)).collect::<Vec<_>>(), "noise": seen.noise.iter().map(|f| tenth(*f)).collect::<Vec<_>>(), "peaks": [] });
         if self.drawn != 0 {
             head["between"] = json!(true);
             return i.between.put(event(&with_levels(&head, &seen.db)));

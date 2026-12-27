@@ -104,5 +104,5 @@ pub fn tenth(v: f32) -> f64 {
 fn told(l: &Look) -> String {
     let all = |v: &[f32]| v.iter().map(|x| tenth(*x)).collect::<Vec<_>>();
     let peaks: Vec<_> = l.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "above": tenth(p.above) })).collect();
-    json!({ "db": all(&l.db), "averages": l.averages, "floor": tenth(l.floor), "floors": all(&l.floors), "peaks": peaks }).to_string()
+    json!({ "db": all(&l.db), "averages": l.averages, "floor": tenth(l.floor), "floors": all(&l.floors), "noise": all(&l.noise), "peaks": peaks }).to_string()
 }

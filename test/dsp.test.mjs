@@ -87,6 +87,35 @@ test('a receiver algoglyph refuses is said by its name, and nothing of it stays'
   assert.throws(() => live('usb', 9000), /^Error: the receiver refused a width of 9000 Hz$/);
   assert.equal(freed.mock.callCount(), 2);
 });
+await import('../src/signals.js');
+/** Noise of -20 dBFS over the whole band, as it comes from the air and as a radio's bytes. */
+function hiss() {
+  const tx = Dsp.transmitter(x, 'nfm', RATE, 0, -300, 0, 0).setNoise(-20, 11);
+  const iq = tx.make(8 * 65536);
+  tx.free();
+  return [iq, Int8Array.from(iq, (v) => Math.max(-128, Math.min(127, Math.round(v * 128))))];
+}
+const IN_IT = -20 + 10 * Math.log10(2800 / RATE); // what 2.8 kHz of it holds, dBFS
+test('noise alone moves no sideband\'s meter, whatever the size of the transform', () => {
+  const [, eight] = hiss();
+  for (const fft of [1024, 4096, 16384]) {
+    const look = Dsp.spectrum(x, fft);
+    look.feed(eight);
+    const seen = look.take(1e6, RATE);
+    const snr = (db) => window.WaveglassSignals.heard({ ...seen, freq: 1e6, rate: RATE, bins: seen.db.length, listen: 1050000, channel: { db, bandwidth: 2800 } }, 2800).snr;
+    assert.ok(snr(IN_IT) < 1, `${fft}: ${snr(IN_IT).toFixed(2)} dB`);
+    assert.ok(Math.abs(snr(IN_IT + 20) - 20) < 1, `${fft}: ${snr(IN_IT + 20).toFixed(2)} dB of 20`);
+    look.free();
+  }
+});
+test('a sideband\'s receiver reads the noise of its own width', { todo: 'waits for algoglyph #205: until the pin holds it, the level counts the other side too and reads 3 dB more' }, () => {
+  const [iq] = hiss();
+  const rx = Dsp.receiver(x, how('usb'), RATE, 50000);
+  const levels = Array.from({ length: 40 }, (_, i) => { rx.frames(iq.subarray(i * 24000, (i + 1) * 24000)); return rx.level; }).slice(8);
+  rx.free();
+  const db = 10 * Math.log10(levels.reduce((sum, v) => sum + 10 ** (v / 10), 0) / levels.length);
+  assert.ok(Math.abs(db - IN_IT) < 1, `${db.toFixed(1)} dBFS, not ${IN_IT.toFixed(1)}`);
+});
 test('stereo keeps left and right apart, RDS says who sends, and a width is changed on the way', () => {
   const tx = Dsp.transmitter(x, 'wfm', RATE, 0, -20, 880, 40000).setStereo(0).setRds(0xc0de, 10, 'SIM FM 3', 'RDS by algoglyph').setNoise(-90, 5);
   const rx = Dsp.receiver(x, how('wfm'), RATE, 0);
