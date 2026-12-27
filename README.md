@@ -858,9 +858,10 @@ demo an agent tunes, reads RDS and listens to algoglyph's receiver with no serve
 questions about what was seen are answered from the page's own memory, by the engine the stdio server
 uses (`native/survey`, as wasm), and the panel **Found** of every band draws it: which part of
 the band was looked at, which signals are or were there, and why each is called what it is. What
-each tool does stands beside it in that file (`annotations`): seventeen only read; `tune`,
+each tool does stands beside it in that file (`annotations`): most only read; `tune`,
 `receiver_apply` and `listen` change the tuning every viewer shares; what comes off the air is marked
-as untrusted. A client such as weapon decides from this what it may run unasked. The
+as untrusted, and `tune` as able to do damage, because it can power the antenna. A client such as
+weapon decides from this what it may run unasked. The
 sidebar shows whether this browser registered them.
 
 ## Proofs and benchmarks

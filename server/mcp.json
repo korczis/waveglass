@@ -21,8 +21,8 @@
     },
     {
       "name": "tune",
-      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits), listen_mhz (0 stops), mode (what is received: wfm, nfm, am, or the id of any profile receiver_profiles lists), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width, within the profile's own range: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the profile's step; a new profile starts from its own default). An unknown argument is refused.",
-      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
+      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits; a switch that powers the antenna puts a voltage on its socket, which can damage what is connected, and takes the admin key), listen_mhz (0 stops), mode (what is received: wfm, nfm, am, or the id of any profile receiver_profiles lists), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width, within the profile's own range: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the profile's step; a new profile starts from its own default). An unknown argument is refused.",
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -88,7 +88,7 @@
     {
       "name": "spectrum",
       "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin reduced to exactly `points` values (the strongest bin of each group).",
-      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": true },
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -104,7 +104,7 @@
     {
       "name": "peaks",
       "description": "The strongest signals in the tuned band, with level above the noise floor, and the station's name where RDS gave one.",
-      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": true },
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -113,7 +113,7 @@
     {
       "name": "devices",
       "description": "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near 433.92 MHz, aircraft at 1090 MHz. What each last said, its frequency, level and trend. The radio hears them only while someone watches, so the stdio server watches for `seconds` first; the page watches all along and answers at once. A device is numbered in the order it was first heard; its own number is never given out. Each protocol has a page (entity protocol).",
-      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": true },
       "inputSchema": {
         "type": "object",
         "properties": {

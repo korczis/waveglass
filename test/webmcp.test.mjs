@@ -29,7 +29,7 @@ test('only tune, receiver_apply and listen change anything, and what comes off t
   for (const t of tools) assert.deepEqual(HINTS.map((h) => typeof t.annotations?.[h]), HINTS.map(() => 'boolean'), `${t.name} declares every hint`);
   const hints = Object.fromEntries(tools.map((t) => [t.name, annotations(t)]));
   assert.deepEqual(tools.map((t) => t.name).filter((n) => !hints[n].readOnlyHint), ['tune', 'receiver_apply', 'listen']);
-  assert.deepEqual([hints.receiver.untrustedContentHint, hints.status.untrustedContentHint, hints.tune.consequentialHint], [true, false, false]);
+  assert.deepEqual([hints.receiver.untrustedContentHint, hints.status.untrustedContentHint, hints.tune.consequentialHint, hints.listen.consequentialHint], [true, false, true, false]);
 });
 test('an older browser has it on navigator, and one without it is told so', async () => {
   delete document.modelContext;

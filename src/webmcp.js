@@ -7,8 +7,8 @@
   'use strict';
 
   // What each tool does is declared beside it in server/mcp.json, for this page and the server
-  // alike. The radio only receives and anyone can move the dial back, so nothing is consequential.
-  const annotations = (tool) => ({ ...tool.annotations, consequentialHint: false });
+  // alike. What can do damage (tune can power the antenna) is worth asking a person about first.
+  const annotations = (tool) => ({ ...tool.annotations, consequentialHint: tool.annotations.destructiveHint });
 
   function context(doc = document) {
     const mc = doc.modelContext || (typeof navigator !== 'undefined' && navigator.modelContext);

@@ -212,11 +212,16 @@ fn a_tool_that_says_it_reads_never_tunes() {
         let name = t["name"].as_str().unwrap();
         let before = tunes(&radio);
         // refused or answered, what counts is what the radio was asked
-        let args = json!({ "seconds": 1, "listen_mhz": 99.1, "freq_mhz": 98.5, "id": "wfm", "profile": "wfm", "mhz": 99.1 });
-        let _ = a.tool(name, args);
-        let _ = a.tool(name, json!({ "seconds": 1 }));
+        let known = |key: &str| t["inputSchema"]["properties"].get(key).is_some();
+        let all = json!({ "seconds": 1, "listen_mhz": 99.1, "freq_mhz": 98.5, "id": "wfm", "profile": "wfm", "mhz": 99.1, "params": {} });
+        let args: serde_json::Map<String, Value> = all.as_object().unwrap().clone().into_iter().filter(|(k, _)| known(k)).collect();
+        for args in [Value::Object(args), json!({})] {
+            let said = a.tool(name, args).err().unwrap_or_default();
+            assert!(!said.contains("unknown argument"), "{name} was not really asked: {said}");
+        }
         assert!(tunes(&radio) == before || t["annotations"]["readOnlyHint"] == false, "{name} says it reads, and tunes");
     }
+    assert!(radio.got.lock().unwrap().iter().any(|r| r.starts_with("POST /api/plan")), "a plan of a profile was asked for");
     a.tool("tune", json!({ "freq_mhz": 98.5 })).unwrap();
     assert!(tunes(&radio) > 0, "the count sees a tuning");
     a.end();
