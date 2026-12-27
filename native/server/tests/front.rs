@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use waveglass::front::{digest, find, own_page, supervised, Front, Settings, Site as Program};
+use waveglass::gateway::{Bridge, Kind};
 use waveglass::http::Server;
 use waveglass::registry::Registry;
 use waveglass::drivers::Drivers;
@@ -910,4 +911,47 @@ fn a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what
     // a band without a device is said before it is saved
     let (status, why) = manage(&s, "PATCH", "/a", json!({ "revision": 0, "job": { "kind": "decode", "tuning": { "freq": 98_000_000, "rate": 2_000_000 } } }));
     assert_eq!((status, &why["error"]), (400, &json!("radio a: no protocol known here sends in this band; they send at 433.92, 1090 MHz")));
+}
+
+#[test]
+fn a_radio_that_scans_stands_still_for_a_listener_and_answers_for_its_whole_range() {
+    let scan = json!({ "kind": "scan", "tuning": { "rate": 2_000_000 }, "from": 94_000_000, "to": 102_000_000, "look_ms": 200 });
+    let s = site("scan", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": scan }]), "", &digest(KEY));
+    job_is(&s.base, "a", "running");
+    let window = || job_of(&s.base, "a")["last"]["window"].as_u64();
+    let first = window();
+    until("it goes on by itself", || window() != first);
+
+    // somebody listens, here or through what carries a radio to who is elsewhere; then they are gone without a word
+    let far = Bridge::new(&s.base, "a", true, false, &Default::default()).unwrap();
+    let here = || -> Box<dyn FnOnce()> {
+        let mut hears = send("GET", &format!("{}/api/audio?bridge=a", s.base), &[], "").2.into_reader();
+        Box::new(move || drop(hears.read(&mut [0; 64])))
+    };
+    let afar = || -> Box<dyn FnOnce()> {
+        let mut hears = far.stream(Kind::Audio).unwrap();
+        Box::new(move || drop(hears.next()))
+    };
+    for (who, listens) in [("here", &here as &dyn Fn() -> Box<dyn FnOnce()>), ("afar", &afar)] {
+        let leaves = listens();
+        until(&format!("it stands for who listens {who}"), || job_of(&s.base, "a")["why"] == "somebody listens: it goes on when they stop");
+        let held = window();
+        std::thread::sleep(Duration::from_millis(1500)); // seven looks
+        assert_eq!((window(), job_of(&s.base, "a")["state"].clone()), (held, json!("running")), "{who}");
+        leaves();
+        until(&format!("it goes on when who listened {who} is gone"), || window() != held && job_of(&s.base, "a").get("why").is_none());
+    }
+
+    // the four questions, of the range it scans; and a radio that scans nothing says so
+    let ask = |q: &str| get(&format!("{}/api/{q}", s.base));
+    until("it found a station", || ask("emissions?bridge=a&limit=1").1["emissions"].as_array().is_some_and(|e| !e.is_empty()));
+    let (code, map) = ask("survey?bridge=a&points=8");
+    assert_eq!((code, &map["from_mhz"], &map["to_mhz"]), (200, &json!(94.0), &json!(102.0)));
+    assert_eq!((ask("changes?bridge=a").0, ask("explain?bridge=a&mhz=98").0, ask("explain?bridge=a").0), (200, 200, 400));
+    let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "survey", "arguments": { "seconds": 0 } } })).1.to_string();
+    assert!(told.contains("94") && told.contains("102"), "an agent asks the same memory: {told}");
+    let revision = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision, "job": null })).0, 200);
+    let (code, why) = ask("survey?bridge=a");
+    assert_eq!((code, why["error"].as_str()), (404, Some("the radio Attic has no job that scans")));
 }
