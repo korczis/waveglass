@@ -2388,6 +2388,24 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(await page.textContent('#panel-channels'), /Calling[\s\S]*Emergencies[\s\S]*Traffic news/);
   });
 
+  if (MODE === 'sim') await step('a radio older than the receiver of CB hears CB with its narrowband FM, as narrow and in the same steps, and says so', async () => {
+    const older = async (route) => {
+      const res = await route.fetch();
+      const said = await res.json();
+      said.limits.profiles = said.limits.profiles.filter((p) => !/citizens-band$/.test(p.id));
+      await route.fulfill({ response: res, json: said });
+    };
+    await page.route('**/api/status', older);
+    try {
+      await page.goto(`${URL}?f=26.985&listen=26.965`);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.listen === 26965000 && window.__sdr.params.mode === 'nfm');
+      assert.deepEqual(await page.evaluate(() => [window.__sdr.params.width, window.__sdr.step]), [8000, 10000]);
+      await page.waitForFunction(() => /This radio has no receiver CB FM: it goes on with NFM/.test(document.body.innerText));
+    } finally { await page.unroute('**/api/status', older); }
+    await page.goto(`${URL}?f=26.985&listen=26.965`);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.mode === 'waveglass.profile.analog.fm.citizens-band');
+  });
+
   await step('the way from the frequency to the view is drawn, each step says why and does its one thing', async () => {
     const chip = (k) => page.locator(`[data-step="${k}"]`);
     const reads = (k, text) => page.waitForFunction(([key, t]) => document.querySelector(`[data-step="${key}"]`).lastElementChild.textContent === t, [k, text], { timeout: 15000 });

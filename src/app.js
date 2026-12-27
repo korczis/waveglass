@@ -267,7 +267,7 @@
     if (!t.rate && named) t.rate = rateFor(band.rate);
     if (!t.mode) Object.assign(t, receiveIn(band));
     // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
-    if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
+    if (!t.mode || kinds.get(t.mode).id === kinds.get((standIn(band) || band).mode).id) url.step = url.step || band.step;
   }
   function writeUrl() {
     const q = new URLSearchParams(location.search);
@@ -620,7 +620,14 @@
     return {};
   }
   // A band only looked at: a radio older than such a profile goes on with what it has, unsaid.
-  const receiveIn = (band) => (kinds.has(band.mode) ? known(band.mode) : window.WaveglassProfiles.stand(kinds, presetKinds, band.mode) || (band.audible ? known(band.mode) : {}));
+  // Where the band's own receiver is missing, one like it takes its place, and that is said.
+  const standIn = (band) => (kinds.has(band.mode) ? null : window.WaveglassProfiles.stand(kinds, presetKinds, band.mode));
+  function receiveIn(band) {
+    const like = standIn(band);
+    if (!like) return band.audible || kinds.has(band.mode) ? known(band.mode) : {};
+    state.lacking = presetKinds.get(band.mode).short;
+    return like;
+  }
   const heardWith = (band) => (kinds.hears(band.hear) ? band.hear : kinds.name(kinds.quick[0].id));
   async function setMode(m, step) {
     if (!kinds.has(m)) return;
