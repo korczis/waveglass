@@ -54,6 +54,7 @@ import Waveglass.Pulse
 import Waveglass.Query
 import Waveglass.Radios
 import Waveglass.Rail
+import Waveglass.Raster
 import Waveglass.Rds
 import Waveglass.Reading
 import Waveglass.Recorder

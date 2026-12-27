@@ -665,11 +665,11 @@
   .fm-desk:not(.pane-folded) #main-content.panel-wide { grid-template-columns: minmax(0, 1fr) min(42%, 42rem); }
 }
 @media (min-width: 1024px) and (width < 1280px) {
-  #goto-form > div { width: 11rem; }
   #nav-tools #fm-layout { padding-inline: .5rem; font-size: .75rem; }
   #nav-tools #fm-layout svg { display: none; }
   #nav-tools #btn-explain span { display: none; }
-  #nav-tools #btn-radio { max-width: 12rem; }
+  /* the radio's name is whole in a wide font too: the search gives way */
+  #nav-tools #btn-radio { width: 14rem; min-width: 14rem; }
 }
 @media (min-width: 1024px) {
   #goto-form { margin-right: .875rem; }
@@ -686,9 +686,6 @@
     .fm-desk #panel-stations .station-grid > :nth-child(4) { grid-row: 2; grid-column: 3; }
     .fm-desk #panel-stations [data-says] { grid-row: 2; grid-column: 1 / 3; }
   }
-}
-@media (min-width: 1280px) and (width < 1460px) {
-  #goto-form > div { width: 19rem; }
 }
 
 #remote-key-form:has(input:focus) { scroll-margin-block: 4rem; }
