@@ -38,6 +38,11 @@ check('asked for nothing special, a row is any row of narrow lines', () => {
   assert.deepEqual(seen.rows(frame).map((r) => r.at.length), [5]);
   assert.deepEqual(seen.rows(frame, {}).map((r) => r.at.length), [5]);
   assert.deepEqual(seen.rows(frame, { skip: () => true }), []);
+  // a slope on the lower side alone makes a line wide too
+  const sloped = lines();
+  for (const bin of [100, 141, 182, 223, 264]) { frame.db[bin - 1] = -45; frame.db[bin - 2] = -48; }
+  for (let t = 0; t < READINGS; t++) sloped.look(frame);
+  assert.deepEqual([sloped.rows(frame).length, sloped.rows(frame, { anyWidth: true }).length], [0, 1]);
   assert.deepEqual([16384, 4096, 1024].map((fft) => bareBins({ bins: 1024, fft })), [2, 3, 6]);
 });
 check('a row with most places empty is none', () => {
