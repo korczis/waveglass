@@ -2595,6 +2595,7 @@
   "{1} has this radio; its job {2} waits. It goes back in {3} min, or when nobody listens.": "{1} má toto rádio; jeho úloha {2} čeká. Vrátí se k ní za {3} min, nebo až nikdo neposlouchá.",
   "Keep it": "Ponechat si",
   "Give back": "Vrátit",
+  "its radio runs another version of waveglass, which knows no jobs: restart the server": "jeho rádio běží na jiné verzi waveglass, která úlohy nezná: spusťte server znovu",
   "take is true, or who takes the radio: {1}": "take je true, nebo kdo rádio přebírá: {1}",
   "this radio works for its job {1}: take it over first, with take": "toto rádio pracuje na své úloze {1}: nejdřív ho převezměte, pomocí take",
   "its job is not readable: {1}": "jeho úlohu nelze přečíst: {1}",
