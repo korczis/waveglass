@@ -50,7 +50,7 @@ dependencies = [
 [[package]]
 name = "algoglyph-kernels"
 version = "0.1.0"
-source = "git+https://github.com/korczis/algoglyph?rev=f19315059257ad3ee2a4871a9e5b97d24a678d26#f19315059257ad3ee2a4871a9e5b97d24a678d26"
+source = "git+https://github.com/korczis/algoglyph?rev=95fef324f482f8b6425a197eb6db2a72afa253ec#95fef324f482f8b6425a197eb6db2a72afa253ec"
 
 [[package]]
 name = "anstream"
