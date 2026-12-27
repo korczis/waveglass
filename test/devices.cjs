@@ -283,6 +283,19 @@ async function step(name, fn) {
       await unfold('#add-device > details:not([id])');
       await pick('rtlsdr');
       assert.deepEqual((await drawn()).slice(-2), ['tuner', 'biastee']);
+      const stick = () => page.evaluate(() => ['add-tuner', 'add-tuner-number', 'add-biastee'].map((id) => { const e = document.getElementById(id); return e.type === 'checkbox' ? e.checked : Number(e.value); }));
+      const [gain, , power] = await stick();
+      assert.equal(power, false, 'no voltage on the antenna until somebody asks for it');
+      await page.focus('#add-tuner');
+      await page.keyboard.press('ArrowLeft');
+      const [less, same] = await stick();
+      assert.ok(less < gain && same === less, `${gain} -> ${less}, ${same}`);
+      await page.fill('#add-tuner-number', String(gain));
+      await page.press('#add-tuner-number', 'Tab');
+      await page.click('label:has(#add-biastee)');
+      assert.deepEqual(await stick(), [gain, gain, true]);
+      await page.click('label:has(#add-biastee)');
+      assert.deepEqual(await stick(), [gain, gain, false]);
       await unfold('#add-record');
       await page.check('[name="add-way"][value="address"]');
       await unfold('#add-net');
@@ -299,6 +312,7 @@ async function step(name, fn) {
       await page.setInputFiles('#own-file', { name: 'cable.rhai', mimeType: 'text/plain',
         buffer: Buffer.from('let r = base("zorp");\nr.label = "Cable receiver";\nr.browser = base("lamp").browser;\nr["match"] = #{ driver: "zorp" };\nr') });
       await page.waitForSelector('[data-type="cable"]').catch(async () => { throw new Error(await page.textContent('#own-state')); });
+      await pick('zorp'); // the type that was just loaded may be chosen already
       await pick('cable');
       await again('serial');
       await pick('zorp');
