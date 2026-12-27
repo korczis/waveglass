@@ -2,7 +2,7 @@
 //
 //   WaveglassDevices.receiver(wasm, rate, records) → { feed(iq, centreHz, now, first), report() }
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
-//                                              { offer(i8, rate, freq), heard(rate, freq), close() }
+//                                              { offer(i8, rate, freq), skip(n), heard(rate, freq), close() }
 //   WaveglassDevices.replay(wasm, archive, records)  what a saved cut says (native/replay.rs), with no radio
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
@@ -42,6 +42,8 @@
         const iq = i8.slice();
         worker.postMessage({ iq, rate, freq, now: Date.now() / 1000, first }, [iq.buffer]);
       },
+      /** `n` samples nobody is to hear: they are missing, as the server counts them after a retune. */
+      skip(n) { count += n; },
       /** What a frame says of this band: null where no record has a device. */
       heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost } : null),
       close() { worker.terminate(); },

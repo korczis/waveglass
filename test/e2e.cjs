@@ -3085,7 +3085,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
     await step('the paths a radio takes rarely: no choice, another board, a refusal, a stall, unplugged, forgotten', async () => {
       const fake = (k) => page.evaluate((x) => window.__fakeHackrf.set(x), k);
-      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
+      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, refuseGain: false, stall: false, burst: false };
       const refused = async (k, re) => {
         await fake(k);
         await press(page, 'hackrf');
@@ -3110,6 +3110,28 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await refused({ fail: 14 }, /request 14 answered stall/);
       await refused({ fail: 16 }, /request 16 answered stall/);
       await refused({ refuseGain: true }, /the radio refused a gain of \d+ dB/);
+      // a tune that fails midway: the radio is set back to what the page tells, and goes on
+      await usbOpen();
+      const radio = () => page.evaluate(() => { const { freq, rate, lna, vga, amp } = window.__fakeHackrf.radio; return { freq, rate, lna, vga, amp: !!amp }; });
+      const tuned = () => page.evaluate(async () => { const { freq, rate, lna, vga, amp } = (await window.__sdr.src.status()).params; return { freq, rate, lna, vga, amp }; });
+      const tuneFails = (u) => page.evaluate((x) => window.__sdr.src.tune(x).then(() => 'accepted', (e) => e.message), u);
+      const inForce = await tuned();
+      await fake({ fail: 17, times: 1, late: true });
+      assert.equal(await tuneFails({ freq: 101e6, lna: 32, amp: !inForce.amp }), 'request 17 answered stall');
+      assert.deepEqual([await radio(), await tuned()], [inForce, inForce]);
+      await agree(page, 'HackRF', 'in use');
+      // one that cannot be set back either has stopped, with its amplifier off
+      await fake({ ...reset, fail: 16 });
+      assert.match(await tuneFails({ freq: 101e6 }), /^a tune failed midway and the radio could not be set back: request 16 answered stall$/);
+      await usbState(/^the radio stopped: a tune failed midway/, 'why');
+      assert.equal((await radio()).amp, false);
+      await agree(page, 'HackRF', 'stopped');
+      assert.match(await tuneFails({ freq: 101e6 }), /^a tune failed midway/, 'it takes nothing until it is opened again');
+      // one that fails as it is opened
+      await fake(reset);
+      await press(page, 'hackrf', 'disconnect');
+      await usbState(/^disconnected$/, 'said');
+      await refused({ fail: 17 }, /request 17 answered stall/);
       // a stream that stalls: the page says the radio stopped
       await usbOpen();
       await fake({ stall: true });

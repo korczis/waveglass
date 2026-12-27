@@ -7,7 +7,9 @@
 // transfer is logged for the test to read (window.__fakeHackrf.log).
 //
 // Knobs, for the paths a real radio takes rarely: window.__fakeHackrf.set({ board, cancel,
-// noBulk, fail: <request>, refuseGain, stall, burst,
+// noBulk, fail: <request>, times: how often it fails (0: always), late: it does what it was asked and
+// says that it failed, slow: ms until it answers, loose_ms: after each setting it sends a carrier at a
+// quarter of the rate for so long, as one that has not settled, refuseGain, stall, burst,
 // keys: { hz, runs, every_s } }), unplug(); sessionStorage 'fake-usb' =
 // 'absent' makes the browser offer no WebUSB at all.
 (() => {
@@ -18,7 +20,8 @@
   const STATION = 99.5e6;
   const TONE = 1000;
   const DEVIATION = 50e3;
-  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false, keys: null, known: true };
+  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, slow: 0, loose_ms: 0, refuseGain: false, stall: false, burst: false, keys: null, known: true };
+  let loose = 0; // samples until the radio has settled
   let made = 0; // samples since the page loaded, the clock of a keyed device
   const radio = { mode: 0, freq: 0, rate: 10e6, filter: 0, lna: 0, vga: 0, amp: 0 };
   const log = [];
@@ -35,6 +38,15 @@
   const ok = (data) => ({ status: 'ok', data });
   const bytes = (...v) => new DataView(Uint8Array.from(v).buffer);
   const vendor = (setup) => setup.requestType === 'vendor' && setup.recipient === 'device';
+  // whether this request is one that fails; one unplugged answers nothing at all
+  async function fails(setup) {
+    if (knobs.slow) await new Promise((r) => { setTimeout(r, knobs.slow); });
+    if (!device.opened) throw new DOMException('The device was disconnected.', 'NotFoundError');
+    if (!vendor(setup)) return true;
+    if (setup.request !== knobs.fail) return false;
+    if (knobs.times && !(knobs.times -= 1)) knobs.fail = 0;
+    return true;
+  }
   const u32 = (d, at) => new DataView(d instanceof ArrayBuffer ? d : d.buffer).getUint32(at, true);
 
   // the next `n` complex samples, as the radio would send them now
@@ -71,6 +83,11 @@
           im += 40 * SIN[k & 4095];
         }
       }
+      if (loose > 0) {
+        loose -= 1;
+        re += [60, 0, -60, 0][i & 3];
+        im += [0, 60, 0, -60][i & 3];
+      }
       out[2 * i] = re;
       out[2 * i + 1] = im;
     }
@@ -94,7 +111,8 @@
     async controlTransferOut(setup, data) {
       const d = data ? Array.from(new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer)) : [];
       log.push({ dir: 'out', request: setup.request, value: setup.value, index: setup.index, data: d });
-      if (!vendor(setup) || setup.request === knobs.fail) return { status: 'stall' };
+      const failed = await fails(setup);
+      if (failed && !knobs.late) return { status: 'stall' };
       switch (setup.request) {
         case 1: if (setup.value > 1) return { status: 'stall' }; radio.mode = setup.value; due = performance.now(); break;
         case 6: radio.rate = u32(data, 0) / u32(data, 4); break;
@@ -103,11 +121,13 @@
         case 17: radio.amp = setup.value; break;
         default: return { status: 'stall' };
       }
-      return { status: 'ok', bytesWritten: d.length };
+      if (setup.request !== 1) loose = (knobs.loose_ms * radio.rate) / 1000;
+      return { status: failed ? 'stall' : 'ok', bytesWritten: d.length };
     },
     async controlTransferIn(setup, length) {
       log.push({ dir: 'in', request: setup.request, value: setup.value, index: setup.index, length });
-      if (!vendor(setup) || setup.request === knobs.fail) return { status: 'stall' };
+      if (await fails(setup)) return { status: 'stall' };
+      if (setup.request > 15) loose = (knobs.loose_ms * radio.rate) / 1000;
       switch (setup.request) {
         case 14: return ok(bytes(knobs.board));
         case 15: return ok(new DataView(new TextEncoder().encode('2024.02.1 (fake)\0').buffer));

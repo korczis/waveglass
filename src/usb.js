@@ -24,6 +24,9 @@
   const IN_FLIGHT = 4; // transfers the radio may fill at once
   const QUEUE = 8; // blocks the receiver may hold before new ones are dropped
   const BINS = 1024;
+  // After a retune the transfers on their way still hold what came before the radio settled: so long, counted
+  // in samples, is held back. Its twin is `settle` in native/radio/engine.rs; test/usb.test.mjs holds them together.
+  const SETTLE_MS = 120;
 
   // ---- the protocol, as bytes ------------------------------------------------------------------------
   const le32 = (a, b) => { const v = new DataView(new ArrayBuffer(8)); v.setUint32(0, a, true); v.setUint32(4, b, true); return v.buffer; };
@@ -81,6 +84,11 @@
       setLna: (db) => gain(REQ.SET_LNA_GAIN, lnaGain(db)),
       setVga: (db) => gain(REQ.SET_VGA_GAIN, vgaGain(db)),
       setAmp: (on) => out(REQ.AMP_ENABLE, on ? 1 : 0),
+      // at rest, as far as it still listens: its amplifier off whatever else it answers
+      async rest() {
+        await out(REQ.AMP_ENABLE, 0).catch(() => {});
+        await out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF).catch(() => {});
+      },
       // Receive: `take(bytes)` sees each transfer in order, until stop() or a failure (`fail`).
       // Transfers still waiting when it stops end as the interface is released (close()).
       start(take, fail) {
@@ -149,25 +157,37 @@
     };
     params.lna = lnaGain(params.lna);
     params.vga = vgaGain(params.vga);
-    await radio.setRate(params.rate);
-    await radio.setFreq(params.freq);
-    await radio.setLna(params.lna);
-    await radio.setVga(params.vga);
-    await radio.setAmp(params.amp);
-    const subs = new Set();
+    // what a tune sets of the radio itself, in this order: the amplifier last, so that it is the first set back
+    const SET = { rate: radio.setRate, freq: radio.setFreq, lna: radio.setLna, vga: radio.setVga, amp: radio.setAmp };
     // the spectrum: algoglyph's analyser, the one the server runs (native/spectrum.rs)
     const wasm = await window.WaveglassDsp.load();
     let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
+    try {
+      for (const k of Object.keys(SET)) await SET[k](params[k]);
+    } catch (e) {
+      await radio.rest();
+      look.free();
+      pick.leave();
+      throw e;
+    }
+    const subs = new Set();
     const ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), records);
     let count = 0;
     let seq = 0;
     let worker = null;
     let inFlight = 0;
     let failure = null;
+    let held = 0; // samples still to be held back: none is used while the radio is being set, nor until it settled
+    let tuned = Promise.resolve(); // the last tune asked for
     let onBlock = () => {};
     const usb = { bytes: 0, bps: 0, drops: 0, since: performance.now() };
     const take = (i8) => {
       usb.bytes += i8.length;
+      const early = Math.min(held, i8.length / 2);
+      held -= early;
+      ear.skip(early);
+      i8 = i8.subarray(2 * early);
+      if (!i8.length) return;
       ear.offer(i8, params.rate, params.freq);
       if (count < 64) count += look.feed(i8.subarray(0, 4 * params.fft)); // two blocks of each transfer
       if (!worker) return;
@@ -189,7 +209,47 @@
         devices: ear.heard(params.rate, params.freq),
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
     };
-    const stop = radio.start(take, (e) => { failure = e; });
+    const stop = radio.start(take, (e) => { failure = failure || e; });
+    /** The settings `moved` of the radio itself, from what is told to `p`: all of them, or it is set back, or it has stopped. */
+    async function move(moved, p) {
+      const tried = [];
+      held = Infinity;
+      try {
+        for (const k of moved) {
+          tried.unshift(k); // one that says it failed may have been done all the same
+          await SET[k](p[k]);
+        }
+        held = Math.round((p.rate * SETTLE_MS) / 1000);
+      } catch (e) {
+        try {
+          for (const k of tried) await SET[k](params[k]);
+        } catch (again) {
+          failure = failure || new Error(`a tune failed midway and the radio could not be set back: ${again.message}`);
+          stop();
+          await radio.rest();
+          throw failure;
+        }
+        held = Math.round((params.rate * SETTLE_MS) / 1000);
+        throw e;
+      }
+    }
+    async function tune(u) {
+      if (failure) throw failure;
+      const [p, next] = wish(u);
+      p.lna = lnaGain(p.lna);
+      p.vga = vgaGain(p.vga);
+      const moved = Object.keys(SET).filter((k) => p[k] !== params[k]);
+      if (moved.length || p.fft !== params.fft) {
+        const fresh = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); // refused, if at all, before the radio moves
+        if (moved.length) await move(moved, p).catch((e) => { fresh.free(); throw e; });
+        look.free();
+        look = fresh;
+        count = 0;
+      }
+      pick.set(next);
+      params = { ...p, ...pick.told };
+      return { ...params };
+    }
     const timer = setInterval(() => {
       if (failure) { for (const s of subs) s.onState(`the radio stopped: ${failure.message}`, true); return; }
       const f = frame();
@@ -205,22 +265,14 @@
         return { name: 'waveglass', revision: meta ? meta.content : 'dev', station: 'this computer', kernel: 'browser',
           simulated: false, devices: [{ driver: 'webusb', label: `${radio.board} (USB)`, version: radio.version, serial: radio.serial }],
           services: {}, versions: { libhackrf: '' },
-          radio: { streaming: !failure, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops },
+          radio: { streaming: !failure, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops, error: failure && failure.message },
           params, limits: demo.offers(limits, all), tune_needs_token: false };
       },
-      async tune(u) {
-        const [p, next] = wish(u);
-        p.lna = lnaGain(p.lna);
-        p.vga = vgaGain(p.vga);
-        if (p.rate !== params.rate) await radio.setRate(p.rate);
-        if (p.freq !== params.freq) await radio.setFreq(p.freq);
-        if (p.lna !== params.lna) await radio.setLna(p.lna);
-        if (p.vga !== params.vga) await radio.setVga(p.vga);
-        if (p.amp !== params.amp) await radio.setAmp(p.amp);
-        if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); count = 0; }
-        pick.set(next);
-        params = { ...p, ...pick.told };
-        return { ...params };
+      // one after another: each is read against what the one before it left in force
+      tune(u) {
+        const mine = tuned.then(() => tune(u));
+        tuned = mine.catch(() => {});
+        return mine;
       },
       async plan(u) { return u ? pick.preview(wish(u)[1]) : pick.plan(); },
       connect(onFrame, onState) {
@@ -268,5 +320,5 @@
   window.WaveglassDrivers.push({ code: 'hackrf', api: 'usb', make });
 
   window.WaveglassUsb = { createUsbRadio, open, freqBytes, rateBytes, filterFor, lnaGain, vgaGain,
-    REQ };
+    REQ, SETTLE_MS };
 })();

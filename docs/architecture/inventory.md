@@ -31,6 +31,7 @@ composes no pipeline.
 | Rates and gain steps of a HackRF | `drivers/hackrf.json`, `src/usb.js` |
 | Peaks of a spectrum | algoglyph, and a copy in `src/demo.js` |
 | The highest rate devices are read at | `src/devices.js`, `native/devices.rs` |
+| How long a radio settles after a retune | `native/radio/engine.rs`, `src/usb.js`; `test/usb.test.mjs` holds them together |
 
 ## What can change without a new build
 
@@ -97,6 +98,4 @@ that stands.
 
 ## Known and not yet mended
 
-- The page with a radio on its own USB does not hold back what comes while the radio settles after a
-  retune; the radio's own thread does, and counts it as missing (`native/radio/engine.rs`).
 - A burst that no record reads, or several do, leaves nothing but a number (`native/devices.rs`).
