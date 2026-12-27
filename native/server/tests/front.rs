@@ -1078,7 +1078,14 @@ fn a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what
     let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }, { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "job": decode }]);
     let s = site("decode", radios, "", &digest(KEY));
     let mut now = Value::Null;
-    until("both devices are heard", || { now = job_of(&s.base, "b"); now["last"]["devices"] == 2 && now["last"]["readings"].as_u64() > Some(2) });
+    // they send every 5 and 7 s, so three readings are 10 s of the air at least, and a host that runs every test at
+    // once loses a burst or two: the bound is long, and what the job said last stands in the failure
+    let end = Instant::now() + Duration::from_secs(90);
+    while !(now["last"]["devices"] == 2 && now["last"]["readings"].as_u64() > Some(2)) {
+        assert!(Instant::now() < end, "both devices are heard: {now}");
+        std::thread::sleep(Duration::from_millis(20));
+        now = job_of(&s.base, "b");
+    }
     let last = &now["last"];
     assert!(last["newest"]["at"].as_f64().unwrap() > 1.7e9 && last["newest"]["values"].get("id").is_none() && last.get("row").is_none(), "{now}");
     let read = |base: &str, more: &str| get(&format!("{base}/api/readings?bridge=b{more}"));
