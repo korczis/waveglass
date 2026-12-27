@@ -12,8 +12,7 @@
     const folded = () => document.documentElement.classList.contains('pane-folded');
     let open = kinds.includes(board.get('pane')) ? board.get('pane') : kinds[0];
     function paint() {
-      const desk = document.documentElement.classList.contains('fm-desk');
-      const seen = wide.matches ? !folded() && !desk : !!drawer() && drawer().isVisible();
+      const seen = wide.matches ? !folded() : !!drawer() && drawer().isVisible();
       for (const p of panes) p.classList.toggle('hidden', p.dataset.pane !== open);
       // in the FM view there is no sidebar to stand in: the foot is the page's last row
       const under = wide.matches ? $(desk ? 'main-content' : 'sidebar') : panes.find((p) => p.dataset.pane === open);
@@ -27,7 +26,6 @@
     }
     /** Brings a pane in view, wherever the page stands. */
     function show(kind) {
-      if (document.documentElement.classList.contains('fm-desk')) board.set('fmDesk', false);
       open = kind;
       board.set('pane', kind);
       if (wide.matches) { if (folded()) fold(false); } else if (drawer() && !drawer().isVisible()) drawer().show();

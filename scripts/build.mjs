@@ -255,7 +255,7 @@ langs.forEach(({ lang }, i) => {
 // The landing's card and the radio's.
 writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
   ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))],
-{ dir: join(dist, 'og'), site: r.site, revision, ext });
+{ dir: join(dist, 'og'), site: r.site, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
 const routed = writeSite(ctx, { dist, css: siteCss, nm });
 for (const tr of langs) {

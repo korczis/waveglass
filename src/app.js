@@ -1818,12 +1818,8 @@
     const on = available && board.get('fmDesk');
     const page = document.documentElement;
     button.querySelector('span').textContent = on ? say('All controls') : say('FM view');
-    const was = page.classList.contains('fm-desk'); // src/rail-early.js may have said so before anything was known
     page.classList.toggle('fm-desk', on);
-    if ($('frame-spectrum').contains($('hearing')) === on) {
-      if (was !== on) rail.paint();
-      return;
-    }
+    if ($('frame-spectrum').contains($('hearing')) === on) return;
     if (on) {
       $('frame-spectrum').append($('hearing'));
       $('btn-pin').before($('btn-remember'));
@@ -1831,7 +1827,6 @@
       $('now-playing').parentElement.append($('hearing'));
       $('tune-up').after($('btn-remember'));
     }
-    rail.paint();
     Object.values(charts).forEach((chart) => chart.resize());
   }
   function initSidebar() {

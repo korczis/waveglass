@@ -184,13 +184,12 @@ export function radioHead({ r, ext, t }) {
 
 /**
  * The radio's footer, at the foot of its sidebar (the Pro admin shell): the project and the
- * radio's own surfaces. The FM view folds the sidebar, so there it is one row at the foot of the
- * main area (fmLayout in src/app.js). Absolute, so the same page served by a radio host links to the site.
+ * radio's own surfaces. Absolute, so the same page served by a radio host links to the site.
  */
 export function radioFooter({ r, repo }) {
   const a = (label, url) => `<li><a class="flex min-h-11 items-center rounded-base px-2 text-xs text-body hover:bg-neutral-tertiary-medium hover:text-heading lg:min-h-7" href="${esc(url)}">${esc(label)}</a></li>`;
-  const column = (title, links) => `<div class="min-w-0 [.fm-desk_&]:flex [.fm-desk_&]:items-center"><h2 class="px-2 text-xs font-semibold text-heading">${esc(title)}</h2><ul class="[.fm-desk_&]:flex">${links.join('')}</ul></div>`;
-  return `<footer class="shrink-0 max-lg:mt-4 max-lg:-mx-2 max-lg:border-r-0 grid grid-cols-2 gap-x-2 px-2 py-2 bg-neutral-primary-soft border-t border-r border-default [.fm-desk_&]:col-span-full [.fm-desk_&]:row-start-4 [.fm-desk_&]:flex [.fm-desk_&]:justify-between [.fm-desk_&]:p-0 [.fm-desk_&]:border-0 [.fm-desk_&]:bg-transparent" aria-label="The project">
+  const column = (title, links) => `<div class="min-w-0"><h2 class="px-2 text-xs font-semibold text-heading">${esc(title)}</h2><ul>${links.join('')}</ul></div>`;
+  return `<footer class="shrink-0 max-lg:mt-4 max-lg:-mx-2 max-lg:border-r-0 grid grid-cols-2 gap-x-2 px-2 py-2 bg-neutral-primary-soft border-t border-r border-default" aria-label="The project">
         ${column('The project', [a('Home', href(r, '', null)), a('How it works', `${href(r, '', null)}#how`)])}
         ${column('This radio', [a('API (OpenAPI)', 'openapi.json'), a('Source and MCP server', repo)])}
       </footer>`;
