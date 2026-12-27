@@ -45,7 +45,7 @@ const paintRows = globalThis.WaveglassRadioRows({ attr: 'home', title: 'Built in
 const items = Array.from({ length: 32 }, (_, i) => ({ id: String(i), name: `Radio ${i}`, about: 'WebRTC', tone: 'on' }));
 const select = globalThis.WaveglassRadioChoice();
 await import('../src/taken.js');
-const taken = window.WaveglassTaken({ $: (id) => window.document.getElementById(id), say: String, word: String, tune() {}, give() {}, ask() {} });
+const taken = window.WaveglassTaken({ $: (id) => window.document.getElementById(id), say: String, word: String, tune() {}, give() {}, ask() {}, harmless: (u) => u });
 const { paused } = JSON.parse(readFileSync(at('test/job-states.json'), 'utf8')).states;
 const FIGURES = [
   ['src/gear/add.js: every type chosen, one after another', 500, 10, () => { for (const k of kinds) k.click(); }],

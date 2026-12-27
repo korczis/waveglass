@@ -35,8 +35,8 @@ waveglass radio job garden stop         # and start, remove
 `garden` is the id of a radio [the server has](feature:many-radios). Over HTTP a job is set by
 [changing the radio](operation:patch-api-radios-id), with the same key. Everybody who sees the radio
 sees its job, in [the list of radios](operation:get-api-bridges) and in
-[the radio's status](operation:get-api-status); an agent asks the tool [`bridges`](tool:bridges). The page does
-not show jobs yet.
+[the radio's status](operation:get-api-status); an agent asks the tool [`bridges`](tool:bridges). The page asks
+before it takes a radio from its job, and says who has it; what the job found it does not show yet.
 
 <!-- spec:job -->
 
@@ -90,6 +90,9 @@ and the job goes on. A tuning that would leave the band is refused with the job'
 The radio goes back to its job when you press **Give back**, when nobody has read or tuned it for {{job_gone_s}} s, or
 {{job_hold_min}} minutes after the last tuning, even if you still listen: a tab left open must not end a job for good. The
 page counts the minutes, marks the last five, and **Keep it** begins them again.
+
+The job then begins from what the radio itself starts with, and not from what was tuned meanwhile: the band, the gain and
+the switches of whoever had it are gone, and a switch that puts a voltage on the antenna is off.
 
 Over HTTP a [tuning](operation:post-api-tune) carries `"take": true`, and `{"give": true}` gives the radio back. An
 agent has `take_over` and `give_back` in the tool [`tune`](tool:tune).

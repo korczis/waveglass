@@ -261,6 +261,9 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     assert!(sdp.contains("typ host") && said["proof"] == proof(KEY, "radio", sdp), "the radio proves the key too");
     assert_eq!(owner.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
     assert!(radio.asked().to_lowercase().contains("/api/tune authorization: bearer hush {\"listen\":99100000}"));
+    // whoever takes a radio over from far away is said to be far away, whatever they say of themselves
+    page.ask("tune", json!({ "listen": 99_100_000, "take": "page" }));
+    assert!(radio.asked().contains("\"take\":\"remote\"") && !radio.asked().contains("\"take\":\"page\""), "{}", radio.asked());
     assert_eq!(owner.ask("plan", Value::Null)["ok"]["configuration"], 7, "what runs, and what would");
     assert_eq!(owner.ask("tune", json!(3))["error"], "a tune carries what to change");
     assert_eq!(owner.ask("dance", Value::Null)["code"], 400);

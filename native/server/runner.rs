@@ -56,7 +56,8 @@ pub trait Reach: Send + Sync {
     fn readers(&self, id: &str) -> usize;
     /// Its frames; None when it has as many readers as it takes.
     fn read(&self, id: &str) -> Option<Reader>;
-    fn tune(&self, id: &str, tuning: &Value) -> Tuned;
+    /// Tunes it for its job, from what the radio starts with: nothing that anybody tuned before stays.
+    fn tune(&self, radio: &Radio, tuning: &Value) -> Tuned;
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -104,6 +105,8 @@ enum Order {
     /// Somebody took the radio over, or gave it back.
     Take,
     Give,
+    /// Somebody read it once, without a stream: a spectrum, or a cut of what was received.
+    Read,
     /// The radio as it is configured now, and what that means for its job.
     Be(Box<Radio>, Option<Event>),
     End,
@@ -246,6 +249,13 @@ impl Runner {
         Ok(said)
     }
 
+    /// Somebody read a radio without a stream that stays: they are there, as whoever has one is.
+    pub fn read(&self, id: &str) {
+        if let Some(shift) = lock(&self.shifts).get(id).filter(|s| [At::Paused, At::Waiting].contains(&lock(&s.seen).at)) {
+            let _ = shift.tell.send(Order::Read);
+        }
+    }
+
     /// Gives a radio back to its job. False: nobody had taken it.
     pub fn give(&self, id: &str) -> bool {
         lock(&self.shifts).get(id).is_some_and(|s| lock(&s.seen).at == At::Paused && s.tell.send(Order::Give).is_ok())
@@ -357,6 +367,10 @@ impl Work {
                     *taken = self.at == At::Paused; // stopped meanwhile: there is nothing to give back
                     continue;
                 }
+                Ok(Order::Read) => {
+                    self.quiet = None;
+                    continue;
+                }
                 Ok(Order::Give) => {
                     self.go(Event::Give, None);
                     continue;
@@ -454,7 +468,7 @@ impl Work {
         if *taken {
             return; // the order that says so is on its way
         }
-        let said = self.reach.tune(&self.radio.id, &Value::Object(job.tuning));
+        let said = self.reach.tune(&self.radio, &Value::Object(job.tuning));
         lock(&self.seen).band = if let Tuned::Band(freq, rate) = said { Some((freq, rate)) } else { None };
         drop(taken);
         match said {

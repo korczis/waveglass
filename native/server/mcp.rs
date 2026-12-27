@@ -152,8 +152,8 @@ impl Api {
         let mut raw = Vec::with_capacity(need);
         // a stream that breaks off is described as far as it came
         let _ = self.open("/api/audio", seconds)?.take(need as u64).read_to_end(&mut raw);
-        let sample = |b: &[u8]| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0;
-        Ok(raw.chunks_exact(FRAME_BYTES).map(|f| [sample(&f[..2]), sample(&f[2..])]).collect())
+        let sample = |low, high| f32::from(i16::from_le_bytes([low, high])) / 32_768.0;
+        Ok(raw.as_chunks::<FRAME_BYTES>().0.iter().map(|[a, b, c, d]| [sample(*a, *b), sample(*c, *d)]).collect())
     }
 }
 
