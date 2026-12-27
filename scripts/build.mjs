@@ -254,16 +254,17 @@ langs.forEach(({ lang }, i) => {
   copyFileSync(join(root, 'server/openapi.json'), join(dir, 'openapi.json'));
   writeFileSync(join(dir, 'api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
 });
-// The landing's card and the radio's.
-writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
-  ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))],
-{ dir: join(dist, 'og'), site: r.site, ext });
+// What the landing's card and the radio's say.
+const own = [...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
+  ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))];
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
-const routed = writeSite(ctx, { dist, css: siteCss, nm });
+const { urls: routed, cards } = writeSite(ctx, { dist, css: siteCss, nm });
 for (const tr of langs) {
   if (process.env.WAVEGLASS_I18N_MISSING) writeFileSync(process.env.WAVEGLASS_I18N_MISSING, JSON.stringify([...tr.missing], null, 1));
   else complete(tr);
 }
+// The cards last: drawing them takes longest, and by now nothing else can refuse the build.
+await writeCards([...own, ...cards], { dir: join(dist, 'og'), site: r.site, ext, only: !!process.env.CI }); // CI keeps the cache between runs: only what is used
 console.log(`dist/app/index.html ${(app.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, `
   + `dsp ${(wasm.length / 1024).toFixed(0)} KiB), dist/index.html ${(page.length / 1024).toFixed(0)} KiB `
   + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} addresses in the sitemap `

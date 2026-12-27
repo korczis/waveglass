@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { ours } = require('./request.cjs');
 const { chooseBand, pane, radios, add, kind, press, row, arrives, MEETING, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -47,6 +48,7 @@ function serve(args, env = {}) {
 }
 
 (async () => {
+  await ours(APP);
   fs.mkdirSync(OUT, { recursive: true });
   const [attic, barn, shut] = await Promise.all([
     serve(['--page', PAGE, '--origins', SITE], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' }),
@@ -711,6 +713,7 @@ function serve(args, env = {}) {
     await page.unroute(`${SITE}/app/api/status`, says);
     await page.route(`${SITE}/app/api/status`, never);
     await choose(APP);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('slow-server').matches('.hidden'), document.querySelectorAll('[data-needs-radio][inert]').length]), [true, 0], 'the page waits for its own no more, and the chosen one can be used');
     await Promise.all(ends.map((end) => end()));
     for (const at of [`${SITE}/app/api/status`, `${SITE}/app/api/tune`, `${SITE}/app/api/bridges*`, '**/rhai.wasm*']) await page.unroute(at, never);
     // the start itself breaks

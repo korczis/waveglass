@@ -110,7 +110,8 @@ function factory(root) {
       const db = Array.from(this.view(this.x.ag_dsp_output(this.h), n), tenth);
       const k = this.x.ag_dsp_spectrum_peaks(this.h, 16, 8, 6);
       const rows = new Float64Array(this.x.memory.buffer, this.x.ag_dsp_spectrum_peaks_data(this.h), 4 * k);
-      const peaks = Array.from({ length: k }, (_, i) => ({ hz: freq + rate * rows[4 * i + 1], db: tenth(rows[4 * i + 2]), bin: rows[4 * i] }));
+      // the top between the bins; NaN at the band's edge, where the middle of the bin stands in
+      const peaks = Array.from({ length: k }, (_, i) => ({ hz: freq + rate * (rows[4 * i + 3] || rows[4 * i + 1]), db: tenth(rows[4 * i + 2]), bin: rows[4 * i] }));
       return { db, averages: this.x.ag_dsp_spectrum_averages(this.h), floor: tenth(this.x.ag_dsp_spectrum_floor(this.h)), peaks };
     }
   }

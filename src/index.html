@@ -25,7 +25,7 @@
             <svg class="sm:me-3 h-8 w-8 text-fg-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h3l2-6 3 12 3-9 2 3h7"/></svg>
             <span class="sr-only self-center text-2xl font-semibold whitespace-nowrap text-heading xl:not-sr-only">waveglass</span>
           </a>
-          <form id="goto-form" class="shrink! hidden min-[880px]:block flex-1 min-w-0 max-w-96 me-2 lg:pl-2" role="search">
+          <form data-needs-radio id="goto-form" class="shrink! hidden min-[880px]:block flex-1 min-w-0 max-w-96 me-2 lg:pl-2" role="search">
             <label for="goto" class="sr-only">Go to frequency</label>
             <div class="relative">
               <div class="flex absolute inset-y-0 left-0 items-center pl-3 pointer-events-none">
@@ -37,7 +37,7 @@
           </form>
         </div>
         <div id="nav-tools" class="flex min-w-0 items-center gap-1 md:gap-2 *:shrink-0">
-          <button id="fm-layout" type="button" aria-controls="main-content"
+          <button data-needs-radio id="fm-layout" type="button" aria-controls="main-content"
             class="hidden items-center gap-2 min-h-9 px-3 text-sm font-medium border border-default-medium
               text-heading hover:bg-neutral-tertiary-medium rounded-base">
             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -52,7 +52,7 @@
             <svg class="w-4 h-4 shrink-0 text-body" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             <span id="radio-waiting" class="hidden absolute -top-1.5 -end-1.5 h-5 min-w-5 px-1 text-center text-xs font-semibold leading-5 text-white bg-brand-strong rounded-full"><span id="waiting-count" aria-hidden="true"></span><span id="waiting-said" class="sr-only"></span></span>
           </button>
-          <button id="btn-play" type="button" aria-pressed="false" title="Listen or stop (Space)"
+          <button data-needs-radio id="btn-play" type="button" aria-pressed="false" title="Listen or stop (Space)"
             class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium sm:w-28">
             <svg id="play-icon" class="w-5 h-5 sm:mr-1.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.34-5.89a1.5 1.5 0 000-2.54L6.3 2.84z"/></svg>
             <svg id="stop-icon" class="hidden w-5 h-5 sm:mr-1.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1.5"/></svg>
@@ -180,7 +180,7 @@
         <a id="radio-public" target="_blank" rel="noopener" class="hidden [&:not(.hidden)]:inline-flex min-h-11 items-center text-xs font-medium text-fg-brand hover:underline lg:min-h-8">Open this radio on the public page</a>
         <details id="bridges" class="hidden text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How they are shared</summary><p class="pb-2">This page's server reaches each of these radios through its radio bridge. Everyone who opens a radio shares its tuning; the address of this page keeps which one you chose.</p></details>
       </div>
-      <button id="btn-setup" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-neutral-tertiary w-full">Set up this server's radios</button>
+      <button data-needs-radio id="btn-setup" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-neutral-tertiary w-full">Set up this server's radios</button>
     </div>
   </div>
 
@@ -210,7 +210,7 @@
     </nav>
     <aside id="sidebar" class="fixed top-0 left-0 z-20 hidden lg:flex lg:translate-x-0 lg:left-16 flex-col flex-shrink-0 pt-16 pb-14 lg:pb-0 w-80 max-w-full lg:w-64 h-full" aria-label="Sidebar">
       <div class="relative flex-1 min-h-0 bg-neutral-primary-soft border-r border-default">
-          <div data-pane="tune" id="pane-tune" class="calm-scroll h-full overflow-y-auto px-2 py-3 flex flex-col">
+          <div data-needs-radio data-pane="tune" id="pane-tune" class="calm-scroll h-full overflow-y-auto px-2 py-3 flex flex-col">
           <section aria-labelledby="bands-title" class="shrink-0">
             <div class="flex items-baseline gap-2 ps-2 pe-23 mb-1 text-xs text-body lg:pe-13">
               <h2 id="bands-title" class="font-semibold tracking-wide uppercase">Bands</h2><span class="ms-auto">MHz</span>
@@ -241,7 +241,7 @@
             <div id="plan-here" class="px-2 text-xs"></div>
           </section>
           </div>
-          <div data-pane="memories" id="pane-memories" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
+          <div data-needs-radio data-pane="memories" id="pane-memories" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
           <section id="memories" aria-labelledby="memories-title">
             <h2 id="memories-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Memories</h2>
             <ul id="memories-list" class="space-y-0.5"></ul>
@@ -264,7 +264,7 @@
             <p id="device-note" x-show="$store.gear.open.why || $store.gear.open.note" class="mt-1 text-xs text-body" :class="$store.gear.open.why && 'text-fg-danger-strong!'" x-text="$store.gear.open.why || $store.gear.open.note"></p>
             <p id="unit-state" role="status" class="mt-1 text-xs font-medium text-heading empty:hidden"></p>
           </header>
-          <section id="settings" aria-labelledby="settings-title" class="px-2" x-data x-show="$store.gear.open.inUse">
+          <section data-needs-radio id="settings" aria-labelledby="settings-title" class="px-2" x-data x-show="$store.gear.open.inUse">
             <h2 id="settings-title" class="mb-1 text-sm font-semibold text-heading">What it receives</h2>
             
             <form id="tune-form" class="space-y-3" novalidate>
@@ -335,7 +335,7 @@
             </div>
           </section></div>
           </div>
-          <div data-pane="sound" id="pane-sound" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
+          <div data-needs-radio data-pane="sound" id="pane-sound" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
           <section id="audio" aria-labelledby="audio-title" class="px-2">
             <h2 id="audio-title" class="mb-2 text-xs font-semibold tracking-wide text-body uppercase">Audio</h2>
             <fieldset id="rx-where-row" class="mb-3">
@@ -381,7 +381,7 @@
             <dl id="station-list" class="divide-y divide-default text-xs"></dl>
           </section>
 
-          <section id="board" aria-labelledby="board-title" class="px-2">
+          <section data-needs-radio id="board" aria-labelledby="board-title" class="px-2">
             <h2 id="board-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">What this page remembers</h2>
             <p class="text-xs text-body">Kept in this browser only. Sound, a scan and a radio on USB never start by themselves.</p>
             <dl id="board-list" class="divide-y divide-default text-xs"></dl>
@@ -418,7 +418,7 @@
       </div>
 
       <script data-inline-src="./banner-early.js"></script>
-      <section id="receiver" aria-labelledby="receiver-title" class="max-lg:contents shrink-0 p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm">
+      <section data-needs-radio id="receiver" aria-labelledby="receiver-title" class="max-lg:contents shrink-0 p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm">
         <div class="max-lg:contents flex flex-wrap items-center gap-x-3 gap-y-1 lg:mb-1">
             <button id="btn-bands" type="button" aria-controls="pane-tune" class="inline-flex shrink-0 items-center justify-center gap-2 min-h-11 px-2 lg:min-h-8 rounded-base bg-brand-softer hover:bg-neutral-tertiary-medium text-fg-brand-strong font-medium text-xs">
               <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h6v5H3zM6 9v10h7M6 13h7m0-3h8v5h-8zm0 7h8v5h-8z"/></svg>Bands
@@ -581,7 +581,7 @@
 
       <div id="workspace" class="max-lg:contents grid gap-3 lg:gap-2 lg:flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
       <section id="frame-spectrum" aria-labelledby="spectrum-title" class="order-2 lg:order-none flex flex-col p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm lg:flex-1 lg:min-h-0">
-        <div class="flex flex-wrap justify-between items-center gap-2 mb-1 xl:flex-nowrap">
+        <div data-needs-radio class="flex flex-wrap justify-between items-center gap-2 mb-1 xl:flex-nowrap">
           <div class="flex flex-wrap items-baseline gap-x-3 min-w-0 xl:flex-nowrap">
             <h2 id="spectrum-title" class="font-semibold text-sm text-heading">Spectrum</h2>
             <label for="scope-view" class="sr-only">Spectrum view</label>
@@ -616,6 +616,10 @@
           </div>
         </div>
         <div class="relative">
+          <div id="slow-server" role="status" class="hidden absolute inset-x-0 top-2 z-10 mx-auto max-w-xl p-4 text-sm text-body bg-neutral-primary-soft border border-default-medium rounded-base shadow-lg">
+            <p class="mb-1 font-semibold text-heading">The server has not answered yet</p>
+            <p>The page goes on asking, and its radio opens here by itself. <a id="slow-server-demo" class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline" href="?demo=1">Open the simulated radio meanwhile</a></p>
+          </div>
           <div id="no-radio" role="status" class="hidden absolute inset-x-0 top-2 z-10 mx-auto max-w-xl p-4 text-sm text-body bg-neutral-primary-soft border border-default-medium rounded-base shadow-lg">
             <p class="mb-1 font-semibold text-heading">The server runs, but its radio does not answer</p>
             <p id="no-radio-why" class="mb-2 text-fg-warning"></p>
@@ -649,7 +653,7 @@
           <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full lg:min-h-4 lg:line-clamp-1">–</p>
         </div>
       </section>
-      <section id="band-view" aria-labelledby="band-title" class="order-5 lg:order-none flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:min-h-0 lg:py-2">
+      <section data-needs-radio id="band-view" aria-labelledby="band-title" class="order-5 lg:order-none flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:min-h-0 lg:py-2">
         <div class="flex items-center gap-2">
           <h2 id="band-title" class="flex-1 min-w-0 wrap-anywhere lg:truncate text-sm font-semibold text-heading">Band</h2>
           <button id="btn-expand-panel" type="button" aria-controls="band-view" aria-pressed="false" title="Expand band panels" class="inline-flex shrink-0 h-11 w-11 items-center justify-center rounded-base hover:bg-neutral-tertiary-medium text-body hover:text-fg-brand lg:h-8 lg:w-8 aria-pressed:bg-brand-softer aria-pressed:text-fg-brand">
@@ -661,7 +665,7 @@
         <ol id="band-path" aria-label="From the frequency to the view" class="grid grid-cols-6 gap-1 mt-1 min-h-23 lg:min-h-20"></ol>
         <p id="band-about" class="mt-1 min-h-12 text-xs text-body lg:min-h-8 lg:line-clamp-2"></p>
         <p id="band-devices" class="hidden flex-wrap items-center gap-x-3 text-xs text-body" title="The devices whose frames waveglass knows on this band. Those heard stand in the Devices tab; each page here builds a frame and reads it back."></p>
-        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex min-h-[37px] mt-1 mb-2 overflow-x-auto border-b border-default"></div>
+        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex flex-wrap min-h-[37px] mt-1 mb-2 border-b border-default"></div>
         <div id="band-panels" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
       </div>

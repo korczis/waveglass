@@ -254,6 +254,14 @@
   }
   const sayLacking = () => notice(say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short));
   const beyond = (band) => say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
+  let began = false; // a radio has answered
+  let idle = 0;      // until it does, its controls go off after a moment
+  /** Whether what needs a radio can be used. The language, the theme, the help and the choice of another radio need none. */
+  function usable(on) {
+    clearTimeout(idle);
+    began = on;
+    for (const el of document.querySelectorAll('[data-needs-radio]')) el.inert = !on;
+  }
   /** What a link leaves out, its module says: the module it names, else the one its frequency is in. */
   function fromModule(url) {
     const named = VIEWS.find((b) => b.id === url.module);
@@ -274,6 +282,7 @@
     if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
   }
   function writeUrl() {
+    if (!began) return; // the link is still to be opened
     const q = new URLSearchParams(location.search);
     const p = state.params;
     if (p) {
@@ -1426,6 +1435,12 @@
     if (frame.freq === p.freq && frame.rate === p.rate && frame.freq === state.settled && !document.hidden) render(frame, false);
   }
 
+  /** The simulated radio, chosen by hand, in the page's language: the server picks the page by it. */
+  const demoLink = () => {
+    const lang = new URLSearchParams(location.search).get('lang');
+    return `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
+  };
+
   /** The notice that no radio answers. The curve under it is the last one heard, so it is not read out:
    * a tooltip over it would name a level nobody measures now. */
   function radioNotice(shown) {
@@ -1445,8 +1460,7 @@
       gear.send({ type: 'lost', id: gear.get().current, why: say('error: {1}', why) }); // its stream is called again
       $('no-radio-why').textContent = why;
       $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
-      const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it
-      $('no-radio-demo').href = `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
+      $('no-radio-demo').href = demoLink();
       radioNotice(true);
       return;
     }
@@ -1819,6 +1833,7 @@
   }
 
   // ---- keyboard: one table drives both the handler and the shortcuts dialog -------------------------
+  // `early`: a key that works before a radio has answered, too
   const SHORTCUTS = [
     { keys: ['Space'], what: say('Listen or stop'), run: () => togglePlay() },
     { keys: ['←', '→'], what: say('Tune one step down or up'), match: (e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight',
@@ -1837,12 +1852,12 @@
     { keys: ['G'], what: say('Find a band, a channel or a frequency'), run: () => { rail.show('tune'); $('bands-find').focus(); } },
     { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
-    { keys: ['B'], what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },
-    { keys: ['C'], what: say('Choose the radio'), run: () => radios.open() },
+    { keys: ['B'], early: true, what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },
+    { keys: ['C'], early: true, what: say('Choose the radio'), run: () => radios.open() },
     { keys: ['P'], what: say('Pause the display'), run: () => pause() },
     { keys: ['Esc'], what: say('Leave full screen'), match: () => false },
-    { keys: ['E'], what: say('Explain what is on screen, with the signal chain'), run: () => setExplain(!state.explain) },
-    { keys: ['?'], what: say('This list'), run: () => $('btn-shortcuts').click() },
+    { keys: ['E'], early: true, what: say('Explain what is on screen, with the signal chain'), run: () => setExplain(!state.explain) },
+    { keys: ['?'], early: true, what: say('This list'), run: () => $('btn-shortcuts').click() },
   ];
   const keyName = (e) => (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
   function initKeys() {
@@ -1857,7 +1872,7 @@
       if (t.closest && t.closest('input, select, textarea, [contenteditable]')) return;
       if (e.key === ' ' && t.closest && t.closest('button, a')) return; // Space presses the focused button
       const hit = SHORTCUTS.find((s) => (s.match ? s.match(e) : s.keys.includes(keyName(e))));
-      if (!hit || !hit.run) return;
+      if (!hit || !hit.run || !(began || hit.early)) return;
       e.preventDefault();
       hit.run(e);
     });
@@ -2088,6 +2103,7 @@
     return paintReadings();
   }
   function paintReadings() {
+    if (!state.src) { $('explain-where').textContent = say('No radio has answered yet.'); return; }
     const f = state.last;
     const ch = f && f.channel;
     for (const a of document.querySelectorAll('#explain-chain a[data-entity]')) {
@@ -2455,6 +2471,7 @@
     if (!begun) return;
     const go = begun;
     begun = null;
+    usable(true);
     try { initCharts(); } finally { go(); }
   }
   const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
@@ -2661,22 +2678,60 @@
   }
 
   // ---- boot -----------------------------------------------------------------------------------------
-  async function pickSource(url) {
-    if (url.demo && !url.remote) return demoSource();
+  const PATIENCE_MS = 10000; // after this the page says that it waits for its server
+  const ASK_MS = 60000;      // an answer that takes longer is asked for again
+  /** The radio the page begins with, and its status where that is known. The simulator comes by itself only where
+   *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for, but not by
+   *  who came for a radio over the internet: that one needs no word of it, so its link goes on. Nor by who chooses
+   *  another radio meanwhile (`left`): that one opens, and this server's stays the page's own. */
+  async function pickSource(url, left) {
+    const demo = async () => ({ src: await demoSource(), status: null });
+    if (url.demo && !url.remote) return demo();
+    let waits = false;
+    let over = false;
+    let letGo = null;
+    const chosen = new Promise((resolve) => { letGo = resolve; });
+    const wait = () => {
+      waits = true;
+      left.then(() => letGo({ src: live, status: null }));
+      $('slow-server-demo').href = demoLink();
+      $('slow-server').classList.remove('hidden');
+    };
+    const late = url.remote ? 0 : setTimeout(wait, PATIENCE_MS);
+    const ask = async () => {
+      while (!over) {
+        try {
+          const res = await fetch(bridges.path('api/status'), { cache: 'no-store', signal: AbortSignal.timeout(url.remote ? PATIENCE_MS : ASK_MS) });
+          // a refusal in JSON is a server's too: one whose radio bridge does not answer now
+          if ((res.headers.get('content-type') || '').includes('json')) {
+            waits = true; // a server stands there, also where its answer breaks off
+            return { src: live, status: res.ok ? await res.json() : null };
+          }
+          if (res.status < 500) return demo(); // over it, a proxy tells of a server behind it
+        } catch (e) {
+          if (!waits && e.name !== 'TimeoutError') return demo();
+        }
+        if (url.remote) return demo();
+        wait();
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    };
     try {
-      const res = await fetch(bridges.path('api/status'), {
-        cache: 'no-store', signal: AbortSignal.timeout(10000),
-      });
-      // a refusal in JSON is a server's too: one whose radio bridge does not answer now
-      if ((res.headers.get('content-type') || '').includes('json')) return live;
-    } catch (_) { /* no server: the public page */ }
-    return demoSource();
+      return await Promise.race([ask(), chosen]);
+    } finally {
+      over = true;
+      clearTimeout(late);
+      $('slow-server').classList.add('hidden');
+    }
   }
 
   const boot = () => start().catch((e) => { begin(); throw e; });
   async function start() {
     initTheme();
     initSidebar();
+    initExplain();
+    initKeys();
+    idle = setTimeout(() => usable(false), 1000); // a radio that answers at once changes nothing to look at
     const key = takeKey(); // first: nothing the page asks for carries it
     const linkOnly = selectRadio(); // a radio the reader chooses from now on is theirs: the link does not tune it
     // nor is anything waited for then that only this page's own radio needs, and that may never answer
@@ -2684,8 +2739,10 @@
     const unlessLeft = (work) => Promise.race([work, left]);
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const url = readUrl();
+    paintSwitch(new URLSearchParams(location.search)); // the other language opens the same link
     state.rxWhere = url.rxWhere;
-    try { state.src = await pickSource(url); } catch (e) {
+    let first = null; // what its server has said already
+    try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) {
       $('tune-error').textContent = e.message;
       $('tune-error').classList.remove('hidden');
       begin();
@@ -2696,7 +2753,8 @@
     $('demo-banner').classList.toggle('hidden', !state.demo);
     paintRadios();
     onPage();
-    const s = await refreshStatus();
+    const said = refreshStatus(first); // the answer it began with: a second one could come late, and the link needs it
+    const s = await (state.src === live && !first ? unlessLeft(said) : said);
     gear.send({ type: s ? 'opened' : 'lost', id: idOf(state.src) });
     // a server that answers nothing yet: its page shows the controls of a radio, of what is shipped
     takeLimits(s ? s.limits : { ...window.WaveglassDemo.LIMITS, profiles: SHIPPED });
@@ -2705,12 +2763,11 @@
     const link = new URLSearchParams(location.search); // before the address is written anew
     initRadio();
     initDial();
-    initKeys();
     initMemories();
     initBoard();
     initToken();
-    initExplain();
     state.params = s ? s.params : null;
+    usable(true);
     paintRxWhere();
     paintReceiverCost();
     state.squelch = url.squelch;

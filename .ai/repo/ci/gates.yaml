@@ -22,7 +22,7 @@ gates:
     summary: the version is declared once, every record of .ai/repo/releases holds, and only a build verified on production is released
   - id: entity-pages
     job: test
-    runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs
+    runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs && node test/og.test.mjs
     summary: one page per entity of each source, every internal link and anchor of dist/ resolves, server/entities.json current (rule project.every-entity-has-a-page)
   - id: readings
     job: test
