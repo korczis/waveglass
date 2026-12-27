@@ -1,5 +1,5 @@
-// The sidebar shows one pane at a time (src/rail.js): a test that reaches into one opens it first,
-// by its button on the rail, as a reader would.
+// The sidebar shows one pane at a time (src/rail.js), and the list of devices folds away what is asked
+// for rarely: a test that reaches into one opens it first, by its own button, as a reader would.
 'use strict';
 exports.pane = async (page, kind) => {
   if (!(await page.isVisible(`#pane-${kind}`))) await page.click(`#rail [data-pane-open="${kind}"]`);
@@ -16,12 +16,6 @@ exports.tuneForm = async (page, fill) => {
   }
   await page.click('#tune-form button[type="submit"]');
 };
-/** The list of radios over the internet comes from the public gate, and behind it from a machine at home. While that
- *  is off the page says so and the browser logs a 503: the outage's, and no error of this build. So in a suite that
- *  judges the console nobody waits there. The real way is judged by scripts/gate-check.cjs, the list by test/remote.cjs. */
-exports.nobodyWaits = (context) => context.route(`${require('../server/remote.json').rendezvous}/**`, (route) => route.fulfill({
-  status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"radios":[]}',
-}));
 /** A click on a link arrives where the link says, in a tab of its own or in this one; that page itself is tested elsewhere. */
 exports.arrives = async (page, link) => {
   const want = await link.evaluate((a) => a.href);
@@ -35,16 +29,66 @@ exports.arrives = async (page, link) => {
 };
 /** A summary opens what it stands on, and closes it again. */
 exports.unfolds = async (page, box) => {
-  const more = page.locator(`${box} details`);
+  const more = page.locator(`details${box}, ${box} details`);
   await more.locator('summary').click();
   await more.locator(':scope > :not(summary)').first().waitFor();
   await more.locator('summary').click();
   await more.locator(':scope > :not(summary)').first().waitFor({ state: 'hidden' });
 };
-/** Opens the selector in the top bar (src/radios.js), where every way to another radio is. */
+/** Opens the list of devices in the top bar (src/radios.js), with the ways to one more and the key's field. */
 exports.radios = async (page) => {
   if (!(await page.isVisible('#radio-panel'))) await page.click('#btn-radio');
   await page.waitForSelector('#radio-panel');
+  if (!(await page.isVisible('#add-device'))) await page.click('#btn-add');
+  const key = await page.$('#remote-key:not([open]) > summary');
+  if (key) await key.click();
+};
+/** Chrome's arguments and an answer for the meeting place of radios over the internet (server/remote.json): a
+ *  test's page never asks the public one, whose radios are real. */
+const MEETING = require('../server/remote.json').rendezvous;
+exports.APART = [`--host-resolver-rules=MAP ${new URL(MEETING).host} ~NOTFOUND`];
+exports.MEETING = MEETING;
+// While the machine at home is off the public list answers 503: the outage's, and no error of the build under test.
+exports.nobodyWaits = (context, radios = []) => context.route(`${MEETING}/**`, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios } }));
+/** Chooses a type of radio, and how it is connected when it is said, in the open list. */
+exports.kind = async (page, type, way) => {
+  await exports.radios(page);
+  await page.check(`[data-type="${type}"] > label input`);
+  if (way) await page.check(`[name="add-way"][value="${way}"]`);
+};
+/** Adds a radio of a type as a reader does: the type, its settings { id: value }, Connect. */
+exports.add = async (page, type, { way, fill = {} } = {}) => {
+  await exports.kind(page, type, way);
+  for (const [id, v] of Object.entries(fill)) await page.fill(`#add-${id}`, v);
+  await page.click('#add-connect');
+};
+/** The row of a device of one driver, in the open list: its state, and what is said of it. */
+exports.row = (page, id) => page.evaluate((k) => {
+  const b = document.querySelector(`#radio-panel [data-local^="${k}-"]`);
+  if (!b) return null;
+  const li = b.closest('li');
+  const t = (q) => li.querySelector(q).textContent;
+  return { name: t('[data-name]'), word: t('[data-word]'), about: t('[data-about]'), why: t('[data-why]'), pressed: b.getAttribute('aria-pressed'), acts: [...li.querySelectorAll('[data-act]')].map((x) => x.dataset.act) };
+}, id);
+/** Presses a device's row, or one of its actions. */
+exports.press = async (page, id, act) => {
+  await exports.radios(page);
+  await page.click(act ? `#radio-panel li:has([data-local^="${id}-"]) [data-act="${act}"]` : `#radio-panel [data-local^="${id}-"]`);
+};
+/** Every place that names the device on the page says the same of it: the top bar, its row (the only one that is
+ *  pressed), and the pane when it is the one open there. `word` is its state's. */
+exports.agree = async (page, name, word) => {
+  await page.waitForFunction(([n, w]) => {
+    const text = (e) => (e ? e.textContent.trim() : '');
+    const dot = (e) => [...e.classList].filter((c) => /^(bg-|border-|rounded-)/.test(c)).sort().join(' ');
+    const rows = [...document.querySelectorAll('#radio-panel [aria-pressed="true"]')];
+    const [row] = rows;
+    const seen = { rows: rows.length, name: text(row?.querySelector('[data-name]')), word: text(row?.querySelector('[data-word]')), top: text(document.getElementById('radio-name')),
+      dots: !!row && dot(row.firstElementChild.matches('template') ? row.children[1] : row.firstElementChild) === dot(document.getElementById('radio-dot')),
+      pane: text(document.getElementById('device-name')) !== n || text(document.getElementById('device-state')) === w };
+    window.__agree = seen;
+    return seen.rows === 1 && seen.name === n && seen.top === n && seen.word === w && seen.dots && seen.pane;
+  }, [name, word], { timeout: 10000 }).catch(async () => { throw new Error(`not one story of ${name}, ${word}: ${JSON.stringify(await page.evaluate(() => window.__agree))}`); });
 };
 /** Chooses a band by its id: the branches of the tree that hold it are opened first, as a person opens them. */
 exports.chooseBand = async (page, id) => {
@@ -57,4 +101,18 @@ const showBand = exports.showBand = async (page, id) => {
   for (const branch of await row.locator('xpath=ancestor::details').all()) {
     if (!(await branch.evaluate((d) => d.open))) await branch.locator('> summary').click();
   }
+};
+/** Waits until a chosen band stands at the centre it should have on this radio, and gives that centre in Hz:
+ *  worked out from the band's record, the protocols' records and what the radio offers (src/carrier.js). */
+exports.centred = async (page, id) => {
+  const centre = await page.evaluate((i) => {
+    const read = (el) => JSON.parse(document.getElementById(el).textContent);
+    const band = read('bands-data').find((b) => b.id === i);
+    const { limits } = window.__sdr;
+    const rate = Math.max(...limits.rates.filter((r) => r <= band.rate), Math.min(...limits.rates));
+    const at = window.WaveglassBandList.opens(band, limits.freq);
+    return window.WaveglassCarrier.place(at, band, read('protocols-data').protocols.map((x) => x.radio), { ...limits, rate }).freq;
+  }, id);
+  await page.waitForFunction((hz) => window.__sdr.params.freq === hz && window.__sdr.last.freq === hz, centre, { timeout: 15000 });
+  return centre;
 };

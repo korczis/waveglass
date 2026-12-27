@@ -7,7 +7,8 @@ import { JSDOM } from 'jsdom';
 import '../src/board.js';
 import { guards } from './guards.mjs';
 
-const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
+const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '')
+  .replace('<!--RADIO_FOOTER-->', '<footer></footer>'); // as scripts/build.mjs puts it there
 globalThis.window = globalThis;
 await import('../src/rail.js');
 
@@ -63,4 +64,14 @@ test('a click beside the buttons does nothing, and a page whose drawer is not ma
   document.getElementById('rail').click();
   w.rail.show('sound');
   assert.deepEqual([w.rail.open(), w.state()[1]], ['sound', false]);
+});
+test('the foot of the page stands under the pane that is open on a phone, and at the sidebar\'s foot beside a wide page', () => {
+  const at = () => document.querySelector('footer').parentElement;
+  const w = made({ wide: false });
+  assert.equal(at().dataset.pane, w.rail.open());
+  w.rail.show('about');
+  assert.deepEqual([at().dataset.pane, at().lastElementChild.tagName], ['about', 'FOOTER']);
+  w.wide.matches = true;
+  w.rail.paint();
+  assert.equal(at().id, 'sidebar');
 });

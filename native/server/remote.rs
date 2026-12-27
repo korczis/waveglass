@@ -37,13 +37,13 @@ use tokio::sync::{watch, Semaphore};
 use tokio::task::spawn_blocking;
 use tokio::time::{sleep, timeout};
 use ureq::Agent;
+use waveglass_rhai::contract::check;
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::peer_connection::{
     PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCConfigurationBuilder, RTCIceGatheringState, RTCIceServer,
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
-use crate::contract::check;
 use crate::drivers::{may_switch, powering};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;

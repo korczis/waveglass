@@ -1,5 +1,5 @@
 /-! A record from outside held to its schema: the fields of an object in `check` of
-native/server/contract.rs. `inner` is the check of one field's value by its own rule. -/
+native/rhai/contract.rs. `inner` is the check of one field's value by its own rule. -/
 namespace Waveglass.Contract
 
 variable {Rule Value : Type}

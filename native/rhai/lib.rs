@@ -15,6 +15,8 @@
 //!   agree(times)                                     a check: so many rows are the same
 #![deny(missing_docs)]
 
+pub mod contract;
+pub mod driver;
 pub mod profile;
 pub mod rules;
 #[allow(missing_docs)] // another branch replaces this file by a folder
@@ -22,7 +24,7 @@ mod protocol;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};
 use serde_json::{json, Value};
-use std::{cell::Cell, rc::Rc};
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
 const MAX_OPERATIONS: u64 = 1_000_000;
 const MAX_CHANNELS: usize = 1024;
@@ -98,8 +100,9 @@ fn field(name: &str, bits: i64, more: Map) -> Answer<Map> {
 }
 
 /// The engine of a script. `bases` are the levels `base` may name and `path` those already open;
-/// `used` counts the operations of all of them together, so nesting buys no second budget.
-fn engine(bases: Rc<Value>, path: Vec<String>, used: Rc<Cell<u64>>) -> Engine {
+/// `used` counts the operations of all of them together, so nesting buys no second budget; `stood` takes
+/// each level a script stood on, as it was read.
+fn engine(bases: Rc<Value>, path: Vec<String>, used: Rc<Cell<u64>>, stood: Rc<RefCell<Vec<Value>>>) -> Engine {
     let mut e = Engine::new();
     let count = used.clone();
     e.on_progress(move |_| {
@@ -133,10 +136,13 @@ fn engine(bases: Rc<Value>, path: Vec<String>, used: Rc<Cell<u64>>) -> Engine {
         }
         if source.trim_start().starts_with('{') {
             let record: Value = serde_json::from_str(source).map_err(|e| format!("in base {name}: {e}"))?;
+            stood.borrow_mut().push(record.clone());
             return rhai::serde::to_dynamic(record);
         }
         let within = path.iter().cloned().chain([name.to_string()]).collect();
-        engine(bases.clone(), within, used.clone()).eval::<Dynamic>(source).map_err(|e| format!("in base {name}: {}", said(&e)).into())
+        let level = engine(bases.clone(), within, used.clone(), stood.clone()).eval::<Dynamic>(source).map_err(|e| format!("in base {name}: {}", said(&e)))?;
+        stood.borrow_mut().extend(rhai::serde::from_dynamic::<Value>(&level));
+        Ok(level)
     });
     e
 }
@@ -151,9 +157,14 @@ pub fn eval(script: &str) -> Value {
     eval_on(script, Value::Null)
 }
 fn eval_on(script: &str, bases: Value) -> Value {
+    evaluated(script, bases).0
+}
+/// The same, with every level the script stood on.
+fn evaluated(script: &str, bases: Value) -> (Value, Vec<Value>) {
     let refused = |message: String, at: rhai::Position| json!({ "error": {
         "message": message, "line": at.line(), "column": at.position() } });
-    match engine(Rc::new(bases), Vec::new(), Rc::default()).eval::<Dynamic>(script) {
+    let stood = Rc::default();
+    let answer = match engine(Rc::new(bases), Vec::new(), Rc::default(), Rc::clone(&stood)).eval::<Dynamic>(script) {
         Ok(v) => match rhai::serde::from_dynamic::<Value>(&v) {
             Ok(value) => json!({ "ok": value }),
             Err(e) => refused(e.to_string(), rhai::Position::NONE),
@@ -162,11 +173,13 @@ fn eval_on(script: &str, bases: Value) -> Value {
             let at = e.take_position();
             refused(said(&e), at)
         }
-    }
+    };
+    (answer, stood.take())
 }
 
 /// One request to the protocol host:
 ///   { op: "record", source, bases: { path: source } }   a protocol's record, or a radio driver's
+///   { op: "driver", file, source, shipped, own }        a radio driver's record, held to its contract (driver.rs)
 ///   { op: "decode", records, burst: { runs, hz? } }     the readings of a burst
 ///   { op: "encode", record, values }                    the runs of a frame
 ///   { op: "registry", authority, shipped, own }         the receive profiles installed (profile.rs)
@@ -180,6 +193,7 @@ pub fn call(request: &str) -> Value {
     };
     let answer = match q["op"].as_str() {
         Some("record") => return eval_on(q["source"].as_str().unwrap_or_default(), q["bases"].clone()),
+        Some("driver") => return driver::answer(&q),
         Some("decode") => protocol::decode(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"]),
         Some("encode") => protocol::encode(&q["record"], &q["values"]),
         Some("rule") => rules::answer(&q),

@@ -23,6 +23,9 @@ json-abi = { path = "../json" }
 # What a receive profile is (native/profile): the packages are evaluated here.
 waveglass-profile = { path = "../profile" }
 
+# The patterns of server/*.schema.json (contract.rs): the page carries this module, so the small engine.
+regex-lite = "0.1"
+
 # cargo bench --manifest-path native/rhai/Cargo.toml --bench protocol [-- --check]
 [[bench]]
 name = "protocol"

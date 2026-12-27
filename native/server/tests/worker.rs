@@ -91,6 +91,13 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
 
     assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).1["listen"], 99_100_000);
     assert_eq!(w.tune("").0, 200);
+    assert_eq!(w.tune(r#"{"mode":"auto"}"#).1["mode"], "wfm");
+    // the receiver of the band comes with a squelch of its own, not with the one set for the receiver before
+    let nfm = w.tune(r#"{"mode":"nfm"}"#).1["parameters"]["squelch"].clone();
+    assert_eq!(w.tune(r#"{"mode":"am","parameters":{"squelch":9}}"#).1["parameters"]["squelch"], 9);
+    let auto = w.tune(r#"{"freq":446000000,"listen":446056250,"mode":"auto"}"#).1;
+    assert!(auto["mode"] == "nfm" && nfm.as_f64() > Some(0.0) && auto["parameters"]["squelch"] == nfm, "{auto}");
+    assert_eq!(w.tune(r#"{"freq":98500000,"listen":99100000,"mode":"auto"}"#).1["mode"], "wfm");
     assert_eq!(w.tune("{").0, 400);
     assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
     assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));

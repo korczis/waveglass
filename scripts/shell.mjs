@@ -206,7 +206,7 @@ export function radioHead({ r, ext, t }) {
 export function radioFooter({ r, repo }) {
   const a = (label, url) => `<li><a class="flex min-h-11 items-center rounded-base px-2 text-xs text-body hover:bg-neutral-tertiary-medium hover:text-heading lg:min-h-7" href="${esc(url)}">${esc(label)}</a></li>`;
   const column = (title, links) => `<div class="min-w-0"><h2 class="px-2 text-xs font-semibold text-heading">${esc(title)}</h2><ul>${links.join('')}</ul></div>`;
-  return `<footer class="grid grid-cols-2 gap-x-2 px-2 py-2 bg-neutral-primary-soft border-t border-r border-default" aria-label="The project">
+  return `<footer class="shrink-0 max-lg:mt-4 max-lg:-mx-2 max-lg:border-r-0 grid grid-cols-2 gap-x-2 px-2 py-2 bg-neutral-primary-soft border-t border-r border-default" aria-label="The project">
         ${column('The project', [a('Home', href(r, '', null)), a('How it works', `${href(r, '', null)}#how`)])}
         ${column('This radio', [a('API (OpenAPI)', 'openapi.json'), a('Source and MCP server', repo)])}
       </footer>`;

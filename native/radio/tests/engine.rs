@@ -132,6 +132,17 @@ fn the_rules_of_a_profile_decide_and_a_wrong_one_is_said() {
     assert_eq!((&f["rules"]["for"], &f["floor"], &f["floors"]), (&json!(["floor", "squelch"]), &json!(-20.0), &json!(vec![-20.0; 33])));
 }
 
+#[test]
+fn a_frame_says_what_the_band_lacks_for_its_aircraft_to_be_read() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 1_090_500_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    let f = frame(&frames);
+    assert_eq!((&f["devices"], &f["devices_need"]), (&Value::Null, &json!({ "hz": 1_090_000_000, "rates": [2_000_000, 10_000_000], "centre": [1_090_000_000, 1_090_000_000] })));
+    tune(&radio, json!({ "freq": 1_090_000_000 }));
+    until(&frames, "an aircraft", |f| f["devices_need"].is_null() && f["devices"]["devices"].as_array().is_some_and(|d| !d.is_empty()));
+}
+
 /// What a made-up device does at each read, and what was done to it.
 #[derive(Clone, Default)]
 struct Fake {

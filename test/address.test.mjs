@@ -1,24 +1,23 @@
-// Radios by their address (src/address.js) in jsdom: what an address means, the list of those kept, and
+// Radios by their address (src/address.js): what an address means, the list of those kept, and
 // what is said when one does not answer. In a real browser: test/radios.cjs.
 // Run: node --test test/address.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { JSDOM } from 'jsdom';
 import '../src/board.js';
 import { guards } from './guards.mjs';
 
-const { window } = new JSDOM('<form id="address-form"><input id="in-address"></form><p id="address-state"></p><ul id="address-list"></ul>', { url: 'https://site.example/app/' });
+globalThis.window = globalThis;
 let place = { protocol: 'https:', origin: 'https://site.example' };
-Object.assign(globalThis, { window, document: window.document });
 Object.defineProperty(globalThis, 'location', { configurable: true, get: () => place });
-let may; // what the browser says of the local network; null where it knows no such permission
-Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { permissions: { query: async () => { if (may === null) throw new TypeError('no such name'); return { state: may }; } } } });
-await import('../src/radios.js');
-window.WaveglassRadioRows = globalThis.WaveglassRadioRows;
+let may = 'granted'; // what the browser says of the local network; null where it knows no such permission
+const query = async () => { if (may === null) throw new TypeError('no such name'); return { state: may }; };
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { permissions: { query } } });
+await import('../src/radios.js'); // the signal of a choice; the rows go to the list of devices, here to the test
+let rows;
+window.WaveglassRadioRows = (way) => (items) => { rows = { ...way, items }; };
 await import('../src/address.js');
 
 const { base } = window.WaveglassAddresses;
-const $ = (id) => document.getElementById(id);
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
 const text = (secure, port) => `${secure ? 'https' : 'http'}://attic.local${port === null ? '' : `:${port}`}`;
 
@@ -34,73 +33,112 @@ test('what is kept is what was typed, read again too: the proven cases', () => {
   }
 });
 
-/** The part over the page's own form; `answers(url)` is what the radio there says, or throws. */
-function part({ answers = () => ({ station: 'Attic' }), kept = [], join } = {}) {
-  for (const id of ['address-form', 'address-list']) $(id).replaceWith($(id).cloneNode(id === 'address-form'));
-  $('address-list').replaceChildren();
-  $('address-state').textContent = '';
+/** The part; `answers(url)` is what the radio there says, or throws, and `join` whether the page took it. */
+function part({ answers = () => ({ station: 'Attic' }), kept = [], join = () => true } = {}) {
   const board = globalThis.WaveglassBoard.create({ storage: { getItem: () => null, setItem() {}, removeItem() {} } });
   board.set('radios', kept);
-  const w = { board, joined: [], error: false, shown: '', select: globalThis.WaveglassRadioChoice(), seen: [] };
-  w.at = window.WaveglassAddresses({ $, board, say, heard: (t) => `heard: ${t}`, danger: (el, on) => { w.error = on; }, shown: () => w.shown, select: w.select,
-    at: (url) => ({ url, status: async (signal) => { w.seen.push(signal); return answers(url); } }), join: async (s, status) => { w.joined.push(s.url); w.shown = s.url; if (join) await join(w, status); } });
-  w.rows = () => [...$('address-list').querySelectorAll('li')].map((li) => [li.querySelector('[data-name]').textContent, li.querySelector('[data-about]').textContent, li.firstChild.getAttribute('aria-pressed')]);
+  const w = { board, joined: [], said: '', error: false, select: globalThis.WaveglassRadioChoice(), seen: [], called: [], failed: [] };
+  w.at = window.WaveglassAddresses({ board, say, heard: (t) => `heard: ${t}`, tell: (t, bad = false) => { w.said = t; w.error = bad; }, select: w.select,
+    calling: (url) => w.called.push(url), failed: (url, why) => w.failed.push([url, why]),
+    at: (url) => ({ url, status: async (signal) => { w.seen.push(signal); return answers(url); } }), join: async (s, status) => { w.joined.push(s.url); return join(w, status); } });
+  w.rows = () => rows.items.map((r) => [r.name, r.about]);
   return w;
 }
 const settle = () => new Promise((r) => { setTimeout(r, 5); });
-const send = async (typed) => { $('in-address').value = typed; $('address-form').dispatchEvent(new window.Event('submit', { cancelable: true })); await settle(); };
 const no = (name, message = 'it said no') => () => { throw Object.assign(new Error(message), { name }); };
 const lost = () => { throw new TypeError('fetch failed'); };
 
 test('a radio is joined, kept with its name, chosen again and forgotten', async () => {
   may = 'granted';
   const w = part();
-  await send('192.0.2.20');
-  assert.deepEqual([w.joined, w.error, $('address-state').textContent, $('in-address').value], [['http://192.0.2.20:8073'], false, '', '']);
-  assert.deepEqual(w.rows(), [['Attic', '192.0.2.20:8073', 'true']]);
-  w.shown = '';
-  w.at.paint();
-  $('address-list').querySelector('button[data-address]').click();
-  await settle();
+  assert.equal(await w.at.open('192.0.2.20'), true);
+  assert.deepEqual([w.joined, w.called, w.failed, w.error, w.said], [['http://192.0.2.20:8073'], ['http://192.0.2.20:8073'], [], false, '']);
+  assert.deepEqual(w.rows(), [['Attic', '192.0.2.20:8073']]);
+  await rows.onChoose('http://192.0.2.20:8073');
   assert.equal(w.joined.length, 2);
   assert.equal(w.board.get('radios').length, 1, 'once in the list');
-  const forget = $('address-list').querySelector('[aria-label]');
-  assert.equal(forget.getAttribute('aria-label'), 'Forget 192.0.2.20:8073');
-  forget.click();
-  assert.deepEqual([w.rows(), w.board.get('radios'), document.activeElement.id], [[], [], 'in-address']);
+  const [forget] = rows.acts({ id: 'address:http://192.0.2.20:8073' });
+  assert.equal(forget.label, 'Forget');
+  forget.run('http://192.0.2.20:8073');
+  assert.deepEqual([w.rows(), w.board.get('radios'), rows.acts({ id: 'address:http://192.0.2.20:8073' })], [[], [], []]);
 });
 test('a radio without a name is called by its address, and twenty are kept', async () => {
   const w = part({ answers: () => ({}), kept: Array.from({ length: 20 }, (_, i) => ({ url: `http://192.0.2.${i}:8073`, name: '' })) });
-  assert.deepEqual(w.rows()[3], ['192.0.2.3:8073', '192.0.2.3:8073', 'false']);
-  await send('192.0.2.99');
+  assert.deepEqual(w.rows()[3], ['192.0.2.3:8073', '192.0.2.3:8073']);
+  await w.at.open('192.0.2.99');
   assert.deepEqual([w.rows().length, w.rows().at(-1)[0], w.rows()[0][0]], [20, '192.0.2.99:8073', '192.0.2.1:8073']);
 });
 test('a radio kept before its port 80 was said is the same one when it is typed again', async () => {
   const w = part({ kept: [{ url: 'http://attic.local', name: 'Attic' }, { url: 'http://192.0.2.7:8073', name: 'Shed' }, { url: 'https://radio.example', name: 'Far' }] });
   assert.deepEqual(w.board.get('radios').map((r) => r.url), ['http://attic.local:80', 'http://192.0.2.7:8073', 'https://radio.example']);
-  await send('attic.local:80');
+  await w.at.open('attic.local:80');
   assert.deepEqual(w.board.get('radios').map((r) => r.url), ['http://192.0.2.7:8073', 'https://radio.example', 'http://attic.local:80']);
 });
 test('what is no address is said, and nothing is asked', async () => {
   const w = part();
-  await send('no address at all');
-  assert.match($('address-state').textContent, /^that is no address/);
+  assert.equal(await w.at.open('no address at all'), false);
+  assert.match(w.said, /^that is no address/);
   assert.deepEqual([w.error, w.joined], [true, []]);
 });
-test('the origin of a radio\'s own page leads back to it, and is opened only for a yes', async () => {
+test('the origin of a radio\'s own page leads back to it, and nothing is asked before a yes', async () => {
   for (const [[secure, port], kept, line] of guards('Address', 'offered')) {
     const w = part();
-    w.at.offer(text(secure, port));
-    assert.equal($('in-address').value, text(secure, kept), line);
-    assert.deepEqual([w.joined, $('address-state').textContent], [[], 'A link brought this address. Connect opens it.']);
-    await send($('in-address').value);
+    assert.equal(w.at.page(text(secure, port)), text(secure, kept), line);
+    assert.deepEqual(w.joined, []);
+    await w.at.open(w.at.page(text(secure, port))); // as the form of an address hands it over
     assert.deepEqual(w.joined, [text(secure, kept)], line);
   }
+  assert.deepEqual([part().at.page('http://[2001:db8::1]/'), part().at.page('no address at all')], ['http://[2001:db8::1]:80', '']);
+});
+test('it is the page\'s radio only when the page took it and nobody chose another meanwhile', async () => {
+  // what is set with the choice goes to the radio only then, and one setting may put a voltage on an antenna
+  const waits = new Map();
+  const w = part({ join: (own) => new Promise((done) => { waits.set(own.joined.at(-1), done); }) });
+  const slow = w.at.open('192.0.2.20');
+  await settle();
+  const next = w.at.open('192.0.2.21');
+  await settle();
+  waits.get('http://192.0.2.20:8073')(true); // the slow one is joined after the second was chosen
+  assert.equal(await slow, false, 'what was set for it reaches no other radio');
+  waits.get('http://192.0.2.21:8073')(true);
+  assert.deepEqual([await next, w.said], [true, '']);
+  assert.equal(await part({ join: () => false }).at.open('192.0.2.20'), false, 'the page did not take it');
+});
+test('a server on this computer is looked for by a click, and put in the list', async () => {
+  [may, place] = ['prompt', { protocol: 'https:', origin: 'https://site.example' }];
+  const words = [];
   const w = part();
-  w.at.offer('http://[2001:db8::1]/');
-  assert.equal($('in-address').value, 'http://[2001:db8::1]:80');
-  w.at.offer('no address at all');
-  assert.deepEqual([$('in-address').value, w.joined], ['', []]);
+  await w.at.find((t, bad = false) => words.push([t, bad]));
+  assert.match(words[0][0], /^The browser asks/);
+  assert.deepEqual(words[1], ['Attic answers on this computer: it is in the list above. Choose it to open it.', false]);
+  assert.deepEqual([w.rows(), w.board.get('radios'), w.joined], [[['Attic', '127.0.0.1:8073']], [], []]);
+  await w.at.choose(w.at.HERE);
+  assert.equal(w.rows().length, 1, 'kept now, it stands there once');
+  // without a name it is called by its address; one that fails says why
+  place = { protocol: 'http:', origin: 'http://127.0.0.1:1' };
+  const plain = part({ answers: () => ({}) });
+  await plain.at.find((t) => words.push([t]));
+  assert.deepEqual([words.at(-2)[0], plain.rows()], ['looking on this computer…', [['127.0.0.1:8073', '127.0.0.1:8073']]]);
+  assert.match(words.at(-1)[0], /^127\.0\.0\.1:8073 answers/);
+  globalThis.fetch = async () => { throw new TypeError('no'); };
+  for (const [answers, is] of [[lost, /^No waveglass server answers on this computer/], [no('TimeoutError'), /^No waveglass server/], [no('Error', 'the key is wrong'), /^Heard: the key is wrong$/]]) {
+    const gone = part({ answers });
+    await gone.at.find((t, bad) => words.push([t, bad]));
+    assert.match(words.at(-1)[0], is);
+    assert.deepEqual([words.at(-1)[1], gone.rows()], [true, []]);
+  }
+});
+test('this computer has a permission of its own in a newer browser, and the network\'s in an older one', async () => {
+  const asked = [];
+  const knows = new Set(['loopback-network', 'local-network-access']);
+  navigator.permissions.query = async ({ name }) => { asked.push(name); if (!knows.has(name)) throw new TypeError(name); return { state: 'granted' }; };
+  const { at } = part();
+  assert.equal(await at.permission('http://127.0.0.1:8073'), 'granted');
+  knows.delete('loopback-network');
+  assert.equal(await at.permission('http://localhost:8073'), 'granted');
+  assert.equal(await at.permission('http://192.0.2.1:8073'), 'granted');
+  assert.deepEqual(asked, ['loopback-network', 'loopback-network', 'local-network-access', 'local-network-access']);
+  navigator.permissions.query = query;
 });
 test('a radio that does not answer says why, and the page keeps what it had', async () => {
   const said = async (answers, { state = 'granted', url = 'http://192.0.2.20:8073', served = true, from = 'https:' } = {}) => {
@@ -110,7 +148,7 @@ test('a radio that does not answer says why, and the page keeps what it had', as
     const w = part({ answers });
     assert.equal(await w.at.choose(url), false);
     assert.deepEqual([w.joined, w.error, w.board.get('radios')], [[], true, []]);
-    return $('address-state').textContent;
+    return w.said;
   };
   assert.equal(await said(no('Error', 'the key is wrong')), 'heard: the key is wrong');
   assert.match(await said(lost, { state: null }), /^this browser lets no secure page reach/);
@@ -123,7 +161,7 @@ test('a radio that does not answer says why, and the page keeps what it had', as
 test('while the browser asks its owner, the page says so', async () => {
   [may, place] = ['prompt', { protocol: 'https:', origin: 'https://site.example' }];
   let seen;
-  const w = part({ answers: () => { seen = $('address-state').textContent; return { station: 'Attic' }; } });
+  const w = part({ answers: () => { seen = w.said; return { station: 'Attic' }; } });
   await w.at.choose('http://192.0.2.20:8073');
   assert.match(seen, /^The browser asks/);
   assert.equal(await w.at.permission(), 'prompt');
@@ -139,7 +177,7 @@ test('of two radios chosen quickly the last one stays, whichever answers first',
   await settle();
   held['http://b.local:1'].fail(new Error('late'));
   held['http://c.local:1'].ok({ station: 'C' });
-  assert.deepEqual([await Promise.all(slow), await last, w.joined, $('address-state').textContent, w.error], [[false, false], true, ['http://c.local:1'], '', false]);
+  assert.deepEqual([await Promise.all(slow), await last, w.joined, w.said, w.error], [[false, false], true, ['http://c.local:1'], '', false]);
   assert.equal(held['http://a.local:1'], undefined, 'given up while the browser was asked: it is not called');
   assert.deepEqual(w.seen.map((signal) => signal.aborted), [true, false], 'the call given up is ended');
 });
@@ -150,12 +188,12 @@ test('another choice on the page ends this one, at whatever it waits', async () 
   const given = async (w, finish) => {
     const called = w.at.choose(URL_);
     await settle();
-    assert.equal($('address-state').textContent, 'connecting…');
+    assert.equal(w.said, 'connecting…');
     w.select();
-    assert.equal($('address-state').textContent, '');
+    assert.equal(w.said, '');
     finish();
     assert.equal(await called, false);
-    assert.deepEqual([w.joined, w.board.get('radios'), $('address-state').textContent, w.error], [[], [], '', false]);
+    assert.deepEqual([w.joined, w.board.get('radios'), w.said, w.error], [[], [], '', false]);
   };
   await given(part({ answers: held }), () => answer.ok({ station: 'Late' }));
   await given(part({ answers: held }), () => answer.fail(new TypeError('late')));
@@ -164,7 +202,7 @@ test('another choice on the page ends this one, at whatever it waits', async () 
   globalThis.fetch = () => new Promise((ok) => { asked = ok; });
   await given(part({ answers: lost }), () => asked({}));
   // while the page takes the radio in: it is kept, and what is said is the other choice's
-  const w = part({ join: (own, status) => { assert.deepEqual(status, { station: 'Attic' }); own.select(); $('address-state').textContent = 'another is called'; } });
-  assert.equal(await w.at.choose(URL_), true);
-  assert.deepEqual([w.joined, $('address-state').textContent], [[URL_], 'another is called']);
+  const w = part({ join: (own, status) => { assert.deepEqual(status, { station: 'Attic' }); own.select(); own.said = 'another is called'; return true; } });
+  assert.equal(await w.at.choose(URL_), false, 'the page is of the other choice');
+  assert.deepEqual([w.joined, w.said], [[URL_], 'another is called']);
 });

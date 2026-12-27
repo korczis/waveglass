@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
-const { radios, pane } = require('./panes.cjs');
+const { radios, row, press, kind, add } = require('./panes.cjs');
 const { ours } = require('./request.cjs');
 
 const root = new URL(process.argv[2] || 'http://127.0.0.1:8076/');
@@ -17,12 +17,15 @@ async function step(name, run) {
   console.log('ok  ', name);
 }
 
-async function firstClick(browser, fromMenu) {
+const FLIPPER = '[data-local^="flipper-"]';
+
+async function firstClick(browser, phone) {
   const page = await browser.newPage({
-    viewport: { width: fromMenu ? 390 : 1512, height: 844 }, colorScheme: 'dark',
+    viewport: { width: phone ? 390 : 1512, height: 844 }, colorScheme: 'dark',
   });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.route((u) => u.host !== root.host, (r) => r.abort()); // the meeting place of real radios is not asked
   let release;
   const stalled = new Promise((resolve) => { release = resolve; });
   const status = page.waitForRequest('**/api/status*');
@@ -37,32 +40,23 @@ async function firstClick(browser, fromMenu) {
     };
   });
   try {
-    await page.goto(new URL(fromMenu ? 'app/' : 'cs/app/', root).href, {
+    await page.goto(new URL(phone ? 'app/' : 'cs/app/', root).href, {
       waitUntil: 'domcontentloaded',
     });
     await status;
-    assert.equal(await page.textContent('#btn-usb [data-name]'), 'HackRF One');
-    if (fromMenu) {
-      await radios(page);
-      await page.click('#radio-usb-shortcut');
-      assert.ok(await page.evaluate(() => {
-        const row = document.getElementById('btn-radio-flipper').getBoundingClientRect();
-        const head = document.getElementById('radio-usb-shortcut').getBoundingClientRect();
-        return row.top >= head.bottom && row.bottom <= innerHeight;
-      }), 'the Flipper row is visible below the sticky header on a phone');
-    }
-    else await pane(page, 'flipper');
-    const id = fromMenu ? '#btn-radio-flipper' : '#btn-flipper';
-    await page.click(id);
+    await kind(page, 'flipper');
+    if (phone) assert.ok(await page.evaluate(() => {
+      const type = document.querySelector('[data-type="flipper"]').getBoundingClientRect();
+      const head = document.querySelector('#radio-panel > :first-child').getBoundingClientRect();
+      return type.top >= head.bottom - 1 && document.getElementById('add-connect').getBoundingClientRect().bottom <= innerHeight;
+    }), 'the type, its way and Connect are visible below the sticky header on a phone');
+    await page.click('#add-connect');
     await page.waitForFunction(() => window.picker);
     assert.deepEqual(await page.evaluate(() => window.picker), {
       filters: [{ usbVendorId: 0x0483, usbProductId: 0x5740 }], gesture: true,
     });
-    const text = await page.textContent('#flipper-state');
-    assert.equal(text, await page.textContent('#radio-flipper-state'));
-    assert.match(text, fromMenu ? /choose the Flipper/ : /vyberte Flipper/);
-    assert.ok(await page.isDisabled('#btn-flipper'));
-    assert.ok(await page.isDisabled('#btn-radio-flipper'));
+    assert.match(await page.textContent('#add-state'), phone ? /choose the device/ : /vyberte zařízení/);
+    assert.ok(await page.isDisabled('#add-connect'));
     assert.deepEqual(errors, []);
   } finally {
     release();
@@ -105,19 +99,22 @@ async function usbStartup(page, coverage) {
 
 async function unavailable(browser) {
   const page = await browser.newPage();
+  await page.route((u) => u.host !== root.host, (r) => r.abort());
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'serial', { value: undefined });
     Object.defineProperty(navigator, 'usb', { value: undefined });
   });
-  await page.goto(new URL('app/?pane=radios', root).href);
-  await page.waitForFunction(() => window.__sdr?.frames > 1);
-  await page.click('#radio-usb-shortcut');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'usb');
-  assert.ok(await page.isDisabled('#btn-radio-flipper'));
-  assert.ok(await page.isDisabled('#btn-usb'));
-  assert.match(await page.textContent('#radio-flipper-state'), /no Web Serial/);
-  assert.match(await page.textContent('#usb-state'), /no WebUSB/);
-  assert.equal((await call(page, 'status')).page.flipper.supported, false);
+  await page.goto(new URL('app/?pane=radios&type=none-such', root).href);
+  await page.waitForFunction(() => window.__sdr?.webmcp?.offered);
+  assert.equal(await page.isVisible('#add-form'), false, 'a type that is not here is not chosen');
+  await kind(page, 'flipper');
+  assert.match(await page.textContent('[data-type="flipper"]'), /Chrome|Edge/);
+  assert.ok(await page.isDisabled('#add-connect'));
+  await kind(page, 'hackrf');
+  assert.ok(await page.isDisabled('[name="add-way"][value="usb"]'));
+  assert.equal(await page.isChecked('[name="add-way"][value="address"]'), true, 'the way that is left');
+  const status = await call(page, 'status');
+  assert.deepEqual(status.page, { usb: false, serial: false, devices: [] });
   await page.close();
 }
 
@@ -129,15 +126,14 @@ async function call(page, name, args = {}) {
 
 async function catalogue(page) {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [id, target, control] of [
-    ['radio-selector', 'radios', '#radio-panel'],
-    ['flipper-zero', 'flipper', '#btn-flipper'],
+  for (const [id, query, control] of [
+    ['radio-selector', '?pane=radios', '#radio-panel'],
+    ['flipper-zero', '?pane=radios&type=flipper', '[data-type="flipper"] #add-form'],
   ]) {
     const response = await page.request.get(new URL(`api/features/${id}.json`, root).href);
     assert.ok(response.ok());
     const feature = await response.json();
-    const query = new URL(feature.app).search;
-    assert.equal(query, '?pane=' + target);
+    assert.equal(new URL(feature.app).search, query);
     await page.goto(new URL('app/' + query, root).href);
     await page.waitForSelector(control);
     await page.waitForFunction(() => window.__sdr?.webmcp?.offered);
@@ -147,11 +143,21 @@ async function catalogue(page) {
     for (const [kind, related] of Object.entries(feature.relations)) {
       assert.deepEqual(record.relations[kind], related.map((e) => e.id));
     }
-    assert.equal(record.facts.connection.role, target === 'radios' ? 'selector' : 'companion');
-    assert.deepEqual((await call(page, 'status')).page.flipper,
-      { supported: true, busy: false, connected: false, listening: false });
+    assert.equal(record.facts.connection.role, id === 'radio-selector' ? 'selector' : 'companion');
+    const { page: its } = await call(page, 'status');
+    assert.deepEqual([its.usb, its.serial, its.devices.map((d) => [d.type, d.state])], [true, true, [['hackrf', 'idle']]]);
     assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
   }
+  // a link published before the types had a list leads to the same place, in both languages
+  for (const app of ['app/', 'cs/app/']) {
+    await page.goto(new URL(app + '?pane=flipper', root).href);
+    await page.waitForSelector('[data-type="flipper"] #add-form', { state: 'visible' });
+    assert.ok(await page.isChecked('[data-type="flipper"] > label input'));
+    assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
+  }
+  await page.goto(new URL('app/?pane=none-such', root).href);
+  await page.waitForFunction(() => window.__sdr?.frames > 1);
+  assert.equal(await page.isVisible('#radio-panel'), false, 'a pane nobody knows opens nothing');
   await page.setViewportSize({ width: 1512, height: 844 });
   await page.goto(new URL('app/?f=434&m=nfm', root).href);
   await page.waitForFunction(() => window.__sdr?.frames > 1);
@@ -171,16 +177,23 @@ async function recovery(browser) {
   const page = await browser.newPage({ viewport: { width: 1512, height: 844 }, colorScheme: 'dark' });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.route((u) => u.host !== root.host, (r) => r.abort()); // the meeting place of real radios is not asked
   const cov = coverage && await require('./browser-coverage.cjs').record(page);
   await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
   await step('the API, WebMCP and the Rhai example open the right controls without USB access',
     () => catalogue(page));
+  /** What the page tells an agent of the Flipper: its state, or '' when it may not use one. */
+  const told = async () => (await call(page, 'status')).page.devices.find((d) => d.type === 'flipper')?.state || '';
   const set = (k) => page.evaluate((x) => window.__flipper.set(x), k);
   const opens = () => page.evaluate(() => window.__flipper.opens);
-  const ready = (re) => page.waitForFunction((pattern) =>
-    !document.getElementById('btn-flipper').disabled &&
-    new RegExp(pattern).test(document.getElementById('flipper-state').textContent), re.source);
+  const reads = (id, re) => page.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source]);
+  /** The row says that it stopped, and why. */
+  const stopped = (re) => page.waitForFunction(([q, r]) => {
+    const li = document.querySelector(q)?.closest('li');
+    return li && li.querySelector('[data-word]').textContent === 'zastaveno' && new RegExp(r).test(li.querySelector('[data-why]').textContent);
+  }, [FLIPPER, re.source]);
+  const ready = () => reads('device-about', /Testing/);
   const shot = (selector, name) => page.locator(selector).screenshot({
     path: path.join(out, 'flipper-' + name + '.png'),
   });
@@ -194,86 +207,75 @@ async function recovery(browser) {
     const { src, dial, player, frames } = window.__sdr;
     window.initial = { src, dial, player, frames };
   });
-  await radios(page);
-  await page.locator('#radio-usb-shortcut').press('Enter');
-  const focus = () => page.evaluate(() => document.activeElement.id);
-  assert.equal(await focus(), 'btn-radio-flipper');
-  await page.keyboard.press('ArrowDown');
-  assert.equal(await focus(), 'btn-usb');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('Home');
-  const first = await focus();
-  await page.keyboard.press('End');
-  assert.notEqual(await focus(), first);
-  await page.keyboard.press('ArrowDown');
-  assert.equal(await focus(), first);
-  await page.click('#radio-usb-shortcut');
-  assert.equal(await focus(), 'btn-radio-flipper');
-  await set({ known: true, held: 3 });
-  await page.keyboard.press('Enter');
-  await ready(/NetworkError/);
-  assert.equal((await call(page, 'status')).page.flipper.connected, false);
-  assert.equal(await opens(), 3);
-  assert.ok(await page.isVisible('#btn-radio-flipper-pick'));
+  await set({ held: 3 });
+  await add(page, 'flipper');
+  await stopped(/NetworkError/);
+  assert.equal(await opens(), 3, 'a port held by another program is tried three times');
+  assert.match(await page.textContent('#add-state'), /NetworkError/, 'it is said where it was asked for too');
   await shot('#radio-panel', 'busy');
-  await page.keyboard.press('Escape');
-  await pane(page, 'flipper');
-  await set({ cancel: true });
-  await page.click('#btn-flipper-pick');
-  await ready(/vybr|zvolen/);
-  assert.equal(await opens(), 3);
-  await set({ cancel: false, openError: 'SecurityError' });
-  await page.click('#btn-flipper');
-  await ready(/nesmí/);
+  // its row works by keys, and so does the way to forget it
+  await page.focus(FLIPPER);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate((q) => document.activeElement.matches(q), FLIPPER), true);
+  await set({ openError: 'SecurityError' });
+  await page.keyboard.press('Enter');
+  await stopped(/nesmí/);
+  assert.equal(await opens(), 4, 'a refused permission is asked for once');
+  await page.evaluate(() => window.__flipper.plug());
+  assert.equal(await opens(), 4, 'and plugging it in again gives none');
+  await press(page, 'flipper', 'forget');
+  await reads('local-state', /^zapomenuto/);
+  await set({ openError: '', cancel: true });
+  await add(page, 'flipper');
+  await reads('add-state', /vyberte|zvolen/);
   assert.equal(await opens(), 4);
   console.log('ok   keyboard, busy port, explicit chooser, cancellation and permission denial');
 
-  await set({ openError: '', silent: true });
-  await page.click('#btn-flipper-pick');
+  await set({ cancel: false, silent: true });
+  await page.click('#add-connect');
   await page.waitForFunction(() => window.__flipper.port.readable?.locked);
   await page.evaluate(() => window.__flipper.unplug());
-  await ready(/odpojen/);
+  await stopped(/odpojen/);
   assert.equal(await page.evaluate(() => window.__flipper.port.readable), null);
   await page.evaluate(() => {
     window.__flipper.set({ silent: false, drop: window.WaveglassFlipperWire.KIND.list });
     window.__flipper.plug();
   });
   await page.waitForFunction(() => window.__flipper.opens === 6);
-  await ready(/odpojen/);
-  assert.equal(await page.isVisible('#flipper-screen'), false);
+  await stopped(/odpojen/);
+  assert.equal(await page.isVisible('#unit-screen'), false);
   await page.evaluate(() => {
     const list = window.WaveglassFlipperWire.KIND.list;
     window.__flipper.set({ drop: 0, refuse: { [list]: 5 }, held: 3 });
     window.__flipper.plug();
     window.__flipper.plug(); // returned during the pending open
   });
-  await ready(/Testing/);
+  await ready();
   assert.equal(await opens(), 10);
-  assert.match(await page.textContent('#flipper-path'), /není karta/);
-  await page.waitForSelector('#flipper-screen');
-  assert.deepEqual((await call(page, 'status')).page.flipper,
-    { supported: true, busy: false, connected: true, listening: false });
-  await page.focus('#flipper-screen');
+  await reads('unit-path', /není karta/);
+  await page.waitForSelector('#unit-screen');
+  await page.focus('#unit-screen');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__flipper.log.includes('key 1 1'));
-  await shot('#pane-flipper', 'recovered');
-  await radios(page);
-  await page.click('#btn-radio-flipper-show');
-  await page.click('#btn-flipper');
-  await ready(/^odpojeno$/);
-  assert.equal((await call(page, 'status')).page.flipper.connected, false);
+  await shot('#pane-radio', 'recovered');
+  assert.equal(await told(), 'on');
+  await press(page, 'flipper', 'disconnect');
+  await reads('local-state', /^odpojeno$/);
+  assert.equal(await told(), 'idle');
   await page.evaluate(() => window.__flipper.plug());
-  assert.equal(await opens(), 10);
+  assert.equal(await opens(), 10, 'one that was let go of stays so');
   await set({ refuse: {} });
-  await page.click('#btn-flipper');
-  await ready(/Testing/);
+  await press(page, 'flipper');
+  await ready();
   await page.evaluate(() => {
     window.__flipper.port.forget = async () => { throw new Error('forget failed'); };
   });
-  await page.click('#btn-flipper-forget');
-  await ready(/forget failed/);
-  await page.click('#btn-flipper');
-  await ready(/Testing/);
+  await press(page, 'flipper', 'disconnect');
+  await press(page, 'flipper', 'forget');
+  await reads('local-state', /forget failed/);
+  await press(page, 'flipper');
+  await ready();
   assert.ok(await page.evaluate(() => {
     const { src, dial, player, frames, audioRms } = window.__sdr;
     const start = window.initial;
@@ -282,47 +284,43 @@ async function recovery(browser) {
   }), 'the same radio is still playing on the same station');
   console.log('ok   lost prompt, lost card request, replug, keys without a card and continuous audio');
 
-  await step('a Flipper stays connected through a switch to HackRF and back', async () => {
-    await radios(page);
-    await page.click('#btn-usb');
+  await step('a device in its pane stays connected through a switch to a radio on USB and back', async () => {
+    await press(page, 'hackrf');
     await page.waitForFunction(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1);
     await radios(page);
-    assert.equal(await page.getAttribute('#btn-usb', 'aria-pressed'), 'true');
-    assert.equal(await page.textContent('#btn-radio-flipper [data-action]'), 'Odpojit Flipper');
-    await page.click('#btn-usb');
+    assert.equal((await row(page, 'hackrf')).pressed, 'true');
+    assert.deepEqual((await row(page, 'flipper')).acts, ['disconnect']);
+    await press(page, 'hackrf', 'disconnect');
     await page.waitForFunction(() => window.__sdr.demo && window.__fakeHackrf.radio.mode === 0);
-    await radios(page);
-    await page.click('#btn-radio-flipper-show');
-    await page.click('[data-flipper-key="back"]');
+    await press(page, 'flipper'); // it is connected: its pane is shown
+    await page.click('[data-unit-key="back"]');
     await page.waitForFunction(() => window.__flipper.log.includes('key 5 1'));
     assert.equal(await opens(), 12);
   });
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
-  await ready(/^odpojeno$/);
-  assert.equal(await page.evaluate(() => window.__flipper.port.readable), null);
-  await step('a HackRF selected during the serial chooser survives cancel and accept', async () => {
+  await step('a radio on USB chosen while the browser asks for the other device stays, whatever is answered', async () => {
+    await press(page, 'flipper', 'disconnect');
+    await set({ known: false });
+    await page.evaluate(() => { window.__flipper.port.forget = async () => {}; });
+    await press(page, 'flipper', 'forget');
     for (const cancel of [true, false]) {
       await set({ choosing: true, known: false, cancel });
-      await radios(page);
-      await page.click('#btn-radio-flipper');
-      await page.waitForFunction(() =>
-        /vyberte Flipper/.test(document.getElementById('radio-flipper-state').textContent));
-      await page.click('#btn-usb');
+      await add(page, 'flipper');
+      await reads('add-state', /okně prohlížeče/);
+      await press(page, 'hackrf');
       await page.waitForFunction(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1);
       await page.evaluate(() => window.__flipper.choose());
-      await ready(cancel ? /vybr|zvolen/ : /Testing/);
+      if (cancel) await reads('add-state', /nevybr/); else await ready();
       assert.equal(await opens(), cancel ? 12 : 13);
-      assert.equal(await page.getAttribute('#btn-usb', 'aria-pressed'), 'true');
       assert.ok(await page.evaluate(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1));
-      await radios(page);
-      await page.click('#btn-usb');
+      assert.equal((await row(page, 'hackrf')).pressed, 'true');
+      await press(page, 'hackrf', 'disconnect');
       await page.waitForFunction(() => window.__sdr.demo && window.__fakeHackrf.radio.mode === 0);
     }
-    await page.click('#btn-flipper');
-    await ready(/^odpojeno$/);
   });
   await step('a USB receiver processes the block that arrived before its module',
     () => usbStartup(page, cov));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await page.waitForFunction(() => window.__flipper.port.readable === null);
   assert.deepEqual(errors, []);
   if (cov) fs.writeFileSync(coverage, JSON.stringify(await cov.stop()));
   await page.close();
@@ -336,11 +334,11 @@ async function recovery(browser) {
     args: ['--enable-features=WebMCP'],
   });
   try {
-    await step('the radio selector reaches Web Serial before a server answers',
+    await step('the list of types reaches Web Serial on a phone before a server answers',
       () => firstClick(browser, true));
-    await step('the Czech Flipper pane reaches Web Serial before a server answers',
+    await step('the Czech list of types reaches Web Serial before a server answers',
       () => firstClick(browser, false));
-    await step('the USB shortcut focuses the explanation when neither API is available',
+    await step('without USB and serial ports every type still says how it can be connected',
       () => unavailable(browser));
     await step('a Flipper recovers while the same radio keeps playing', () => recovery(browser));
   } finally {
