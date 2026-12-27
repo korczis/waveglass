@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios, add, press, row, arrives, MEETING, APART } = require('./panes.cjs');
+const { chooseBand, pane, radios, add, kind, press, row, arrives, MEETING, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -48,8 +48,9 @@ function serve(args, env = {}) {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const [attic, shut] = await Promise.all([
+  const [attic, barn, shut] = await Promise.all([
     serve(['--page', PAGE, '--origins', SITE], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' }),
+    serve(['--origins', SITE], { WAVEGLASS_STATION: 'Barn' }),
     serve([], { WAVEGLASS_STATION: 'Shut' })]);
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
@@ -554,6 +555,81 @@ function serve(args, env = {}) {
     await page.waitForFunction((was) => window.__sdr.params.lna !== was, before.lna, { timeout: 20000 });
     const lna = before.lna === 8 ? 16 : 8;
     assert.deepEqual(await params(attic), { ...before, lna, gains: { ...before.gains, lna } }, 'and nothing else is changed');
+  });
+
+  await step('what was set for a radio at one address, its bias tee too, is not sent to the next one', async () => {
+    // what is sent is kept here and answered with the tuning as it was: the simulated radios have no such switch
+    const sent = [];
+    const tunes = async (route) => {
+      const { origin } = new URL(route.request().url());
+      sent.push([origin, JSON.parse(route.request().postData())]);
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: await params(origin) });
+    };
+    await page.route('**/api/tune', tunes);
+    const stands = () => page.evaluate(() => ['add-radio-address', 'add-start-rate', 'add-tuner', 'add-biastee'].map((id) => { const e = document.getElementById(id); return e.type === 'checkbox' ? e.checked : e.value; }));
+    const write = async (address) => {
+      await kind(page, 'rtlsdr', 'address');
+      await page.fill('#add-radio-address', address);
+      await page.selectOption('#add-start-rate', '1200000');
+      await page.fill('#add-tuner-number', '10');
+      await page.click('label:has(#add-biastee)');
+      assert.deepEqual(await stands(), [address, '1200000', '10', true]);
+    };
+    const reaches = async (n) => { for (let i = 0; i < 100 && sent.length < n; i += 1) await page.waitForTimeout(50); };
+    // it does not answer: what was written stays, and no voltage waits in it
+    await write(shut);
+    await page.click('#add-connect');
+    await said(/^a server answers, but lets no page of this site in/);
+    await page.waitForFunction(() => !document.getElementById('add-connect').disabled);
+    assert.deepEqual(await stands(), [shut, '1200000', '10', false]);
+    // another address is another radio
+    await page.fill('#add-radio-address', attic);
+    await page.press('#add-radio-address', 'Tab');
+    assert.deepEqual(await stands(), [attic, '2400000', '30', false]);
+    await write(attic);
+    await page.click('#add-connect');
+    await name('Attic');
+    await reaches(1);
+    assert.deepEqual(sent, [[attic, { rate: 1200000, gains: { tuner: 10 }, switches: { biastee: true } }]]);
+    await gone();
+    await kind(page, 'rtlsdr', 'address');
+    assert.deepEqual(await stands(), ['', '2400000', '30', false]);
+    await page.fill('#add-radio-address', barn);
+    await page.fill('#add-tuner-number', '20');
+    await page.click('#add-connect');
+    await name('Barn');
+    await reaches(2);
+    await page.waitForTimeout(300);
+    assert.deepEqual(sent.slice(1), [[barn, { gains: { tuner: 20 } }]], 'no switch, and no rate');
+    await gone();
+    await page.unroute('**/api/tune', tunes);
+  });
+
+  await step('a HackRF on USB is added at a rate that does not reach the station, and is not set twice', async () => {
+    await page.goto(APP); // an earlier step holds this page's device
+    await frames();
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 99.2 }));
+    assert.deepEqual(await page.evaluate(() => [window.__sdr.params.freq, window.__sdr.params.listen]), [98e6, 99.2e6]);
+    await kind(page, 'hackrf', 'usb');
+    await page.selectOption('#add-start-rate', '2000000');
+    await page.click('#add-connect');
+    await name('HackRF').catch(async () => { throw new Error(await page.textContent('#add-state')); });
+    await page.waitForFunction(() => window.__sdr.src.usb && window.__sdr.params.rate === 2e6);
+    assert.deepEqual(await page.evaluate(() => { const { radio } = window.__fakeHackrf; return [radio.mode, radio.rate, radio.freq, window.__sdr.params.listen]; }), [1, 2e6, 98e6, 0]);
+    // the only one is on: what is written for it is not taken for set
+    const lna = await page.evaluate(() => window.__fakeHackrf.radio.lna);
+    await kind(page, 'hackrf', 'usb');
+    await page.fill('#add-lna-number', lna === 8 ? '16' : '8');
+    await page.press('#add-lna-number', 'Tab');
+    await page.click('#add-connect');
+    await said(/^HackRF is in use already, and nothing was set: /);
+    assert.deepEqual([await page.isVisible('#radio-panel'), await page.inputValue('#add-lna'), await page.evaluate(() => window.__fakeHackrf.radio.lna)], [true, lna === 8 ? '16' : '8', lna]);
+    await press(page, 'hackrf', 'disconnect');
+    await name('Simulated radio');
+    await page.keyboard.press('Escape');
   });
 
   /** Every tuning the page sends to the radio in the attic from now on, until `all()` is asked for. */

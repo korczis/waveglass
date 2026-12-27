@@ -2420,6 +2420,7 @@
   "Could not open the USB port ({1}). Close other tabs using the Flipper and qFlipper, reconnect the cable or choose the port again.": "Port USB se nepodařilo otevřít ({1}). Zavřete ostatní karty, které používají Flipper, a qFlipper, znovu zapojte kabel nebo vyberte port znovu.",
   "serial port": "sériový port",
   "choose the device in the browser's window…": "vyberte zařízení v okně prohlížeče…",
+  "{1} is in use already, and nothing was set: set it in the pane Device, or disconnect it first": "{1} už se používá a nic se nenastavilo: nastavte ho v panelu Zařízení, nebo ho nejdřív odpojte",
   "no device chosen: plug it in by a data cable, and choose it in the browser's window": "žádné zařízení nevybráno: připojte ho datovým kabelem a vyberte ho v okně prohlížeče",
   "this page may not ask for it: the browser or its administrator forbids it": "tato stránka se na něj nesmí ptát: zakazuje to prohlížeč nebo jeho správce",
   "{1} was unplugged": "zařízení {1} bylo odpojeno",

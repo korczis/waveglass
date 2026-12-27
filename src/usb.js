@@ -134,8 +134,10 @@
     };
     const radio = await open(device);
     // it starts where the page was; the front end of another radio stays with that one
-    const kept = Object.fromEntries(Object.entries(start).filter(([k]) => (k in demo.DEFAULTS && !(k in none)) || ['gains', 'switches'].includes(k)));
-    const first = allowed({ ...demo.DEFAULTS, ...none, ...begins }, { ...kept, rate, freq });
+    const { listen = 0, ...rest } = start;
+    const kept = Object.fromEntries(Object.entries(rest).filter(([k]) => (k in demo.DEFAULTS && !(k in none)) || ['gains', 'switches'].includes(k)));
+    // nobody asked for the station anew: one that this rate or centre does not reach is let go, not refused
+    const first = allowed({ ...demo.DEFAULTS, ...none, ...begins, listen }, { ...kept, rate, freq });
     const pick = window.WaveglassProfiles.chosen(all);
     const at = (p) => ({ rate: p.rate, offset: p.listen ? p.listen - p.freq : 0 });
     // a receiver this page does not know, or knows otherwise, stays with the radio it was on

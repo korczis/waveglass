@@ -367,6 +367,18 @@ test('a type is added with what was set: the one device at rest without a questi
   await b.act('wave-2', 'forget');
   assert.deepEqual(b.said.at(-1), ['kept', true]);
 });
+test('a type whose only device is in use already: it is said that nothing was set, and nothing is opened anew', async () => {
+  const b = bench();
+  b.usb.allowed.push(b.handle());
+  await b.local.refresh();
+  assert.equal(await b.local.add('wave', 'usb', { rate: 1 }), '');
+  [b.usb.next] = b.usb.allowed;
+  for (const id of ['wave', 'twin']) assert.equal(await b.local.add(id, 'usb', { rate: 2 }), 'Invented receiver is in use already, and nothing was set: set it in the pane Device, or disconnect it first');
+  assert.deepEqual([b.log.filter((l) => l === 'open wave').length, b.knobs.given.settings, b.row('wave-1').word, b.kinds.get()], [1, { rate: 1 }, 'in use', { 'usb:1:2': 'wave' }]);
+  await b.act('wave-1', 'disconnect');
+  assert.equal(await b.local.add('wave', 'usb', { rate: 2 }), '');
+  assert.deepEqual(b.knobs.given.settings, { rate: 2 });
+});
 test('what the browser no longer allows is asked for again', async () => {
   const b = bench();
   b.usb.allowed.push(b.handle());
