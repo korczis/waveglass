@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
-use spectrum_core::interference::{rasters, Band, Interference, Row, Sight};
+use spectrum_core::interference::{Band, Interference, Row, Sight};
 use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
@@ -500,7 +500,7 @@ impl<'a> Work<'a> {
             let near: Vec<Value> = stations.within(t.freq - half, t.freq + half).iter().map(shown).collect();
             (near, {
                 let (step, occupied) = lock(&i.profiles).profile(&t.plan.profile).map_or((0, 0), |p| (p.presentation.step, i64::from(p.presentation.occupied)));
-                let sight = Sight { freq: t.freq, rate: i64::from(t.rate), fft: t.fft, db: &seen.db, floor: seen.floor, rasters: &rasters(&BANDS, t.freq, i64::from(t.rate), step), occupied };
+                let sight = Sight { freq: t.freq, rate: i64::from(t.rate), fft: t.fft, db: &seen.db, floor: seen.floor, bands: &BANDS, step, occupied };
                 // a peak stands for a line within two bins, for a station by name as anywhere else
                 let bin = i64::from(t.rate) / seen.db.len() as i64;
                 self.lines.see(&sight, seen.peaks.iter().map(|p| (p.hz, p.db)), |hz| {

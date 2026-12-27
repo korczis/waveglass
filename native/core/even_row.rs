@@ -5,6 +5,8 @@
 
 pub const LINES: usize = 5;
 const FAR: i64 = 20;
+const CLOSE: i64 = 9;
+const CLOSE_LINES: usize = 7;
 const FULL: (i64, i64) = (4, 5);
 /// Looks before a line counts as steady.
 pub const READINGS: u32 = 50;
@@ -45,7 +47,7 @@ fn on_raster(r: i64, tol: i64, xs: &[i64]) -> bool {
 }
 /// Whether `xs`, lowest first, are a row: enough lines, few places empty, and no raster.
 pub fn is_row(d: i64, tol: i64, rasters: &[i64], xs: &[i64]) -> bool {
-    if xs.len() < LINES {
+    if xs.len() < if d >= FAR * tol { LINES } else { CLOSE_LINES } {
         return false;
     }
     full(d, tol, xs) && !rasters.iter().any(|r| on_raster(*r, tol, xs))
@@ -62,8 +64,12 @@ fn through(from: i64, d: i64, xs: &[i64]) -> (i64, i64) {
 pub fn find(xs: &[i64], tol: i64, rasters: &[i64]) -> Option<(i64, Vec<i64>)> {
     let mut best: Option<(i64, Vec<i64>)> = None;
     for (i, a) in xs.iter().enumerate() {
-        for b in &xs[i + 1..] {
-            for m in 1..=(b - a) / (FAR * tol) {
+        for (j, b) in xs.iter().enumerate().skip(i + 1) {
+            for m in 1..=(b - a) / (CLOSE * tol) {
+                // a close row is searched from its two ends only, with enough lines between them
+                if b - a < FAR * tol * m && FULL.0 * (m + 1) > FULL.1 * (j - i + 1) as i64 {
+                    break;
+                }
                 let d = ((b - a) as f64 / m as f64).round() as i64;
                 let most = best.as_ref().map_or(0, |(_, at)| at.len());
                 // both ends may be off: the line through all is not
@@ -142,8 +148,8 @@ impl Track {
 pub struct Found {
     pub spacing: i64,
     pub at: Vec<i64>,
-    /// It may stand on a raster too fine for this display to tell, so it may as well be channels.
-    pub blurred: bool,
+    /// The rasters too fine for this display to tell on which it may stand; whether channels are there is not known here.
+    pub fine: Vec<i64>,
 }
 /// The lines of one tuning, look by look; a new tuning needs a new one.
 #[derive(Default)]
@@ -182,8 +188,8 @@ impl Lines {
         let mut rows = vec![];
         while let Some((spacing, at)) = find(&xs, tol, &clear) {
             xs.retain(|x| !at.contains(x));
-            let blurred = fine.iter().any(|r| on_raster(*r, tol, &at));
-            rows.push(Found { spacing, at, blurred });
+            let fine = fine.iter().copied().filter(|r| on_raster(*r, tol, &at)).collect();
+            rows.push(Found { spacing, at, fine });
         }
         rows
     }

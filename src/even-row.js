@@ -7,8 +7,8 @@
 //   const lines = WaveglassEvenRow.lines()    follows the lines of one tuning
 //   lines.look(frame)     one look: { freq, rate, fft, bins, db, floor, peaks: [{ hz, db }] }
 //   lines.rows(frame, { rasters, anyWidth, skip })   every row of its steady lines. anyWidth: wide ones too;
-//                         skip(hz): a line to leave out. `blurred`: the row may stand on one of the rasters that
-//                         is too fine for this display to tell, so it may as well be channels
+//                         skip(hz): a line to leave out. `fine`: the rasters too fine for this display to
+//                         tell on which the row may stand; whether channels are there is not known here
 //   lines.settled()       whether it has looked long enough for a line to count as steady
 //   WaveglassEvenRow.bareBins(frame)   the bins of the display a bare line may fill
 //
@@ -18,7 +18,9 @@
 // and that a raster is never a row.
 (function (g) {
   const LINES = 5;        // of a row, at least
-  const FAR = 20;         // a spacing is at least so many times OFF_BINS, or any lines would fit it
+  const FAR = 20;         // a spacing of so many tolerances and more: strangers seldom fit it
+  const CLOSE = 9;        // the closest that is searched; between the two a fifth of all places fits by chance, so
+  const CLOSE_LINES = 7;  // a row needs more lines there: random ones made rows of five and six, none of seven
   const FULL = [4, 5];    // the share of a row's places that must be taken
   const READINGS = 50;    // looks before a line counts as steady: five seconds of the display
   const ALWAYS = 0.95;    // of the looks a line stood in
@@ -51,7 +53,7 @@
   }
   /** Whether `xs`, lowest first, are a row: enough lines, few places empty, and no raster. */
   function isRow(d, tol, rasters, xs) {
-    if (xs.length < LINES) return false;
+    if (xs.length < (d >= FAR * tol ? LINES : CLOSE_LINES)) return false;
     return full(d, tol, xs) && !rasters.some((r) => onRaster(r, tol, xs));
   }
 
@@ -68,7 +70,9 @@
     let best = null;
     for (let i = 0; i < xs.length; i++) {
       for (let j = i + 1; j < xs.length; j++) {
-        for (let m = 1; (xs[j] - xs[i]) / m >= FAR * tol; m++) {
+        for (let m = 1; (xs[j] - xs[i]) / m >= CLOSE * tol; m++) {
+          // a close row is searched from its two ends only, with enough lines between them
+          if ((xs[j] - xs[i]) / m < FAR * tol && FULL[0] * (m + 1) > FULL[1] * (j - i + 1)) break;
           let row = { from: xs[i], d: Math.round((xs[j] - xs[i]) / m) };
           let near = 0; // both ends may be off: the line through all is not
           for (const x of xs) if (off(row.from, row.d, x) <= 2 * tol) near += 1;
@@ -135,7 +139,7 @@
       const all = [];
       for (let row = find(xs, tol, clear); row; row = find(xs, tol, clear)) {
         const { at } = row;
-        all.push({ ...row, blurred: fine.some((r) => onRaster(r, tol, at)) });
+        all.push({ ...row, fine: fine.filter((r) => onRaster(r, tol, at)) });
         xs = xs.filter((x) => !at.includes(x));
       }
       return all;

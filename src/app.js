@@ -1337,6 +1337,7 @@
   // Lines that look like interference, by their even row (src/interference.js). A signal is judged where its
   // peak stands, not at the channel step its row is named by.
   const lines = window.WaveglassInterference.create();
+  const RASTERS = window.WaveglassInterference.plan(BANDS);
   function lineAt(hz) {
     const signal = state.last && state.signals.find((s) => s.hz === hz);
     return lines.at(signal ? signal.at : hz, signal ? (2 * state.last.rate) / state.last.bins : state.step / 2);
@@ -1462,7 +1463,7 @@
     if (settling) return;
     state.signals = air.signals(frame, { step: state.step, occupied: profile().presentation.occupied });
     const { step, occupied } = profile().presentation;
-    lines.read(frame, { rasters: window.WaveglassInterference.rasters(BANDS, frame, step), occupied, named: (hz) => !!(air.at(hz) || {}).name });
+    lines.read(frame, { bands: RASTERS, step, occupied, named: (hz) => !!(air.at(hz) || {}).name });
     if (state.words) paintLines();
     settleView(frame);
     render(frame, false);

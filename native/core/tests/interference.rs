@@ -7,30 +7,29 @@ fn cases() -> Value { serde_json::from_str(include_str!("../../../test/interfere
 fn n(v: &Value) -> i64 { v.as_f64().expect("a number") as i64 }
 fn list(v: &Value) -> Vec<i64> { v.as_array().expect("a list").iter().map(n).collect() }
 
-/// The rasters of a case; how the bands' own record is read is the engine's (native/radio/engine.rs).
-fn on(c: &Value) -> Vec<i64> {
+/// The bands of a case; how the bands' own record is read is the engine's (native/radio/engine.rs).
+fn bands(c: &Value) -> Vec<Band> {
     let hz = |v: &Value| (v.as_f64().expect("MHz") * 1e6).round() as i64;
-    let bands: Vec<Band> = c["bands"].as_array().into_iter().flatten().map(|b| {
+    c["bands"].as_array().into_iter().flatten().map(|b| {
         let mut edges: Vec<i64> = b["parts"].as_array().unwrap().iter().flat_map(|p| [hz(&p["from"]), hz(&p["to"])]).chain(b["plan"].as_array().unwrap().iter().map(|p| hz(&p["mhz"]))).collect();
         if edges.is_empty() { edges.push(hz(&b["mhz"])); }
         Band { step: n(&b["step"]), from: *edges.iter().min().unwrap(), to: *edges.iter().max().unwrap() }
-    }).collect();
-    rasters(&bands, n(&c["freq"]), n(&c["rate"]), n(&c["step"]))
+    }).collect()
 }
 #[test]
 fn a_view_has_the_rasters_of_its_bands() {
-    for c in cases()["rasters"].as_array().unwrap() { assert_eq!(on(c), list(&c["rasters"]), "{}", c["what"]); }
+    for c in cases()["rasters"].as_array().unwrap() { assert_eq!(rasters(&bands(c), n(&c["freq"]), n(&c["rate"]), n(&c["step"])), list(&c["rasters"]), "{}", c["what"]); }
 }
 /// `looks` at the air of a case, as test/interference.test.mjs draws it.
 fn watch(c: &Value, seen: &mut Interference) {
-    let named = list(&c["named"]);
+    let (named, plan) = (list(&c["named"]), bands(c));
     for t in 1..=n(&c["looks"]) {
         let mut db = vec![-60.0f32; 1024];
         let there: Vec<Vec<i64>> = c["lines"].as_array().unwrap().iter().map(list).filter(|l| l[3] == 0 || t % l[3] != 0).collect();
         for l in &there { db[(l[0] - l[2]).max(0) as usize..=(l[0] + l[2]).min(1023) as usize].fill(l[1] as f32 - 60.0); }
         let (freq, rate) = (n(&c["freq"]), n(&c["rate"]));
         let peaks = there.iter().map(|l| ((freq - rate / 2) as f64 + (l[0] as f64 + 0.5) * rate as f64 / 1024.0, l[1] as f32 - 60.0));
-        seen.see(&Sight { freq, rate, fft: n(&c["fft"]) as usize, db: &db, floor: -60.0, rasters: &on(c), occupied: n(&c["occupied"]) }, peaks, |hz| named.iter().any(|x| (x - hz).abs() < 5_000));
+        seen.see(&Sight { freq, rate, fft: n(&c["fft"]) as usize, db: &db, floor: -60.0, bands: &plan, step: n(&c["step"]), occupied: n(&c["occupied"]) }, peaks, |hz| named.iter().any(|x| (x - hz).abs() < 5_000));
     }
 }
 #[test]

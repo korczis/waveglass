@@ -2,7 +2,7 @@
 //! same numbers and the same answers (test/interference-cases.json, read by the tests of both). A rule of the
 //! receiver, what a list may call a station, and not signal processing: measuring the lines and finding the row is
 //! even_row.rs. The reasons for each number stand in src/interference.js.
-use crate::even_row::{bare_bins, Lines, Spectrum};
+use crate::even_row::{bare_bins, Found, Lines, Spectrum};
 
 const SHOWS: usize = 2;
 const RASTERS: [i64; 3] = [12_500, 25_000, 100_000];
@@ -26,6 +26,13 @@ pub fn rasters(bands: &[Band], freq: i64, rate: i64, step: i64) -> Vec<i64> {
     }
     all
 }
+/// Whether a row may be channels the display is too coarse to show. In a band only the band's own raster counts; where
+/// no band is known, nor what is sent there, the usual ones do.
+fn maybe_channels(bands: &[Band], row: &Found) -> bool {
+    let own: Vec<i64> = bands.iter().filter(|b| row.at.iter().any(|x| (b.from..=b.to).contains(x))).map(|b| b.step).collect();
+    let count = if own.is_empty() { &RASTERS[..] } else { &own };
+    row.fine.iter().any(|r| count.contains(r))
+}
 /// One spectrum and what is received there.
 #[derive(Clone, Copy)]
 pub struct Sight<'a> {
@@ -35,8 +42,9 @@ pub struct Sight<'a> {
     pub fft: usize,
     pub db: &'a [f32],
     pub floor: f32,
-    /// The channel rasters there (`rasters`), and how wide a signal is on the air, Hz.
-    pub rasters: &'a [i64],
+    /// The bands there are, the receiver's own step and how wide a signal is on the air, Hz.
+    pub bands: &'a [Band],
+    pub step: i64,
     pub occupied: i64,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -64,8 +72,7 @@ impl Row {
 /// What is known of the lines of one tuning.
 #[derive(Default)]
 pub struct Interference {
-    place: (i64, i64, usize, usize, i64),
-    rasters: Vec<i64>,
+    place: (i64, i64, usize, usize, i64, i64),
     lines: Lines,
     looks: u32,
     found: Vec<Row>,
@@ -73,9 +80,9 @@ pub struct Interference {
 impl Interference {
     /// Takes one look; `peaks` are its peaks, Hz and dBFS, and `named` says that a known station is there.
     pub fn see(&mut self, s: &Sight, peaks: impl IntoIterator<Item = (f64, f32)>, named: impl Fn(i64) -> bool) {
-        let place = (s.freq, s.rate, s.fft, s.db.len(), s.occupied);
-        if place != self.place || s.rasters != self.rasters {
-            *self = Self { place, rasters: s.rasters.to_vec(), ..Self::default() };
+        let place = (s.freq, s.rate, s.fft, s.db.len(), s.step, s.occupied);
+        if place != self.place {
+            *self = Self { place, ..Self::default() };
         }
         let look = Spectrum { freq: s.freq, rate: s.rate, fft: s.fft, db: s.db, floor: s.floor };
         self.lines.look(&look, peaks);
@@ -83,8 +90,8 @@ impl Interference {
         if self.looks % EVERY == 0 {
             let bin = s.rate as f64 / s.db.len() as f64;
             let coarse = (s.occupied as f64) < (bare_bins(s.db.len(), s.fft) + SHOWS) as f64 * bin;
-            let rows = self.lines.rows(&look, s.rasters, coarse, named);
-            self.found = rows.into_iter().map(|r| Row { spacing: r.spacing, coarse: coarse || r.blurred, at: r.at, bin }).collect();
+            let rows = self.lines.rows(&look, &rasters(s.bands, s.freq, s.rate, s.step), coarse, named);
+            self.found = rows.into_iter().map(|r| Row { spacing: r.spacing, coarse: coarse || maybe_channels(s.bands, &r), at: r.at, bin }).collect();
         }
     }
     /// Every row, or None while it has not looked long enough to say.

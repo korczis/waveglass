@@ -3653,6 +3653,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => /on air now, 8 of them look like interference/.test(document.getElementById('now-playing').innerText), null, { timeout: 30000 });
       await open('&sr=2&listen=97.6', 'f=98.100&m=wfm');
       await page.waitForFunction(() => /^Looks like interference: one of 8 steady lines/.test(document.getElementById('rds-rt').textContent), null, { timeout: 30000 });
+      // and at the span the page opens with, where a bin is wider than the usual rasters: the band's own is 100 kHz
+      await open('&sr=8&listen=97.6', 'f=98.100&m=wfm');
+      await note.filter({ hasText: /^8 lines look like interference: steady, 14\d(\.\d)? kHz apart, without modulation\.$/ }).waitFor({ timeout: 30000 });
       // in Czech
       await (MODE === 'demo' ? open('&sr=2&listen=145.0300', undefined, URL.replace(/app\/$/, 'cs/app/')) : open('&sr=2&listen=145.0300&lang=cs'));
       await note.filter({ hasText: /^8 čar vypadá jako rušení: stálé, po 140,6 kHz, bez modulace\.$/ }).waitFor({ timeout: 30000 });
