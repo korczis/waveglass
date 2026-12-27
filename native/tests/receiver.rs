@@ -172,7 +172,7 @@ fn every_block_builds_at_the_ends_of_its_contract() {
         assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32, voice: Voice::default() }).is_ok());
     }
     let most = |name: &str| range(name).1 as u32;
-    let voices = Voice { squelch: most("squelch"), afc: most("afc"), ctcss: true };
+    let voices = Voice { squelch: most("squelch"), hang: most("hang"), afc: most("afc"), ctcss: true };
     assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice: voices }).is_ok());
     assert!(Receiver::new(2_000_000, 0.0, How::AmVoice { width: 10_000, voice: voices }).is_ok());
     let look: Request = serde_json::from_value(serde_json::json!({ "profile": "waveglass.profile.analysis.spectrum", "rate": 2_000_000, "target": "native" })).unwrap();
@@ -193,7 +193,8 @@ fn the_shipped_profiles_sound_as_the_modes_did() {
             _ => AmReceiver::new(2_000_000, 300e3, 10e3).map(|mut r| r.process(&iq, &mut old)),
         }.unwrap();
         let mut how = how(&Registry::shipped(), mode);
-        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { voice.squelch = 0; }
+        // the modes had neither a squelch nor an AFC: what is left without them is their sound
+        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { (voice.squelch, voice.afc) = (0, 0); }
         Receiver::new(2_000_000, 300e3, how).unwrap().process(&iq, &mut new);
         assert!(!old.is_empty() && old == new, "{mode}: not one sample differs");
     }
@@ -227,7 +228,7 @@ fn a_profile_that_no_build_knew_is_received() {
         "parameters": { "width": { "min": 4000, "max": 10000, "default": 6000 }, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 30000 } });
     let all = Registry::new("test", vec![waveglass_profile::Package { origin: "test".into(), file: "narrow".into(), record: Ok(package) }]).unwrap();
     let narrow = how(&all, "local.profile.analog.fm.voice-narrow");
-    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { ctcss: true, ..Voice::default() } });
+    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { hang: 250, ctcss: true, ..Voice::default() } });
     // 1 kHz at 1.25 kHz of deviation is half of the narrow profile's scale and a quarter of the shipped one's
     let sent: Vec<C32> = (0..1_000_000).map(|n| {
         let t = f64::from(n) / 2e6;
@@ -268,7 +269,7 @@ fn a_sideband_is_heard_and_the_other_one_is_not() {
         };
         let ((own, tone, level), (other, _, beside)) = (heard(side), heard(-side));
         assert!(own > 0.05 && tone > 0.95 && level > beside + 30.0, "{mode}: {own} {tone} {level} {beside}");
-        assert!(other < own, "{mode}: {other} of {own}");
+        assert!(other < own * 0.01, "{mode}: the other side is heard {:.1} dB below its own", 20.0 * (own / other).log10());
         let mut r = Receiver::new(2_000_000, 300_000.0, how(&Registry::shipped(), mode)).unwrap();
         assert!(r.set_width(9_000).err().unwrap().starts_with(&format!("the {mode} receiver refused a width of 9000 Hz")));
     }

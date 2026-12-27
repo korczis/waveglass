@@ -241,6 +241,31 @@ await check('the real vendored audit in Chrome refuses a planted regression (a p
   assert.equal(json.checks.find((c) => c.id === 'seo.h1').status, 'PASS');
 });
 
+await check('an outage of the rendezvous is no error of a page, and every other console error is one', async () => {
+  const chrome = process.env.CHROME || { darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }[process.platform]
+    || '/usr/bin/google-chrome';
+  const { rendezvous } = JSON.parse(readFileSync(join(ROOT, 'server/remote.json'), 'utf8'));
+  const root = siteRoot([]);
+  symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
+  // a browser that finds neither the rendezvous nor any other host but this one
+  const cut = join(root, 'chrome');
+  writeFileSync(cut, `#!/bin/sh\nexec "${chrome}" --host-resolver-rules='MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' "$@"\n`, { mode: 0o755 });
+  const errors = (script) => {
+    writeFileSync(join(root, 'dist/index.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>A page</title></head><body><h1>A page</h1><script>${script}</script></body></html>`);
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts/site-audit.mjs'), '--root', root, '--chrome', cut,
+      '--out', join(root, 'out/gate')], { encoding: 'utf8', env: { ...process.env, SURFACE_BASE: '' } });
+    const found = JSON.parse(readFileSync(join(root, 'out/gate.json'), 'utf8')).checks.find((c) => c.id === 'runtime.console');
+    return [found.status, r.stderr.split('\n').filter((l) => l.includes('runtime.console')).length, (found.evidence || []).join(' ')];
+  };
+  const asks = `fetch('${rendezvous}/radios?').then((r) => r.json()).then((l) => { if (l.radios.length) throw new Error('somebody waits'); });`;
+  assert.deepEqual(errors(asks), ['PASS', 0, '']);
+  const [status, refused, said] = errors(`${asks} fetch('https://elsewhere.example/radios').catch(() => {}); console.error('planted');`);
+  assert.equal(status, 'FAIL');
+  assert.equal(refused, 2);
+  assert.match(said, /planted/);
+  assert.match(said, /ERR_NAME_NOT_RESOLVED/);
+});
+
 // ---------------------------------------------------------------------------------------------
 // The vendored audit
 
@@ -354,7 +379,7 @@ await check('gates.yaml declares the surface gates, their stages and classes, an
   assert.match(test, /node scripts\/markdown\.mjs/);
   assert.match(test, /node test\/surface-gates\.test\.mjs/);
   assert.match(verify, /node scripts\/site-audit\.mjs --url "https:\/\//);
-  assert.match(ci.slice(ci.indexOf('\n  deploy:\n'), ci.indexOf('\n  verify:\n')), /needs: \[rust, test, coverage\]/);
+  assert.match(ci.slice(ci.indexOf('\n  deploy:\n'), ci.indexOf('\n  verify:\n')), /needs: \[.*\btest\b.*\bpages\b.*\bcoverage\b.*\]/);
   for (const h of ['pre-commit', 'pre-push']) {
     assert.match(readFileSync(join(ROOT, '.githooks', h), 'utf8'), new RegExp(`scripts/surface-hook\\.mjs" ${h}`));
   }

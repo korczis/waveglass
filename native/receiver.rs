@@ -94,7 +94,7 @@ impl How {
     /// The receiver among a plan's blocks; none where nothing is demodulated.
     pub fn of(plan: &Plan) -> Option<Self> {
         let n = |name| plan.number(name).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
-        let voice = Voice { squelch: n("squelch"), afc: n("afc"), ctcss: plan.on("ctcss") };
+        let voice = Voice { squelch: n("squelch"), hang: n("hang"), afc: n("afc"), ctcss: plan.on("ctcss") };
         plan.nodes.iter().find_map(|s| match s.block.as_str() {
             "waveglass.block.receiver.fm-broadcast" => Some(Self::Broadcast { width: n("width"), deemphasis_us: n("deemph"), blend: plan.on("blend"), stereo: plan.on("stereo") }),
             "waveglass.block.receiver.fm-voice" => Some(Self::FmVoice { width: n("width"), deviation: n("deviation"), audio_cut: n("audio_cut"), voice }),
@@ -194,16 +194,16 @@ impl Receiver {
             }
         };
         let mut made = Self { how, chain, said: Said::default() };
-        made.speak(how)?;
+        made.speak(None, how)?;
         Ok(made)
     }
     fn speaks(&mut self) -> Option<&mut dyn Speaks> {
         match &mut self.chain { Chain::Nfm(r) => Some(&mut **r), Chain::Am(r) => Some(&mut **r), Chain::Wfm(_) | Chain::Live(_) => None }
     }
-    /// The voice settings of `how` from now on.
-    fn speak(&mut self, how: How) -> Result<(), String> {
+    /// The voice settings of `how` from now on, after `was`.
+    fn speak(&mut self, was: Option<Voice>, how: How) -> Result<(), String> {
         let (Some(v), Some(r)) = (how.voice(), self.speaks()) else { return Ok(()) };
-        if !r.set(v) {
+        if !r.set(was, v) {
             return Err(format!("the {} receiver refused {v:?}", how.name()));
         }
         self.how = match how { How::FmVoice { deviation, audio_cut, .. } => How::FmVoice { width: self.how.width(), deviation, audio_cut, voice: v }, _ => How::AmVoice { width: self.how.width(), voice: v } };
@@ -214,7 +214,8 @@ impl Receiver {
         if self.width() != how.width() {
             self.set_width(how.width())?;
         }
-        if self.how.voice() == how.voice() { Ok(()) } else { self.speak(how) }
+        let was = self.how.voice();
+        if was == how.voice() { Ok(()) } else { self.speak(was, how) }
     }
     /// What a voice receiver said after its last block; none for the others.
     pub fn said(&self) -> Option<&Said> {
@@ -275,7 +276,7 @@ impl Receiver {
     /// // a voice of 440 Hz, 800 Hz beside the channel's middle
     /// let sound = tones(&[440.0], 0.5, 400_000.0, 200_000);
     /// let iq = fm(&sound, 400_000.0, 800.0, 2_500.0, -20.0);
-    /// let how = How::FmVoice { width: 12_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { squelch: 6, afc: 2_500, ctcss: true } };
+    /// let how = How::FmVoice { width: 12_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { squelch: 6, hang: 250, afc: 2_500, ctcss: true } };
     /// let mut radio = Receiver::new(400_000, 0.0, how).unwrap();
     /// let mut audio = Vec::new();
     /// for block in iq.chunks(8_000) {

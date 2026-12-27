@@ -150,24 +150,35 @@ function factory(root) {
   const OPENS = 6; // dB, algoglyph's usual rule: what reads the noise where the squelch itself is off
   const CLOSES = 0.7;
   const FOLLOWS_S = 0.2;
+  const NEIGHBOUR_HZ = 4500; // a carrier read farther off is a neighbour's, not one that is off its frequency
   class Voice extends Receiver {
-    setVoice({ squelch = 0, afc = 0, ctcss = false }) {
-      const now = JSON.stringify([squelch, afc, !!ctcss]);
+    setVoice({ squelch = 0, hang = 0, afc = 0, ctcss = false }) {
+      const now = JSON.stringify([squelch, hang, afc, !!ctcss]);
       if (now === this.voice) return;
       const x = this.x;
       this.open = squelch || OPENS;
       const reads = squelch || afc;
-      const fits = x.ag_dsp_squelch(this.h, ...(reads ? [this.open, CLOSES * this.open, 0.25] : [0, 0, 0])) && x.ag_dsp_afc(this.h, afc, afc ? FOLLOWS_S : 0);
+      const gate = reads ? [this.open, CLOSES * this.open, hang / 1000] : [0, 0, 0];
+      // a squelch and a reader of tones made anew start from nothing, a hole in the voice: only where theirs changed
+      const fits = (String(gate) === this.gate || x.ag_dsp_squelch(this.h, ...gate)) && this.reach(afc);
       if (!fits) throw new Error(`the receiver refused a squelch of ${squelch} dB or a reach of ${afc} Hz`);
       if (!afc) x.ag_dsp_correct(this.h, 0);
-      if (reads && !squelch) x.ag_dsp_squelch_force(this.h, 2);
-      x.ag_dsp_ctcss(this.h, ctcss ? 1 : 0);
-      Object.assign(this, { voice: now, squelch, afc, moved: x.ag_dsp_correction(this.h) });
+      x.ag_dsp_squelch_force(this.h, squelch ? 0 : 2);
+      if (!!ctcss !== this.ctcss) x.ag_dsp_ctcss(this.h, ctcss ? 1 : 0);
+      Object.assign(this, { voice: now, gate: String(gate), ctcss: !!ctcss, squelch, afc, moved: x.ag_dsp_correction(this.h) });
     }
+    /** Follow a carrier so far, Hz; 0: stay. */
+    reach(hz) { return this.x.ag_dsp_afc(this.h, hz, hz ? FOLLOWS_S : 0); }
     /** After a block: what was heard, and what the profile's rules make of it for the next one. */
     said(ask) {
       const x = this.x;
       const before = this.moved;
+      const offset = x.ag_dsp_offset(this.h);
+      if (this.afc) {
+        const ours = Math.abs(offset) <= NEIGHBOUR_HZ;
+        this.reach(ours ? this.afc : 0);
+        if (!ours) x.ag_dsp_correct(this.h, 0);
+      }
       const moved = x.ag_dsp_correction(this.h);
       const tone = x.ag_dsp_ctcss_hz(this.h);
       const noise = num(x.ag_dsp_squelch_noise(this.h));
@@ -175,13 +186,14 @@ function factory(root) {
       const said = { open: null, noise: noise === null ? null : tenth(noise), off: null, moved: Math.round(moved), tone: tone ? tenth(tone) : null, wrong: null };
       this.moved = moved;
       if (noise === null) return said;
-      const offset = x.ag_dsp_offset(this.h);
       const there = -noise >= CLOSES * this.open;
       if (there) said.off = Math.round(offset);
       if (this.squelch) {
         said.open = !!x.ag_dsp_squelch_open(this.h);
         const by = ask && ask('squelch', { open: said.open, noise_db: noise, level_db: this.level, tone_hz: tone, off_hz: offset - moved, open_db: this.open, close_db: CLOSES * this.open });
-        if (by) { x.ag_dsp_squelch_force(this.h, typeof by.value === 'boolean' ? (by.value ? 2 : 1) : 0); said.wrong = by.wrong || null; }
+        // without a rule it decides by itself again, also where a rule did before
+        x.ag_dsp_squelch_force(this.h, by && typeof by.value === 'boolean' ? (by.value ? 2 : 1) : 0);
+        said.wrong = (by && by.wrong) || null;
       }
       if (this.afc) {
         const by = ask && ask('afc', { usual: moved, before, off_hz: offset - moved, tone_hz: tone, heard: there });
@@ -234,7 +246,7 @@ function factory(root) {
 // transmitters (offset, level, tone, deviation, stereo, RDS, noise), made here and paced `lead`
 // seconds ahead of the Worker's clock as a radio's stream would be; or `url`, the server's
 // channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network; or `feed`, the
-// page's own radio (a HackRF over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
+// page's own radio (a receiver over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
 // `offset` Hz from its centre, posted by the page as it arrives. Each block is answered with its
 // audio (transferred) and the receiver's readings.
 function air(self) {
@@ -263,7 +275,7 @@ function air(self) {
   const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.how, p.rate, p.offset || 0); rx.width = p.how.values.width; };
   // a retune, another centre or another receiver builds it anew: no state, no RDS carried over; what
   // it can change as it runs does not
-  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, squelch, afc, ctcss, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
+  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, squelch, hang, afc, ctcss, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {

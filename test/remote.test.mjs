@@ -22,8 +22,9 @@ window.isSecureContext = true;
 Object.defineProperty(document.getElementById('remote'), 'offsetParent', { get: () => (looking ? document.body : null) });
 let looking = false;
 await import('../src/panels/kit.js');
-await import('../src/radios.js');
-window.WaveglassRadioRows = globalThis.WaveglassRadioRows;
+await import('../src/radios.js'); // the signal of a choice; the rows go to the list of devices, here to the test
+let way;
+window.WaveglassRadioRows = (told) => { way = { ...told, items: [] }; return (items) => { way.items = items; }; };
 await import('../src/audio.js');
 await import('../src/remote.js');
 
@@ -113,7 +114,6 @@ const TUNES = /^connected directly · 21 ms · you may tune it$/;
 
 /** The pane, over a page that keeps what it is told. */
 function pane({ config = CONFIG, wants = () => null, join = async () => {} } = {}) {
-  $('remote-list').replaceWith($('remote-list').cloneNode(false));
   const page = { sources: [], left: 0, changed: 0, danger: false, select: globalThis.WaveglassRadioChoice() };
   for (const id of ['btn-remote-leave', 'btn-remote-forget', 'remote-fit', 'remote-key-form', 'btn-remote-share']) $(id).replaceWith($(id).cloneNode(true)); // without the listeners of the pane before
   page.remotes = window.WaveglassRemotes({ $, config, say, word: (t) => t.toUpperCase(), heard: (t) => t, danger: (el, on) => { page.danger = on; }, wants, select: page.select,
@@ -155,7 +155,7 @@ test('the list is read while it is looked at, every 15 s, for what is tuned if s
   looking = true;
   await pass(1000);
   assert.deepEqual(world.lists, ['']);
-  assert.deepEqual([...$('remote-list').querySelectorAll('[data-about]')].map((e) => e.textContent), ['HACKRF · 1–6000 MHz · everyone listens', 'simulated · 24–1766 MHz · only with its key']);
+  assert.deepEqual(way.items.map((r) => r.about), ['HACKRF · 1–6000 MHz · everyone listens', 'simulated · 24–1766 MHz · only with its key']);
   assert.equal($('remote-none').classList.contains('hidden'), true);
   for (let i = 0; i < 15; i++) await pass(1000);
   assert.equal(world.lists.length, 1);
@@ -177,6 +177,18 @@ test('the list is read while it is looked at, every 15 s, for what is tuned if s
   for (let i = 0; i < 16; i++) await pass(1000);
   assert.equal(state(), '');
   assert.equal($('remote-none').classList.contains('hidden'), false);
+});
+test('the real radios this reader may hear are asked for once, by nobody\'s click, and no answer is no news', async () => {
+  world.listed = [RADIO, CELLAR, { ...CELLAR, id: 'shed', simulated: false }, { ...CELLAR, id: 'loft', simulated: false }];
+  localStorage.setItem('waveglass.remote-key.loft', KEY);
+  const p = pane();
+  assert.deepEqual((await run(p.waiting())).map((r) => r.id), ['attic', 'loft'], 'not a made-up one, nor one whose key is not here');
+  assert.equal(way.items.length, 4, 'and the list shows them all');
+  world.listed = [RADIO];
+  assert.deepEqual([(await run(p.waiting())).length, way.items.length], [1, 4], 'a list that is shown stays');
+  world.list = () => { throw new TypeError('away'); };
+  assert.deepEqual(await run(p.waiting()), []);
+  assert.deepEqual(await pane({ config: { stun: [] } }).waiting(), [], 'no meeting place');
 });
 test('a radio is reached without a key and listened to', async () => {
   const { p, s, pc } = await connected();
@@ -267,13 +279,13 @@ async function lent([link, own, inUse], { clicked = true, taken = true } = {}) {
   if (inUse) {
     world.key = name(inUse);
     assert.equal(await run(p.choose('cellar', name(inUse))), true);
-    await until(() => $('remote-list').children.length === 2);
+    await until(() => way.items.length === 2);
   }
   if (own) localStorage.setItem('waveglass.remote-key.attic', name(own));
   world.calls = [];
   const used = [link, own, clicked ? inUse : null].find((k) => k !== null) ?? null;
   world.key = taken ? name(used) : 'the radio has another one';
-  if (link === null && clicked && inUse) $('remote-list').querySelector('[data-remote="attic"]').click();
+  if (link === null && clicked && inUse) way.onChoose('attic');
   else p.choose('attic', link === null ? undefined : name(link));
   await until(() => p.chosen() === 'attic' && !/connecting/.test(state()));
   return { p, used };
@@ -350,6 +362,13 @@ test('a radio that is not there is called again until it answers, or something e
   world.call = () => answer({ error: 'bad call' }, { ok: false, status: 400 });
   assert.equal(await run(p.choose('attic')), false);
   assert.equal(state(), 'could not connect: bad call');
+});
+test('a radio that is not there does not take the place of the one that plays, and is not called again', async () => {
+  const { p, pc } = await connected();
+  world.call = () => answer({ error: 'that radio is not waiting' }, { ok: false, status: 404 });
+  assert.equal(await run(p.choose('cellar')), false);
+  assert.equal(state(), 'could not connect: that radio is not waiting');
+  assert.deepEqual([pc.closed, p.left, p.sources.length], [0, 0, 1], 'the attic plays on');
 });
 test('one chosen meanwhile is the one that counts, whether the first answers or fails', async () => {
   const p = pane();
@@ -542,9 +561,8 @@ test('the form keeps a key for the radio in use, or for the only one there is, a
   world.listed = [CELLAR];
   $('remote-fit').dispatchEvent(new window.Event('change'));
   await turns();
-  const rows = [...$('remote-list').querySelectorAll('button')];
-  assert.deepEqual(rows.map((b) => [b.dataset.remote, b.getAttribute('aria-pressed')]), [['attic', 'true'], ['cellar', 'false']]);
-  rows[1].click();
+  assert.deepEqual(way.items.map((r) => [r.id, r.current]), [['cellar', false], ['attic', true]]);
+  way.onChoose('cellar');
   await until(() => p.chosen() === 'cellar');
 });
 test('a private link may stand in the form, for this radio alone', async () => {

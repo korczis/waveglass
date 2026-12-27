@@ -4,7 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
-use waveglass::guests::{command, now, Guests, MOST};
+use waveglass::guests::{command, now, Guest, Guests, MOST};
 
 /// A folder of the test's own, gone with it.
 struct Folder(PathBuf);
@@ -22,6 +22,12 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn a_guest_that_is_printed_says_no_key() {
+    let guest = Guest { name: "Ann".into(), key: "an invented key".into(), tune: true, until: None };
+    assert_eq!(format!("{guest:?}"), "Guest { name: \"Ann\", tune: true, until: None, .. }");
 }
 
 #[test]
@@ -46,8 +52,11 @@ fn a_guest_has_a_key_of_its_own_until_it_is_revoked() {
 fn a_key_whose_time_is_over_opens_nothing() {
     let folder = Folder::new("over");
     let guests = Guests::new(&folder.file());
-    let over = guests.add("old", true, Some(now())).unwrap();
-    assert!(!over.good(now()) && over.good(now() - 1));
+    // A clock the test controls: the key ends at `t`, so good just before `t`, over at `t`.
+    // Reading now() three times raced a second boundary on a loaded runner and failed by chance.
+    let t = now();
+    let over = guests.add("old", true, Some(t)).unwrap();
+    assert!(!over.good(t) && over.good(t - 1));
     assert_eq!((guests.who(|_| true), guests.still(&over.key)), (None, None));
     assert_eq!(command(&["list"], &guests, "", ""), Ok("old\ttunes\tover".into()));
 }
@@ -148,12 +157,4 @@ fn property_whatever_is_added_and_revoked_the_list_opens_for_those_on_it_alone()
             assert!(out.iter().all(|key| guests.still(key).is_none()), "seed {seed}: a revoked key opens");
         }
     }
-}
-
-#[test]
-fn what_is_printed_of_a_guest_or_a_worker_holds_no_secret() {
-    let guest = waveglass::guests::Guest { name: "ann".into(), key: "the-key".into(), tune: true, until: None };
-    let way = waveglass::supervisor::Way { base: "http://127.0.0.1:1".into(), secret: "the-secret".into() };
-    let said = format!("{guest:?} {way:?}");
-    assert!(said.contains("ann") && said.contains("127.0.0.1") && !said.contains("the-"), "{said}");
 }

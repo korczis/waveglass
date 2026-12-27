@@ -7,5 +7,5 @@
     receiver: #{ block: "waveglass.block.algoglyph.usb" },
     listener: #{ block: "waveglass.block.sink.audio", from: "receiver.audio" },
   },
-  presentation: #{ step: 100, stay: 30, occupied: 2800, dc_guard: 10000 },
+  presentation: #{ quick: 4, step: 100, stay: 30, occupied: 2800, dc_guard: 10000 },
 }

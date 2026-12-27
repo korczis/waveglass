@@ -15,9 +15,10 @@ use waveglass_rhai::rules::Rules;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
 use waveglass_profile::Registry;
-use waveglass_radio::tuning::{Record, Wrong, TUNES_PER_SECOND};
+use waveglass_radio::tuning::{inside, Record, Wrong, TUNES_PER_SECOND};
 
 use crate::http::{Answer, Asked, Server};
+use crate::modules::automatic;
 use crate::profiles::{self, told as refusals, Own, Profiles};
 use crate::supervisor::{SECRET_ENV, SECRET_HEADER};
 
@@ -125,7 +126,7 @@ fn installed(env: &dyn Fn(&str) -> String) -> Registry {
         return Registry::shipped();
     }
     let (all, out) = Profiles::at(Path::new(&dir), if authority.is_empty() { "local" } else { &authority }).read();
-    out.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+    out.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
     all
 }
 
@@ -178,13 +179,15 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
             said.as_object_mut().into_iter().for_each(|s| s.extend(host.about(record, simulated)));
             json(200, &said)
         }
+        // for the server's look at a tuning: the status runs other programs, and a busy machine keeps those waiting
+        ("GET", "/api/switches") => json(200, &radio.switches()),
         ("GET", "/api/params") => json(200, &radio.tuning()),
         ("GET", "/api/plan") => json(200, &radio.plan()),
         ("GET", "/api/profiles") => json(200, &radio.profiles().shown()),
         ("POST", "/api/profiles") => install(radio, asked),
         ("GET", "/api/spectrum") => snapshot(radio, SNAPSHOT),
         ("POST", "/api/tune") => {
-            match wish(asked).and_then(|u| radio.tune(&u)) {
+            match wish(asked).and_then(|u| radio.tune(&automatic(u, &radio.tuning(), inside))) {
                 Ok(now) => json(200, &now),
                 Err(no) => refused(no),
             }
@@ -304,7 +307,18 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
 
 #[cfg(test)]
 mod tests {
-    use super::{often, refused, room, No};
+    use super::{often, refused, room, ruled, No};
+    use serde_json::json;
+
+    #[test]
+    fn a_profiles_rules_are_asked_of_the_interpreter() {
+        let texts = |rule: &str| [("squelch".to_owned(), rule.to_owned())].into();
+        let given = |tone: f64| json!({ "open": false, "noise_db": -14, "level_db": -50, "tone_hz": tone, "off_hz": 0, "open_db": 6, "close_db": 4 });
+        let ask = ruled(&texts("tone_hz == 88.5")).unwrap();
+        assert_eq!([88.5, 0.0].map(|t| ask("squelch", &given(t))), [true, false].map(|v| Some((json!(v), None))));
+        assert_eq!(ask("floor", &json!({})), None, "what the profile does not decide is left alone");
+        assert!(ruled(&texts("nobody")).is_none());
+    }
 
     #[test]
     fn the_seconds_kept_have_a_default_and_a_bound() {

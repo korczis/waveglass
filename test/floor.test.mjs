@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { guards } from './guards.mjs';
 import '../src/floor.js';
 
-const { along, at, bins, above } = globalThis.WaveglassFloor;
+const { along, at, bins, above, noise } = globalThis.WaveglassFloor;
 const FRAME = { freq: 100e6, rate: 8e6, bins: 8, floor: -80, floors: [-90, -90, -60, -90, -90] };
 
 test('it answers the cases of the proven definition', () => {
@@ -23,6 +23,10 @@ test('a frame of an older radio has one floor for all of it', () => {
 test('the floor under each level, worked out once a frame', () => {
   assert.deepEqual([...bins(FRAME)], [-90, -90, -82.5, -67.5, -67.5, -82.5, -90, -90]);
   assert.equal(bins(FRAME), bins(FRAME));
+});
+test('the noise of one hertz is what the radio measured, and of an older one what its floor makes it', () => {
+  assert.equal(noise({ ...FRAME, noise: [-150, -130] }, 100e6), -140);
+  for (const measured of [undefined, []]) assert.equal(noise({ ...FRAME, noise: measured }, 100e6), -60 - 60, 'a bin of 1 MHz');
 });
 test('a peak stands over the floor of its own place: as its radio says, else as the curve does', () => {
   assert.equal(above(FRAME, { hz: 100e6, db: -50 }), 10);

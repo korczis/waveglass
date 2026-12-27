@@ -15,8 +15,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
-const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
-  'native/radio/tests/data/proven.jsonl': ['fan', 'step'] };
+const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
+  'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'] };
+// what the page and the server both decide: held to in both
+const BOTH = ['module'];
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
@@ -47,9 +49,16 @@ export function judge({ files, registry, baseline, was, read }) {
   return wrong;
 }
 
+/** The modules a registry names twice: two branches joined may leave both entries, and JSON keeps only the last. */
+export function twice(text) {
+  const all = [...text.matchAll(/"((?:src|native)\/[^"]+)"\s*:/g)].map((m) => m[1]);
+  return [...new Set(all.filter((f, i) => all.indexOf(f) !== i))];
+}
+
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
+  gear, params,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -60,6 +69,9 @@ export async function differs(lines, {
       const [centre, rate, listen, lo, hi, step, guard, dir, ...answer] = c;
       const a = pan.along({ centre, rate, listen, lo, hi, step, guard, dir });
       said = [a.freq, a.listen]; proven = answer;
+    } else if (kind === 'raster') {
+      const [from, step, hz, ...answer] = c;
+      said = [stations.next(hz, step, from, 1), stations.next(hz, step, from, -1), stations.snap(hz, step, from)]; proven = answer;
     } else if (kind === 'remoteKey') {
       const [previous, latest, ticket, candidate, verified, forget, answer] = c;
       said = remoteKeys.after(previous, { latest, ticket, candidate, verified, forget });
@@ -91,6 +103,24 @@ export async function differs(lines, {
       const [n, bytes] = c;
       const back = wire.readVarint(wire.varint(n), 0);
       said = [...wire.varint(n), back.n, back.next]; proven = [...bytes, n, bytes.length];
+    } else if (kind === 'snap') {
+      const [min, max, step, v, held] = c;
+      said = params.snap({ min, max, step }, v); proven = held;
+    } else if (kind === 'needs') {
+      const [needs, works] = c;
+      const list = needs.map((n, i) => ({ key: `k${i}`, ...(n && { needs: { key: `k${n[0]}`, is: [n[1]] } }) }));
+      const on = params.allowed(list, () => true);
+      said = list.map((d) => on.has(d.key)); proven = works;
+    } else if (kind === 'gear') {
+      // what is found is told one device at a time there, a whole list at a time here
+      const found = new Set();
+      let s = gear.START;
+      for (const [type, id] of c[0]) {
+        if (type === 'seen') found.add(id); else if (type === 'unseen') found.delete(id);
+        s = gear.next(s, /seen$/.test(type) ? { type: 'seen', way: 'w', devices: [...found].map((n) => ({ id: n, name: 'n', can: n < 2 ? [gear.SPECTRUM] : [] })) } : { type, id });
+      }
+      const at = (d) => (d ? d.phase + (d.phase === 'opening' ? d.left : '') : '-');
+      said = [...[0, 1, 2].map((n) => at(gear.find(s, n))), s.current ?? '-'].join(' '); proven = c[1];
     } else if (kind === 'stay') {
       said = steady.stay(c[0]); proven = c[1];
     } else if (kind === 'still') {
@@ -101,6 +131,28 @@ export async function differs(lines, {
       const band = { mhz: centre / 1e6, plan: [], parts: [{ from: a / 1e6, to: b / 1e6 }] };
       const opened = list.opens(band, [lo, hi]);
       said = [list.reach(band, [lo, hi]), opened && opened.freq]; proven = answer;
+    } else if (kind === 'module') {
+      // a band that holds 100 MHz by a channel, by a part or between its parts
+      const made = (planned, grade, silent) => ({ mhz: 100, width: 1e4, step: 1e4, audible: !silent, ...(planned ? { use: 'x' } : {}), plan: grade === 0 ? [{ name: '1', mhz: 100 }] : [],
+        parts: grade === 1 ? [{ from: 99, to: 101, name: 'P' }] : [{ from: 98, to: 99, name: 'P' }, { from: 101, to: 102, name: 'Q' }] });
+      const two = [made(...c.slice(0, 3)), made(...c.slice(3, 6))];
+      said = [two.indexOf(modules.resolve(two, { freq: 1e8, listen: 0, rate: 8e6 }).band)]; proven = [c[6]];
+    } else if (kind === 'stage') {
+      const [min, max, step, db, set, back, moved] = c;
+      const stages = [{ id: 'g', min, max, step }];
+      const { kept } = bandGain.change({ band: { gain: { g: db } }, stages, now: { g: min + step }, kept: null });
+      const left = (now) => ({ g: now, ...bandGain.change({ band: {}, stages, now: { g: now }, kept }).gains }).g;
+      said = [kept.set.g, left(set), left(set + step)]; proven = [set, back, moved];
+    } else if (kind === 'opened') {
+      const [hz, need, rate, centre, answer] = c;
+      const [mhz, within] = [hz / 1e6, need / 1e6];
+      const opened = carrier.place({ freq: centre }, { mhz, plan: [], parts: [] }, [{ mhz, within }], { rate, rates: [rate], freq: [0, 6e9] });
+      said = [opened.freq, carrier.reads({ mhz, within }, rate, opened.freq)]; proven = [answer, true];
+    } else if (kind === 'receiver') {
+      const [hand, now, mode, audible, ...answer] = c;
+      const kinds = { has: (r) => r < 3, get: (r) => ({ id: r }), name: (r) => r, hears: (r) => r < 2 };
+      const at = { hand, now, band: { mode, audible } };
+      said = [auto.next(at, kinds) ?? now, auto.silent(at, kinds), auto.theirs({ ...at, radio: { viewers: Number(at.hand) } }, kinds)]; proven = answer;
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));
@@ -135,6 +187,7 @@ async function main() {
   let was = null;
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
+  wrong.push(...twice(readFileSync(join(ROOT, 'proofs/registry.json'), 'utf8')).map((f) => `${f}: twice in proofs/registry.json, and only the last entry counts`));
   if (!process.argv.includes('--list') && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
       const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
@@ -160,29 +213,40 @@ async function main() {
       if (process.argv.includes('--write')) writeFileSync(join(ROOT, file), rust);
       if (!existsSync(join(ROOT, file)) || readFileSync(join(ROOT, file), 'utf8') !== rust) wrong.push(`${file} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
     }
-    const cases = said.filter((l) => !Object.values(RUST_CASES).flat().includes(kind(l)));
+    const cases = said.filter((l) => BOTH.includes(kind(l)) || !Object.values(RUST_CASES).flat().includes(kind(l)));
     await import('../src/remote-keys.js');
     await import('../src/pan.js');
     await import('../src/cushion.js');
     await import('../src/rows.js');
     await import('../src/radios.js');
     await import('../src/auto-gain.js');
+    await import('../src/patience.js');
     await import('../src/flipper/wire.js');
     await import('../src/flipper/air.js');
     await import('../src/flipper/link.js');
+    await import('../src/gear/local.js');
     await import('../src/flipper/view.js');
-    await import('../src/patience.js');
+    await import('../src/gear/state.js');
+    await import('../src/gear/params.js');
     await import('../src/order.js');
     await import('../src/steady.js');
     await import('../src/setup-model.js');
     await import('../src/bands.js');
     await import('../src/band-list.js');
     await import('../src/allocations.js');
+    await import('../src/modules.js');
+    await import('../src/carrier.js');
+    await import('../src/band-gain.js');
+    await import('../src/auto-receiver.js');
+    await import('../src/stations.js');
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations }) : 'proofs/Cases.lean gave no case';
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
+      gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, modules: globalThis.WaveglassModules,
+      carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
+      stations: globalThis.WaveglassStations }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }

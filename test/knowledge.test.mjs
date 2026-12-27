@@ -25,7 +25,9 @@ test('a text has one translation, and a reference is left as it is', () => {
 });
 
 test('the radio is told what is on the air where', () => {
-  const { places, names } = onTheAir(k);
+  const { places, names, uses, modulations } = onTheAir(k);
+  assert.deepEqual([uses['dab-plus'], modulations.ofdm], [['ofdm', 'pi4-dqpsk'], 'OFDM']);
+  assert.ok(Object.values(uses).flat().every((id) => modulations[id]), 'every modulation in use has a short name');
   assert.ok(places.some(([from, , id]) => from === 161975000 && id === 'ais'));
   assert.ok(places.every(([from, to, id]) => from <= to && names[id].en && names[id].cs));
 });

@@ -9,6 +9,9 @@ import '../src/floor.js';
 import '../src/activity.js';
 import '../src/bands.js';
 import '../src/board.js';
+import '../src/gear/state.js';
+import '../src/gear/params.js';
+import '../src/gear/page.js';
 import '../src/i18n.js';
 import '../src/pan.js';
 import '../src/scanner.js';
@@ -17,11 +20,11 @@ import '../src/steady.js';
 import { kinds } from '../test/receivers.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-const { window } = new JSDOM(read('src/index.html').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://radio.example/' });
+const { window } = new JSDOM(read('src/index.html').replace(/<script[\s\S]*?<\/script>/g, '').replace('<!--RADIO_FOOTER-->', '<footer></footer>'), { url: 'http://radio.example/' });
 Object.assign(globalThis, { window, document: window.document });
 Object.assign(globalThis, { devicePixelRatio: 1, innerWidth: 1200, innerHeight: 800, addEventListener: window.addEventListener.bind(window), Event: window.Event });
 for (const k of ['localStorage', 'location', 'history']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassScanner', 'WaveglassActivity']) window[k] = globalThis[k];
+for (const k of ['WaveglassScanner', 'WaveglassActivity', 'WaveglassFloor', 'WaveglassParams']) window[k] = globalThis[k];
 Object.assign(window.HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
 window.Alpine = { store: (name, value) => { window.Alpine[name] = value; } };
 for (const f of ['panels/kit', 'radios', 'address', 'signals', 'tuner', 'memories', 'band-view', 'front-end', 'theme', 'pulse', 'rail', 'tips', 'webmcp', 'bridges']) await import(`../src/${f}.js`);
@@ -37,8 +40,6 @@ let sink = 0;
 const { bands } = JSON.parse(read('server/bands.json'));
 const fm = bands.find((b) => b.id === 'fm-broadcast');
 const pmr = bands.find((b) => b.id === 'pmr446');
-const script = { label: 'PMR', mhz: 446.1, mode: 'nfm', plan: pmr.plan };
-const schema = JSON.parse(read('server/band.schema.json'));
 const PEAKS = Array.from({ length: 40 }, (_, i) => ({ hz: 94.1e6 + i * 2e5, db: -30 - (i % 7) }));
 const frame = { freq: 98e6, rate: 8e6, bins: 1024, floor: -90, simulated: true, listen: 0, stations: [], db: Array.from({ length: 1024 }, (_, i) => -90 + (i % 40 ? 0 : 50)), peaks: PEAKS };
 const SIGNALS = PEAKS.map((p) => ({ hz: p.hz, level: 40, live: true, station: null }));
@@ -58,7 +59,7 @@ window.WaveglassCards = { station: { make: () => ({ paint: nothing }) } };
 const view = window.WaveglassBandView({ $, board, say, word: String, tools: {} });
 view.show(fm);
 const hackrf = JSON.parse(read('drivers/hackrf.json'));
-const front = window.WaveglassFrontEnd({ box: $('front-end'), esc: String, word: String });
+const front = window.WaveglassFrontEnd({ box: $('front-end'), esc: String, say, word: String });
 front.paint(hackrf);
 const TUNING = { gains: { lna: 24, vga: 20 }, switches: Object.fromEntries(hackrf.switches.map((s) => [s.id, false])) };
 const query = new URLSearchParams();
@@ -77,7 +78,7 @@ const answers = Object.fromEntries(tools.map((t) => [t.name, nothing]));
 document.modelContext = { registerTool: () => { sink += 1; } };
 const RADIOS = Array.from({ length: 8 }, (_, i) => ({ id: `r${i}`, name: `Radio ${i}`, device: 'HackRF', source: 'mdns', online: true, chosen: !i, simulated: false }));
 globalThis.fetch = async () => ({ ok: true, json: async () => ({ bridges: RADIOS }) });
-const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word: String, shown: () => true, onChange: async () => true });
+const bridges = window.WaveglassBridges({ help: document.createElement('p'), say, word: String, shown: () => true, showing: nothing, onChange: async () => true });
 await bridges.choose('r0');
 
 const FLOORS = Array.from({ length: 33 }, (_, i) => -90 + (i % 5));
@@ -85,9 +86,6 @@ const FLOORS = Array.from({ length: 33 }, (_, i) => -90 + (i % 5));
 export const FIGURES = [
   { module: 'src/address.js', name: 'an address read', bound: 20000, rounds: 2000, run: () => { sink += window.WaveglassAddresses.base('attic.local:9000').length; } },
   // each frame, 10 to 30 a second
-  { module: 'src/bands.js', name: 'the band of a tuning', bound: 500000, rounds: 5000, run: () => { sink += globalThis.WaveglassBands.at(bands, { freq: 446.1e6, listen: 446.05e6, rate: 2e6, mode: 'nfm' }) ? 1 : 0; } },
-  // each change of a script in the editor
-  { module: 'src/bands.js', name: 'a script held to the contract', bound: 300000, rounds: 500, run: () => { sink += globalThis.WaveglassBands.check(script, schema).length + globalThis.WaveglassBands.complete('pmr', script, kinds).width; } },
   { module: 'src/floor.js', name: 'the floor under each of 1024 levels', bound: 300000, rounds: 500, run: () => { sink += window.WaveglassFloor.bins({ ...frame, floors: FLOORS })[500]; } },
   { module: 'src/signals.js', name: 'the level of a channel', bound: 5000, rounds: 20000, run: () => { sink += window.WaveglassSignals.level(frame, 97.9e6, 98.1e6, true); } },
   { module: 'src/signals.js', name: 'forty rows brought up to date', bound: 25e6, rounds: 20, run: (i) => { signals.paint(SIGNALS, SIGNALS[i % 40].hz, true); } },

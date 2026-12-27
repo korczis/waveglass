@@ -40,7 +40,7 @@ provenance:
    watches, so a single question always met an empty table; the port's test found it.
 
 8. The rendezvous is the second, on the HTTP server the gate brought (ADR 0013). With it comes the check of a
-   record against its JSON Schema (`native/server/contract.rs`), which every later layer needs. It keeps the
+   record against its JSON Schema (`native/rhai/contract.rs`), which every later layer needs. It keeps the
    contract with two differences: a radio's secret is judged before its body is read, and a body sent in
    chunks is taken. At home it runs from the one program that is also the uplink.
 

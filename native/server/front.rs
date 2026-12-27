@@ -18,12 +18,13 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::Drivers;
+use crate::drivers::{may_switch, powering, Drivers};
 use crate::profiles::{self, Own, Profiles};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::mcp;
+use crate::modules;
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::supervisor::{Process, Supervisor, Times, Way, SECRET_HEADER};
 use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
@@ -40,6 +41,8 @@ const RADIOS_BODY_MAX: usize = 256 * 1024;
 const ANSWER_MAX: u64 = 4 << 20;
 /// /readyz looks for the device for up to 20 s.
 const ASK: Duration = Duration::from_secs(25);
+/// For the radio's word on its switches: it looks nothing up for that, so later than this is no answer.
+const SWITCHES: Duration = Duration::from_secs(3);
 /// SoapySDR takes seconds for a radio that is missing.
 const LOOK: Duration = Duration::from_secs(20);
 /// A stream with nothing to send says so this often, so that a reader that left is noticed.
@@ -48,8 +51,9 @@ const QUIET: Duration = Duration::from_secs(5);
 const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
-const DOCUMENTS: [(&str, &str); 5] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
-    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/protocols", "protocols.json")];
+const DOCUMENTS: [(&str, &str); 7] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+    ("/api/algoglyph-modulations", "modulations.json"),
+    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json")];
 
 /// What a radio streams.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -272,6 +276,14 @@ impl Front {
             ("GET", "/assets/maplibre-gl.js" | "/assets/maplibre-gl.css") =>
                 map_asset(&self.set.page, path),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
+            // what the page offers as a type of radio; what is wrong with a file stays with who runs the server
+            ("GET", "/api/drivers") if only.is_none() => {
+                let mut said = json!({ "schema": "waveglass-drivers/1", "drivers": self.drivers(&self.set.drivers.all()) });
+                if own && self.admin(asked).is_ok() {
+                    said["broken"] = self.broken();
+                }
+                Ok(say(200, &said))
+            }
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
             ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),
             ("GET", "/api/profiles") => match self.radio(&bridge, only).and_then(|r| self.ask(&r, path, None)) {
@@ -292,7 +304,7 @@ impl Front {
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
             ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
-            ("GET", _) => document(&self.set.root, path).unwrap_or_else(|| Err((404, "not found".into()))),
+            ("GET", _) => document(&self.set.root, &whole).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
         }
     }
@@ -362,12 +374,15 @@ impl Front {
     }
 
     fn ask(&self, radio: &Radio, path: &str, sent: Option<&[u8]>) -> Result<(u16, Vec<u8>), No> {
-        let way = self.way(radio)?;
+        self.ask_at(&self.way(radio)?, radio, path, sent, ASK)
+    }
+
+    fn ask_at(&self, way: &Way, radio: &Radio, path: &str, sent: Option<&[u8]>, most: Duration) -> Result<(u16, Vec<u8>), No> {
         let url = format!("{}{path}", way.base);
         let silent = |_| (503, format!("the radio bridge {} does not answer", radio.name));
         let mut answer = match sent {
-            None => self.agent.get(&url).config().timeout_global(Some(ASK)).build().header(SECRET_HEADER, &way.secret).call(),
-            Some(b) => self.agent.post(&url).config().timeout_global(Some(ASK)).build().header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(b),
+            None => self.agent.get(&url).config().timeout_global(Some(most)).build().header(SECRET_HEADER, &way.secret).call(),
+            Some(b) => self.agent.post(&url).config().timeout_global(Some(most)).build().header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(b),
         }.map_err(silent)?;
         let said = answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(silent)?;
         Ok((answer.status().as_u16(), said))
@@ -442,23 +457,18 @@ impl Front {
             return Err((401, "tuning needs the bearer token".into()));
         }
         let update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
-        if !admin {
-            if let Some(label) = self.powers(radio, &update)? {
+        let way = self.way(radio)?; // one run of the radio: another one may have other switches, and does not answer here
+        if !admin && may_switch(&update) {
+            let (_, raw) = self.ask_at(&way, radio, "/api/switches", None, SWITCHES)
+                .map_err(|_| (503, format!("the radio {} did not say what its switches do, so nothing was changed", radio.name)))?;
+            let on = serde_json::from_slice(&raw).unwrap_or_default();
+            if let Some(s) = powering(&on, &update).map_err(|why| (403, why))?.first() {
+                let label = s["label"].as_str().unwrap_or("this switch");
                 return Err((401, format!("{label}: only with the admin key, it can damage what is connected")));
             }
         }
-        let (status, said) = self.ask(radio, "/api/tune", Some(update.to_string().as_bytes()))?;
+        let (status, said) = self.ask_at(&way, radio, "/api/tune", Some(update.to_string().as_bytes()), ASK)?;
         Ok(Answer::new(status, JSON, said))
-    }
-    /// The switch that this tuning turns on and that puts voltage on the antenna.
-    fn powers(&self, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
-        // a driver nobody can read any more guards nothing, so nobody without the key tunes by it
-        let record = self.set.drivers.record(&radio.driver).map_err(|why| (409, format!("the driver of {} is not readable: {why}", radio.name)))?;
-        let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
-        // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
-        let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
-        Ok(guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
-            .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next())
     }
 
     /// Takes out of a radio's start-up tuning every switch that powers the antenna.
@@ -622,16 +632,20 @@ impl Front {
             }
             v
         }).collect();
-        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios, "drivers": self.drivers(), "broken": self.broken() }))
+        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios, "drivers": self.drivers(&self.set.drivers.ids()), "broken": self.broken() }))
     }
 
-    /// What each driver takes, for who fills in a radio: the records without what only the radio needs.
-    fn drivers(&self) -> Value {
-        const TOLD: [&str; 8] = ["label", "tested", "note", "rates", "default_rate", "freq", "gains", "switches"];
-        self.set.drivers.ids().into_iter().filter_map(|id| {
-            let record = self.set.drivers.record(&id).ok()?;
-            let told: Map<_, _> = TOLD.iter().filter(|k| !record[**k].is_null()).map(|k| ((*k).to_owned(), record[*k].clone())).collect();
-            Some((id, Value::Object(told)))
+    /// What each driver takes, for who fills in a radio: the records without what only the radio needs. Of
+    /// `match` the name of the hardware alone: the rest may be a serial number.
+    fn drivers(&self, ids: &[String]) -> Value {
+        const TOLD: [&str; 12] = ["kind", "label", "about", "tested", "note", "browser", "rates", "default_rate", "freq", "gains", "switches", "dc_spike"];
+        ids.iter().filter_map(|id| {
+            let record = self.set.drivers.record(id).ok()?;
+            let mut told: Map<_, _> = TOLD.iter().filter(|k| !record[**k].is_null()).map(|k| ((*k).to_owned(), record[*k].clone())).collect();
+            if record["match"].is_object() {
+                told.insert("match".into(), json!({ "driver": record["match"]["driver"] }));
+            }
+            Some((id.clone(), Value::Object(told)))
         }).collect::<Map<_, _>>().into()
     }
     /// The drivers of one's own that make no record, each with what is wrong and where.
@@ -687,8 +701,12 @@ pub(crate) fn map_asset(page: &Path, path: &str) -> Result<Answer, No> {
     }
 }
 
-/// What a server answers from its own files, whatever its radio; None for any other path.
-pub(crate) fn document(root: &Path, path: &str) -> Option<Result<Answer, No>> {
+/// What a server answers from its own files, whatever its radio; None for any other path. `whole` has the query.
+pub(crate) fn document(root: &Path, whole: &str) -> Option<Result<Answer, No>> {
+    let path = whole.split('?').next().unwrap_or_default();
+    if path == "/api/module" {
+        return Some(modules::told(query(whole, "mhz").parse().unwrap_or(f64::NAN)).map(|m| say(200, &m)).map_err(|why| (400, why)));
+    }
     DOCUMENTS.iter().find(|(p, _)| *p == path).map(|(_, name)| file(&root.join("server").join(name), JSON))
 }
 pub(crate) fn file(path: &Path, kind: &str) -> Result<Answer, No> {
@@ -790,14 +808,14 @@ impl Site {
         let servers = ways.into_iter().map(|(addr, only)| Server::bind(&addr).map(|s| (s, only)).map_err(|e| format!("{addr}: {e}"))).collect::<Result<_, _>>()?;
         let radios = Registry::open(state.join("radios.json"));
         if let Err(why) = radios.radios() {
-            eprintln!("waveglass: {why}"); // it serves, and says so to who asks for a radio
+            crate::complain!("waveglass: {why}"); // it serves, and says so to who asks for a radio
         }
         let admin = std::fs::read_to_string(state.join("admin.sha256")).unwrap_or_default().trim().to_owned();
         let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
         let program: PathBuf = or("WAVEGLASS_WORKER", &std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()).into();
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
         let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
-        profiles.read().1.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+        profiles.read().1.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
         let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
         let supervisor = supervised(Default::default(), root, program, drivers, profiles);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })

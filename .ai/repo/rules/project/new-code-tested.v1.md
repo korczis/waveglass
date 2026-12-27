@@ -35,7 +35,8 @@ run found the browser test lost the coverage of every document it navigated away
   punctuation-only lines are never judged.
 - The page's code is judged whole besides: with `--whole`, every line of every `src/**/*.js` ran in a
   browser in one of the suites, or says why it cannot. There is no baseline: a file no page of the
-  tests loads is refused.
+  tests loads is refused. The Rust is judged whole in the same run: every line of `native/` outside tests,
+  examples and benchmarks, and a file with code that no crate's tests read is refused.
 - An exemption is a trailing `// untested: <reason>` on the line, or alone on the line above it,
   or a block between `// untested-begin: <reason>` and `// untested-end`. A
   marker without a reason is refused, and every exemption is printed in every run.

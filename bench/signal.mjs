@@ -21,8 +21,9 @@ for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'Wave
 for (const k of ['addEventListener', 'removeEventListener']) globalThis[k] = window[k].bind(window);
 window.isSecureContext = true;
 document.body.insertAdjacentHTML('beforeend', `<script id="agdsp-wasm" type="text/plain">${read('src/wasm/agdsp.wasm').toString('base64')}</script>`);
-for (const f of ['panels/kit', 'radios', 'remote-keys', 'dsp', 'demo', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
-for (const k of ['WaveglassRadioRows', 'WaveglassRemoteKeys']) window[k] = globalThis[k];
+window.WaveglassDrivers = []; // src/gear/local.js: a driver adds itself
+for (const f of ['gear/params', 'gear/types', 'gear/state', 'gear/page', 'panels/kit', 'radios', 'remote-keys', 'dsp', 'demo', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
+for (const k of ['WaveglassRadioRows', 'WaveglassRemoteKeys', 'WaveglassParams']) window[k] = globalThis[k];
 const all = await registry();
 const demo = window.WaveglassDemo.createDemo([], [], all);
 const never = () => new Promise(() => {});
@@ -66,8 +67,9 @@ const ok = (v) => ({ status: 'ok', data: new DataView(Uint8Array.of(v).buffer) }
 const device = { open: nothing, selectConfiguration: nothing, claimInterface: nothing, releaseInterface: async () => { for (const yes of waiting.splice(0)) yes(ok(0)); }, close: async () => {},
   configuration: { configurationValue: 1, interfaces: [{ interfaceNumber: 0, alternates: [{ endpoints: [{ direction: 'in', type: 'bulk', endpointNumber: 1 }] }] }] },
   controlTransferOut: async () => ({ status: 'ok' }), controlTransferIn: async () => ok(2), transferIn: () => new Promise((yes) => { waiting.push(yes); }) };
-window.WaveglassDevices = { apart: () => ({ offer: nothing, heard: () => null, close: nothing }) };
-const usb = await window.WaveglassUsb.createUsbRadio(device, {}, [], all);
+window.WaveglassDevices = { apart: () => ({ offer: nothing, heard: () => null, needs: () => null, close: nothing }) };
+const HACKRF = JSON.parse(read('drivers/hackrf.json'));
+const usb = await window.WaveglassUsb.createUsbRadio(device, {}, [], all, globalThis.WaveglassTypes.limits(HACKRF, HACKRF.browser[0]));
 window.WaveglassDsp.receive = (plan, onBlock, onNote, onWorker) => onWorker({ postMessage: ({ iq }) => { sink += iq.length; onBlock(); } }); // a receiver that keeps up
 usb.audioSource();
 await turn();

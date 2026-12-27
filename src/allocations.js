@@ -5,8 +5,8 @@
 //   trim(plan, hz)                 the plan up to `hz`, as the build puts it in the page
 //   ask(plan, hz, near)            { block, uses, channels }: what one frequency is for, the narrowest use first,
 //                                  and the numbered channels it lies in
-//   views(plan, lang, bands, how)  a band (src/bands.js) for each place of the plan a receiver has a use for;
-//                                  `how` are the receivers (src/profiles.js)
+//   views(plan, lang, bands, how, protocols)  a band (src/bands.js) for each place of the plan a receiver has a use for;
+//                                  `how` are the receivers (src/profiles.js), `protocols` what is decoded
 //   script(band)                   the Rhai script that says the same band, to be changed in the page
 //   signals(known, hz, near)       the signals of the knowledge base that are on the air there, the narrowest first
 //   here(plan, lang, hz, words)    the answer for one frequency, as HTML
@@ -38,6 +38,8 @@
     return { block, uses: holding(plan.places, hz, near), channels: plan.channels.filter(holds(hz, near)).map(([, , id, name]) => ({ id, name })) };
   }
 
+  // What receives a use that has nothing to hear: it only looks, so no noise is played for a signal.
+  const LOOKS = 'waveglass.profile.analysis.spectrum';
   /** How far apart the channels of a use stand here: the smallest spacing, when the others are multiples of it. */
   function spacing(plan, id, from, to) {
     const all = plan.steps.filter((s) => s[2] === id && s[0] < to && from < s[1]).map((s) => s[3]);
@@ -51,12 +53,24 @@
     for (const [from, to, id] of places.filter(holds(hz, near)).sort((a, b) => (a[1] - a[0]) - (b[1] - b[0]))) if (!out.has(id)) out.set(id, { id, from, to });
     return [...out.values()];
   }
-  const signals = (known, hz, near = 0) => holding(known.places, hz, near).map((s) => s.id);
+  /** The least distance of two numbered channels, Hz: what lies between them belongs to one of them. */
+  function apart(numbered) {
+    const at = numbered.map(([a, b]) => (a + b) / 2).sort((a, b) => a - b);
+    return Math.min(...at.slice(1).map((hz, i) => hz - at[i]).filter((d) => d > 0));
+  }
+  /** A place wider than an octave says where a system may be, not where it is: it counts where nothing narrower lies. */
+  const signals = (known, hz, near = 0) => {
+    const all = holding(known.places.map(([from, to, id]) => [from, to, { id, loose: to > 2 * from }]), hz, near);
+    const exact = all.filter((s) => !s.id.loose);
+    return [...new Set((exact.length ? exact : all).map((s) => s.id.id))];
+  };
+  /** The modulations those signals are sent in, each once: what is used at a frequency. */
+  const modulated = (known, hz, near = 0) => [...new Set(signals(known, hz, near).flatMap((id) => known.uses[id]))].filter((id) => known.modulations[id]);
 
   /** Somebody has written a script for it: the same limits, to a twentieth of its width. */
   const written = (bands, from, to) => bands.some((b) => { const e = edges(b); return Math.abs(e.from - from) + Math.abs(e.to - to) <= (to - from) / 20; });
 
-  function views(plan, lang, bands, how) {
+  function views(plan, lang, bands, how, protocols) {
     const out = new Map();
     for (const [from, end, id] of plan.places) {
       const to = Math.min(end, TOP);
@@ -73,10 +87,13 @@
       for (const [hz] of channels) if (!said.has(hz)) said.set(hz, String(hz / HZ));
       const plain = [...said].sort((a, b) => a[0] - b[0]).map(([hz, n]) => ({ name: n, mhz: hz / HZ }));
       const wide = Math.min(...numbered.filter(([a, b]) => b > a).map(([a, b]) => b - a));
-      const step = spacing(plan, id, from, to);
+      // where the plan says no spacing, wide channels stand as far apart as their numbers say
+      const step = spacing(plan, id, from, to) || (wide < Infinity && apart(numbered) < Infinity ? apart(numbered) : 0);
       const panels = use.panels && [...use.panels, ...(numbered.length && !use.panels.includes('channels') ? ['channels'] : [])];
-      out.set(key, { use: id, ...complete(key, { label: name, kind: use.kind, about: plan.kinds[use.kind][lang], mhz: Math.round((from + to) / 2) / HZ, mode: use.mode || 'nfm',
-        audible: heard, parts: [{ from: from / HZ, to: to / HZ, name }], plan: plain, ...(panels ? { panels } : {}), ...(step ? { step } : {}), ...(wide < Infinity ? { width: wide } : {}) }, how) });
+      const made = { use: id, ...complete(key, { label: name, kind: use.kind, about: plan.kinds[use.kind][lang], mhz: Math.round((from + to) / 2) / HZ, mode: heard ? use.mode : LOOKS,
+        audible: heard, parts: [{ from: from / HZ, to: to / HZ, name }], plan: plain, ...(panels ? { panels } : {}), ...(step ? { step } : {}), ...(wide < Infinity ? { width: wide } : {}) }, how) };
+      made.panels = g.WaveglassModules.fills(made, protocols); // no tab for what no decoder reads there
+      out.set(key, made);
     }
     // the narrowest first: the most exact view a frequency has is the one it opens with
     const width = (b) => { const e = edges(b); return e.to - e.from; };
@@ -92,8 +109,9 @@
       + `${channels ? `  plan: [\n${channels}  ],\n` : ''}  panels: ${q(band.panels)},\n}\n`;
   }
 
-  function here(plan, lang, hz, { say, esc, newTab, known, page }) {
-    const near = HZ / 160; // half a channel of 12.5 kHz
+  const NEAR = HZ / 160; // half a channel of 12.5 kHz
+  function here(plan, lang, hz, { say, esc, newTab, known, page, modulation }) {
+    const near = NEAR;
     const found = ask(plan, hz, near);
     if (!found) return `<p class="text-body">${esc(say('The plan does not reach this frequency.'))}</p>`;
     const { block, uses, channels } = found;
@@ -101,8 +119,9 @@
     const line = (word, text) => (text ? `<div class="flex gap-2"><dt class="shrink-0 w-20 text-body">${esc(word)}</dt><dd class="min-w-0 text-body">${text}</dd></div>` : '');
     // what the signals there are: each opens its page, with its facts, its sources and its computed wave
     const told = signals(known, hz, near).slice(0, 4).map((id) => `<a class="inline-flex min-h-11 min-w-11 items-center me-3 font-medium text-fg-brand hover:underline lg:min-h-6" target="_blank" rel="noopener" href="${esc(page(id))}">${esc(known.names[id][lang])}${newTab}</a>`).join('');
-    return `<dl class="space-y-1">${line(say('Given to'), [...new Set(services)].join(', '))}${line(say('Used by'), uses.map((u) => esc(plan.uses[u.id].name[lang])).join(', '))}${line(say('Channel'), channels.map((c) => `${esc(plan.uses[c.id].name[lang])} ${esc(c.name)}`).join(', '))}${line(say('Learn about'), told)}</dl>
+    const sent = modulated(known, hz, near).map((id) => `<a class="inline-flex min-h-11 min-w-11 items-center me-3 font-medium text-fg-brand hover:underline lg:min-h-6" target="_blank" rel="noopener" href="${esc(modulation(id))}">${esc(known.modulations[id])}${newTab}</a>`).join('');
+    return `<dl class="space-y-1">${line(say('Given to'), [...new Set(services)].join(', '))}${line(say('Used by'), uses.map((u) => esc(plan.uses[u.id].name[lang])).join(', '))}${line(say('Channel'), channels.map((c) => `${esc(plan.uses[c.id].name[lang])} ${esc(c.name)}`).join(', '))}${line(say('Modulation'), sent)}${line(say('Learn about'), told)}</dl>
       <a class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-8" target="_blank" rel="noopener" href="${esc(plan.source.page[lang] + encodeURI(block.page[lang]))}">${esc(plan.source.authority[lang])}${newTab}</a>`;
   }
-  g.WaveglassAllocations = { trim, ask, signals, views, script, here };
+  g.WaveglassAllocations = { trim, ask, signals, modulated, NEAR, views, script, here };
 })(globalThis);

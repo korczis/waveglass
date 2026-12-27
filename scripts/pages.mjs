@@ -9,7 +9,6 @@ import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './compon
 import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { knowledgeSpecs } from './knowledge.mjs';
-import { writeCards } from './og.mjs';
 import { prefix } from './i18n.mjs';
 import { esc, href, inLanguage, link, modeOf, STATION_MODE } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
@@ -337,9 +336,10 @@ export function siteModels(ctx) {
   ...(r.lang === 'en' ? [{ path: '404.html', model: notFoundModel(ctx) }] : [])];
 }
 
-/** What the pages of `dist` load, and every derived file beside them. */
+/** What the pages of `dist` load, and every derived file beside them: { urls, cards }, the addresses of
+ * the sitemap and what each page's card says, which the build draws last (scripts/og.mjs). */
 export function writeSite(ctx, { dist, css, nm }) {
-  const { root, r, revision, ext } = ctx;
+  const { root, r } = ctx;
   write(join(dist, 'assets/site.css'), css);
   copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
   // the node graphs' libraries and their component, which src/graph-figure.js loads on use
@@ -366,6 +366,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,
     kinds: r.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })) }));
   copyFileSync(join(root, 'server/knowledge.json'), join(dist, 'api/knowledge.json')); // the knowledge base, whole
+  copyFileSync(join(root, 'server/modulations.json'), join(dist, 'api/algoglyph-modulations.json')); // algoglyph's list, whole
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
   for (const f of readdirSync(join(root, 'server/allocations'))) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
   // every page of every language, each naming its twins
@@ -375,14 +376,14 @@ export function writeSite(ctx, { dist, css, nm }) {
   write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
     + urls.map(([p, alt]) => `  <url><loc>${esc(r.site + p)}</loc>${alt}</url>`).join('\n') + '\n</urlset>\n');
   write(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${r.site}sitemap.xml\n`);
-  // A card per page and the search index, in each language.
+  // What each page's card says, and the search index, in each language.
+  const cards = [];
   for (const { lang, t } of ctx.langs) {
     const at = prefix(lang);
     const title = (e) => (e.name === true ? e.title : t(e.title));
-    writeCards([...r.kinds.map((k) => ({ path: at + k.path, title: t(k.title), kind: t('Catalogue'), description: t(k.about) })),
+    cards.push(...r.kinds.map((k) => ({ path: at + k.path, title: t(k.title), kind: t('Catalogue'), description: t(k.about) })),
       ...r.entities.map((e) => ({ path: at + e.path, title: title(e), kind: t(r.byKey.get(e.plural).title.replace(/s$/, '')), description: t(e.summary) })),
-      ...(at ? [] : [{ path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }])],
-    { dir: join(dist, 'og'), site: r.site, revision, ext });
+      ...(at ? [] : [{ path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }]));
     write(join(dist, at, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: t(k.title), k: t('catalogue'), s: t(k.about), p: at + k.path })),
       ...r.entities.map((e) => ({ t: title(e), k: t(e.kind), s: t(e.summary), p: at + e.path }))])}\n`);
   }
@@ -392,7 +393,7 @@ export function writeSite(ctx, { dist, css, nm }) {
     + `- [The radio's own HTTP API](${r.site}openapi.json), and the MCP tool \`entity\` over the same data\n`
     + `- [Česky](${href(inLanguage(r, 'cs'), '', null)}): every page is also in Czech, at the same path under cs/\n\n`
     + r.kinds.map((k) => `## ${k.title}\n\n${k.about}\n\n${k.entities.map((e) => `- [${e.title}](${href(r, e.path, null)}): ${e.summary}`).join('\n')}\n`).join('\n'));
-  return urls;
+  return { urls, cards };
 }
 
 /**

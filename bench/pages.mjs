@@ -5,6 +5,8 @@
 import { readFileSync } from 'node:fs';
 import '../src/bands.js';
 import '../src/board.js';
+import '../src/gear/state.js';
+import '../src/gear/page.js';
 import { topology } from '../scripts/guides.mjs';
 import { FM, open as page, settle } from '../test/entity-page.mjs';
 import { open as landing } from '../test/landing-page.mjs';
@@ -31,19 +33,20 @@ const FIGURES = [
   { module: 'src/radios.js', name: 'twenty radios brought up to date', bound: 100e6, rounds: 20, make: () => {
     player();
     load('src/radios.js');
-    const paint = globalThis.WaveglassRadioRows({ list: document.createElement('ul'), attr: 'id', onChoose() {} });
-    return (i) => { sink += paint(Array.from({ length: 20 }, (_, k) => ({ id: String(k), name: `Radio ${k}`, about: `${i}`, tone: k % 2 ? 'on' : 'off', current: k === i % 20 }))).size; };
+    const paint = globalThis.WaveglassRadioRows({ attr: 'id', title: 'Twenty', onChoose() {} });
+    const { gear } = globalThis.WaveglassDevicesPage;
+    return (i) => { paint(Array.from({ length: 20 }, (_, k) => ({ id: String(k), name: `Radio ${k}`, about: `${i}`, tone: k % 2 ? 'on' : 'off', current: k === i % 20 }))); sink += gear.get().devices.length; };
   } },
   // each press of Apply, the interpreter's own time aside
   { module: 'src/band-editor.js', name: 'a script applied', bound: 25e6, rounds: 50, make: () => {
-    const { window, $ } = player();
+    const { $ } = player();
     const kept = new Map();
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) } });
-    window.WaveglassBands = { ...globalThis.WaveglassBands, interpreter: async () => (s) => ({ ok: JSON.parse(s) }) };
+    globalThis.WaveglassBands = { ...globalThis.WaveglassBands, interpreter: async () => (s) => ({ ok: JSON.parse(s) }) };
     $('band-dialog').showModal = () => {};
     load('src/band-editor.js');
     let done;
-    window.WaveglassBandEditor({ $, say, scripts: { fm: '{"label":"FM","mhz":98,"mode":"wfm"}' }, schema: JSON.parse(read('server/band.schema.json')), wasm: async () => '', kinds: () => kinds, onChange: () => done() }).open('fm');
+    globalThis.WaveglassBandEditor({ $, say, scripts: { fm: '{"label":"FM","mhz":98,"mode":"wfm"}' }, schema: JSON.parse(read('server/band.schema.json')), wasm: async () => '', kinds: () => kinds, lacks: () => [], onChange: () => done() }).open('fm');
     return () => new Promise((r) => { done = r; $('band-apply').click(); });
   } },
   // each frame, 30 a second: the pixels, without what a canvas needs to draw them

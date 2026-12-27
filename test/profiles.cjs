@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane } = require('./panes.cjs');
+const { chooseBand, pane, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -71,7 +71,7 @@ async function serve() {
     return JSON.parse(result.content[0].text);
   };
 
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 }, acceptDownloads: false });
   const publicPage = (c) => c.route(`${SITE}/**`, (route) => {
     const file = path.join(DIST, new URL(route.request().url()).pathname.replace(/^\/app\//, '') || 'index.html');
@@ -87,7 +87,8 @@ async function serve() {
   const open = async (url, p = page) => { await p.goto(url); await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 2 && window.__sdr.params, null, { timeout: 20000 }); };
   const agent = (tool, args = {}, p = page) => p.evaluate(([t, a]) => window.WaveglassApp.AGENT[t](a), [tool, args]);
   const receives = (id, p = page) => p.waitForFunction((x) => window.__sdr.params.profile === x, id, { timeout: 10000 });
-  const offers = (p = page) => p.$$eval('#in-profile option', (all) => all.map((o) => o.value).filter(Boolean));
+  // the receivers beside the buttons; the groups under them list modulations, and name a button's receiver too
+  const offers = (p = page) => p.$$eval('#in-profile > option', (all) => all.map((o) => o.value).filter(Boolean));
   const editor = async (p = page) => { await pane(p, 'sound'); await p.click('#btn-profiles'); await p.waitForSelector('#profile-dialog[open]'); };
   const put = async (source, p = page) => {
     await p.fill('#profile-source', source);
@@ -102,7 +103,7 @@ async function serve() {
     await open(`${at}/?${THERE}&m=nfm&bw=11&de=75&step=12500`);
     await receives('waveglass.profile.analog.fm.voice');
     const p = await get('/api/params');
-    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500, squelch: 4, afc: 0, ctcss: true }]);
+    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500, squelch: 4, hang: 250, afc: 2500, ctcss: true }]);
     assert.equal(await page.inputValue('#in-width'), '11000');
     assert.equal(await page.inputValue('#in-deviation'), '5000');
     await pane(page, 'sound');
@@ -193,7 +194,7 @@ async function serve() {
     await page.press('#in-deviation', 'Tab');
     await page.waitForFunction(() => window.__sdr.params.parameters.deviation === 2400);
     const http = await get('/api/plan');
-    const want = { registry: (await get('/api/profiles')).revision, profile: NARROW, blocks: ['waveglass.block.receiver.fm-voice', 'waveglass.block.sink.audio'], values: { width: 8000, deviation: 2400, audio_cut: 3000, squelch: 4, afc: 0, ctcss: true } };
+    const want = { registry: (await get('/api/profiles')).revision, profile: NARROW, blocks: ['waveglass.block.receiver.fm-voice', 'waveglass.block.sink.audio'], values: { width: 8000, deviation: 2400, audio_cut: 3000, squelch: 4, hang: 250, afc: 2500, ctcss: true } };
     assert.deepEqual(told(http.plan), want);
     assert.equal(http.plan.parameters.deviation.origin, 'request');
     assert.deepEqual(await mcp('receiver_plan'), http);
@@ -312,7 +313,7 @@ async function serve() {
     await agent('receiver_apply', { profile: NARROW });
     await receives(NARROW);
     const { plan } = await agent('receiver_plan');
-    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000, squelch: 4, afc: 0, ctcss: true }]);
+    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000, squelch: 4, hang: 250, afc: 2500, ctcss: true }]);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the public page');
     const { status, body } = await post('/api/plan', { profile: NARROW });
     assert.deepEqual([status, body.refusals[0].code], [400, 'unknown_profile'], 'the server is not told of it');
@@ -367,11 +368,17 @@ async function serve() {
     await receives('waveglass.profile.analysis.spectrum', p);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
     await p.screenshot({ path: path.join(OUT, 'profiles-phone.png') });
+    for (const width of [390, 412, 430]) { // five buttons take a row of their own, so the lists can be read
+      await p.setViewportSize({ width, height: 844 });
+      for (const s of ['#in-profile', '#in-step']) { const w = (await p.locator(s).boundingBox()).width; assert.ok(w >= 100, `${width} px: ${s} is ${w} px wide`); }
+    }
     // the row of the receiver holds its width at every size: it was cut at 1280
     for (const width of [320, 768, 1024, 1100, 1280, 1366, 1920]) {
       await p.setViewportSize({ width, height: 844 });
       const [number, row] = await p.evaluate(() => ['btn-width-reset', 'in-width'].map((id, i) => { const e = document.getElementById(id); return (i ? e.parentElement : e).getBoundingClientRect().right; }));
       assert.ok(number <= row + 1, `${width} px: the width ends ${number - row} px outside its row`);
+      const [group, info] = await p.evaluate(() => ['mode-group', 'now-mode'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+      if (width >= 1024) assert.ok(Math.abs(group - info) < 12, `${width} px: the receivers take two rows`);
     }
     await phone.close();
   });

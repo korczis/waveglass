@@ -4,15 +4,20 @@ import { readdirSync, readFileSync } from 'node:fs';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/pan.js';
+import '../src/stations.js';
 import '../src/remote-keys.js';
 import '../src/rows.js';
 import '../src/radios.js';
 import '../src/auto-gain.js';
+import '../src/gear/state.js';
+import '../src/gear/params.js';
+import '../src/bands.js';
 import '../src/setup-model.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
+import '../src/gear/local.js';
 import '../src/flipper/view.js';
-import { differs, judge, reported } from '../scripts/proven.mjs';
+import { differs, judge, reported, twice } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
 const text = { 'bench/b.mjs': 'src/a.js', 'proofs/A.lean': '/-- no sorry here -/\ntheorem a : True := trivial' };
@@ -46,6 +51,9 @@ check('a proof with a hole, or without a theorem, is refused', () => {
 });
 await check('an answer other than the proven one is named', async () => {
   const page = { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience };
+  page.stations = globalThis.WaveglassStations;
+  assert.equal(await differs(['["raster",5000,10000,26970000,26975000,26965000,26975000]'], page), '');
+  assert.match(await differs(['["raster",5000,10000,26970000,26980000,26965000,26975000]'], page), /the page says 26975000,26965000,26975000/);
   assert.match(await differs(['["echo",3,2,90200000,89600000,89600000]'], page),
     /the page says 90200000/);
   assert.match(await differs(['["remoteKey","A",2,1,"B",true,false,"B"]'], page),
@@ -66,6 +74,9 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
   assert.equal(await differs(['["pause",0,999,1001]'], page), '');
   assert.match(await differs(['["pause",9,0,16000]'], page), /the page says 15000/);
+  Object.assign(page, { gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams });
+  assert.equal(await differs(['["snap",0,40,8,13,16]', '["gear",[["seen",1],["open",1],["show",1],["unseen",1],["tick",0]],"- opening74 - 1"]', '["gear",[["seen",2],["open",2],["show",2]],"- - opening75 -"]'], page), '');
+  assert.match(await differs(['["snap",0,40,8,13,8]'], page), /the page says 16/);
   const climb = '["climb",[[-90,-70],[-90,-60],[-90,-5]],1,"strong"]';
   assert.equal(await differs(['["gain",0,8,16,[0,0,8,16]]'.replace('0,0,8,16', '0,0,0,0,8,8,8,8,8,8,16,16,16,16'), climb], page), '');
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
@@ -84,4 +95,11 @@ await check('an answer other than the proven one is named', async () => {
   const alone = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.test.mjs') && !named.includes(`test/${f}`));
   assert.deepEqual(alone, [], 'no CI job runs these');
   console.log('ok   every unit test is run by a CI job');
+}
+{
+  // a module two joined branches both registered: JSON alone would drop one entry in silence
+  const entry = (f) => `"${f}": { "test": "test/a.test.mjs", "bench": "bench/a.mjs", "proof": "proofs/Waveglass/A.lean" }`;
+  assert.deepEqual(twice(`{ ${entry('src/a.js')}, ${entry('native/b.rs')} }`), []);
+  assert.deepEqual(twice(`{ ${entry('src/a.js')}, ${entry('native/b.rs')}, ${entry('src/a.js')}, ${entry('src/a.js')} }`), ['src/a.js']);
+  console.log('ok   a module registered twice is named');
 }

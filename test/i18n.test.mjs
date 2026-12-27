@@ -4,9 +4,11 @@
 //
 //   NODE_V8_COVERAGE=<dir> node test/i18n.test.mjs   exit 0 every case held, 1 not
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createContext, runInContext } from 'node:vm';
 import { complete, numbered, parse, raised, said, translateHtml, translatePage, translateSvg, translator } from '../scripts/i18n.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,6 +22,15 @@ check('a number is a place in the message, so a derived figure may change', () =
   const { t } = cs({ '{1} stations': { one: '{1} stanice', few: '{1} stanice', other: '{1} stanic' } });
   assert.deepEqual(['1 stations', '3 stations', '10 stations'].map(t), ['1 stanice', '3 stanice', '10 stanic']);
   assert.equal(fill({ other: '{2} z {1}' }, ['5', 'x'], 'cs'), 'x z 5', 'a form it lacks falls to other');
+});
+
+check('a name every object has is a name like any other, in the page too', () => {
+  const page = { document: { documentElement: { lang: 'cs' }, getElementById: () => ({ textContent: '{"Read":"Číst"}' }) } };
+  createContext(page);
+  runInContext(readFileSync(join(ROOT, 'src/i18n.js'), 'utf8'), page);
+  const { word, heard } = page.WaveglassI18n;
+  assert.deepEqual(['Read', 'constructor', 'toString', '__proto__'].map(word), ['Číst', 'constructor', 'toString', '__proto__']);
+  assert.equal(heard('valueOf'), 'valueOf');
 });
 
 check('a page\'s words are translated; its names, code, links and quotes stand', () => {
@@ -75,6 +86,15 @@ check('a script says its messages in the page\'s language, English when the page
   // what a server and a Worker answer: found in their sources, told in the page's language, values too
   const answers = raised(ROOT, ['src/demo.js', 'src/dsp.js', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/receiver.rs', 'native/server/worker.rs', 'native/server/gateway.rs', 'native/server/registry.rs', 'native/server/front.rs']);
   for (const a of ['rate must be one of {1}', 'reconnecting: {1}', 'the server ended the IQ stream', 'freq must be within {1}..{2} Hz', 'the radio bridge {1} does not answer', 'too many tunes: at most {1} per second', 'this changed since: revision {1} is in force', 'managing the radios needs the admin key']) assert.ok(answers.includes(a), a);
+});
+
+check('a line of the log is no answer to a page, whichever macro writes it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-i18n-'));
+  for (const macro of ['println!', 'say!', 'crate::say!', 'complain!']) {
+    writeFileSync(join(dir, 'log.rs'), `${macro}("no relay: {}", why.unwrap_or("the service named none".into()));\nErr("this radio is busy".to_owned())\n`);
+    assert.deepEqual(raised(dir, ['log.rs']), ['this radio is busy'], macro);
+  }
+  rmSync(dir, { recursive: true });
 });
 
 check('every Czech page of dist/ is in Czech: its head, its body and the data its scripts draw', () => {

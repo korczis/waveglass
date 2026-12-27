@@ -15,19 +15,24 @@ globalThis.document = { getElementById: () => ({ textContent: readFileSync(new U
 load('test/fake-hackrf.js');
 await import('../src/dsp.js');
 await import('../src/demo.js');
+await import('../src/gear/params.js');
+await import('../src/gear/types.js');
+globalThis.WaveglassDrivers = []; // src/gear/local.js: the driver adds itself
 await import('../src/usb.js');
 const Usb = window.WaveglassUsb;
 const all = await registry();
 const fake = window.__fakeHackrf;
+const RECORD = JSON.parse(readFileSync(new URL('../drivers/hackrf.json', import.meta.url), 'utf8'));
+const ITS = globalThis.WaveglassTypes.limits(RECORD, RECORD.browser[0]); // what the page hands over of it
 const RESET = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
 const turn = () => new Promise((r) => { setImmediate(r); });
-const ear = { offered: [], closed: 0, offer(i8, rate, freq) { ear.offered.push([i8.length, rate, freq]); }, heard: () => 'devices', close() { ear.closed += 1; } };
+const ear = { offered: [], closed: 0, offer(i8, rate, freq) { ear.offered.push([i8.length, rate, freq]); }, heard: () => 'devices', needs: (rate, freq) => [rate, freq], close() { ear.closed += 1; } };
 window.WaveglassDevices = { apart: () => ear };
-afterEach(() => { mock.restoreAll(); fake.set(RESET); fake.log.length = 0; ear.offered.length = 0; });
+afterEach(() => { mock.restoreAll(); fake.set(RESET); fake.log.length = 0; ear.offered.length = 0; ear.closed = 0; });
 
 /** The device of the model with a stream the test hands out: `give(bytes)` is the next transfer. */
 async function device() {
-  const real = await Usb.request();
+  const real = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x1d50, productId: 0x6089 }] });
   const asked = [];
   const d = Object.create(real, {
     transferIn: { configurable: true, value: (endpoint, length) => new Promise((yes, no) => { asked.push({ yes, no, endpoint, length }); }) },
@@ -43,7 +48,7 @@ async function radio(start = {}) {
   let tick;
   mock.method(globalThis, 'setInterval', (fn) => { tick = fn; return 9; });
   const d = await device();
-  const r = await Usb.createUsbRadio(d, start, [], all);
+  const r = await Usb.createUsbRadio(d, start, [], all, ITS);
   await turn();
   return { d, r, tick: () => tick() };
 }
@@ -58,7 +63,7 @@ test('a frequency, a filter and a gain are sent as the radio takes them, as prov
   for (const [[db], is, line] of guards('Usb', 'vga')) assert.equal(Usb.vgaGain(db) + 0, is, line);
   const d = await Usb.open(await device());
   const halves = guards('Usb', 'halves').map(([[hz], is]) => [hz, is]);
-  for (const rate of Usb.RATES) {
+  for (const rate of ITS.rates) {
     const width = Usb.filterFor(rate * 0.75);
     await d.setRate(rate);
     const known = halves.find(([hz]) => hz === width);
@@ -67,25 +72,50 @@ test('a frequency, a filter and a gain are sent as the radio takes them, as prov
   }
   await d.close();
 });
-test('a radio is offered only where the browser has WebUSB on a secure page, and only a HackRF One is asked for', async () => {
-  window.isSecureContext = true;
-  assert.equal(Usb.supported(), true);
-  window.isSecureContext = false;
-  assert.equal(Usb.supported(), false);
-  await Usb.request();
-  assert.deepEqual(fake.log[0], { requestDevice: [{ vendorId: 0x1d50, productId: 0x6089 }] });
-  const { usb } = navigator;
-  Object.defineProperty(navigator, 'usb', { value: undefined, configurable: true });
-  assert.equal(Usb.supported(), false);
-  Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
-  const all = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  Object.defineProperty(globalThis, 'navigator', { value: undefined, configurable: true });
-  assert.equal(Usb.supported(), false);
-  Object.defineProperty(globalThis, 'navigator', all);
+test('the driver opens what the reader allowed with the settings made before, and gives back what it could not start', async () => {
+  const [{ code, api, make }] = globalThis.WaveglassDrivers;
+  assert.deepEqual([code, api], ['hackrf', 'usb']);
+  const read = [];
+  const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
+  const driver = make({ say, heard: (t) => t.toUpperCase(), tuning: async () => ({ freq: 99e6, rate: 4e6 }), records: [], profiles: async () => all, onBlock: (...x) => read.push(x) });
+  const { source, note, close } = await driver.open(await device(), { settings: { gains: { vga: 30 } }, limits: ITS });
+  const { params } = await source.status();
+  assert.deepEqual([params.freq, params.rate, params.vga, note], [99e6, 4e6, 30, 'HackRF One · firmware 2024.02.1 (fake)']);
+  let back;
+  mock.method(window.WaveglassDsp, 'receive', (p, block) => { back = block; });
+  source.audioSource();
+  back('q', 'p');
+  assert.deepEqual(read, [['q', 'p']], 'the receiver of this browser says its readings');
+  await close();
+  const mute = await device(); // a firmware that says no version
+  const { controlTransferIn: says } = mute;
+  Object.defineProperty(mute, 'controlTransferIn', { value: (setup, n) => (setup.request === 15 ? Promise.resolve({ status: 'ok', data: new DataView(new ArrayBuffer(1)) }) : says.call(mute, setup, n)) });
+  const old = await driver.open(mute, { settings: {}, limits: ITS });
+  assert.equal(old.note, 'HackRF One · firmware ?');
+  await old.close();
+  const d = await device();
+  await assert.rejects(driver.open(d, { settings: {}, limits: { ...ITS, gains: [{ id: 'mixer', label: 'M', min: 0, max: 9, step: 1, default: 0 }] } }), /has no stage mixer/);
+  assert.equal(d.opened, false);
+  // refused before the radio is asked, by one that was open already and will not close
+  const held = Object.assign(await device(), { close: async () => { throw new Error('held'); } });
+  await held.open();
+  await assert.rejects(driver.open(held, { settings: {}, limits: { ...ITS, switches: [{ id: 'mixer', default: false }] } }), /has no stage mixer/);
+  assert.equal(driver.why(new Error('busy')), 'could not open the radio: BUSY');
+});
+test('a stage its record leaves out stays at rest, and nobody can ask for it', async () => {
+  const d = await device();
+  const r = await Usb.createUsbRadio(d, { gains: { lna: 39 } }, [], all, { ...ITS, rates: [4e6], switches: [] });
+  const { params } = await r.status();
+  assert.deepEqual([params.rate, params.lna, params.amp, fake.radio.amp], [4e6, 40, false, 0]);
+  await assert.rejects(r.tune({ amp: true }), /unknown parameter: amp/);
+  await r.close();
+  const s = await Usb.createUsbRadio(await device(), {}, [], all, { ...ITS, rates: [2e6] });
+  assert.equal((await s.status()).params.rate, 2e6, 'the only rate it has');
+  await s.close();
 });
 test('it starts where the page was, stopped first, with nothing that transmits', async () => {
   revision = { content: 'abc' };
-  const { d, r } = await radio({ freq: 99e6, rate: 20e6, lna: 7, vga: 21, amp: true, tuner: 30 });
+  const { d, r } = await radio({ freq: 99e6, rate: 20e6, lna: 39, gains: { lna: 7, vga: 21 }, switches: { amp: true }, tuner: 30 });
   assert.deepEqual(fake.log.filter((e) => e.request).slice(0, 10).map((e) => e.request), [14, 15, 1, 6, 7, 16, 19, 20, 17, 1]);
   assert.deepEqual([fake.log[1 + 2].value, sent(1).at(-1).value], [0, 1]);
   const s = await r.status();
@@ -106,7 +136,7 @@ test('a device that is refused, or refuses, is given back', async () => {
     [{ refuseGain: true }, /refused a gain of 24 dB/]]) {
     fake.set(knobs);
     const d = await device();
-    await assert.rejects(Usb.createUsbRadio(d, {}, [], all), why);
+    await assert.rejects(Usb.createUsbRadio(d, {}, [], all, ITS), why);
     assert.equal(d.opened, false, `${why}: it stays open`);
     fake.set(RESET);
   }
@@ -126,6 +156,7 @@ test('what the radio sends is drawn, ten times a second, and counted', async () 
   now += 1000;
   tick();
   const [f] = seen;
+  assert.deepEqual(f.devices_need, [8e6, 100e6], 'why no device is read at this rate and centre');
   assert.deepEqual([f.seq, f.source, f.simulated, f.averages, f.devices, f.channel], [1, 'usb', false, 64, 'devices', null], 'no more is averaged than is drawn');
   assert.ok(Math.abs(f.peaks[0].hz - 101e6) < 8e3, String(f.peaks[0].hz));
   assert.deepEqual(f.usb, { bps: 40 * 65536, drops: 0 });
@@ -190,10 +221,10 @@ test('a radio that is refused or closed holds no registry back', async () => {
   let users = 0;
   const counted = { ...all, registry: all.registry, uses: (fn) => { users += 1; const leave = all.uses(fn); return () => { users -= 1; leave(); }; } };
   fake.set({ fail: 16 });
-  await assert.rejects(Usb.createUsbRadio(await device(), {}, [], counted), /request 16/);
+  await assert.rejects(Usb.createUsbRadio(await device(), {}, [], counted, ITS), /request 16/);
   assert.equal(users, 0);
   fake.set(RESET);
-  const r = await Usb.createUsbRadio(await device(), {}, [], counted);
+  const r = await Usb.createUsbRadio(await device(), {}, [], counted, ITS);
   assert.equal(users, 1);
   await r.close();
   assert.equal(users, 0);

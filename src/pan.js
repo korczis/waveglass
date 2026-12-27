@@ -2,7 +2,7 @@
 // , and . keys carry the view with them, and the radio is tuned after it. The arithmetic is along(),
 // in whole Hz, as proofs/Waveglass/Pan.lean states and proves it; the rest is the gesture.
 (function (g) {
-  const DRAG_PX = 5; // less is a click, which listens there (ECharts lets one move 4 px)
+  const DRAG_PX = 5; // less is a click, which listens there
   const LINE_PX = 33; // a wheel that counts in lines
 
   /** How far from the centre a channel may lie: 45 % of the rate, and its widest filter (190 kHz to where it
@@ -15,6 +15,9 @@
     const far = reach(rate);
     return Math.max(lo, Math.min(hi, Math.max(listen - far, Math.min(listen + far, freq))));
   };
+
+  /** The station that is left when only the centre goes to `freq`: the same while it is reached, else none. */
+  const kept = ({ freq, listen, rate }) => (listen && Math.abs(listen - freq) <= reach(rate) ? listen : 0);
 
   /** The centre for a station picked in the view, so that the picture stays under the pointer: where the radio
    *  is, unless the receiver does not reach the station from there or the radio's own spike lies on it. Then it
@@ -47,7 +50,7 @@
    *  stays as long as the receiver reaches it; then it is taken along,
    *  on the tuning grid, by the edge. `guard` keeps it off the radio's own spike at the centre: the
    *  radio goes past it the way the view moves (`dir`), while the view itself moves on evenly. */
-  function along({ centre, rate, listen, lo, hi, step, guard, dir }) {
+  function along({ centre, rate, listen, lo, hi, step, from = 0, guard, dir }) {
     const within = (x) => Math.max(lo, Math.min(hi, x));
     const view = within(Math.round(centre / 1000) * 1000);
     if (!listen) return { view, freq: view, listen: 0 };
@@ -55,8 +58,8 @@
     let freq = view;
     if (Math.abs(view - listen) < guard) freq = within(listen + (dir < 0 ? -guard : guard));
     let at = listen;
-    if (freq - at > far) at = Math.ceil((freq - far) / step) * step;
-    else if (at - freq > far) at = Math.floor((freq + far) / step) * step;
+    if (freq - at > far) at = Math.ceil((freq - far - from) / step) * step + from;
+    else if (at - freq > far) at = Math.floor((freq + far - from) / step) * step + from;
     return { view, freq, listen: within(at) };
   }
 
@@ -124,7 +127,22 @@
     return { held: () => !!(drag && drag.on) };
   }
 
+  /** Calls onPress(x, y), from the corner of `el`, for every press that ends where it began. A chart's own click
+   *  needs the same shape under the pointer at both ends, and a live line moves away in between. */
+  function presses(el, onPress) {
+    let from = null;
+    const far = (ev) => Math.hypot(ev.clientX - from.x, ev.clientY - from.y) >= DRAG_PX;
+    el.addEventListener('pointerdown', (ev) => { from = ev.isPrimary && !ev.button ? { x: ev.clientX, y: ev.clientY } : null; });
+    el.addEventListener('pointermove', (ev) => { if (from && ev.isPrimary && far(ev)) from = null; }); // there and back is a drag
+    el.addEventListener('click', (ev) => {
+      if (!from || far(ev)) return;
+      from = null;
+      const box = el.getBoundingClientRect();
+      onPress(ev.clientX - box.left, ev.clientY - box.top);
+    });
+  }
+
   // A new intent invalidates all older replies, even while the dial is still debouncing.
   const accepted = (latest, ticket, dial, echo) => ticket === latest ? echo : dial;
-  g.WaveglassPan = { accepted, reach, placed, centred, aimed, along, inZoom, paced, gestures };
+  g.WaveglassPan = { accepted, reach, placed, kept, centred, aimed, along, inZoom, paced, gestures, presses };
 })(globalThis);

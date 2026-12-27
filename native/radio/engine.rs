@@ -10,8 +10,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
+use spectrum_core::pace::Pace;
 use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
+use waveglass_dsp::carrier;
 use waveglass_dsp::devices::Devices;
 use waveglass_dsp::look::tenth;
 use waveglass_dsp::receiver::{pcm, Channel, How, Receiver, AUDIO_RATE, COMPOSITE_RATE};
@@ -34,6 +36,13 @@ pub const CHANNEL_BYTES: usize = COMPOSITE_RATE as usize * 4;
 const IQ_BLOCK: usize = CHANNEL_BYTES / 50;
 /// Spectra in one read: enough for an average, short enough to be a moment.
 const SPECTRA: usize = 8;
+/// The most blocks that wait for the receiver of devices, however short they are.
+const DEVICE_BLOCKS: usize = 1024;
+/// How many of `samples` may wait: a second of air at any rate. A computer that is busy elsewhere for a moment
+/// makes them wait; what finds no room is lost and counted, and the list is never further behind than that.
+fn a_second(rate: u32, samples: usize) -> usize {
+    (rate as usize / samples.max(1)).clamp(1, DEVICE_BLOCKS)
+}
 
 /// How long the radio's thread waits for things. The tests shorten them.
 #[derive(Clone, Copy, Debug)]
@@ -379,6 +388,12 @@ impl Radio {
             "radio": self.state(), "params": self.tuning(), "limits": r.limits(&self.profiles()), "tune_needs_token": false })
     }
 
+    /// What the switches of this run do, in the words of the status and without what the status looks up.
+    pub fn switches(&self) -> Value {
+        let r = &self.0.set.record;
+        json!({ "driver": { "id": r.driver() }, "limits": { "switches": r.switches } })
+    }
+
     /// Lets the device go for good, and waits for it `most`; whether it was let go of.
     pub fn end(&self, most: Duration) -> bool {
         let mut thread = lock(&self.0.thread);
@@ -472,7 +487,7 @@ impl<'a> Work<'a> {
                 of.map(|of| aside.offer(ForScout::Block(of, iq.to_vec())));
             }
             if Devices::receives(&i.set.protocols, t.rate, t.freq as f64) {
-                self.devices.offer((which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
+                self.devices.offer_within(a_second(t.rate, iq.len()), (which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
             }
         }
         if t.listen != 0 && i.audio.readers() > 0 {
@@ -586,6 +601,7 @@ impl<'a> Work<'a> {
             said["lost"] = json!(self.devices.lost());
             said
         }).into();
+        head["devices_need"] = carrier::needs(&i.set.protocols, t.rate, t.freq);
         if let Some((aside, _)) = &mut self.scout {
             // the station listened to is the receiver's only while somebody listens
             let listening = receiver.map(|_| t.listen);
@@ -648,7 +664,7 @@ fn scout(stations: Arc<Mutex<Stations>>) -> (Aside<ForScout>, Arc<Mutex<Option<T
 /// The devices heard in a thread of their own. Their table outlives a retune, not a pause: who comes
 /// back later starts with an empty one.
 fn devices(protocols: Vec<Value>, heard: Arc<Mutex<Value>>) -> Aside<(Block, f64, Vec<C32>)> {
-    Aside::new(32, Duration::from_secs(3), move || {
+    Aside::new(DEVICE_BLOCKS, Duration::from_secs(3), move || {
         let (protocols, heard) = (protocols.clone(), heard.clone());
         *lock(&heard) = Value::Null;
         let mut now: Option<(u32, Devices)> = None;
@@ -710,7 +726,8 @@ impl Inner {
         *lock(&self.state) = State { streaming: true, since: Some(unix()), ..State::default() };
         let mut work = Work::new(self, &t)?;
         let mut room = vec![C32::new(0.0, 0.0); t.fft * SPECTRA];
-        let (mut heard, mut idle) = (Instant::now(), None);
+        let (mut heard, mut idle, mut pace) = (Instant::now(), None, Pace::default());
+        let mut last = heard;
         while !self.over() {
             if self.readers() > 0 {
                 idle = None;
@@ -726,6 +743,9 @@ impl Inner {
             match dev.read(&mut room) {
                 Got::Samples(n) => {
                     heard = Instant::now();
+                    if pace.races(n, t.rate, (heard - std::mem::replace(&mut last, heard)).as_nanos() as u64) {
+                        return Err("the radio gave the same samples again: it is opened anew".into());
+                    }
                     work.block(&t, &room[..n], asked)?;
                 }
                 got => {
@@ -759,5 +779,15 @@ impl Inner {
             work.broken();
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_of_air_may_wait_at_any_rate() {
+        assert_eq!([(8_000_000, 32_768), (2_000_000, 32_768), (10_000_000, 2_048), (1_000, 32_768), (1, 0)].map(|(rate, n)| a_second(rate, n)), [244, 61, DEVICE_BLOCKS, 1, 1]);
     }
 }

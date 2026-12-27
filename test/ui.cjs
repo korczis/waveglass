@@ -110,6 +110,7 @@ async function use(page, el, kind) {
   const origin = new URL(site.url).origin;
   // another site is not this one's to test: it answers with an empty page, and the click still leaves for it
   await context.route((u) => u.origin !== origin, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'elsewhere' }));
+  await require('./panes.cjs').nobodyWaits(context); // the app asks once, on its own, whether a real radio waits
   const record = require('./ui-record.cjs');
   const first = await context.newPage();
   await record.watch(first);
@@ -139,6 +140,8 @@ async function use(page, el, kind) {
     await page.goto('about:blank');
     await page.goto(site.url + route);
     await page.waitForLoadState('load');
+    // with its first frame the radio takes the layout of its band, which shows some controls on a phone alone
+    await page.waitForFunction(() => !('__sdr' in window) || !!window.__sdr.last, null, { timeout: 20000 });
   };
   // a followed link asks for its page and gets 204, which leaves the reader where they were: that the
   // page is there was seen above, and one load of a page serves all its controls

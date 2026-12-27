@@ -49,8 +49,8 @@ bound on time.
 
 | Gate | Its denominator | Outside it |
 |---|---|---|
-| `scripts/proven.mjs` | every `src/**/*.js` and `native/**/*.rs` in git | `protocols/*.rhai`, `bands/*.rhai`; 51 older modules in the baseline |
-| `scripts/coverage.mjs` | changed lines; `--whole` for `src/` | a whole-file bound for Rust |
+| `scripts/proven.mjs` | every `src/**/*.js` and `native/**/*.rs` in git | `protocols/*.rhai`, `bands/*.rhai`; the older modules `scripts/proven-baseline.json` still lists |
+| `scripts/coverage.mjs` | changed lines; `--whole` for `src/` and `native/` | `scripts/` whole; tests, examples and benchmarks |
 | `scripts/existence.mjs` | the stable features | a module no feature names |
 
 Two lists written by hand had left out `native/core`: the crates whose coverage is read, and the crates
@@ -74,7 +74,7 @@ The demonstrations of the brief, each with the check that holds it. A row withou
 | 10 | A module's page leads to its evidence | features only | `scripts/existence.mjs` |
 | 11 | A project exported and opened elsewhere | missing | |
 | 12 | A module no test imports is refused | JavaScript and Rust | `scripts/proven.mjs` |
-| 13 | A missing check cannot become a release | the deploy needs the tests' job | `.github/workflows/ci.yml` |
+| 13 | A missing check cannot become a release | the deploy needs every job before it, and the readings of every part are asked for (`scripts/readings.mjs`) | `.github/workflows/ci.yml` |
 | 14 | What worked still works | continuously | the browser suites |
 
 ## Order of work

@@ -86,6 +86,10 @@ pub struct Switch {
     pub label: String,
     /// Whether it is on at the start.
     pub default: bool,
+    /// It puts a voltage on the antenna. Told of every switch, so that a page and the relay can tell "no" from
+    /// a program that does not know the word.
+    #[serde(default)]
+    pub powers_antenna: bool,
     /// Set when it is an amplifier. A record has either this or `setting`.
     #[serde(skip_serializing)]
     pub gain: Option<Amplifier>,
