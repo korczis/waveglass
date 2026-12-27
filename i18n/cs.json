@@ -1351,6 +1351,7 @@
   "LNA gain": "Zisk LNA",
   "VGA gain": "Zisk VGA",
   "Tuner gain": "Zisk tuneru",
+  "It turns the bias tee on only when it is started with `--antenna-power`; without that nobody can over HTTP, not from the same machine either, and whoever may tune can still turn it off.": "Napájení antény zapne jen tehdy, když ho spustíte s `--antenna-power`; bez toho ho přes HTTP nezapne nikdo, ani ze stejného počítače, a kdo smí ladit, ho vždy může vypnout.",
   "Let `bridge` turn on a switch that puts a voltage on the antenna (the RTL-SDR's bias tee); it can damage what is connected": "Dovolit programu `bridge` zapnout přepínač, který pouští napětí na anténu (napájení antény u RTL-SDR); může poškodit, co je připojené",
   "off: nobody turns it on over HTTP, not from the same machine either. Turning it off is open to whoever may tune": "vypnuto: přes HTTP to nezapne nikdo, ani ze stejného počítače. Vypnout to může každý, kdo smí ladit",
   "Bias tee ({1} V on the antenna)": "Napájení antény ({1} V, bias tee)",

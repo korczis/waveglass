@@ -278,12 +278,17 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
     }
     let ask = |at: &str, body: Value| tune(at, "/api/tune", &body.to_string(), &[("Authorization", "Bearer hush")]);
     let now = |at: &str| { let p = get(at, "/api/params").1; (p["switches"]["amp"].clone(), p["freq"].clone()) };
-    for body in [json!({ "freq": 98_000_000, "switches": { "amp": true } }), json!({ "freq": 98_000_000, "amp": 1 })] {
+    for body in [json!({ "freq": 98_000_000, "switches": { "amp": true } }), json!({ "freq": 98_000_000, "mode": "auto", "amp": 1 })] {
         let (status, why) = ask(&at[0], body);
         assert_eq!((status, now(&at[0]).0), (403, json!(false)), "{why}");
         assert!(why["error"].as_str().unwrap().contains("started with --antenna-power"), "{why}");
     }
     assert_eq!((ask(&at[0], json!({ "freq": 98_000_000, "switches": { "amp": false } })).0, now(&at[0])), (200, (json!(false), json!(98_000_000))));
+    // the receiver of the frequency comes along, whether a switch is asked for or not
+    for (hz, body) in [(121_500_000, json!({ "freq": 121_500_000, "mode": "auto" })), (98_000_000, json!({ "freq": 98_000_000, "mode": "auto", "amp": false }))] {
+        let (status, now) = ask(&at[0], body);
+        assert_eq!((status, &now["freq"], &now["mode"]), (200, &json!(hz), &json!(if hz == 98_000_000 { "wfm" } else { "am" })), "{now}");
+    }
     // started to allow it: who may tune turns it on and off, and nobody else
     assert_eq!((tune(&at[1], "/api/tune", r#"{"amp":true}"#, &[]).0, now(&at[1]).0), (401, json!(false)));
     for on in [true, false] {

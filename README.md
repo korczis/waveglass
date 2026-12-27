@@ -765,7 +765,7 @@ the radio leaves a spike at the centre; `server/driver.schema.json` checks it at
 its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF's `lna`, `vga` and
 `amp` stay as they were. A switch that puts a voltage on the antenna (`powers_antenna` in the record, told in
 `limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
-on (a server of one radio does not yet, see [#124](https://github.com/korczis/waveglass/issues/124)), and over the
+on (the program of one radio, `bridge`, does so only when it was started with `--antenna-power`), and over the
 internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
 a switch the id of a harmless one (`amp`).
 

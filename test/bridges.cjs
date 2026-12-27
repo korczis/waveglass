@@ -252,7 +252,7 @@ const tcpPort = () => new Promise((resolve) => {
   });
 
   await step('another kind of radio brings its own controls, and takes none of the last one\'s', async () => {
-    const rtl = await serve(['bridge', '--device', 'driver=rtlsdr', '--port', '0', '--discover', '--discovery-addr', '127.0.0.1',
+    const rtl = await serve(['bridge', '--device', 'driver=rtlsdr', '--antenna-power', '--port', '0', '--discover', '--discovery-addr', '127.0.0.1',
       '--discovery-port', udp, '--id', 'stick'], { WAVEGLASS_STATION: 'Stick', WAVEGLASS_SOAPYSDR: soapy() });
     const controls = () => page.$$eval('#front-end [data-param]', (all) => all.map((i) => i.dataset.param));
     await page.setViewportSize({ width: 1600, height: 1000 });
