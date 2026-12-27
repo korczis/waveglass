@@ -1,14 +1,18 @@
 // The settings of a device, drawn from their descriptors (src/gear/params.js): a slider with its number for
 // a range, a toggle for a switch, a list for a choice, a button for an action. Another device brings
 // others, so nothing here names one. What is changed is asked for at once, `onSet(update, descriptor)`;
-// those said to be advanced are folded away, and one that needs another says so while it cannot be used. The values travel in the address too.
+// those said to be advanced are folded away, and one that needs another says so while it cannot be used. The values travel in the address too,
+// but for a switch that puts a voltage on the antenna: a link is made by somebody else, so it leaves that one as it is.
 (function () {
   const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand group-disabled:opacity-50"></span>`;
   const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand';
   const BUTTON = 'w-full min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary';
   const P = window.WaveglassParams;
 
-  window.WaveglassFrontEnd = ({ box, esc, word, say, onSet = () => {}, prefix = 'in' }) => {
+  window.WaveglassFrontEnd = ({ box, esc, word, say, onSet = () => {}, prefix = 'in', records = {} }) => {
+    // a server older than the word does not say it of its switch: the shipped records do, and one nobody knows counts as such
+    const known = new Map(Object.values(records).flatMap((r) => (r.switches || []).map((s) => [s.id, !!s.powers_antenna])));
+    const told = (limits) => ({ ...limits, switches: (limits.switches || []).map((s) => ({ ...s, powers_antenna: s.powers_antenna ?? known.get(s.id) ?? true })) });
     let params = [];
     let shown = '';
     const past = new Set(); // what an earlier device wrote in the address
@@ -70,7 +74,7 @@
     }
 
     /** The controls of another device; the same ones are left as they are. Returns its descriptors. */
-    const paint = (limits) => { const { params: now, refused } = P.of(limits); return show(now, refused); };
+    const paint = (limits) => { const { params: now, refused } = P.of(told(limits)); return show(now, refused); };
     /** The controls of these descriptors, whoever they are of. */
     function show(now, refused = []) {
       const said = JSON.stringify(now);
@@ -97,16 +101,19 @@
     }
     /** What the controls stand at. */
     const read = () => P.update(valued().map((d) => [d, get(d)]));
+    /** The switches that an address would turn on and that no address touches, by their names. */
+    const heldBack = (q) => params.filter((d) => d.powers && q.get(d.key) === '1').map((d) => word(d.name));
     /** What the address asks of this device; what it says of another one is left out. */
-    const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key)).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
+    const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key) && !d.powers).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
     function toUrl(q, p) {
       for (const id of past) q.delete(id);
       for (const [id, v] of Object.entries(values(p))) q.set(id, String(v));
+      for (const d of params) if (d.powers) q.delete(d.key);
     }
     /** Every setting of a tuning by its key, a switch as 0 or 1. */
     const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
     const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' ? !!P.held(d, p) : P.held(d, p)])));
-    return { paint, show, fill, read, fromUrl, toUrl, values, text };
+    return { paint, show, fill, read, heldBack, fromUrl, toUrl, values, text };
   };
   /** A frame's gains in words: the stages with their dB, and the switches that are on. */
   window.WaveglassFrontEnd.text = (gain) => {

@@ -52,7 +52,7 @@
 
   /** What a radio of this record takes, in the form a radio says its own limits in. */
   const limits = (record, entry = {}) => ({ rates: record.rates.filter((r) => !entry.rates || entry.rates.includes(r)), freq: [record.freq.min, record.freq.max],
-    gains: record.gains.map(({ element, ...x }) => x), switches: record.switches.map(({ gain, setting, ...x }) => x),
+    gains: record.gains.map(({ element, ...x }) => x), switches: record.switches.map(({ gain, setting, ...x }) => ({ ...x, powers_antenna: !!x.powers_antenna })),
     ...('dc_spike' in record && { dc_spike: record.dc_spike }) });
 
   // a key of the page's own holds a dash, which no key of a record may
