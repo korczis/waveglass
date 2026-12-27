@@ -78,7 +78,8 @@
       const ways = waysOf(type);
       if (!still) tell('');
       paintWays(ways);
-      go(T.first(ways));
+      const kept = still && way && ways.find((w) => w.api === way.api && !w.why); // repainted: the reader is filling it in
+      go(kept || T.first(ways));
       if (!still) li.scrollIntoView({ block: 'nearest' });
     }
     // ---- its ways -------------------------------------------------------------------------------

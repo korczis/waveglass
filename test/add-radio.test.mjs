@@ -161,6 +161,23 @@ test('one list of types; the one that is chosen brings its ways and its settings
   pick(T.ANY);
   assert.deepEqual(params(), ['radio-address']);
 });
+test('the server\'s list that comes late leaves the way and what was written, while that way can be used', async () => {
+  const { add, here } = await view();
+  pick('hackrf');
+  go('address');
+  $('add-radio-address').value = 'attic.local';
+  here.served = Object.keys(shipped);
+  add.paint();
+  assert.deepEqual([document.querySelector('[name="add-way"]:checked').value, $('add-radio-address').value], ['address', 'attic.local']);
+  go('server');
+  here.served = null; // it can be used no more: the first that can
+  add.paint();
+  assert.equal(document.querySelector('[name="add-way"]:checked').value, 'usb');
+});
+test('a record that does not say whether its radio has a spike at the centre leaves the page\'s own answer', () => {
+  const { dc_spike: spike, ...silent } = shipped.hackrf;
+  assert.deepEqual([T.limits(shipped.hackrf).dc_spike, T.limits(shipped.rtlsdr).dc_spike, 'dc_spike' in T.limits(silent)], [spike, false, false]);
+});
 test('a type that cannot be used here stays in the list and says why', async () => {
   await view({ here: { browser: {} } });
   assert.match(row('flipper').textContent, /not here: this browser has no Web Serial/);

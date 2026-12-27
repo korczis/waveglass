@@ -47,7 +47,7 @@ gates:
   - id: devices
     job: test
     stage: [pre-commit, pre-push]
-    runs: node test/devices.test.mjs && node test/add-radio.test.mjs && node scripts/devices.mjs
+    runs: node test/devices.test.mjs && node test/add-radio.test.mjs && node test/address.test.mjs && node scripts/devices.mjs
     summary: the page's generic code names no product; a device is drawn from its record or driver (rule project.devices-are-data)
   - id: proven
     job: test
