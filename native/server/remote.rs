@@ -49,7 +49,8 @@ use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 use waveglass_profile::choice::chooses;
 
-/// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own (`lna` and `vga` can be: a driver of one's own names its switches); anything else is looked at before it goes on.
+/// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own; anything else is
+/// looked at before it goes on. `lna` and `vga` can be switches: a driver of one's own names them.
 const NO_SWITCH: [&str; 6] = ["expect", "freq", "rate", "fft", "listen", "gains"];
 /// Characters of a key: a proof can be tried offline by whoever holds one.
 pub const KEY_MIN: usize = 16;
