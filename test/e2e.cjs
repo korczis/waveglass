@@ -2943,6 +2943,31 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(await page.isVisible('#memories-empty'));
   });
 
+  await step('a station keeps the settings of its receiver, and a recall sets them again', async () => {
+    const was = page.url();
+    const set = (k, v) => page.waitForFunction(([name, value]) => (window.__sdr.params.parameters || window.__sdr.params)[name] === value, [k, v]);
+    const box = (k) => page.locator(`#receiver-settings [data-parameter="${k}"]`);
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 446, span_mhz: 2, listen_mhz: 446.00625, mode: 'nfm' }));
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && window.__sdr.dial === 446006250);
+    await page.click('#btn-settings');
+    const usual = Number(await box('audio_cut').inputValue());
+    await box('audio_cut').fill('3000');
+    await box('audio_cut').press('Enter');
+    await set('audio_cut', 3000);
+    await page.click('#btn-settings-keep');
+    assert.match(await page.textContent('#settings-kept'), /446\.006 MHz/);
+    await page.click('#btn-settings-reset');
+    await set('audio_cut', usual);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.isVisible('#receiver-settings'), false);
+    await pane(page, 'memories');
+    await page.click('#memories-list [data-recall="446006250"][data-mode="nfm"]');
+    await set('audio_cut', 3000);
+    await page.click('#memories-list [data-forget="446006250"][data-mode="nfm"]');
+    await page.goto(was);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });
+  });
+
   await step('maximize fills the viewport, Escape restores and returns focus', async () => {
     await page.waitForFunction(() => window.__sdr.frames >= 3, null, { timeout: 15000 });
     await page.click('#btn-max');

@@ -24,7 +24,8 @@ It does not find the right settings by itself, and it keeps them in this browser
 ## Evidence
 
 - test: the settings open beside the receiver, are kept as a preset and come back with it
-- test: kept with its settings, a station stands there once and no other is touched: the proven cases
+- test: a station keeps the settings of its receiver, and a recall sets them again
+- test: test/memories.test.mjs
 - doc: **Sets the receiver, and keeps it so.**
 - explained: What this receiver can be set to
 - ui: btn-settings
