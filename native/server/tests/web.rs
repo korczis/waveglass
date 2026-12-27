@@ -83,6 +83,7 @@ fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
     assert_eq!((&status["simulated"], &status["tune_needs_token"], &status["name"]), (&json!(true), &json!(true), &json!("waveglass")));
     assert_eq!(get(at, "/api/spectrum").1["schema"], "frame/1");
     assert_eq!(get(at, "/api/bands").0, 200);
+    assert_eq!(get(at, "/api/module?mhz=433.92").1["module"]["id"], "433-mhz-ism");
     for (path, kind) in [("/api/stream", "text/event-stream"), ("/api/stream?smooth=1", "text/event-stream")] {
         let (said, raw) = some(at, path, 24);
         assert_eq!((said.as_str(), &raw[..7]), (kind, &b"data: {"[..]), "{path}");

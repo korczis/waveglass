@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import '../src/pan.js';
 
-const { reach, placed, centred, aimed, along, inZoom, paced, gestures } = globalThis.WaveglassPan;
+const { reach, placed, centred, aimed, along, inZoom, paced, gestures, presses } = globalThis.WaveglassPan;
 const BASE = { rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 0, dir: 1 };
 
 test('the station stays while the receiver reaches it, then goes along on the grid', () => {
@@ -115,6 +115,23 @@ test('a press on the channel\'s edge is the edge\'s', () => {
   s.to(10);
   s.frame();
   assert.deepEqual(s.moved, []);
+});
+test('a press that ends where it began is one, whatever is under it by then; a drag, a pinch and a key are none', () => {
+  const el = {}; const at = [];
+  presses({ addEventListener: (type, fn) => { el[type] = fn; }, getBoundingClientRect: () => ({ left: 10, top: 20 }) }, (x, y) => at.push([x, y]));
+  const go = (type, x, y, e) => el[type]({ isPrimary: true, button: 0, clientX: x, clientY: y, ...e });
+  go('pointermove', 5, 5);
+  go('pointerdown', 100, 100); go('pointermove', 102, 102); go('click', 103, 102);
+  assert.deepEqual(at, [[93, 82]], 'a hand may tremble');
+  go('click', 103, 102);
+  assert.equal(at.length, 1, 'one press is one click');
+  go('pointerdown', 100, 100); go('pointermove', 160, 100); go('pointermove', 100, 100); go('click', 100, 100);
+  go('pointerdown', 100, 100); go('click', 100, 105);
+  go('pointerdown', 100, 100, { button: 2 }); go('click', 100, 100);
+  go('pointerdown', 100, 100); go('pointerdown', 140, 100, { isPrimary: false }); go('click', 100, 100);
+  assert.equal(at.length, 1);
+  go('pointerdown', 100, 100); go('pointermove', 180, 100, { isPrimary: false }); go('click', 100, 100);
+  assert.equal(at.length, 2, 'another finger does not move this one');
 });
 test('a station is asked for with a centre that reaches it: the one asked for, or the nearest', () => {
   const at = { rate: 2400000, lo: 24e6, hi: 1766e6 };

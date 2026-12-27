@@ -162,8 +162,14 @@ impl Source for Device {
         }
         self.done("to start", unsafe { (self.api.activate)(self.handle, self.stream, 0, 0, 0) })
     }
+    /// Stops the stream and closes it: a driver may keep what was half read. SoapyHackRF does, and gives that
+    /// buffer back after the next start has counted its buffers from zero: the count falls below it, no read
+    /// waits any more, and the same 15 buffers are read round and round, each sound several times.
     fn stop(&mut self) -> Result<(), String> {
-        self.done("to stop", unsafe { (self.api.deactivate)(self.handle, self.stream, 0, 0) })
+        let stream = std::mem::replace(&mut self.stream, null_mut());
+        let stopped = self.done("to stop", unsafe { (self.api.deactivate)(self.handle, stream, 0, 0) });
+        let closed = self.done("to close", unsafe { (self.api.close)(self.handle, stream) });
+        stopped.and(closed)
     }
     fn read(&mut self, into: &mut [C32]) -> Got {
         let (buffers, mut flags, mut at) = ([into.as_mut_ptr().cast::<c_void>()], 0, 0);

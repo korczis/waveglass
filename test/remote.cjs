@@ -213,7 +213,7 @@ const pages = () => new Promise((resolve) => {
     // a radio that connects and sends no spectrum: the simulator's last frame on the page is not its own
     before = `<script>{ const real = RTCPeerConnection.prototype.createDataChannel;
       RTCPeerConnection.prototype.createDataChannel = function (kind, how) { return real.call(this, kind === 'frames' ? 'nothing' : kind, how); }; }</script>`;
-    const [silent, what] = await check('--url', site.url, '--radio', 'attic', '--within', '8000');
+    const [silent, what] = await check('--url', site.url, '--radio', 'attic', '--within', '25000'); // time to connect on a busy machine
     before = '';
     assert.equal(silent, 1, what);
     assert.match(what, /FAIL the page did not get the radio's spectrum: connected directly/);
@@ -672,6 +672,23 @@ const pages = () => new Promise((resolve) => {
     await dropped(/^$/);
     assert.equal(await page.isVisible('#listen-only'), false);
     await page.evaluate((p) => window.__sdr.src.tune({ freq: p.freq, listen: p.listen }), before);
+    await page.evaluate(() => localStorage.clear());
+  });
+
+  await step('a module asked for before a radio only its key tunes is named, and tuned whole once the key is there', async () => {
+    const before = await (await fetch(`${host.url}/api/params`)).json();
+    const narrow = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rate: 4e6 }) };
+    assert.equal((await fetch(`${host.url}/api/tune`, narrow)).status, 200); // not the module's width
+    await page.goto(`${APP}?remote=attic&module=airband`);
+    await state(/listening only: tuning needs its key$/);
+    await page.waitForFunction(() => /^Airband was asked for and is not tuned: this radio stays at \d+\.\d{3} MHz\. Its key allows tuning\.$/.test(document.getElementById('dropped').textContent));
+    await page.click('#btn-unlock');
+    await useKey(KEY);
+    await state(/you may tune it$/);
+    await page.waitForFunction(() => { const { params: p } = window.__sdr; return p.mode === 'am' && p.freq === 125e6; });
+    const { freq, rate, mode } = await (await fetch(`${host.url}/api/params`)).json();
+    assert.deepEqual({ freq, rate, mode }, { freq: 125e6, rate: 8e6, mode: 'am' }, 'the radio has the whole module, not the page alone');
+    await page.evaluate((p) => window.__sdr.src.tune({ freq: p.freq, rate: p.rate, listen: p.listen, mode: p.mode, width: p.width }), before);
     await page.evaluate(() => localStorage.clear());
   });
 

@@ -315,6 +315,7 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
             api.get(&format!("/api/readings?limit={}", args["limit"].as_u64().unwrap_or(100).clamp(1, 1000)))
         }
         "presets" => Ok(PRESETS.clone()),
+        "module" => crate::modules::told(args["mhz"].as_f64().unwrap_or(f64::NAN)),
         "dsp_chain" => Ok(PLATES.clone()),
         "entity" => entity(args),
         "tune" => api.post("/api/tune", &tuning(args)?),

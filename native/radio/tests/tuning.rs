@@ -26,6 +26,8 @@ fn the_defaults_are_the_records_and_are_answered_in_both_forms() {
     assert!(rtl.shown(&rtl.defaults(&Registry::shipped()), &Registry::shipped())["tuner"].is_null(), "a name of its own is in `gains` alone");
     let limits = rtl.limits(&Registry::shipped());
     assert_eq!(limits["gains"][0], json!({ "id": "tuner", "label": "Tuner gain", "min": 0, "max": 49, "step": 1, "default": 30 }));
+    assert_eq!(limits["switches"], json!([{ "id": "biastee", "label": "Bias tee (4.5 V on the antenna)", "default": false, "powers_antenna": true }]));
+    assert_eq!(hackrf.limits(&Registry::shipped())["switches"][0]["powers_antenna"], false, "said of every switch");
     assert_eq!((&limits["freq"], &limits["modes"]["nfm"]["step"]), (&json!([24_000_000, 1_766_000_000]), &json!(500)));
 }
 

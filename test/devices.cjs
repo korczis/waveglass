@@ -136,6 +136,9 @@ async function step(name, fn) {
       await page.fill('#in-trim-number', '1.1');
       await page.press('#in-trim-number', 'Enter');
       await last('{"settings":{"trim":1}}');
+      await page.focus('#in-trim');
+      await page.keyboard.press('ArrowRight');
+      await last('{"settings":{"trim":1.25}}');
       await page.waitForFunction(() => /frob=21/.test(location.search) && /hum=1/.test(location.search) && /taper=flat/.test(location.search));
       await well('settings');
       await page.click('#in-defaults');
@@ -174,6 +177,9 @@ async function step(name, fn) {
       await page.press('#unit-level-number', 'Tab');
       await page.waitForFunction(() => document.getElementById('unit-state').textContent === 'too bright' && document.getElementById('unit-level').value === '35');
       await well('second');
+      await page.click('#unit-defaults');
+      await last('{"on":true,"level":40}');
+      assert.ok(await page.isDisabled('#unit-defaults'));
       await page.click('#device-switch button >> nth=0');
       await page.waitForSelector('#tune-form');
       assert.equal(await page.isVisible('#unit-params'), false);
@@ -257,6 +263,72 @@ async function step(name, fn) {
       await page.click('[data-own="shed"]');
       await page.waitForSelector('[data-type="shed"]', { state: 'detached' });
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => localStorage.getItem(k).includes('drivers')) || '') || '{}').drivers || []), []);
+      assert.equal(errors.join('\n'), '');
+    });
+    await step(`${at}: what the form is set to is what the radio starts with, and its defaults come back at once`, async () => {
+      await page.keyboard.press('Escape');
+      await shown('radio');
+      await page.click('#btn-devices'); // the pane's own way to the list
+      await page.waitForSelector('#radio-panel');
+      await radios(page);
+      const unfold = async (box) => { // what explains the form opens and closes again
+        const more = page.locator(box);
+        await more.locator('> summary').click();
+        await more.locator('> p').first().waitFor();
+        assert.ok((await more.locator('> p').first().innerText()).length > 40, box);
+        await more.locator('> summary').click();
+        await more.locator('> p').first().waitFor({ state: 'hidden' });
+      };
+      await unfold('#remote > details:not([id])');
+      await unfold('#add-device > details:not([id])');
+      await pick('rtlsdr');
+      assert.deepEqual((await drawn()).slice(-2), ['tuner', 'biastee']);
+      await unfold('#add-record');
+      await page.check('[name="add-way"][value="address"]');
+      await unfold('#add-net');
+      // a way that is chosen, left for another one and chosen again: a radio by a serial cable, and the part of the page
+      const chosen = () => page.$eval('[name="add-way"]:checked', (e) => e.value);
+      const again = async (way) => {
+        assert.equal(await chosen(), way, 'offered first');
+        await page.click('label:has([name="add-way"][value="address"])');
+        assert.deepEqual([await chosen(), await page.isVisible('#add-net')], ['address', true]);
+        await page.click(`label:has([name="add-way"][value="${way}"])`);
+        assert.deepEqual([await chosen(), await page.isVisible('#add-net')], [way, false]);
+      };
+      if (!(await page.isVisible('#own-file'))) await page.click('#own-drivers > summary');
+      await page.setInputFiles('#own-file', { name: 'cable.rhai', mimeType: 'text/plain',
+        buffer: Buffer.from('let r = base("zorp");\nr.label = "Cable receiver";\nr.browser = base("lamp").browser;\nr["match"] = #{ driver: "zorp" };\nr') });
+      await page.waitForSelector('[data-type="cable"]').catch(async () => { throw new Error(await page.textContent('#own-state')); });
+      await pick('cable');
+      await again('serial');
+      await pick('zorp');
+      const form = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#add-params :is(select, input:not([type=number]))')].map((e) => [e.name, e.type === 'checkbox' ? e.checked : Number(e.value)])));
+      const own = await form();
+      assert.deepEqual(own, { 'start-rate': 8000000, frob: 6, hum: false, lnb: false });
+      await page.selectOption('#add-start-rate', '2000000');
+      await page.fill('#add-frob-number', '13');
+      await page.press('#add-frob-number', 'Tab');
+      await page.click('label:has(#add-hum)');
+      await page.click('label:has(#add-lnb)');
+      assert.deepEqual(await form(), { 'start-rate': 2000000, frob: 12, hum: true, lnb: true }, 'kept to its steps');
+      await page.click('#add-defaults');
+      assert.deepEqual(await form(), own);
+      await pick('sim');
+      await again('page');
+      const rate = Number(await page.$eval('#add-start-rate', (e) => [...e.options].find((o) => !o.selected).value));
+      await page.selectOption('#add-start-rate', String(rate));
+      for (const id of ['lna', 'vga']) { await page.focus(`#add-${id}`); await page.keyboard.press('ArrowRight'); }
+      assert.equal(await page.inputValue('#add-vga-number'), '22', 'the number follows its slider');
+      await page.fill('#add-vga-number', '30');
+      await page.press('#add-vga-number', 'Tab');
+      await page.click('label:has(#add-amp)');
+      await page.click('#add-connect');
+      await page.waitForSelector('#radio-panel', { state: 'hidden' });
+      const set = (want) => page.waitForFunction((w) => Object.entries(w).every(([k, v]) => window.__sdr.params[k] === v), want, { timeout: 10000 })
+        .catch(async () => { throw new Error(`${JSON.stringify(want)} is not in ${JSON.stringify(await page.evaluate(() => window.__sdr.params))}`); });
+      await set({ rate, lna: 32, vga: 30, amp: true });
+      await shown('radio');
+      for (const [id, v] of [['lna', 16], ['vga', 20]]) { await page.fill(`#in-${id}-number`, String(v)); await page.press(`#in-${id}-number`, 'Tab'); await set({ [id]: v }); }
       assert.equal(errors.join('\n'), '');
     });
     if (coverage) readings.push(await coverage.stop());

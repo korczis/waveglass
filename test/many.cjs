@@ -369,6 +369,7 @@ function site() {
       const connect = async (key) => { await set.fill('#add-admin-key', key); await set.click('#add-connect'); };
       const answer = (re) => set.waitForFunction((x) => new RegExp(x).test(document.getElementById('add-state').textContent), re.source, { timeout: 25000 });
       await set.fill('#add-radio-name', 'Shed');
+      await set.fill('#add-device-serial', '0007');
       await connect('wrong');
       await answer(/key/);
       await connect(env.WAVEGLASS_ADMIN_KEY);
@@ -377,7 +378,7 @@ function site() {
       await set.waitForFunction(() => window.__sdr.last && window.__sdr.last.gain.lna === 8, null, { timeout: 25000 });
       const { radios: now } = await configured();
       const its = now.find((r) => r.name === 'Shed');
-      assert.deepEqual([its.driver, its.enabled, its.start.gains.lna], ['shed', true, 8]);
+      assert.deepEqual([its.driver, its.device, its.enabled, its.start.gains.lna], ['shed', { serial: '0007' }, true, 8]);
       await kind(set, 'shed', 'server');
       assert.equal(await set.$('#add-admin-key'), null, 'the key it took is not asked for twice');
     });

@@ -224,11 +224,11 @@ export function panels(root) {
 
 /**
  * How a radio's job goes from state to state: every case of the Lean proof
- * (native/server/tests/data/proven.jsonl) whose state has another name afterwards. The first
+ * (native/server/tests/data/proven-jobs.jsonl) whose state has another name afterwards. The first
  * state of all is Off, and an event is named as native/server/jobs.rs names it.
  */
 export function jobSteps(root) {
-  const cases = read(root, 'native/server/tests/data/proven.jsonl').trim().split('\n').map((l) => JSON.parse(l)).filter(([kind]) => kind === 'job');
+  const cases = read(root, 'native/server/tests/data/proven-jobs.jsonl').trim().split('\n').map((l) => JSON.parse(l)).filter(([kind]) => kind === 'job');
   const word = new Map([['Off', 'off'], ...cases.map(([, , , to, name]) => [to, name])]);
   const steps = new Map();
   for (const [, from, event, to] of cases) {

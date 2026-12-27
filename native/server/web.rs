@@ -181,7 +181,7 @@ impl Web {
             ("/api/bridges", _) => return Ok(self.bridges(&id)),
             _ => {}
         }
-        if let Some(told) = document(&self.root, path) {
+        if let Some(told) = document(&self.root, &whole) {
             return told;
         }
         match &self.radios {

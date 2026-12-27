@@ -226,7 +226,7 @@ function jobsFigure(e, ctx) {
     controls: [{ type: 'radio', name: 'mode', label: 'Who moves it', options: modes.map((m) => [m.id, m.label]), value: 'all' }],
     readouts: [{ name: 'about', label: 'what happens', value: modes[0].about, wide: true }, { name: 'edges', label: 'ways from state to state', value: String(edges.length) }],
     props: { modes, edges, nodes: states.map((id) => ({ id, label: id, href: hrefOf('feature:many-radios', ctx, e.path) })) },
-    source: 'native/server/tests/data/proven.jsonl',
+    source: 'native/server/tests/data/proven-jobs.jsonl',
     caption: 'Drawn from the cases of the proof, the same ones the server\'s test replays. Hover or tap a line for what happens. A state opens the page of the radios of one server.' };
 }
 

@@ -59,7 +59,7 @@ impl Default for Times {
     }
 }
 
-/// A radio's answer when it does not do what was asked: 400 the request is wrong, 401 it needs a credential,
+/// A radio's answer when it does not do what was asked: 400 the request is wrong, 401 it needs a credential, 403 not from here,
 /// 429 too many, 503 the radio or the bridge to it does not answer now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refused {

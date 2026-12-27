@@ -34,7 +34,7 @@ fn the_states_are_the_proven_ones() {
     let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Paused, At::Elsewhere, At::Deaf, At::Refused];
     let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again, Event::Take, Event::Give];
     let mut seen = [0; 10];
-    for line in include_str!("data/proven.jsonl").lines() {
+    for line in include_str!("data/proven-jobs.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
             "job" => {
@@ -67,7 +67,7 @@ fn the_states_are_the_proven_ones() {
             "power" => {
                 let record = json!({ "switches": [{ "id": "x", "label": "X", "powers_antenna": case[1] }] });
                 let said = match case[2].as_str().unwrap() { "unsaid" => json!({}), "off" => json!({ "x": false }), "on" => json!({ "x": true }), _ => json!({ "x": "yes" }) };
-                assert_eq!((powers(&record, &said).is_some(), powers(&record, &json!({ "switches": said })).is_some()), (case[3] == true, case[3] == true), "{line}");
+                assert_eq!((powers(&record, &said).unwrap().is_some(), powers(&record, &json!({ "switches": said })).unwrap().is_some()), (case[3] == true, case[3] == true), "{line}");
                 seen[1] += 1;
             }
             "held" => {
