@@ -50,7 +50,7 @@
       body.textContent = '';
       made = new Map();
       tabs.innerHTML = band.panels.map((k) => `<button type="button" role="tab" id="tab-${k}" data-panel="${k}" aria-controls="panel-${k}"
-        class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-body border-b-2 border-transparent whitespace-nowrap hover:text-heading aria-selected:text-fg-brand aria-selected:border-brand lg:min-h-9">${window.WaveglassPanels[k].title(say)}</button>`).join('');
+        class="inline-flex min-h-11 items-center px-2 text-sm font-medium text-body border-b-2 border-transparent whitespace-nowrap hover:text-heading aria-selected:text-fg-brand aria-selected:border-brand lg:min-h-9">${window.WaveglassPanels[k].title(say)}</button>`).join('');
       const kept = board.get('panels')[band.id];
       pick(keep ? open : band.panels.includes(kept) ? kept : band.panels[0]);
     }

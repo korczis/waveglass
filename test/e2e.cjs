@@ -2074,6 +2074,27 @@ const audioProbe = async (page) => page.evaluate(async () => {
     left.forEach((ms, i) => assert.ok(Math.abs(ms - 15000 * 2 ** i) <= 200, `the stays: ${left}`));
   });
 
+  await step('the tabs of every band are whole, at every width', async () => {
+    const was = page.viewportSize();
+    await pane(page, 'tune');
+    const open = async ([id, label]) => {
+      await page.evaluate((b) => document.querySelector(`#bands-list button[data-band="${b}"]`).click(), id);
+      await page.waitForFunction((l) => document.getElementById('band-title').textContent === l && window.__sdr.last, label);
+    };
+    const bands = await page.evaluate(() => JSON.parse(document.getElementById('bands-data').textContent).map((b) => [b.id, b.label]));
+    for (const band of bands) {
+      await open(band);
+      for (const width of [390, 1024, 1280, 1385, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.evaluate(() => { const l = document.getElementById('band-tabs'); const r = l.getBoundingClientRect(); return [[...l.children].filter((t) => { const q = t.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1; }).map((t) => t.textContent), l.children.length]; });
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `${band[0]} at ${width}`);
+      }
+    }
+    await page.setViewportSize(was);
+    await open(bands[0]);
+  });
+
   await step('every band has its own view: its panels open from the tabs, by mouse and by arrow keys', async () => {
     const bands = JSON.parse(await page.textContent('#bands-data'));
     for (const b of bands) {
@@ -2411,6 +2432,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(nameless, []);
   });
 
+  /** No value of a device's card is cut by its card, at any width. */
+  const cardsWhole = async () => {
+    const was = page.viewportSize();
+    try {
+      for (const width of [390, 430, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.$$eval('#panel-devices dd', (l) => [l.filter((d) => {
+          const r = document.createRange(); r.selectNodeContents(d);
+          const [text, cell, card] = [r.getBoundingClientRect(), d.parentElement.getBoundingClientRect(), d.closest('li').getBoundingClientRect()];
+          return text.right > cell.right + 1 || text.right > card.right;
+        }).map((d) => d.textContent), l.length]);
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `cut at ${width}`);
+      }
+    } finally { await page.setViewportSize(was); }
+  };
   if (simulated) await step('the Devices tab lists what the simulated devices said, and never their own number', async () => {
     await pane(page, 'tune');
     await chooseBand(page, '433-mhz-ism');
@@ -2421,6 +2458,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const thermometer = rows.find((x) => x.href.endsWith('/protocols/nexus-th/'));
     assert.deepEqual(thermometer.values, { channel: '2', temperature: '-1.2 °C', humidity: '63 %', battery_ok: 'good' });
     assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
+    await cardsWhole();
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     assert.equal(told.devices.length, 2);
     for (const r of records.filter((x) => x.radio.kind === 'ook')) {
@@ -2440,6 +2478,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-devices');
     await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 });
+    await cardsWhole();
     const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     const first = told.devices.find((d) => d.values.callsign === example.values.callsign);
