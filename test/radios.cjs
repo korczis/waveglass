@@ -34,7 +34,11 @@ const say = (line) => { results.push(line); console.log(line); };
 let failures = 0;
 async function step(name, fn) {
   try { await fn(); say(`ok   ${name}`); }
-  catch (e) { failures += 1; say(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+  catch (e) { // a click that waits says why in its last lines, not in its first
+    failures += 1;
+    const lines = e.message.split('\n').filter((l) => l.trim());
+    say(`FAIL ${name}: ${[...lines.slice(0, 4), ...lines.slice(4).slice(-8)].map((l) => l.trim().slice(0, 700)).join(' | ')}`);
+  }
 }
 const children = new Set();
 function serve(args, env = {}) {
