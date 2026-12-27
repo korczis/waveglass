@@ -645,4 +645,6 @@ test('rhythm: a sender fills its column at its own period, half of it at half th
   for (const p of [6.42, 6.46]) { assert.ok(at(p).share < 0.7, `${p} s in four minutes`); assert.ok(at(p, 2).share >= 0.95, `${p} s in two`); }
   const full = []; for (let p = 4; p <= 12; p += 0.02) if (at(Number(p.toFixed(2))).share >= 0.9) full.push(Number(p.toFixed(2)));
   assert.deepEqual(full, [6.44, 9.16], 'no other period does it'); assert.ok(at(6.44, 10, 80).share > 5 * at(6.44, 10, 80).chance, 'with one burst in five');
+  const [state, tried] = [{ period: 6.44, length: 4, missed: 0 }, run('rhythm', { period: 6.44, length: 4, missed: 0 })];
+  assert.equal(labs.rhythm.option(tried, state, ui).tooltip.formatter([{ data: [1.7, 0.25] }, { data: [3, 2] }]), '1.7 s · 0.3 min<br>3.0 s · 2.0 min', 'a dot says its place in the period and its minute');
 });
