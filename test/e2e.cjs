@@ -49,6 +49,11 @@ const results = [];
 const say = (line) => { results.push(line); console.log(line); };
 let failures = 0;
 const tunes = []; // the last tune answers, printed with a failure
+/** Shows every control of the receiver. The button is a switch, so it is pressed only while the FM view hides them. */
+async function allControls(p) {
+  if (await p.evaluate(() => document.documentElement.classList.contains('fm-desk'))) await p.click('#fm-layout');
+}
+
 async function step(name, fn) {
   try { await fn(); say(`ok   ${name}`); }
   catch (e) {
@@ -1464,7 +1469,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'modulations', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -1480,6 +1485,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.isVisible('#bridges'), false);
     const chain = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
     assert.deepEqual((await call('dsp_chain')).value, chain, 'dsp_chain answers the snapshot the page shows');
+    assert.deepEqual((await call('modulations')).value, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'modulations.json'), 'utf8')));
     // entity answers as the stdio server does, from the index the entity pages are built from
     const index = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'entities.json'), 'utf8'));
     assert.deepEqual((await call('entity')).value, { site: index.site, kinds: index.kinds });
@@ -2535,14 +2541,111 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
   });
 
+  await step('the receiver follows the dial until one is picked by hand, and what cannot be heard plays no noise', async () => {
+    const origin = await page.evaluate(() => location.href);
+    const keep = ['demo', 'lang'].filter((k) => new URLSearchParams(new (require('node:url').URL)(origin).search).has(k)).map((k) => `&${k}=${new (require('node:url').URL)(origin).searchParams.get(k)}`).join('');
+    const base = origin.split('?')[0];
+    const now = () => page.evaluate(() => ({ mode: window.__sdr.params.mode, auto: document.getElementById('btn-auto-receiver').getAttribute('aria-pressed'), hand: new URLSearchParams(location.search).get('hand') }));
+    const goto = async (mhz) => { await page.fill('#goto', String(mhz)); await page.press('#goto', 'Enter'); await page.waitForFunction((hz) => window.__sdr.params.listen === hz, Math.round(mhz * 1e6)); };
+    const LOOKS = 'waveglass.profile.analysis.spectrum';
+    // the links as the page wrote them on 2026-12-27
+    for (const [query, mode] of [['f=445.910&sr=2&fft=4096&m=wfm&de=50&hb=1&st=1&step=6250&bw=220&listen=445.1', 'nfm'], ['f=202.000&sr=8&fft=4096&m=wfm&de=50&hb=1&st=1&step=100000&bw=220&listen=204.6', LOOKS]]) {
+      await page.goto(`${base}?${query}${keep}`);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last);
+      assert.deepEqual(await now(), { mode, auto: 'true', hand: null }, query);
+    }
+    await pane(page, 'tune');
+    assert.ok(await page.isVisible('#btn-hear'), 'the band says that it is data, and offers to listen anyway');
+    // what is used there stands first in the menu, and in the frequency plan with a link to its page
+    const usedHere = () => page.$$eval('#in-profile [data-used]', (l) => l.map((o) => [o.dataset.used, !o.disabled]));
+    assert.deepEqual(await usedHere(), [['ofdm', false], ['pi4-dqpsk', false]]);
+    await followEntityLink(page.locator('#plan-here a[href*="/modulations/ofdm/"]').first(), 'modulation:ofdm');
+    assert.match(await page.$eval('#in-step', (s) => s.selectedOptions[0].textContent), /1\.712 MHz/, 'a step the menu lacks is added to it');
+    await goto(121.5);
+    assert.equal((await now()).mode, 'am');
+    assert.ok((await usedHere()).some(([id, on]) => id === 'am-dsb' && on));
+    await page.click('#mode-group [data-mode="nfm"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && /hand=1/.test(location.search));
+    await goto(99.1);
+    assert.deepEqual(await now(), { mode: 'nfm', auto: 'false', hand: '1' }, 'picked by hand it stays');
+    // the menu has every modulation of algoglyph; only what this radio receives can be chosen
+    const all = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'modulations.json'), 'utf8')).modulations;
+    const offered = await page.$$eval('#in-profile [data-modulation]', (list) => list.map((o) => ({ id: o.dataset.modulation, state: o.dataset.state, on: !o.disabled })));
+    assert.deepEqual(offered.map((o) => o.id), all.map((m) => m.id));
+    assert.ok(offered.every((o) => !o.on || o.state === 'here') && ['am', 'nfm', 'wfm'].every((id) => offered.find((o) => o.id === id).on));
+    await page.selectOption('#in-profile', { value: await page.$eval('#in-profile [data-modulation="am"]', (o) => o.value) });
+    await page.waitForFunction(() => window.__sdr.params.mode === 'am');
+    await page.click('#btn-auto-receiver');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null });
+    // "more…" is no receiver, so choosing it picks nothing
+    await page.$eval('#in-profile', (s) => { s.value = ''; s.dispatchEvent(new Event('change')); });
+    assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null });
+    // a memory kept with another receiver than the band's own comes back with it, as picked
+    const kept = await page.evaluate(() => localStorage.getItem('waveglass.memories'));
+    await goto(103.7); // where no step before this one kept a station
+    await allControls(page); // all controls
+    await page.click('#mode-group [data-mode="nfm"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && /hand=1/.test(location.search));
+    await page.locator('#spectrum-title').click();
+    await page.keyboard.press('s');
+    await pane(page, 'memories');
+    const memory = '#memories-list button[data-recall="103700000"]';
+    await page.waitForSelector(memory);
+    await page.click('#btn-auto-receiver');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    // a memory the radio refuses picks nothing: the receiver goes on following the dial
+    await page.evaluate(() => { // one tune only, so a step that fails here spoils none after it
+      const { src } = window.__sdr;
+      const real = src.tune;
+      src.tune = () => { src.tune = real; return Promise.reject(new Error('refused by the test')); };
+    });
+    await page.click(memory);
+    await page.waitForFunction(() => /refused by the test/.test(document.getElementById('tune-error').textContent));
+    await page.waitForFunction(() => !window.__sdr.hand);
+    assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null }, 'a refused memory');
+    await goto(121.5);
+    assert.deepEqual(await now(), { mode: 'am', auto: 'true', hand: null }, 'after a refused memory');
+    await page.click(memory);
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
+    assert.deepEqual(await now(), { mode: 'nfm', auto: 'false', hand: '1' });
+    if (MODE === 'demo') { // the simulated radio of a page opened without an address goes on where it was, the choice with it
+      await page.goto(`${base}${keep ? '?' + keep.slice(1) : ''}`);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params.listen === 103700000);
+      assert.deepEqual(await now(), { mode: 'nfm', auto: 'false', hand: '1' }, 'opened again');
+    }
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !!window.__sdr.player);
+    assert.equal((await now()).mode, 'nfm', 'playing keeps it');
+    await page.click('#btn-play');
+    await page.evaluate((k) => (k === null ? localStorage.removeItem('waveglass.memories') : localStorage.setItem('waveglass.memories', k)), kept);
+    await page.click('#btn-auto-receiver');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    // the form moves the centre alone: the station left behind does not choose the receiver
+    await pane(page, 'radio');
+    await page.fill('#in-freq', '121.5');
+    await page.press('#in-freq', 'Enter');
+    await page.waitForFunction(() => window.__sdr.params.freq === 121500000);
+    assert.equal((await now()).mode, 'am');
+    await goto(99.1);
+    assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null });
+    await page.click('#btn-play');
+    await page.waitForFunction(() => document.getElementById('btn-play').getAttribute('aria-pressed') === 'true' || /playing|hraje/i.test(document.getElementById('radio-state').textContent));
+    await goto(204.6);
+    await page.waitForFunction(() => !/playing/i.test(document.getElementById('radio-state').textContent));
+    assert.equal((await now()).mode, LOOKS);
+    await page.goto(origin);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last);
+  });
+
   await step('the frequency plan names the signals of the knowledge base that are on the air there, and each opens its page', async () => {
     await pane(page, 'tune');
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 161.5, listen_mhz: 161.975, mode: 'nfm' }));
     await page.waitForFunction(() => document.getElementById('plan-at').textContent === '161.975 MHz' && /Learn about/.test(document.getElementById('plan-here').textContent));
-    const links = await page.$$eval('#plan-here dd a', (a) => a.map((x) => x.href));
+    const links = (await page.$$eval('#plan-here dd a', (a) => a.map((x) => x.href))).filter((h) => /\/signals\//.test(h));
     assert.match(links[0], /\/signals\/ais\/$/, `the narrowest first: ${links}`);
     assert.ok(links.length <= 4);
-    await followEntityLink(page.locator('#plan-here dd a').first(), 'signal:ais');
+    await followEntityLink(page.locator('#plan-here dd a[href*="/signals/ais/"]').first(), 'signal:ais');
   });
 
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {
@@ -3030,6 +3133,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
       return out;
     });
     assert.deepEqual(seen, ['ab', 'ab', 'bc']);
+  });
+
+  await step('the first device of a new band has a row of its own, though it has the number of the first one before', async () => {
+    const labels = await page.evaluate(() => {
+      const { kinds, protocols } = JSON.parse(document.getElementById('protocols-data').textContent);
+      const root = document.createElement('div');
+      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds,
+        protocol: (id) => ({ title: id, href: '#', says: protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => kinds[n]) }) });
+      return ['nexus-th', 'mode-s'].map((id) => {
+        const { example } = protocols.find((p) => p.id === id);
+        panel.paint({ now: 0, frame: { devices: { bursts: 1, read: 1, gaps: 0, devices: [{ device: 1, protocol: id, values: example.values, hz: 1e9, level_db: -30, snr_db: null, last: 0, readings: 1 }] } } });
+        return [...root.querySelectorAll('dd')].map((d) => d.dataset.kind).filter((k) => k !== 'id').sort();
+      });
+    });
+    assert.deepEqual(labels, [['battery_ok', 'channel', 'humidity', 'temperature'], ['altitude', 'callsign', 'climb', 'latitude', 'longitude', 'speed', 'track']]);
   });
 
   await step('a band\'s script is changed in the page: an error names its line, the change holds over a reload, and the original comes back', async () => {
@@ -3916,6 +4034,47 @@ const audioProbe = async (page) => page.evaluate(async () => {
     } finally {
       await a.close();
       await b.close();
+    }
+  });
+
+  if (MODE === 'sim') await step('one radio for two listeners: the receiver one of them picks stays when the other plays, until Auto is pressed', async () => {
+    const other = await browser.newPage();
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&listen=99.1');
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.mode === 'wfm');
+      await other.goto(URL);
+      await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      const auto = (p) => p.getAttribute('#btn-auto-receiver', 'aria-pressed');
+      assert.deepEqual([await auto(page), await auto(other)], ['true', 'true']);
+      await allControls(other); // all controls
+      await other.click('#mode-group [data-mode="nfm"]');
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm', null, { timeout: 8000 });
+      assert.equal(await auto(page), 'false', 'picked by the other, it is picked');
+      assert.match(await page.textContent('#tune-error'), /Another listener chose the receiver NFM/);
+      await page.waitForSelector('#btn-auto-receiver'); // the FM view, which has no such button, has made room for it
+      await page.click('#btn-play');
+      await page.waitForFunction(() => !!window.__sdr.player);
+      assert.deepEqual(await Promise.all([page, other].map((p) => p.evaluate(() => window.__sdr.params.mode))), ['nfm', 'nfm'], 'playing changes nobody\'s receiver');
+      await page.click('#btn-auto-receiver');
+      await other.waitForFunction(() => window.__sdr.params.mode === 'wfm', null, { timeout: 8000 });
+      assert.equal(await auto(other), 'true', 'the band\'s own again');
+      await page.click('#btn-play');
+      // the other way round: who comes after the choice finds it, is told, and leaves it when playing
+      await allControls(other); // the band's own receiver brought the FM view back
+      await other.click('#mode-group [data-mode="nfm"]');
+      await other.waitForFunction(() => window.__sdr.params.mode === 'nfm');
+      await page.goto(URL);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      assert.equal(await auto(page), 'false', 'picked before this page came');
+      assert.match(await page.textContent('#tune-error'), /Another listener chose the receiver NFM/);
+      await page.click('#btn-play');
+      await page.waitForFunction(() => !!window.__sdr.player);
+      assert.deepEqual(await Promise.all([page, other].map((p) => p.evaluate(() => window.__sdr.params.mode))), ['nfm', 'nfm'], 'coming later changes nobody\'s receiver');
+      await page.click('#btn-play');
+      await other.click('#btn-auto-receiver');
+      await other.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    } finally {
+      await other.close();
     }
   });
 

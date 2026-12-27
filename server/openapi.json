@@ -659,6 +659,28 @@
         ]
       }
     },
+    "/api/algoglyph-modulations": {
+      "get": {
+        "summary": "Every modulation algoglyph has or plans (server/modulations.json; also the MCP tool modulations)",
+        "responses": {
+          "200": {
+            "description": "the modulations by family, and the algoglyph revision they were read from",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["revision", "modulations"],
+                  "properties": {
+                    "revision": { "type": "string" },
+                    "modulations": { "type": "array", "items": { "type": "object", "required": ["id", "name", "family", "live", "planned"] } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dsp-chain": {
       "get": {
         "summary": "The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain)",

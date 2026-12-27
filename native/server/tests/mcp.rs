@@ -211,6 +211,7 @@ fn what_the_page_is_built_from_is_answered_without_a_radio() {
     assert_eq!((&air["module"]["id"], &air["module"]["mode"], &air["name"]), (&json!("airband"), &json!("am"), &json!("Emergency")));
     assert_eq!(a.tool("module", json!({})).unwrap_err(), "mhz must be a number from 0.001 to 10000");
     assert_eq!(a.tool("dsp_chain", json!({})).unwrap(), read("algoglyph-plates.json"));
+    assert_eq!(a.tool("modulations", json!({})).unwrap(), read("modulations.json"));
 
     // the kinds, one kind by either name, one entity; an unknown one names what there is
     let index = read("entities.json");
