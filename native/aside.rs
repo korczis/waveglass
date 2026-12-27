@@ -39,8 +39,9 @@ impl<T: Send + 'static> Aside<T> {
     pub fn offer_within(&mut self, most: usize, item: T) -> bool {
         let mut to = self.to.take().unwrap_or_else(|| self.start());
         let mut sent = put(&to, most, item);
-        // it ended since the last one
+        // it ended since the last one; what still waited for one that broke is lost too
         if let Err(TrySendError::Disconnected(item)) = sent {
+            self.lost += to.1.load(SeqCst) as u64;
             to = self.start();
             sent = put(&to, most, item);
         }
