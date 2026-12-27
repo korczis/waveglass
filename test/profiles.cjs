@@ -325,12 +325,13 @@ async function serve() {
       for (const s of ['#in-profile', '#in-step']) { const w = (await p.locator(s).boundingBox()).width; assert.ok(w >= 100, `${width} px: ${s} is ${w} px wide`); }
     }
     // the row of the receiver holds its width at every size: it was cut at 1280
-    for (const width of [320, 768, 1024, 1100, 1280, 1366, 1920]) {
+    for (const width of [320, 768, 1024, 1100, 1280, 1366, 1440, 1536, 1920]) {
       await p.setViewportSize({ width, height: 844 });
       const [number, row] = await p.evaluate(() => ['btn-width-reset', 'in-width'].map((id, i) => { const e = document.getElementById(id); return (i ? e.parentElement : e).getBoundingClientRect().right; }));
       assert.ok(number <= row + 1, `${width} px: the width ends ${number - row} px outside its row`);
-      const [group, info] = await p.evaluate(() => ['mode-group', 'now-mode'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+      const [group, info, wide] = await p.evaluate(() => ['mode-group', 'now-mode', 'in-width'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return id === 'in-width' ? r.top + r.height / 2 - 16 : r.top; }));
       if (width >= 1024) assert.ok(Math.abs(group - info) < 12, `${width} px: the receivers take two rows`);
+      if (width >= 1280) assert.ok(Math.abs(group - wide) < 12, `${width} px: the channel's width has a row of its own`);
     }
     await phone.close();
   });
