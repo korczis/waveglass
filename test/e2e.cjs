@@ -3124,7 +3124,6 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const { gaps, devices: [{ readings }] } = await page.evaluate(() => window.__sdr.last.devices);
       assert.equal(gaps, 0, 'a retune is no loss');
       await page.click('#tab-devices');
-      const sum = page.locator('#panel-devices > p').last();
       await page.waitForFunction(() => /^Bursts heard: \d+, read: \d+$/.test(document.querySelector('#panel-devices > p:last-of-type').textContent));
       await page.evaluate(() => { // the next block for the devices' Worker never arrives there
         const post = Worker.prototype.postMessage;
@@ -3135,7 +3134,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         };
       });
       await page.waitForFunction((n) => { const d = window.__sdr.last.devices; return d.gaps === 1 && d.missing_s > 0 && d.devices[0].readings > n; }, readings, { timeout: 30000 });
-      assert.match(await sum.textContent(), /samples lost 1 times: a transmission cut there counts as two$/);
+      await page.waitForFunction(() => /samples lost 1 times: a transmission cut there counts as two$/.test(document.querySelector('#panel-devices > p:last-of-type').textContent));
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
