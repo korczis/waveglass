@@ -97,3 +97,17 @@ pub fn told(mhz: f64) -> Result<Value, String> {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No shipped module is without channels and parts; a script may leave both out, and it holds its one frequency.
+    #[test]
+    fn a_module_of_one_frequency_holds_that_one() {
+        let m = Module::new(&json!({ "mhz": 14.2855, "step": 100, "width": 2800, "audible": true }));
+        assert_eq!((m.from, m.to, m.near), (14_285_500.0, 14_285_500.0, 50.0));
+        assert_eq!(m.holds(14_285_500.0), Some((2, "")));
+        assert_eq!((m.holds(14_285_540.0), m.holds(14_285_600.0)), (None, None));
+    }
+}

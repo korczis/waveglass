@@ -2993,6 +2993,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.last.freq === 98e6, null, { timeout: 15000 });
   });
 
+  await step('a script the page cannot draw is not kept: the version before it stands again, and a new one goes', async () => {
+    const said = () => page.waitForFunction(() => document.getElementById('band-errors').textContent === 'The page cannot show it: no tree', null, { timeout: 15000 });
+    // the next drawing of the bands fails, once, as a fault of the page's own code would
+    const fail = () => page.evaluate(() => {
+      const { source } = window.WaveglassBandTree;
+      window.WaveglassBandTree.source = () => { window.WaveglassBandTree.source = source; throw new Error('no tree'); };
+    });
+    const row = (id) => page.locator(`#bands-list button[data-band="${id}"]`);
+    await page.click('#btn-band-edit');
+    const script = await page.inputValue('#band-script');
+    await page.fill('#band-script', script.replace(/label: "[^"]*"/, 'label: "Undrawn"'));
+    await fail();
+    await page.click('#band-apply');
+    await said();
+    assert.equal(await page.textContent('#band-title'), 'FM broadcast');
+    assert.equal(await row('fm-broadcast').count(), 1);
+    await page.click('#band-new');
+    await page.fill('#band-script', '#{ label: "Undrawn", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Undrawn")] }');
+    await fail();
+    await page.click('#band-apply');
+    await said();
+    assert.equal(await row('own-undrawn').count(), 0);
+    assert.ok(!/module=/.test(page.url()));
+    assert.ok(!/Undrawn/.test(await page.evaluate(() => localStorage.getItem('waveglass.bands') || '')), 'neither is kept');
+    await page.click('#band-close');
+  });
+
   await step('a band retunes the radio, its mode and step, and the URL', async () => {
     if (!(await page.evaluate(() => !!window.__sdr.player))) await page.click('#btn-play');
     await page.waitForFunction(() => !!window.__sdr.player);
