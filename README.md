@@ -1039,7 +1039,7 @@ same data to a program.
 | [The radio explains itself](.ai/repo/features/app-explained.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-app-explained) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Done means deployed and verified](.ai/repo/features/done-gate.md) | [yes](test/done.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-done-gate) | n/a | [yes](site/templates/index.html) | n/a | n/a |
 | [The site bar](.ai/repo/features/site-bar.md) | [yes](test/site.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-site-bar) | [yes](test/landing.cjs) | [yes](site/templates/index.html) | n/a | n/a |
-| [English and Czech](.ai/repo/features/two-languages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-two-languages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](site/templates/base.html) | n/a |
+| [English and Czech](.ai/repo/features/two-languages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-two-languages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](src/index.html) | n/a |
 <!-- existence:end -->
 
 ## Every entity has its own page
