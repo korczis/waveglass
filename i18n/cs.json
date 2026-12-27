@@ -1841,6 +1841,7 @@
   "no stream {1}: frames, smooth, audio or iq": "proud {1} neexistuje: frames, smooth, audio nebo iq",
   "{1} must be one of {2}": "{1} musí být jedno z: {2}",
   "the driver's record: freq.min is above freq.max": "záznam ovladače: freq.min je větší než freq.max",
+  "freq.min is above freq.max": "freq.min je větší než freq.max",
   "the driver's record: {1}": "záznam ovladače: {1}",
   "the driver's record: rates are multiples of {1}, default_rate one of them": "záznam ovladače: rates jsou násobky {1} a default_rate je jeden z nich",
   "the driver's record: the default of {1} is no step of its range": "záznam ovladače: výchozí hodnota {1} není krokem jeho rozsahu",

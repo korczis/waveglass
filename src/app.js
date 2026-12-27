@@ -1,4 +1,3 @@
-      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
 // waveglass app: a software-defined radio in the browser. Flowbite Pro application shell, ECharts.
 // Data comes from the waveglass server (live) or, where there is none, from the in-page simulator
 // (demo); the page says which, everywhere.
