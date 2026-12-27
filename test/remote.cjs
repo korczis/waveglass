@@ -136,6 +136,7 @@ const pages = () => new Promise((resolve) => {
   const opened = async () => {
     await page.goto(`${APP}?remote=attic`);
     await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    connections.opened(await became()); // however many calls the wait above would have forgiven
     await frames();
     await page.evaluate(() => { document.__same = true; });
   };
@@ -380,7 +381,7 @@ const pages = () => new Promise((resolve) => {
     host = await radio(port);
     await frames(await page.evaluate(() => window.__sdr.frames));
     assert.ok(await same(), 'with no reload');
-    connections.verdict(await became()); // over the same connection, or over one more when that one was lost
+    connections.verdict(await became()); // the restart adds no connection, unless the one that opened was lost
     // who comes while it is down is not shown the simulator as if it were that radio
     await stop(host);
     await page.goto(`${APP}?remote=attic`);
