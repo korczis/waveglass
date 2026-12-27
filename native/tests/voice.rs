@@ -60,7 +60,7 @@ fn a_channel_follows_its_carrier_and_comes_back() {
 }
 #[test]
 fn a_tone_is_named_and_a_rule_opens_for_it_alone() {
-    let voice = Voice { squelch: 6, afc: 0, ctcss: true };
+    let voice = Voice { squelch: 6, hang: 250, afc: 0, ctcss: true };
     let ours: Rule = |name, given| (name == "squelch").then(|| ((given["tone_hz"] == 88.5).into(), None));
     for (tone, opens) in [(88.5, true), (100.0, false)] {
         let mut r = Receiver::new(RATE, 0.0, how(false, voice)).unwrap();
@@ -71,7 +71,7 @@ fn a_tone_is_named_and_a_rule_opens_for_it_alone() {
 }
 #[test]
 fn a_rule_moves_the_channel_and_a_broken_one_is_said() {
-    let voice = Voice { squelch: 6, afc: 2_000, ctcss: false };
+    let voice = Voice { squelch: 6, hang: 250, afc: 2_000, ctcss: false };
     let mut r = Receiver::new(RATE, 0.0, how(false, voice)).unwrap();
     let (_, said) = heard(&mut r, &sent(false, 900.0, 88.5), |name, given| {
         (name == "afc").then(|| (json!(given["usual"].as_f64().unwrap().min(500.0)), None))
@@ -84,7 +84,7 @@ fn a_rule_moves_the_channel_and_a_broken_one_is_said() {
 }
 #[test]
 fn what_runs_is_changed_without_a_new_start() {
-    let (a, b) = (how(false, Voice { squelch: 6, afc: 100, ctcss: true }), how(false, Voice::default()).at(8_000));
+    let (a, b) = (how(false, Voice { squelch: 6, hang: 250, afc: 100, ctcss: true }), how(false, Voice::default()).at(8_000));
     assert_eq!((a.lasting(), a.voice().unwrap().squelch), (b.lasting(), 6));
     assert_ne!(a.lasting(), how(true, Voice::default()).lasting());
     assert_eq!((How::BROADCAST.voice(), How::BROADCAST.lasting()), (None, How::BROADCAST.at(0)));
@@ -166,11 +166,37 @@ fn a_shut_squelch_gives_zeros_and_moves_without_a_click() {
         }
     }
 }
+/// The hold: a fade shorter than it cuts nothing, and after the call it lasts as long as was asked.
+#[test]
+fn a_squelch_stays_open_for_as_long_as_it_is_told() {
+    for is_am in [false, true] {
+        let gone = |hang: u32| {
+            let voice = Voice { squelch: if is_am { 2 } else { 4 }, hang, ..Voice::default() };
+            let x = sound(&mut Receiver::new(RATE, 0.0, how(is_am, voice)).unwrap(), &[speech(is_am, 0.0, 4), noise(), noise()].concat());
+            (x.iter().rposition(|v| *v != 0.0).unwrap() as f64 - 48_000.0) / 48.0
+        };
+        let at_once = gone(0);
+        assert!((0.0..100.0).contains(&at_once), "am {is_am}: {at_once} ms");
+        for hang in [250, 1_000] {
+            let longer = gone(hang) - at_once;
+            assert!((longer - f64::from(hang)).abs() < 25.0, "am {is_am}: {longer} ms for {hang}");
+        }
+        // a fade of a fifth of a second in the middle of the call
+        let mut call = speech(is_am, 0.0, 4);
+        call.extend(&noise()[..RATE as usize / 5]);
+        call.extend(speech(is_am, 0.0, 6));
+        let cut = |hang| {
+            let x = sound(&mut Receiver::new(RATE, 0.0, how(is_am, Voice { squelch: if is_am { 2 } else { 4 }, hang, ..Voice::default() })).unwrap(), &call);
+            x[24_000..].iter().filter(|v| **v == 0.0).count()
+        };
+        assert!(cut(0) > 2_400 && cut(250) < 48, "am {is_am}: {} and {} samples of silence", cut(0), cut(250));
+    }
+}
 /// Naming a tone only listens: not one sample of the voice changes.
 #[test]
 fn reading_a_tone_leaves_the_sound_as_it_is() {
     let of = |ctcss| {
-        let mut r = Receiver::new(RATE, 0.0, how(false, Voice { squelch: 4, afc: 2_500, ctcss })).unwrap();
+        let mut r = Receiver::new(RATE, 0.0, how(false, Voice { squelch: 4, hang: 250, afc: 2_500, ctcss })).unwrap();
         let x = sound(&mut r, &sent(false, 800.0, 88.5));
         (x, r.said().unwrap().tone_hz)
     };

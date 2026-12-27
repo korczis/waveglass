@@ -157,6 +157,18 @@ test('a shut squelch gives zeros, and it opens and shuts without a click', () =>
     for (const edge of [gated.slice(opens, opens + 48), gated.slice(shuts - 47, shuts + 1)]) assert.ok(loudest(edge) < 0.2 * loudest(free), `${kind}: ${loudest(edge)}`);
   }
 });
+test('a squelch stays open for as long as it is told, and a fade shorter than that cuts nothing', () => {
+  const tail = [speech('noise', 0, 6), speech('noise', 0, 7)];
+  for (const [kind, squelch] of [['fm', 4], ['am', 2]]) {
+    const gone = (hang) => (sound(HOW[kind]({ squelch, hang }), speech(kind, 0), ...tail).findLastIndex((v) => v !== 0) - 48000) / 48;
+    const atOnce = gone(0);
+    assert.ok(atOnce >= 0 && atOnce < 100, `${kind}: ${atOnce} ms`);
+    const longer = gone(1000) - atOnce;
+    assert.ok(Math.abs(longer - 1000) < 25, `${kind}: ${longer} ms`);
+    const cut = (hang) => sound(HOW[kind]({ squelch, hang }), speech(kind, 0), tail[0].subarray(0, 2 * RATE / 5), speech(kind, 0)).slice(24000).filter((v) => v === 0).length;
+    assert.ok(cut(0) > 2400 && cut(250) < 48, `${kind}: ${cut(0)} and ${cut(250)} samples of silence`);
+  }
+});
 test('naming a tone only listens: not one sample of the voice changes', () => {
   const of = (ctcss) => sound(HOW.fm({ squelch: 4, afc: 2500, ctcss }), sent('fm', 800));
   const heardWith = of(true);

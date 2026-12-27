@@ -74,8 +74,8 @@ package says only what differs. `default` is a word of Rhai's own, so it stands 
 | Block | Gives | Settings |
 | --- | --- | --- |
 | `waveglass.block.receiver.fm-broadcast` | audio, level, station | `width`, `deemph`, `stereo`, `blend` |
-| `waveglass.block.receiver.fm-voice` | audio, level | `width`, `deviation`, `audio_cut`, `squelch`, `afc`, `ctcss` |
-| `waveglass.block.receiver.am-voice` | audio, level | `width`, `squelch`, `afc` |
+| `waveglass.block.receiver.fm-voice` | audio, level | `width`, `deviation`, `audio_cut`, `squelch`, `hang`, `afc`, `ctcss` |
+| `waveglass.block.receiver.am-voice` | audio, level | `width`, `squelch`, `hang`, `afc` |
 | `waveglass.block.analysis.spectrum` | spectrum | none |
 | `waveglass.block.sink.audio` | what you hear | none |
 
@@ -102,6 +102,9 @@ The index is STOI, a calculated measure of how much of speech is understood, 1 b
 safe from that and loses voices under 7 dB.
 **Limits:** two synthetic voices in white noise, no recording from the air. A hum, a pulse or a neighbour's carrier on an
 empty channel is not covered and may open it.
+
+`hang` (ms) is how long the squelch stays open after the signal has gone, so that a short fade does not cut a word;
+what is heard meanwhile is the noise. `0` shuts it at once.
 
 `afc` (Hz) is how far the channel may follow a transmitter that is off its frequency; `0` leaves it where it is
 tuned. `ctcss` names the low tone under a voice.

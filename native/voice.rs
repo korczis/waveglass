@@ -21,6 +21,8 @@ const FOLLOWS_S: f64 = 0.2;
 pub struct Voice {
     /// How far a signal must quiet the noise above the voice before the channel opens, dB.
     pub squelch: u32,
+    /// How long the squelch stays open after the signal has gone, ms.
+    pub hang: u32,
     /// The farthest the channel follows a carrier, Hz.
     pub afc: u32,
     /// Read the CTCSS tone; FM only.
@@ -29,7 +31,7 @@ pub struct Voice {
 impl Voice {
     fn squelch_rules(self) -> SquelchRules {
         let open_db = if self.squelch == 0 { SquelchRules::default().open_db } else { self.squelch as f32 };
-        SquelchRules { open_db, close_db: CLOSES * open_db, ..SquelchRules::default() }
+        SquelchRules { open_db, close_db: CLOSES * open_db, hang_s: self.hang as f32 / 1e3 }
     }
 }
 

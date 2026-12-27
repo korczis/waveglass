@@ -114,7 +114,7 @@ fn main() {
     let share = t.elapsed().as_secs_f64();
     figure("native/receiver.rs: one sideband at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0 && x.len() > 47_000);
     // native/voice.rs beside the bare receiver: a voice with its squelch, its AFC and its tone
-    let voice = Voice { squelch: 6, afc: 2_000, ctcss: true };
+    let voice = Voice { squelch: 6, hang: 250, afc: 2_000, ctcss: true };
     for (what, voice) in [("bare", Voice::default()), ("with squelch, AFC and CTCSS", voice)] {
         let mut r = Receiver::new(RATE, OFFSET as f64, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice }).expect("a receiver");
         let mut x = Vec::new();

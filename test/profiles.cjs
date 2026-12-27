@@ -102,7 +102,7 @@ async function serve() {
     await open(`${at}/?${THERE}&m=nfm&bw=11&de=75&step=12500`);
     await receives('waveglass.profile.analog.fm.voice');
     const p = await get('/api/params');
-    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500, squelch: 4, afc: 0, ctcss: true }]);
+    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500, squelch: 4, hang: 250, afc: 0, ctcss: true }]);
     assert.equal(await page.inputValue('#in-width'), '11000');
     assert.equal(await page.inputValue('#in-deviation'), '5000');
     await pane(page, 'sound');
@@ -145,7 +145,7 @@ async function serve() {
     await page.press('#in-deviation', 'Tab');
     await page.waitForFunction(() => window.__sdr.params.parameters.deviation === 2400);
     const http = await get('/api/plan');
-    const want = { registry: (await get('/api/profiles')).revision, profile: NARROW, blocks: ['waveglass.block.receiver.fm-voice', 'waveglass.block.sink.audio'], values: { width: 8000, deviation: 2400, audio_cut: 3000, squelch: 4, afc: 0, ctcss: true } };
+    const want = { registry: (await get('/api/profiles')).revision, profile: NARROW, blocks: ['waveglass.block.receiver.fm-voice', 'waveglass.block.sink.audio'], values: { width: 8000, deviation: 2400, audio_cut: 3000, squelch: 4, hang: 250, afc: 0, ctcss: true } };
     assert.deepEqual(told(http.plan), want);
     assert.equal(http.plan.parameters.deviation.origin, 'request');
     assert.deepEqual(await mcp('receiver_plan'), http);
@@ -264,7 +264,7 @@ async function serve() {
     await agent('receiver_apply', { profile: NARROW });
     await receives(NARROW);
     const { plan } = await agent('receiver_plan');
-    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000, squelch: 4, afc: 0, ctcss: true }]);
+    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000, squelch: 4, hang: 250, afc: 0, ctcss: true }]);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the public page');
     const { status, body } = await post('/api/plan', { profile: NARROW });
     assert.deepEqual([status, body.refusals[0].code], [400, 'unknown_profile'], 'the server is not told of it');

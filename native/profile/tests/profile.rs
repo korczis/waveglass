@@ -25,7 +25,7 @@ fn a_sound_package_is_installed_and_shown() {
     let r = one(manifest("local.profile.voice")).unwrap();
     let p = r.profile("local.profile.voice").unwrap();
     assert_eq!((p.origin.as_str(), &p.order[..], &p.gives[..]), ("here", &["receiver".to_owned(), "listener".into()][..], &["audio".to_owned(), "level".into()][..]));
-    assert_eq!(p.parameters.keys().collect::<Vec<_>>(), ["afc", "audio_cut", "ctcss", "deviation", "squelch", "width"]);
+    assert_eq!(p.parameters.keys().collect::<Vec<_>>(), ["afc", "audio_cut", "ctcss", "deviation", "hang", "squelch", "width"]);
     let shown = r.shown();
     assert_eq!((shown["authority"].as_str(), shown["profiles"][0]["id"].as_str(), shown["blocks"].as_array().unwrap().len()), (Some("here"), Some("local.profile.voice"), blocks().len()));
     assert_eq!((r.authority(), r.revision().len(), r.profiles().count()), ("here", 16, 1));

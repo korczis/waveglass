@@ -151,13 +151,13 @@ function factory(root) {
   const CLOSES = 0.7;
   const FOLLOWS_S = 0.2;
   class Voice extends Receiver {
-    setVoice({ squelch = 0, afc = 0, ctcss = false }) {
-      const now = JSON.stringify([squelch, afc, !!ctcss]);
+    setVoice({ squelch = 0, hang = 0, afc = 0, ctcss = false }) {
+      const now = JSON.stringify([squelch, hang, afc, !!ctcss]);
       if (now === this.voice) return;
       const x = this.x;
       this.open = squelch || OPENS;
       const reads = squelch || afc;
-      const fits = x.ag_dsp_squelch(this.h, ...(reads ? [this.open, CLOSES * this.open, 0.25] : [0, 0, 0])) && x.ag_dsp_afc(this.h, afc, afc ? FOLLOWS_S : 0);
+      const fits = x.ag_dsp_squelch(this.h, ...(reads ? [this.open, CLOSES * this.open, hang / 1000] : [0, 0, 0])) && x.ag_dsp_afc(this.h, afc, afc ? FOLLOWS_S : 0);
       if (!fits) throw new Error(`the receiver refused a squelch of ${squelch} dB or a reach of ${afc} Hz`);
       if (!afc) x.ag_dsp_correct(this.h, 0);
       if (reads && !squelch) x.ag_dsp_squelch_force(this.h, 2);
@@ -263,7 +263,7 @@ function air(self) {
   const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.how, p.rate, p.offset || 0); rx.width = p.how.values.width; };
   // a retune, another centre or another receiver builds it anew: no state, no RDS carried over; what
   // it can change as it runs does not
-  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, squelch, afc, ctcss, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
+  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, squelch, hang, afc, ctcss, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {
