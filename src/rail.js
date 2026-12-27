@@ -1,8 +1,7 @@
 // The rail: one button for each pane of the sidebar, one pane open at a time. From lg up it stands
 // at the left edge and the open pane's own button folds the pane away; on a phone it is the bar at
 // the bottom and the pane is Flowbite's drawer over the page, with the sidebar's foot after the
-// pane's last line, so it takes no room from the rows. In the FM view, which has no sidebar, the
-// foot is the page's last row. Each pane keeps its scroll.
+// pane's last line, so it takes no room from the rows. Each pane keeps its scroll.
 (function () {
   window.WaveglassRail = ({ $, board, wide, drawer, resize }) => {
     const buttons = [...document.querySelectorAll('#rail [data-pane-open]')];
@@ -14,8 +13,7 @@
     function paint() {
       const seen = wide.matches ? !folded() : !!drawer() && drawer().isVisible();
       for (const p of panes) p.classList.toggle('hidden', p.dataset.pane !== open);
-      // in the FM view there is no sidebar to stand in: the foot is the page's last row
-      const under = wide.matches ? $(desk ? 'main-content' : 'sidebar') : panes.find((p) => p.dataset.pane === open);
+      const under = wide.matches ? $('sidebar') : panes.find((p) => p.dataset.pane === open);
       if (foot.parentElement !== under) under.append(foot);
       for (const b of buttons) b.setAttribute('aria-expanded', String(seen && b.dataset.paneOpen === open));
     }
