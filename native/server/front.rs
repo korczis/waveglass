@@ -42,6 +42,8 @@ const RADIOS_BODY_MAX: usize = 256 * 1024;
 const ANSWER_MAX: u64 = 4 << 20;
 /// /readyz looks for the device for up to 20 s.
 const ASK: Duration = Duration::from_secs(25);
+/// For the radio's word on its switches: it looks nothing up for that, so later than this is no answer.
+const SWITCHES: Duration = Duration::from_secs(3);
 /// SoapySDR takes seconds for a radio that is missing.
 const LOOK: Duration = Duration::from_secs(20);
 /// A stream with nothing to send says so this often, so that a reader that left is noticed.
@@ -486,15 +488,15 @@ impl Front {
     }
 
     fn ask(&self, radio: &Radio, path: &str, sent: Option<&[u8]>) -> Result<(u16, Vec<u8>), No> {
-        self.ask_at(&self.way(radio)?, radio, path, sent)
+        self.ask_at(&self.way(radio)?, radio, path, sent, ASK)
     }
 
-    fn ask_at(&self, way: &Way, radio: &Radio, path: &str, sent: Option<&[u8]>) -> Result<(u16, Vec<u8>), No> {
+    fn ask_at(&self, way: &Way, radio: &Radio, path: &str, sent: Option<&[u8]>, most: Duration) -> Result<(u16, Vec<u8>), No> {
         let url = format!("{}{path}", way.base);
         let silent = |_| (503, format!("the radio bridge {} does not answer", radio.name));
         let mut answer = match sent {
-            None => self.agent.get(&url).config().timeout_global(Some(ASK)).build().header(SECRET_HEADER, &way.secret).call(),
-            Some(b) => self.agent.post(&url).config().timeout_global(Some(ASK)).build().header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(b),
+            None => self.agent.get(&url).config().timeout_global(Some(most)).build().header(SECRET_HEADER, &way.secret).call(),
+            Some(b) => self.agent.post(&url).config().timeout_global(Some(most)).build().header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(b),
         }.map_err(silent)?;
         let said = answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(silent)?;
         Ok((answer.status().as_u16(), said))
@@ -593,7 +595,8 @@ impl Front {
         };
         let way = self.way(radio)?; // one run of the radio: another one may have other switches, and does not answer here
         if !admin && may_switch(&update) {
-            let (_, raw) = self.ask_at(&way, radio, "/api/status", None)?;
+            let (_, raw) = self.ask_at(&way, radio, "/api/switches", None, SWITCHES)
+                .map_err(|_| (503, format!("the radio {} did not say what its switches do, so nothing was changed", radio.name)))?;
             let on = serde_json::from_slice(&raw).unwrap_or_default();
             if let Some(s) = powering(&on, &update).map_err(|why| (403, why))?.first() {
                 let label = s["label"].as_str().unwrap_or("this switch");
@@ -602,7 +605,7 @@ impl Front {
         }
         let body = update.to_string();
         let sent = self.jobs.tuned(&radio.id, &update, by, || {
-            let said = self.ask_at(&way, radio, "/api/tune", Some(body.as_bytes()));
+            let said = self.ask_at(&way, radio, "/api/tune", Some(body.as_bytes()), ASK);
             (matches!(said, Ok((200, _))), said)
         });
         let (status, said) = match sent {

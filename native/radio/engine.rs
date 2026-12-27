@@ -311,6 +311,12 @@ impl Radio {
             "radio": self.state(), "params": self.tuning(), "limits": r.limits(&self.profiles()), "tune_needs_token": false })
     }
 
+    /// What the switches of this run do, in the words of the status and without what the status looks up.
+    pub fn switches(&self) -> Value {
+        let r = &self.0.set.record;
+        json!({ "driver": { "id": r.driver() }, "limits": { "switches": r.switches } })
+    }
+
     /// Lets the device go for good, and waits for it `most`; whether it was let go of.
     pub fn end(&self, most: Duration) -> bool {
         let mut thread = lock(&self.0.thread);
