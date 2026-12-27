@@ -917,6 +917,7 @@ shrinks.
 | One server with many radios in Chrome: two readers at two radios, an operator who changes one while the other plays, the set-up view, its export and import | `node test/many.cjs` | a server it starts itself, with `driver=sim` |
 | A radio behind NAT in Chrome: the rendezvous, its gate and uplink, WebRTC, the key, a radio that goes away | `node test/remote.cjs` | programs it starts itself, with `driver=sim` |
 | What counts as one WebRTC connection too many: one that was lost is closed and replaced by one, and a second without a loss is a fault; the test above prints what became of each | `node test/connections.test.mjs` | written logs |
+| The parts the page loads beside itself: the check of the published page finds every one by the pattern it uses, and a part of another kind is refused | `node test/parts.test.mjs` | the sources and the workflow |
 | A guest's link, from the command that prints it until it is revoked | `node test/guest.cjs` | programs it starts itself, with `driver=sim` |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
 | A stream with lost, repeated and retuned blocks of samples: one report in Rust and in wasm | `cargo test --manifest-path native/Cargo.toml --test blocks`, `node test/blocks.test.mjs` | the radio's code and the wasm module |
@@ -937,6 +938,7 @@ shrinks.
 | Both gates refuse what they must, and the hooks select what `gates.yaml` declares | `node test/surface-gates.test.mjs` | fixtures and Chrome |
 | A release's notes say what the feature registry says, limits included | `node test/release-notes.test.mjs` | fixtures and the tree |
 | A release is a build verified on production, recorded from the archive a reader downloads | `node test/release.test.mjs` | git and GitHub, replayed |
+| A suite judges its own tree's build: one that takes an address stops before the browser when a server of this computer shows another revision than `dist/`, or another page under the same one (`ours` in `test/request.cjs`). A published site is not asked, nor is `--mode live`; a `dist/` older than the tree is not seen | `node test/request.test.mjs` | servers on free ports |
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every part of CI left the readings of its suites, and CI builds once, tests that build and publishes it | `node test/readings.test.mjs` | the workflow and fixtures |
@@ -1119,6 +1121,8 @@ imports `flowbite/src/themes/default`), never raw `gray-*`.
   `localStorage` under Flowbite's key, and every chart redraws on its `dark-mode` event.
 - **A card per page.** `scripts/og.mjs` draws each page's 1200x630 card from its route and renders
   it to PNG with librsvg (`og/<page>.png`); a build without `rsvg-convert` writes SVG and says so.
+  The cards are drawn last, a few at a time, so a missing translation is said before the longest part of
+  the build; one drawn before is copied from `node_modules/.cache/og` (`test/og.test.mjs`).
 - **Site files.** `404.html` leads home from any depth (root-relative links), next to the sitemap,
   `robots.txt` and `llms.txt` the routes already give. The radio asks `api/status` whether a server
   stands behind it; the static site answers that with a file that is no JSON, so the public demo

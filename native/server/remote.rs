@@ -221,7 +221,7 @@ impl Relay {
             Some(RTCIceServer { urls, username: s["username"].as_str()?.into(), credential: s["credential"].as_str()?.into() })
         }).collect();
         if servers.is_empty() {
-            println!("remote: no relay for this caller: {}", given.err().unwrap_or("the service named none".into()));
+            crate::say!("remote: no relay for this caller: {}", given.err().unwrap_or("the service named none".into()));
         }
         servers
     }
@@ -469,12 +469,12 @@ impl Reception {
         let status = loop {
             match bridge.status() {
                 Ok(status) => break status,
-                Err(no) => println!("remote: {}; asking again", no.error),
+                Err(no) => crate::say!("remote: {}; asking again", no.error),
             }
             thread::sleep(times.retry.0);
         };
         let about = describe(s, &bridge.about()?, &status["limits"])?;
-        println!("remote: {} waits for callers at {} (listen: {})", about["name"].as_str().unwrap_or(""), s.rendezvous, s.listen);
+        crate::say!("remote: {} waits for callers at {} (listen: {})", about["name"].as_str().unwrap_or(""), s.rendezvous, s.listen);
         let agent = |within, plain| Agent::config_builder().user_agent("waveglass/1").timeout_global(Some(within)).http_status_as_error(plain).build().into();
         Ok(Self {
             host: Arc::new(Host { bridge, about, key: s.key.clone(), guests: Guests::new(&s.guests), token: s.token.clone() }),
@@ -576,7 +576,7 @@ impl Reception {
         let pc = match self.open(line, relay).await {
             Ok(pc) => pc,
             Err(why) => {
-                println!("remote: no connection could be opened: {why}");
+                crate::say!("remote: no connection could be opened: {why}");
                 tell(json!({ "error": "the radio's side cannot open a connection now", "code": 503 })).await;
                 return;
             }

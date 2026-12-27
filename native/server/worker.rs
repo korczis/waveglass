@@ -125,7 +125,7 @@ fn installed(env: &dyn Fn(&str) -> String) -> Registry {
         return Registry::shipped();
     }
     let (all, out) = Profiles::at(Path::new(&dir), if authority.is_empty() { "local" } else { &authority }).read();
-    out.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+    out.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
     all
 }
 

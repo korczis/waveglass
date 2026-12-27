@@ -56,8 +56,26 @@ fn samples_after_the_last_whole_block_are_left_out() {
 fn peaks_are_strongest_first_and_the_radios_own_spike_is_none() {
     let l = look(&tones(&[(800.0, 1.0), (-1200.0, 0.1), (0.0, 0.5)], 4), true);
     assert_eq!(bins(&l)[..2], [712, 212]);
-    assert_eq!(l.peaks[0].hz, 96e6 + RATE / 1024.0 * 712.5); // the middle of its bin
+    assert!((l.peaks[0].hz - 101.5625e6).abs() < 1.0, "{}", l.peaks[0].hz); // the tone itself, not the middle of its bin
     assert!(l.peaks[0].db > l.peaks[1].db && l.peaks.iter().all(|p| p.bin.abs_diff(512) > 1));
+}
+#[test]
+fn a_peak_is_where_its_tone_is_between_the_bins() {
+    for size in [1024usize, 2048, 4096, 8192, 16384] {
+        let mut a = Analyzer::new(size, true).unwrap();
+        for k in 0..40 {
+            let of = -1700.0 + 83.7 * f64::from(k); // in 4096ths of the rate, on no grid of any size
+            let (l, hz) = (a.look(&tones(&[(of, 0.5)], 4), 100e6, RATE).unwrap(), 100e6 + RATE * of / 4096.0);
+            let off = (l.peaks[0].hz - hz).abs();
+            assert!(off < RATE / size as f64 / 10.0, "{size} samples: {off} Hz off at {hz}"); // a tenth of a transform bin
+        }
+    }
+}
+#[test]
+fn a_peak_at_the_edge_of_the_band_keeps_the_middle_of_its_bin() {
+    let l = look(&tones(&[(-2048.0, 1.0)], 4), true);
+    let edge = l.peaks.iter().find(|p| p.bin == 0).unwrap();
+    assert_eq!(edge.hz, 96e6 + RATE / 1024.0 * 0.5);
 }
 #[test]
 fn a_radio_without_a_spike_shows_a_carrier_at_the_centre() {

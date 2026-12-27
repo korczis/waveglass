@@ -263,6 +263,29 @@ const pages = () => new Promise((resolve) => {
     await page.waitForSelector('#in-remote-key:focus');
     assert.deepEqual(await dial(), before);
     await page.keyboard.press('Escape');
+    // a click in the spectrum moves nothing and leads to the key, for the place clicked, at every width
+    const size = page.viewportSize();
+    for (const [width, height] of [[390, 844], [1280, 800], [1440, 900], [1600, 1000]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => window.__sdr.last && document.querySelector('#chart-spectrum canvas'));
+      await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+      const plot = await page.locator('#chart-spectrum').boundingBox();
+      const stood = await dial();
+      await page.mouse.click(plot.x + plot.width * 0.4, plot.y + plot.height * 0.6);
+      await page.waitForSelector('#in-remote-key:focus');
+      assert.match(await page.textContent('#remote-key-form [type=submit]'), /Verify and tune to [\d.,]+ MHz/);
+      await page.screenshot({ path: path.join(OUT, `remote-refused-${width}.png`) });
+      for (const id of ['#in-remote-key', '#remote-key-form [type=submit]', '#remote-key-help']) {
+        const r = await page.locator(id).boundingBox();
+        assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= width && r.y + r.height <= height, `${id} is whole on the screen at ${width}: ${JSON.stringify(r)}`);
+      }
+      await page.waitForTimeout(450);
+      assert.deepEqual(await dial(), stood);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#radio-panel', { state: 'hidden' });
+      assert.ok(await page.isVisible('#listen-only'));
+    }
+    await page.setViewportSize(size);
     // a key it does not know
     await useKey('another key altogether');
     await state(/^the radio does not know this key: listening only$/);
@@ -404,6 +427,17 @@ const pages = () => new Promise((resolve) => {
     const log = await became(first);
     assert.throws(() => connections.verdict(log), /2 connections, though none was lost/);
   }));
+
+  await step('a link to a radio over the internet opens it though the server of the page never answers', async () => {
+    await page.route('**/app/api/status*', () => new Promise(() => {}));
+    try {
+      await page.goto(`${APP}?remote=attic`);
+      await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+      await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+      assert.equal(await page.isVisible('#slow-server'), false, 'the reader waits for that radio, not for this server');
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('[data-needs-radio]')].filter((el) => el.inert).length), 0);
+    } finally { await page.unroute('**/app/api/status*'); }
+  });
 
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
     await stop(attic);
