@@ -49,14 +49,14 @@ test('the pane and its fold are kept, and an unknown one falls to the first', ()
   assert.deepEqual([w.board.get('folded'), w.board.get('pane'), w.sized], [false, 'about', 2]);
   assert.equal(made({ pane: 'gone' }).rail.open(), w.kinds[0]);
 });
-test('a pane asked for from the FM view leaves that view, which covers the panes', () => {
+test('the FM view stands beside the panes: one is seen there, and choosing another leaves the view on', () => {
   const w = made({ pane: 'sound' });
-  document.documentElement.classList.add('fm-desk');
-  w.board.on('fmDesk', (on) => document.documentElement.classList.toggle('fm-desk', on)); // src/app.js
+  document.documentElement.classList.add('fm-desk'); // src/app.js
+  w.board.set('fmDesk', true);
   w.rail.paint();
-  assert.deepEqual(w.state(), ['sound', false], 'under it no pane is seen');
-  w.rail.press('sound');
-  assert.deepEqual([w.state(), w.board.get('fmDesk'), w.board.get('folded')], [['sound', true], false, false]);
+  assert.deepEqual(w.state(), ['sound', true]);
+  w.rail.press('about');
+  assert.deepEqual([w.state(), w.shown(), w.board.get('fmDesk')], [['about', true], ['about'], true]);
 });
 test('a click beside the buttons does nothing, and a page whose drawer is not made yet stands', () => {
   const w = made({ wide: false, drawer: false });

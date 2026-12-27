@@ -18,7 +18,8 @@
       const el = document.getElementById('messages');
       messages = el ? JSON.parse(el.textContent) : {};
     }
-    return fill(messages[message] || message, values, document.documentElement.lang);
+    // own words only: "constructor" and "toString" are names a reader may give, and every object has them
+    return fill((Object.hasOwn(messages, message) && messages[message]) || message, values, document.documentElement.lang);
   }
   /** A name or a sentence of the page's data, whole: as it stands when the language has no other. */
   const word = (text) => say(String(text));

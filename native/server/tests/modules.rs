@@ -1,0 +1,44 @@
+//! The module of a frequency: the server answers as the page does, and ranks as the proof says.
+use serde_json::{json, Value};
+use waveglass::modules::{rank, told};
+
+fn lines(name: &str) -> Vec<Value> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name);
+    std::fs::read_to_string(path).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+}
+
+#[test]
+fn every_frequency_the_page_was_asked_is_answered_alike() {
+    let all = lines("modules.jsonl");
+    assert!(all.len() > 500, "{} cases", all.len());
+    for by in ["channel", "part", "range", ""] {
+        assert!(all.iter().any(|c| c[1] == by), "a case of {by:?}");
+    }
+    for c in all {
+        let t = told(c[0].as_f64().unwrap()).unwrap();
+        assert_eq!(json!([t["by"], t["name"], t["module"]["id"]]), json!([c[1], c[2], c[3]]), "{} MHz", c[0]);
+    }
+}
+
+#[test]
+fn the_rank_is_the_proven_one() {
+    let all = lines("proven.jsonl");
+    assert!(all.len() > 100);
+    for c in all {
+        let of = |i: usize| rank(c[i] == true, c[i + 1].as_u64().unwrap() as usize, c[i + 2] == true);
+        assert_eq!(u64::from(of(4) < of(1)), c[7].as_u64().unwrap(), "{c}");
+    }
+}
+
+#[test]
+fn an_answer_carries_the_module_and_its_decoders_and_a_wrong_question_is_refused() {
+    let planes = told(1090.0).unwrap();
+    assert_eq!((planes["schema"].as_str(), planes["by"].as_str(), planes["mhz"].as_f64()), (Some("waveglass-module/1"), Some("channel"), Some(1090.0)));
+    assert_eq!(planes["decoders"], json!([{ "id": "mode-s", "label": "Mode S" }]));
+    assert_eq!(planes["module"]["panels"][0], "devices");
+    assert!(planes["module"].get("plan").is_none(), "the short form: /api/modules has the rest");
+    assert_eq!(told(300.0).unwrap(), json!({ "schema": "waveglass-module/1", "mhz": 300.0, "by": "", "name": "", "module": null, "decoders": [] }));
+    for wrong in [0.0, -1.0, 10_001.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(told(wrong).unwrap_err(), "mhz must be a number from 0.001 to 10000");
+    }
+}

@@ -39,6 +39,7 @@ import Waveglass.Landing
 import Waveglass.Memories
 import Waveglass.Meter
 import Waveglass.Models
+import Waveglass.Modules
 import Waveglass.Name
 import Waveglass.Order
 import Waveglass.Pan
