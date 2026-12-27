@@ -80,9 +80,9 @@
     // every setting comes through here, also the second request of a rate
     const set = (send, ...asked) => { if (halted) throw halted; return send(...asked); };
     // At rest, as far as it still listens: its amplifier off whatever else it answers. Both are sent at once, in this
-    // order: a page that is being closed may not live to send a second. A radio that is lost is asked only once.
+    // order: a page that is being closed may not live to send a second. Once is enough: whoever asks has ended the tunes.
     const rest = () => {
-      if (!resting || !lost) resting = Promise.all([out(REQ.AMP_ENABLE, 0), out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF)].map((t) => t.catch(() => {})));
+      resting = resting || Promise.all([out(REQ.AMP_ENABLE, 0), out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF)].map((t) => t.catch(() => {})));
       return resting;
     };
     const board = (await into(REQ.BOARD_ID_READ, 0, 1)).getUint8(0);
@@ -184,8 +184,10 @@
     // the spectrum: algoglyph's analyser, the one the server runs (native/spectrum.rs)
     const wasm = await window.WaveglassDsp.load();
     let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
+    let ear;
     try {
       for (const k of Object.keys(SET)) await SET[k](params[k]);
+      ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), records);
     } catch (e) {
       await radio.rest();
       look.free();
@@ -193,7 +195,6 @@
       throw e;
     }
     const subs = new Set();
-    const ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), records);
     let count = 0;
     let seq = 0;
     let worker = null;
@@ -318,6 +319,7 @@
       set onBlock(fn) { onBlock = fn; },
       async close() {
         radio.halt(new Error('the radio was closed'));
+        radio.rest(); // at once: a page that is going away may not live to hear from the tune under way
         clearInterval(timer);
         pick.leave();
         stop();

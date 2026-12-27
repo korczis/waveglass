@@ -347,7 +347,9 @@ for (const [when, ms, reached] of [['the rate', 20, 1], ['the frequency', 100, 3
     const queued = source.tune({ lna: 0, amp: true });
     const refused = Promise.all([tune, queued].map((t) => assert.rejects(t, { message: 'the radio was closed' })));
     await wait(ms);
-    await source.close();
+    const closing = source.close();
+    assert.deepEqual(requests(from).slice(-2), REST, 'asked before anything is waited for: the page may be going away');
+    await closing;
     await refused;
     const sent = requests(from).filter(([request, value]) => !(request === 1 && value === 1)); // it begins to receive
     assert.deepEqual([sent.length, sent.slice(-2)], [reached + 2, REST]);
@@ -448,6 +450,12 @@ await check('nor for a browser that does not let go of it', async () => {
   Object.assign(device, { close: () => new Promise(() => {}), releaseInterface: () => new Promise(() => {}) });
   try { await within(3 * CONTROL_MS + 100, 'closing', source.close()); } finally { Object.assign(device, { close, releaseInterface }); await device.close(); }
   assert.ok(atRest());
+});
+await check('a radio whose devices have no receiver is not opened, and its amplifier is off', async () => {
+  const { apart } = globalThis.WaveglassDevices;
+  globalThis.WaveglassDevices.apart = () => { throw new Error('no Worker here'); };
+  try { await assert.rejects(open(AMP), { message: 'no Worker here' }); } finally { globalThis.WaveglassDevices.apart = apart; await device.close(); }
+  assert.deepEqual([atRest(), spectra], [true, 0]);
 });
 await check('a radio that does not answer as it is opened is refused in a bounded time', async () => {
   const [{ make }] = globalThis.WaveglassDrivers;
