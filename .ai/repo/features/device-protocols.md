@@ -19,7 +19,7 @@ It describes devices that send short bursts at 433.92 MHz: thermometers of the N
 
 In the 433 MHz view the Devices tab lists those the radio hears, each with what it last said, its level and its age. algoglyph's burst receiver finds them anywhere in the span; the same Rust runs in the server and in the page.
 
-When the computer or the radio loses samples, the list says how many times. A transmission is never put together over a gap: the part before it and the part after it are read each for itself (`native/core/block.rs`). The two halves of an aircraft's position are messages of their own, so they are joined over short gaps, up to a second lost in all.
+When the computer or the radio loses samples, the list says how many times. A transmission is never put together over a gap: the part before it and the part after it are read each for itself (`native/core/block.rs`). The two halves of an aircraft's position are messages of their own, so they are joined over a gap when they came at most ten seconds apart. While the computer is busy elsewhere, up to a second of samples waits for the receiver: 64 MB at 8 million samples a second, for each radio.
 
 In the ADS-B view it reads the aircraft in sight of the aerial, with algoglyph's Mode S receiver: flight, height, speed, course, climb and place, put together from their messages. The Sky tab draws them around their own middle, each with the way it came.
 
