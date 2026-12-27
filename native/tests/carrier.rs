@@ -93,12 +93,16 @@ fn the_simulated_radio_lists_its_aircraft_at_2_4_ms_and_none_from_where_the_page
     let record = records().into_iter().find(|r| r["id"] == "mode-s").unwrap();
     let sent: std::collections::BTreeSet<&str> = record["example"]["frames"].as_array().unwrap().iter().map(|f| &f.as_str().unwrap()[2..8]).collect();
     let stations = serde_json::from_str(include_str!("../../sim/stations.json")).unwrap();
-    let listed = |freq: i64| {
+    let listed = |freq: i64, gain: f64| {
         let mut air = Sim::new(&stations, &protocols(), 1).unwrap();
         air.tune(freq, 2_400_000);
+        air.gain(gain);
         let mut iq = vec![C32::new(0.0, 0.0); 10 * 2_400_000];
         air.read(&mut iq);
         report(2_400_000, freq, &iq).0
     };
-    assert_eq!((listed(1_090_200_000), listed(1_091_010_000)), (sent.len(), 0));
+    // at the gain a radio starts with, and at what bands/ads-b.rhai asks for: LNA 32 and VGA 50
+    for gain in [44.0, 82.0] {
+        assert_eq!((listed(1_090_200_000, gain), listed(1_089_800_000, gain), listed(1_091_010_000, gain)), (sent.len(), sent.len(), 0), "{gain} dB");
+    }
 }

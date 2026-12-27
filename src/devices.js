@@ -121,10 +121,17 @@
           if (into === 0 || i === 0) run = 0;
           if (into >= last) continue;
           while (s.edges[run] <= into) run += 1;
-          if (run % 2) continue; // a gap
+          // the share of this sample it is on for: an edge falls inside a sample, as at a real radio
+          let share = 0;
+          for (let at = into, r = run; at < into + 1 && r < s.edges.length; r++) {
+            const to = Math.min(s.edges[r], into + 1);
+            if (r % 2 === 0) share += to - at;
+            at = to;
+          }
+          if (!share) continue; // a gap
           const p = s.turn * ((n + i) % rate); // a whole number of hertz comes round in a second
-          iq[2 * i] += amp * Math.cos(p);
-          iq[2 * i + 1] += amp * Math.sin(p);
+          iq[2 * i] += share * amp * Math.cos(p);
+          iq[2 * i + 1] += share * amp * Math.sin(p);
         }
       }
       n += count;
