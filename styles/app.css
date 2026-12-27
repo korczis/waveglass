@@ -369,6 +369,8 @@
   #plot-actions { gap: .375rem; }
   #btn-skip.invisible, #scan-state:empty { display: none; }
   @container (width < 810px) {
+    #crumbs + div { gap: .25rem; }
+    #in-profile { width: 5rem; }
     #rf-strip button svg { display: none; }
     #rf-strip { grid-column-end: 4; }
     #hearing { grid-row-end: 2; }

@@ -6892,14 +6892,14 @@
   },
   {
    "kind": "mode",
-   "id": "lsb",
-   "title": "LSB",
-   "summary": "Lower sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
-   "page": "https://korczis.github.io/waveglass/modes/lsb/",
-   "api": "https://korczis.github.io/waveglass/api/modes/lsb.json",
+   "id": "usb",
+   "title": "USB",
+   "summary": "Upper sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/usb/",
+   "api": "https://korczis.github.io/waveglass/api/modes/usb.json",
    "app": null,
    "facts": {
-    "profile": "waveglass.profile.analog.ssb.lower",
+    "profile": "waveglass.profile.analog.ssb.upper",
     "version": "1.0.0",
     "gives": "audio, level",
     "default_hz": 2800,
@@ -6924,14 +6924,14 @@
   },
   {
    "kind": "mode",
-   "id": "usb",
-   "title": "USB",
-   "summary": "Upper sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
-   "page": "https://korczis.github.io/waveglass/modes/usb/",
-   "api": "https://korczis.github.io/waveglass/api/modes/usb.json",
+   "id": "lsb",
+   "title": "LSB",
+   "summary": "Lower sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/lsb/",
+   "api": "https://korczis.github.io/waveglass/api/modes/lsb.json",
    "app": null,
    "facts": {
-    "profile": "waveglass.profile.analog.ssb.upper",
+    "profile": "waveglass.profile.analog.ssb.lower",
     "version": "1.0.0",
     "gives": "audio, level",
     "default_hz": 2800,
@@ -7008,8 +7008,8 @@
      "wfm",
      "nfm",
      "am",
-     "lsb",
      "usb",
+     "lsb",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7035,8 +7035,8 @@
      "wfm",
      "nfm",
      "am",
-     "lsb",
      "usb",
+     "lsb",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7062,8 +7062,8 @@
      "wfm",
      "nfm",
      "am",
-     "lsb",
      "usb",
+     "lsb",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7089,8 +7089,8 @@
      "wfm",
      "nfm",
      "am",
-     "lsb",
      "usb",
+     "lsb",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7116,8 +7116,8 @@
      "wfm",
      "nfm",
      "am",
-     "lsb",
      "usb",
+     "lsb",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7143,8 +7143,8 @@
      "wfm",
      "nfm",
      "am",
-     "lsb",
      "usb",
+     "lsb",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7220,8 +7220,8 @@
    },
    "relations": {
     "mode": [
-     "lsb",
-     "usb"
+     "usb",
+     "lsb"
     ]
    }
   },
@@ -7339,8 +7339,8 @@
      "wfm",
      "nfm",
      "am",
-     "lsb",
      "usb",
+     "lsb",
      "analysis-spectrum"
     ],
     "guide": [

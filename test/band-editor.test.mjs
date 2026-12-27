@@ -74,8 +74,8 @@ test('one that is wrong is said, and changes nothing', async () => {
   const w = made();
   w.editor.open('fm');
   for (const [text, line] of [['!', 'Line 3: no such thing'], ['?', 'too long'], ['{"label":"x","mode":"wfm"}', 'mhz is missing'],
-    ['{"label":"x","mhz":7,"mode":"dsb"}', 'dsb is no receiver of this radio: wfm, nfm, am, lsb, usb, waveglass.profile.analysis.spectrum'],
-    ['{"label":"x","mhz":7,"mode":"am","hear":"cw"}', 'cw is no receiver of this radio: wfm, nfm, am, lsb, usb, waveglass.profile.analysis.spectrum']]) {
+    ['{"label":"x","mhz":7,"mode":"dsb"}', 'dsb is no receiver of this radio: wfm, nfm, am, usb, lsb, waveglass.profile.analysis.spectrum'],
+    ['{"label":"x","mhz":7,"mode":"am","hear":"cw"}', 'cw is no receiver of this radio: wfm, nfm, am, usb, lsb, waveglass.profile.analysis.spectrum']]) {
     await w.write(text);
     assert.deepEqual(w.says(), [[line], false]);
   }

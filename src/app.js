@@ -353,8 +353,7 @@
       err.classList.add('hidden');
       adopt(params, before);
       if (state.lacking) { // said until the next tune
-        err.textContent = say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short);
-        err.classList.remove('hidden');
+        sayLacking(state.lacking);
         state.lacking = '';
       }
       return true;
@@ -563,17 +562,24 @@
   const MODE_ON = ['bg-brand', 'text-white', 'border-brand'];
   const MODE_OFF = ['bg-neutral-primary-soft', 'text-heading', 'border-default-medium', 'hover:bg-neutral-tertiary-medium'];
   const kin = () => kinds.kin(mode());
+  // The quick receivers in the order of their keys: those the page ships, then a radio's own.
+  const quicks = () => [...presetKinds.quick, ...kinds.quick.filter((p) => !presetKinds.has(p.id))];
+  /** A quick receiver by its button or its key: received with, or said why not. */
+  const pressQuick = (name) => (kinds.has(name) ? setMode(name) : sayLacking(name));
   // What this radio offers: the quick ones as buttons, every other in the list beside them.
   function paintReceivers() {
-    $('mode-group').innerHTML = kinds.quick.map((p, i) => `<button type="button" data-mode="${esc(kinds.name(p.id))}" title="${esc(word(p.label))} (${i + 1})"
-      class="inline-flex min-h-11 items-center px-3 text-xs font-medium border first:rounded-s-base last:rounded-e-base not-first:-ms-px focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">${esc(p.short)}</button>`).join('');
+    $('mode-group').innerHTML = quicks().map((p, i) => {
+      const has = kinds.has(p.id); // one this radio lacks stands there too: its program is older, and a press says so
+      return `<button type="button" data-${has ? 'mode' : 'lacks'}="${esc(presetKinds.has(p.id) ? presetKinds.name(p.id) : kinds.name(p.id))}"${has ? '' : ' aria-disabled="true"'} title="${esc(word(p.label))} (${i + 1})${has ? '' : `: ${esc(say('the program of this radio is older'))}`}"
+      class="inline-flex min-h-11 items-center justify-center px-3 text-xs font-medium border first:rounded-s-base last:rounded-e-base not-first:-ms-px focus:z-10 focus:ring-2 focus:ring-brand max-sm:flex-1 lg:min-h-8${has ? '' : ' border-dashed border-default-medium bg-neutral-primary-soft text-body'}">${esc(p.short)}</button>`;
+    }).join('');
     $('in-profile').innerHTML = `<option value="">${esc(say('more…'))}</option>${kinds.others.map((p) => `<option value="${esc(p.id)}" title="${esc(word(p.about))}">${esc(word(p.label))}</option>`).join('')}`;
     state.options = null;
     if (state.params) paintModes();
   }
   function paintModes() {
     const p = profile();
-    for (const b of document.querySelectorAll('#mode-group button')) {
+    for (const b of document.querySelectorAll('#mode-group [data-mode]')) {
       const on = b.dataset.mode === mode();
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       for (const c of MODE_ON) b.classList.toggle(c, on);
@@ -599,6 +605,14 @@
   // A band only looked at: a radio older than such a profile goes on with what it has, unsaid.
   const receiveIn = (band) => (band.audible || kinds.has(band.mode) ? known(band.mode) : {});
   const heardWith = (band) => (kinds.hears(band.hear) ? band.hear : kinds.name(kinds.quick[0].id));
+  /** Why a receiver is not taken: an older program lacks one the page ships, a package brings any other. */
+  function sayLacking(name) {
+    const err = $('tune-error');
+    const old = window.WaveglassProfiles.missing(SHIPPED, kinds).find((p) => p.id === name || p.aliases.includes(name));
+    err.textContent = old ? say('This radio\'s program is older than the receiver {1}: it goes on with {2}. Whoever runs the radio can update it.', old.short, profile().short)
+      : say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', name, profile().short);
+    err.classList.remove('hidden');
+  }
   async function setMode(m, step) {
     if (!kinds.has(m)) return;
     if (await tune({ mode: m })) setStep(step || profile().presentation.step);
@@ -887,7 +901,7 @@
         ...frontEnd.read(),
       });
     });
-    $('mode-group').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+    $('mode-group').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pressQuick(b.dataset.mode || b.dataset.lacks); });
     paintReceivers();
   }
 
@@ -1721,7 +1735,7 @@
     { keys: ['Shift', '1–9'], what: say('A preset of this band'), match: (e) => e.shiftKey && /^Digit[1-9]$/.test(e.code), run: (e) => tuner.go(Number(e.code.slice(5)) - 1) },
     { keys: ['−', '+'], what: say('Narrow or widen the channel filter'), match: (e) => ['-', '+', '='].includes(e.key),
       run: (e) => setWidth(width() + (e.key === '-' ? -1 : 1) * (widthLimits() || { step: 0 }).step) },
-    { keys: presetKinds.quick.map((_, i) => String(i + 1)), what: presetKinds.quick.map((p) => p.short).join(', '), match: (e) => !!kinds.quick[Number(e.key) - 1], run: (e) => setMode(kinds.name(kinds.quick[Number(e.key) - 1].id)) },
+    { keys: presetKinds.quick.map((_, i) => String(i + 1)), what: presetKinds.quick.map((p) => p.short).join(', '), match: (e) => !!quicks()[Number(e.key) - 1], run: (e) => pressQuick(quicks()[Number(e.key) - 1].id) },
     { keys: ['M'], what: say('Mute'), run: () => toggleMute() },
     { keys: ['S'], what: say('Keep the station in memories, or forget it'), run: () => toggleRemember() },
     { keys: ['R'], what: say('Record what you hear, or end the recording'), run: () => clip.toggle() },
@@ -2417,7 +2431,7 @@
     selectRadio();
     const last = board.get('tuning');
     if (!await take(state.home.simulated ? state.home : await demoSource())) return false;
-    if (last) await tune({ ...last });
+    if (last && await tune({ ...last })) setStep(profile().presentation.step);
     radios.close();
     return true;
   } });
@@ -2526,10 +2540,13 @@
     }
     if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(url.tune.mode || m)); // an old or edited link
     if (!url.tune.width) delete url.tune.width;
-    if (url.bare && state.demo && board.get('tuning')) url.tune = { ...board.get('tuning') };
+    if (url.bare && state.demo && board.get('tuning')) {
+      url.tune = { ...board.get('tuning') };
+    }
     // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
     const tuned = !url.remote && !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
+    if (tuned && url.bare) setStep(profile().presentation.step); // of what was heard before, not of the first receiver
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     applySquelch();
     paintPlay();

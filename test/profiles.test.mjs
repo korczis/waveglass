@@ -13,7 +13,7 @@ import { guards } from './guards.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
-const { of, span, offered, local, chosen, parted, controls, valueOf, fill, ID } = globalThis.WaveglassProfiles;
+const { of, span, offered, missing, local, chosen, parted, controls, valueOf, fill, ID } = globalThis.WaveglassProfiles;
 const SHIPPED = JSON.parse(read('server/profiles.json')).registry;
 const PACKAGE = read('docs/examples/profiles/voice-narrow.rhai');
 const NARROW = 'local.profile.analog.fm.voice-narrow';
@@ -59,7 +59,7 @@ await test('one registry: the page makes of the shipped packages what the build 
 
 await test('what one radio offers is looked up by id and by older name, and what is missing is no other one', () => {
   const kinds = of(SHIPPED.profiles);
-  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM'], ['lower', 'upper'].map((x) => `waveglass.profile.analog.ssb.${x}`).concat(LOOK)]);
+  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM', 'USB', 'LSB'], [LOOK]]);
   assert.deepEqual([kinds.get('wfm').id, kinds.name(FM), kinds.kin(FM), kinds.kin(LOOK), kinds.kin('x')], [FM, 'wfm', 'wfm', null, null]);
   assert.deepEqual([kinds.hears('am'), kinds.hears(LOOK), kinds.hears('x'), kinds.has('x'), kinds.name('x')], [true, false, false, false, 'x']);
   assert.equal(kinds.name(LOOK), LOOK, 'one with no older name keeps its id');
@@ -74,6 +74,10 @@ await test('a server older than profiles is read by its modes, with its own limi
   const list = offered({ modes }, SHIPPED.profiles);
   assert.deepEqual(list.map((p) => [p.short, p.parameters.width.default, p.parameters.width.max]), [['NFM', 10000, 15000]]);
   assert.equal(offered({ profiles: list }, SHIPPED.profiles), list);
+  // a program older than the sidebands: what it lacks is named, and what is no button is not missed
+  const old = SHIPPED.profiles.filter((p) => ['wfm', 'nfm', 'am'].includes(p.aliases[0]));
+  assert.deepEqual(missing(SHIPPED.profiles, of(old)).map((p) => p.short), ['USB', 'LSB']);
+  assert.deepEqual(missing(SHIPPED.profiles, of(SHIPPED.profiles)), []);
 });
 
 await test('a package gets in whole, is kept over a visit, and goes', async () => {

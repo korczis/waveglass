@@ -1416,7 +1416,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const noKind = await call('entity', { kind: 'planet' });
     assert.ok(noKind.error && /^unknown kind: planet \(one of guides, stations, bands/.test(noKind.value), noKind.value);
     const noId = await call('entity', { kind: 'mode', id: 'ssb' });
-    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am, lsb, usb, analysis-spectrum)', noId.value);
+    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am, usb, lsb, analysis-spectrum)', noId.value);
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;
@@ -2877,8 +2877,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const [a, b] = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series.find((s) => s.id === 'live').markArea.data[0];
       return [a.xAxis, b.xAxis].map((mhz) => Math.round(mhz * 1e6 - window.__sdr.dial));
     });
-    for (const [id, mode, at] of [['upper', 'usb', [0, 2800]], ['lower', 'lsb', [-2800, 0]]]) {
-      await page.selectOption('#in-profile', `waveglass.profile.analog.ssb.${id}`); // the buttons are for the three most used
+    for (const [key, mode, at] of [['4', 'usb', [0, 2800]], ['5', 'lsb', [-2800, 0]]]) {
+      if (mode === 'usb') await page.click('#mode-group [data-mode="usb"]'); else await page.keyboard.press(key);
       await page.waitForFunction((m) => window.__sdr.params.mode === m && window.__sdr.params.width === 2800, mode);
       await page.waitForFunction((n) => window.__sdr.frames > n + 1, await page.evaluate(() => window.__sdr.frames));
       assert.deepEqual(await drawn(), at, mode);
@@ -2911,6 +2911,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.449, mode: 'usb' }));
       await page.waitForFunction(() => window.__sdr.params.mode === 'usb' && window.__sdr.params.listen === 124449000);
       await listenAndHear(1000, 'the upper sideband of 124.449 MHz');
+    }
+    // the page opened without a link goes on where it was, with the step of a sideband
+    if (MODE === 'demo') {
+      await page.goto(was.split('?')[0]);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params.mode === 'usb', null, { timeout: 20000 });
+      assert.equal(await page.inputValue('#in-step'), '100');
     }
     await page.goto(was);
     await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });

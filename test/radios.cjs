@@ -170,13 +170,21 @@ function serve(args, env = {}) {
     await page.route(`${attic}/api/status`, async (route) => {
       const res = await route.fetch();
       const { limits: { profiles, ...limits }, ...status } = await res.json();
-      await route.fulfill({ response: res, json: { ...status, limits: { ...limits, modes: Object.fromEntries(profiles.filter((p) => p.aliases.length).map((p) => [p.aliases[0],
+      await route.fulfill({ response: res, json: { ...status, limits: { ...limits, modes: Object.fromEntries(profiles.filter((p) => ['wfm', 'nfm', 'am'].includes(p.aliases[0])).map((p) => [p.aliases[0],
         { bandwidth: p.parameters.width.default, min: p.parameters.width.min, max: p.parameters.width.max - p.parameters.width.step, step: p.parameters.width.step }])) } } });
     });
     await page.goto(APP);
     await name('Attic');
     await frames();
-    assert.deepEqual(await page.$$eval('#mode-group button', (all) => all.map((b) => b.textContent.trim())), ['WFM', 'NFM', 'AM']);
+    assert.deepEqual(await page.$$eval('#mode-group [data-mode]', (all) => all.map((b) => b.textContent.trim())), ['WFM', 'NFM', 'AM']);
+    // what its older program lacks stands there and says why, and the radio stays as it is
+    assert.deepEqual(await page.$$eval('#mode-group [data-lacks][aria-disabled="true"]', (all) => all.map((b) => b.textContent.trim())), ['USB', 'LSB']);
+    const before = (await params(attic)).mode;
+    await page.click('#mode-group [data-lacks="usb"]', { force: true }); // aria-disabled, and it answers all the same
+    assert.match(await page.textContent('#tune-error'), /program is older than the receiver USB: it goes on with .*update it/);
+    await page.keyboard.press('5');
+    assert.match(await page.textContent('#tune-error'), /program is older than the receiver LSB/);
+    assert.equal((await params(attic)).mode, before);
     assert.equal(Number(await page.getAttribute('#in-width', 'max')), 250000, 'its own limit');
     await page.unrouteAll({ behavior: 'wait' });
   });
@@ -205,6 +213,7 @@ function serve(args, env = {}) {
     await page.click('[data-home="sim"]');
     await name('Simulated radio');
     await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6, null, { timeout: 10000 });
+    await page.waitForFunction(() => document.getElementById('in-step').value === '100000'); // the step of WFM, with the tuning
     await radios(page);
     await page.click('#address-list button[data-address]');
     await name('Attic');
