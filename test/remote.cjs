@@ -15,6 +15,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const connections = require('./connections.cjs');
 const { pane, radios } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -93,10 +94,8 @@ const pages = () => new Promise((resolve) => {
     await route.fulfill({ status: res.status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
       body: JSON.stringify(forge(await res.json())) }).catch(() => {}); // the page has left
   });
+  await context.addInitScript(connections.record);
   await context.addInitScript(() => {
-    const Real = window.RTCPeerConnection;
-    window.__pcs = [];
-    window.RTCPeerConnection = function (config) { const pc = new Real({ ...config, iceServers: [] }); window.__pcs.push(pc); return pc; };
     window.__quickly = (fn) => { // the pauses between two attempts, a hundred times shorter
       const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 1000 && ms <= 20000 ? ms / 100 : ms, ...a); fn(); };
   });
@@ -114,6 +113,33 @@ const pages = () => new Promise((resolve) => {
     .catch(async () => { throw new Error(`the list holds ${JSON.stringify(await rows())}, expected ${n}; the pane ${await page.isVisible('#remote') ? 'shows' : 'is closed'}, ${await page.evaluate(() => document.visibilityState)}`); });
   const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
   const useKey = async (key) => { await radios(page); await page.fill('#in-remote-key', key); await page.click('#remote-key-form [type=submit]'); };
+  const became = () => page.evaluate(() => window.__pcLog);
+  /** Runs `fn`; if it fails, its message says what became of every connection of the page. */
+  const watched = (fn) => async () => {
+    try { await fn(); } catch (e) {
+      const log = await became().catch(() => []);
+      throw new Error(`${e.message.split('\n')[0]} [connections, ms: ${connections.told(log)}]`);
+    }
+  };
+  /** The connection looks lost to the page, for so long or until it is given up. The browser's own state stays. */
+  const looksLost = (ms) => page.evaluate(async (wait) => {
+    const pc = window.__pcs.at(-1);
+    const turn = () => pc.dispatchEvent(new Event('connectionstatechange'));
+    Object.defineProperty(pc, 'connectionState', { configurable: true, value: 'disconnected' });
+    turn();
+    if (!wait) return;
+    await new Promise((r) => { setTimeout(r, wait); });
+    delete pc.connectionState;
+    if (pc.signalingState !== 'closed') turn();
+  }, ms);
+  /** The page opened anew on the radio, with a mark a reload would wipe out. */
+  const opened = async () => {
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await frames();
+    await page.evaluate(() => { document.__same = true; });
+  };
+  const same = () => page.evaluate(() => document.__same === true);
   let attic;
   let cellar;
 
@@ -323,16 +349,15 @@ const pages = () => new Promise((resolve) => {
     assert.doesNotMatch(page.url(), /remote=/);
   });
 
-  await step('the radio\'s own program starts again: the picture returns, and nobody is shown another one meanwhile', async () => {
+  await step('the radio\'s own program starts again: the picture returns, and nobody is shown another one meanwhile', watched(async () => {
     const port = new URL(host.url).port;
-    await page.goto(`${APP}?remote=attic`);
-    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
-    await frames();
+    await opened();
     await stop(host);
     await page.waitForFunction(() => document.getElementById('conn-badge').textContent.trim() !== 'live', null, { timeout: 30000 });
     host = await radio(port);
-    await frames(await page.evaluate(() => window.__sdr.frames)); // over the same connection, with no reload
-    assert.equal(await page.evaluate(() => window.__pcs.length), 1);
+    await frames(await page.evaluate(() => window.__sdr.frames));
+    assert.ok(await same(), 'with no reload');
+    connections.verdict(await became()); // over the same connection, or over one more when that one was lost
     // who comes while it is down is not shown the simulator as if it were that radio
     await stop(host);
     await page.goto(`${APP}?remote=attic`);
@@ -341,7 +366,32 @@ const pages = () => new Promise((resolve) => {
     host = await radio(port);
     await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
     await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
-  });
+  }));
+
+  await step('a connection that wavers is kept, and one lost for five seconds is closed and replaced by one, with no reload', watched(async () => {
+    await opened();
+    await looksLost(2000);
+    await page.waitForTimeout(4000); // past the five seconds from when it began
+    await frames(await page.evaluate(() => window.__sdr.frames));
+    assert.equal(connections.verdict(await became()), 'kept');
+    await looksLost(0);
+    await page.waitForFunction(() => window.__pcs.length > 1, null, { timeout: 20000 });
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await frames(await page.evaluate(() => window.__sdr.frames));
+    assert.equal(connections.verdict(await became()), 'replaced');
+    assert.ok(await same(), 'with no reload');
+  }));
+
+  await step('a page that calls a second time though its connection was not lost is found out', watched(async () => {
+    // the page's own five seconds, made fifty milliseconds: it gives up a connection that only wavers
+    before = '<script>{ const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 5000 ? 50 : ms, ...a); }</script>';
+    try { await opened(); } finally { before = ''; }
+    await looksLost(1000);
+    await page.waitForFunction(() => window.__pcs.length > 1, null, { timeout: 20000 });
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    const log = await became();
+    assert.throws(() => connections.verdict(log), /2 connections, though none was lost/);
+  }));
 
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
     await stop(attic);
