@@ -9,10 +9,12 @@
   /** Whole minutes from `now` to `until`, both in seconds; one that began counts. */
   const minutes = (until, now) => Math.max(0, Math.ceil((until - now) / 60));
 
-  window.WaveglassTaken = ({ $, say, word, tune, give, ask }) => {
+  window.WaveglassTaken = ({ $, say, word, tune, give, ask, harmless }) => {
     let wish = null; // the tuning that was refused
     let kind = ''; // the job somebody took the radio from
     let timer = 0;
+    const JOB = { watch: say('watch'), decode: say('decode') };
+    const named = (its) => JOB[its] || word(its); // a server may have a kind this page does not know
     const WHO = { page: say('Somebody at a page of this server'), agent: say('An agent'), remote: say('Somebody far away'), program: say('A program') };
 
     function paint(text, { yes, no, soon = false }) {
@@ -32,10 +34,14 @@
     function refused(message, update) {
       const [, job] = REFUSED.exec(message) || [];
       if (!job) return false;
-      wish = { ...update };
-      paint(say('This radio works for its job {1}. Take it over? The job waits, and goes on when you give the radio back or leave.', word(job)),
+      wish = harmless(update);
+      paint(say('This radio works for its job {1}. Take it over? The job waits, and goes on when you give the radio back or leave.', named(job)),
         { yes: say('Take over'), no: say('Leave it') });
       return true;
+    }
+    /** Asks again and again: a status that did not come leaves the minutes counting. */
+    function look() {
+      timer = setTimeout(() => { look(); ask(); }, EVERY_MS);
     }
     /** How the shown radio's job fares, as its status says it; undefined for a radio without one. */
     function show(job) {
@@ -44,16 +50,16 @@
       if (!held) {
         // what the reader sees change is said: the sound and the band are the job's again
         if (kind && !wish) {
-          paint(job ? say('The radio went back to its job {1}.', word(job.kind)) : say('This radio has no job any more.'), { yes: '', no: say('Close') });
+          paint(job ? say('The radio went back to its job {1}.', named(job.kind)) : say('This radio has no job any more.'), { yes: '', no: say('Close') });
         }
         kind = '';
         return;
       }
       kind = job.kind;
-      timer = setTimeout(ask, EVERY_MS);
+      look();
       if (wish) return; // the question stands until it is answered
       const left = minutes(held.until, Date.now() / 1000);
-      paint(say('{1} has this radio; its job {2} waits. It goes back in {3} min, or when nobody listens.', WHO[held.by] || held.by, word(job.kind), left),
+      paint(say('{1} has this radio; its job {2} waits. It goes back in {3} min, or when nobody listens.', WHO[held.by] || held.by, named(job.kind), left),
         { yes: say('Keep it'), no: say('Give back'), soon: left <= SOON_MIN });
     }
     $('taken-yes').addEventListener('click', () => {

@@ -229,6 +229,15 @@ impl Radio {
             return Err(No::Stale(at));
         }
         let new = self.0.set.record.tune(&now, &update, &self.profiles()).map_err(No::Wrong)?;
+        self.put(&mut now, new)
+    }
+    /// Tunes it for its job, from what the radio starts with and not from what is in force (`Record::begins`).
+    pub fn begin(&self, start: &Value, job: &Value) -> Result<Value, No> {
+        let mut now = lock(&self.0.tuning);
+        let new = self.0.set.record.begins(start, job, &self.profiles()).map_err(No::Wrong)?;
+        self.put(&mut now, new)
+    }
+    fn put(&self, now: &mut Tuning, new: Tuning) -> Result<Value, No> {
         let mut tunes = lock(&self.0.tunes);
         tunes.retain(|t| t.elapsed() < Duration::from_secs(1));
         if tunes.len() >= TUNES_PER_SECOND {
@@ -237,7 +246,7 @@ impl Radio {
         tunes.push(Instant::now());
         *now = new;
         self.0.tuned.fetch_add(1, Relaxed);
-        Ok(self.0.shown(&now))
+        Ok(self.0.shown(now))
     }
 
     /// The channel's last `seconds`, or all that is kept, oldest first, and when the newest came.

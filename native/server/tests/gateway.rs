@@ -210,6 +210,19 @@ fn a_token_never_goes_to_a_bridge_that_was_only_heard() {
 }
 
 #[test]
+fn a_radio_at_work_says_so_through_the_gateway() {
+    let s = TcpListener::bind("127.0.0.1:0").unwrap();
+    let b = Bridge::new(&format!("http://{}", s.local_addr().unwrap()), "x", true, false, &Times::default()).unwrap();
+    spawn(move || {
+        let mut conn = s.accept().unwrap().0;
+        conn.read(&mut [0; 4096]).unwrap();
+        conn.write_all(&answer(409, r#"{"job":"watch","error":"this radio works for its job watch: take it over first, with take"}"#)).unwrap();
+    });
+    let no = b.tune(&json!({ "freq": 1 }), "").unwrap_err();
+    assert_eq!((no.status, no.error.as_str()), (409, "this radio works for its job watch: take it over first, with take"));
+}
+
+#[test]
 fn a_heard_bridge_never_becomes_the_default_of_a_configured_one() {
     let (heard, table) = (Machine::new(about("eager"), 0), Arc::new(Table::default()));
     hear(&table, &heard, None);

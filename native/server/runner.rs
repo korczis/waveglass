@@ -62,7 +62,10 @@ pub trait Reach: Send + Sync {
     fn listeners(&self, id: &str) -> usize;
     /// Its frames; None when it has as many readers as it takes.
     fn read(&self, id: &str) -> Option<Reader>;
-    fn tune(&self, id: &str, tuning: &Value) -> Tuned;
+    /// Tunes it for its job, from what the radio starts with: nothing that anybody tuned before stays.
+    fn tune(&self, radio: &Radio, tuning: &Value) -> Tuned;
+    /// Moves it on for a job at work; what else is in force stays.
+    fn step(&self, radio: &Radio, step: &Value) -> Tuned;
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -112,6 +115,8 @@ enum Order {
     /// Somebody took the radio over, or gave it back.
     Take,
     Give,
+    /// Somebody read it once, without a stream: a spectrum, or a cut of what was received.
+    Read,
     /// The radio as it is configured now, and what that means for its job.
     Be(Box<Radio>, Option<Event>),
     End,
@@ -255,6 +260,13 @@ impl Runner {
         Ok(said)
     }
 
+    /// Somebody read a radio without a stream that stays: they are there, as whoever has one is.
+    pub fn read(&self, id: &str) {
+        if let Some(shift) = lock(&self.shifts).get(id).filter(|s| [At::Paused, At::Waiting].contains(&lock(&s.seen).at)) {
+            let _ = shift.tell.send(Order::Read);
+        }
+    }
+
     /// Gives a radio back to its job. False: nobody had taken it.
     pub fn give(&self, id: &str) -> bool {
         lock(&self.shifts).get(id).is_some_and(|s| lock(&s.seen).at == At::Paused && s.tell.send(Order::Give).is_ok())
@@ -383,6 +395,10 @@ impl Work {
                     *taken = self.at == At::Paused; // stopped meanwhile: there is nothing to give back
                     continue;
                 }
+                Ok(Order::Read) => {
+                    self.quiet = None;
+                    continue;
+                }
                 Ok(Order::Give) => {
                     self.go(Event::Give, None);
                     continue;
@@ -509,10 +525,12 @@ impl Work {
             Err(why) => return self.go(Event::Refuse, Some(why)),
             Ok(()) => {}
         }
-        // a step goes only from the tuning it was decided on: somebody may have tuned since, past this server too
-        if let Some(seen) = self.configuration.filter(|_| self.at == At::Running) {
-            job.tuning.insert("expect".into(), json!(seen));
-        }
+        // a step moves the band and leaves the rest as it is, and it goes only from the tuning it was decided on:
+        // somebody may have tuned since, past this server too
+        let step = centre.filter(|_| self.at == At::Running).map(|hz| {
+            let seen = self.configuration.map(|n| ("expect".to_owned(), json!(n)));
+            Value::Object([("freq".to_owned(), json!(hz))].into_iter().chain(seen).collect())
+        });
         if let Some(hz) = centre {
             job.tuning.insert("freq".into(), json!(hz));
         }
@@ -521,7 +539,7 @@ impl Work {
         if *taken {
             return; // the order that says so is on its way
         }
-        let said = self.reach.tune(&self.radio.id, &Value::Object(job.tuning));
+        let said = if let Some(step) = step { self.reach.step(&self.radio, &step) } else { self.reach.tune(&self.radio, &Value::Object(job.tuning)) };
         if let Tuned::Band(freq, rate) = said {
             let mut seen = lock(&self.seen);
             (seen.band, seen.wanders) = (Some((freq, rate)), centre.is_some());

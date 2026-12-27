@@ -60,6 +60,24 @@ fn each_refusal_says_what_would_be_taken() {
 }
 
 #[test]
+fn a_job_begins_from_what_the_radio_starts_with_and_never_with_a_voltage() {
+    let (all, r) = (Registry::shipped(), record("rtlsdr"));
+    let volts = |t: &Tuning| r.front_end(t)["biastee"] == true;
+    let start = json!({ "freq": 90_000_000, "gains": { "tuner": 20 }, "switches": { "biastee": true } });
+    assert!(volts(&r.tune(&r.defaults(&all), &start, &all).unwrap()), "its owner may start it so");
+    let t = r.begins(&start, &json!({ "freq": 433_920_000 }), &all).unwrap();
+    assert_eq!((t.freq, t.rate, r.front_end(&t)["tuner"].clone(), volts(&t)), (433_920_000, r.defaults(&all).rate, json!(20), false));
+    let own = r.begins(&start, &json!({ "gains": { "tuner": 8 }, "switches": { "biastee": false } }), &all).unwrap();
+    assert_eq!((own.freq, r.front_end(&own)["tuner"].clone()), (90_000_000, json!(8)), "the job's own word counts");
+    // a start that no longer holds leaves the driver's own
+    assert_eq!(r.begins(&json!({ "profile": "gone" }), &json!({}), &all).unwrap().freq, r.defaults(&all).freq);
+    for job in [json!({ "biastee": true }), json!({ "switches": { "biastee": true } })] {
+        assert_eq!(r.begins(&json!({}), &job, &all).unwrap_err().why, "Bias tee (4.5 V on the antenna): no job switches this on, it can damage what is connected");
+    }
+    assert!(r.begins(&json!({}), &json!({ "switches": { "renamed": true } }), &all).is_err(), "a switch nobody knows");
+}
+
+#[test]
 fn a_mode_brings_its_width_and_a_retune_leaves_a_channel_it_cannot_reach() {
     let all = Registry::shipped();
     let width = |t: Tuning| t.plan.number("width").unwrap();

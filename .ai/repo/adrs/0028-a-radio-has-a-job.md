@@ -138,6 +138,13 @@ while building it, each of them a value or a word that can be changed:
   hour again. The bound is the server's and one for all jobs, not a value of each job.
 - **By whom** is one of four words: page, agent, remote, program. It is what the asker said and proves nothing, so no
   name is taken. Whoever may tune may also tune a radio somebody else took, and give it back.
+- **A job begins from the radio's own start, not from what is in force.** Its driver's defaults, the tuning the radio
+  is saved with, every switch that powers the antenna off, then the job's own words. A job that named only its band
+  took the span, the gain and the switches of whoever had the radio before it, and a voltage turned on during a
+  take-over would have stayed on with nobody there ([proven](../../../proofs/Waveglass/Jobs.lean),
+  `begins_unpowered`). The radio's own process decides it, by the record it runs with.
+- **Reading once counts as being there.** A program that asks for `/api/spectrum` or a recording now and then has the
+  radio as much as one that holds a stream; an hour after the last tuning it goes back all the same.
 - **A radio's process that starts again** while somebody has the radio leaves it theirs. A server that starts again does
   not: after it nobody holds a radio.
 - **A job the server does not know** costs its radio the job and nothing else, and stays in the file word for word.

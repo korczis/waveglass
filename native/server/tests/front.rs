@@ -405,11 +405,19 @@ fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_tak
     let agent = |arguments: Value| post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "tune", "arguments": arguments } })).1;
     let no = agent(json!({ "freq_mhz": 98 }));
     assert!(no["result"]["isError"] == true && no.to_string().contains("works for its job watch"), "{no}");
-    agent(json!({ "freq_mhz": 99, "take_over": true }));
+    let before = status("a")["params"].clone();
+    agent(json!({ "freq_mhz": 99, "span_mhz": 4, "gains": { "lna": 40 }, "fft": 1024, "take_over": true }));
+    assert_eq!((&status("a")["params"]["rate"], &status("a")["params"]["gains"]["lna"]), (&json!(4_000_000), &json!(40)));
     assert_eq!((job_of(&s.base, "a")["held"]["by"].clone(), status("a")["params"]["freq"].clone()), (json!("agent"), json!(99_000_000)));
+    assert_eq!((get(&format!("{}/api/spectrum?bridge=a", s.base)).0, job_of(&s.base, "a")["state"].clone()), (200, json!("paused")));
     agent(json!({ "give_back": true }));
     job_is(&s.base, "a", "running");
-    assert_eq!(status("a")["params"]["freq"], 433_920_000);
+    let after = status("a")["params"].clone();
+    for its in ["freq", "rate", "fft", "gains", "switches"] {
+        assert_eq!(after[its], before[its], "{its}: nothing of who had it stays");
+    }
+    // only the server itself begins a job
+    assert_eq!(post(&format!("{}/api/job?bridge=a", s.base), &[], json!({ "start": {}, "tuning": {} })).0, 404);
     // a tuning the radio does not take pauses nothing, and take and give say what they are
     assert_eq!((tune(json!({ "freq": 1, "take": true })).0, job_of(&s.base, "a")["state"].clone()), (400, json!("running")));
     assert_eq!(tune(json!({ "take": "somebody" })), (400, json!({ "error": "take is true, or who takes the radio: page, agent, remote, program" })));

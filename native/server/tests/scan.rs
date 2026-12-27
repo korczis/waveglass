@@ -94,7 +94,11 @@ impl Reach for Air {
     fn read(&self, _: &str) -> Option<Reader> {
         self.hub.join()
     }
-    fn tune(&self, _: &str, tuning: &Value) -> Tuned {
+    fn step(&self, radio: &Radio, step: &Value) -> Tuned {
+        assert!(step.as_object().unwrap().keys().all(|k| k == "freq" || k == "expect"), "a step moves the band and nothing else: {step}");
+        self.tune(radio, step)
+    }
+    fn tune(&self, _: &Radio, tuning: &Value) -> Tuned {
         self.with(|t| {
             t.asked.push(tuning.clone());
             if let Some(answer) = t.answers.pop() { return answer; }

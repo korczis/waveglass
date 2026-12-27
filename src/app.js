@@ -111,8 +111,15 @@
       audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : at('api/audio')),
     };
   }
+  // What is sent again after a question names no switch that puts a voltage on the antenna: its "on" may be an old one.
+  function harmless(update) {
+    const { switches, ...rest } = update;
+    const volts = ((state.limits && state.limits.switches) || []).filter((s) => s.powers_antenna).map((s) => s.id);
+    const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !volts.includes(id)));
+    return { ...without(rest), ...(switches && { switches: without(switches) }) };
+  }
   // a radio at work for its job, and who took it over (src/taken.js)
-  const taken = window.WaveglassTaken({ $, say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u) => tune(u),
+  const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u) => tune(u),
     async give() {
       if (locked()) { askKey(); return; }
       const { src } = state;
@@ -444,6 +451,9 @@
     const p = state.params;
     const centre = (pending && pending.freq) || p.freq;
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
+    // a job at work keeps its centre: a channel it reaches is heard from there, on the radio's own spike too
+    const works = state.job && ['starting', 'running'].includes(state.job.state);
+    if (works && Math.abs(hz - centre) <= window.WaveglassPan.reach(p.rate)) return { listen: hz };
     const freq = window.WaveglassPan.centred({ listen: hz, freq: centre, rate: p.rate, guard: guard(), beside: RECENTRE, lo, hi });
     return freq === centre ? { listen: hz } : { freq, listen: hz };
   }
@@ -1824,12 +1834,8 @@
     const on = available && board.get('fmDesk');
     const page = document.documentElement;
     button.querySelector('span').textContent = on ? say('All controls') : say('FM view');
-    const was = page.classList.contains('fm-desk'); // src/rail-early.js may have said so before anything was known
     page.classList.toggle('fm-desk', on);
-    if ($('frame-spectrum').contains($('hearing')) === on) {
-      if (was !== on) rail.paint();
-      return;
-    }
+    if ($('frame-spectrum').contains($('hearing')) === on) return;
     if (on) {
       $('frame-spectrum').append($('hearing'));
       $('btn-pin').before($('btn-remember'));
@@ -1837,7 +1843,6 @@
       $('now-playing').parentElement.append($('hearing'));
       $('tune-up').after($('btn-remember'));
     }
-    rail.paint();
     Object.values(charts).forEach((chart) => chart.resize());
   }
   function initSidebar() {
@@ -2064,6 +2069,7 @@
       const label = word(dev.label || dev.error || say('no device'));
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
+      state.job = s.job;
       taken.show(s.job);
       state.station = word(s.station);
       if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
@@ -2234,7 +2240,9 @@
       }
       onlyKnown('tune', a);
       for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      if ((a.give_back || a.take_over) && (state.demo || state.src.usb)) throw new Error('this radio has no job: a server gives one to a radio of its own');
       if (a.give_back) {
+        if (Object.keys(a).length > 1) throw new Error('give_back stands alone: give the radio back first, then tune');
         const back = await state.src.tune({ give: true });
         await refreshStatus();
         return back;
@@ -2334,6 +2342,7 @@
     const stopped = stopAudio();
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
+    state.job = null;
     state.demo = src.simulated;
     if (survey) survey.begin();
     if (old !== src || again) taken.leave();

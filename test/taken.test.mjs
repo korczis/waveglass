@@ -24,7 +24,8 @@ let card;
 beforeEach(() => {
   for (const id of ['taken-yes', 'taken-no']) $(id).replaceWith($(id).cloneNode(true));
   did = [];
-  card = window.WaveglassTaken({ $, say, word: String, tune: (u) => did.push(['tune', u]), give: () => did.push(['give']), ask: () => did.push(['ask']) });
+  card = window.WaveglassTaken({ $, say, word: String, tune: (u) => did.push(['tune', u]), give: () => did.push(['give']), ask: () => did.push(['ask']),
+    harmless: ({ volts, ...rest }) => rest });
   card.leave();
 });
 
@@ -36,9 +37,13 @@ test('a tuning the job stands in the way of is offered again, as a take-over', (
   assert.deepEqual(offers(), ['Take over', 'Leave it']);
   $('taken-yes').click();
   assert.deepEqual([did, seen()], [[['tune', { freq: 98e6, take: 'page' }]], false]);
+  card.refused('this radio works for its job later-kind: take it over first, with take', { freq: 98e6, volts: true });
+  assert.match(text(), /works for its job later-kind\./, 'a kind this page does not know');
+  $('taken-yes').click();
+  assert.deepEqual(did.at(-1), ['tune', { freq: 98e6, take: 'page' }], 'an old voltage is not sent again');
   card.refused(REFUSED, { freq: 98e6 });
   $('taken-no').click();
-  assert.deepEqual([did.length, seen()], [1, false], 'left alone, nothing is sent');
+  assert.deepEqual([did.length, seen()], [2, false], 'left alone, nothing is sent');
 });
 
 test('who has the radio and for how long is said, looked at again, kept or given back', () => {
@@ -50,6 +55,8 @@ test('who has the radio and for how long is said, looked at again, kept or given
   assert.equal($('taken').classList.contains('border-warning'), false);
   mock.timers.tick(10_000);
   assert.deepEqual(did, [['ask']]);
+  mock.timers.tick(10_000);
+  assert.deepEqual(did, [['ask'], ['ask']], 'also when the first answer never came');
   card.show({ ...states.paused, held: { by: 'a later word', until: Date.now() / 1000 + 290 } });
   assert.match(text(), /^a later word has this radio.* in 5 min/);
   assert.ok($('taken').classList.contains('border-warning'), 'the last minutes are told apart');

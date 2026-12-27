@@ -327,8 +327,9 @@
     }
     /** One call: true when the radio is the page's source, false when it will not be, null to call again. */
     async function attempt(id, { choice, mine, key, explicit }) {
+      let next;
       try {
-        const next = await createRemote(config, id, { key,
+        next = await createRemote(config, id, { key,
           onState: (how) => {
             if (!how) paintSource();
             else tell(how === 'away' ? say('the radio does not answer now: it is called until it does') : say('reconnecting'));
@@ -345,7 +346,8 @@
         return true;
       } catch (e) {
         if (choice.aborted) return false;
-        const last = source || final(e);
+        // the radio on the page stays instead of another one; its own key is tried until the radio judges it
+        const last = final(e) || (source && (source === next || source.remote !== id));
         tell(last ? say('could not connect: {1}', heard(e.message)) : say('could not connect yet: {1}. It is called again until it answers.', heard(e.message)), true);
         return last ? false : null;
       }

@@ -33,7 +33,7 @@ fn tee() -> Value {
 fn the_states_are_the_proven_ones() {
     let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Paused, At::Elsewhere, At::Deaf, At::Refused];
     let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again, Event::Take, Event::Give];
-    let mut seen = [0; 9];
+    let mut seen = [0; 10];
     for line in include_str!("data/proven.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
@@ -75,6 +75,15 @@ fn the_states_are_the_proven_ones() {
                 assert_eq!(waveglass::jobs::scan::held(n(1), n(2), n(3)), n(4), "{line}");
                 seen[5] += 1;
             }
+            "begins" => {
+                let mut record: Value = serde_json::from_str(include_str!("../../../drivers/hackrf.json")).unwrap();
+                record["switches"][0]["powers_antenna"] = case[1].clone();
+                let said = match case[3].as_str().unwrap() { "unsaid" => json!({}), said => json!({ "switches": { "amp": said == "on" } }) };
+                let all = waveglass_profile::Registry::shipped();
+                let began = waveglass_radio::tuning::Record::read(&record).unwrap().begins(&json!({ "switches": { "amp": case[2] } }), &said, &all);
+                assert_eq!((json!(began.is_err()), json!(began.is_ok_and(|t| t.switches[0]))), (case[4].clone(), case[5].clone()), "{line}");
+                seen[9] += 1;
+            }
             "row" => {
                 let db: Vec<f64> = serde_json::from_value(case[1].clone()).unwrap();
                 assert_eq!(json!(row(&db, case[2].as_u64().unwrap() as usize)), case[3], "{line}");
@@ -98,7 +107,7 @@ fn the_states_are_the_proven_ones() {
             }
         }
     }
-    assert_eq!(seen, [150, 8, 6, 21, 30, 8, 35, 9, 40]);
+    assert_eq!(seen, [150, 8, 6, 21, 30, 8, 35, 9, 40, 12]);
 }
 
 /// What keeps the results of a decode job on 433.92 MHz with these fields.
@@ -216,7 +225,10 @@ impl Reach for Fake {
     fn read(&self, _: &str) -> Option<Reader> {
         self.hub.lock().unwrap().as_ref()?.join()
     }
-    fn tune(&self, _: &str, tuning: &Value) -> Tuned {
+    fn step(&self, _: &Radio, step: &Value) -> Tuned {
+        panic!("a job on one band makes no step: {step}")
+    }
+    fn tune(&self, _: &Radio, tuning: &Value) -> Tuned {
         self.tuned.lock().unwrap().push(tuning.clone());
         (self.answer.lock().unwrap())()
     }
@@ -277,7 +289,11 @@ impl Stage {
 fn the_example_of_each_state_is_what_the_server_says() {
     let file: Value = serde_json::from_str(include_str!("../../../test/job-states.json")).unwrap();
     let mut said = serde_json::Map::new();
-    let mut s = Stage::runs();
+    let mut s = Stage::new();
+    s.runner = Runner::new(s.fake.clone(), Times { gone: ms(60_000), ..QUICK }); // however slow this computer is
+    s.save();
+    s.fake.frame(BAND.0);
+    s.is("running");
     said.insert("running".into(), s.shown());
     s.fake.frame(98e6);
     s.is("elsewhere");
@@ -459,6 +475,19 @@ fn a_radio_at_work_is_tuned_elsewhere_only_by_who_takes_it_over() {
     assert_eq!(s.fake.tunes(), 2);
     // a radio without a job is anybody's
     assert_eq!(s.runner.tuned("b", &away, None, || (true, 1)), Ok(1));
+}
+
+#[test]
+fn whoever_reads_a_taken_radio_without_a_stream_is_there() {
+    let s = Stage::runs();
+    s.take(&json!({ "freq": 98e6 }), Some("agent")).unwrap();
+    for _ in 0..12 {
+        s.runner.read("a"); // a spectrum now and then: three times as long as it takes to be gone
+        std::thread::sleep(ms(20));
+    }
+    assert_eq!((s.told()["state"].clone(), s.fake.tunes()), (json!("paused"), 1));
+    s.runner.read("nobody");
+    s.until("they are gone", |_| s.fake.tunes() == 2);
 }
 
 #[test]
