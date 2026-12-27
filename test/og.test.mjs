@@ -101,6 +101,36 @@ test('two pages with one card are drawn once, side by side or in two builds of o
   assert.equal(readdirSync(again.drawn).length, 1);
   assert.ok(wholePng(readFileSync(join(how.dir, 'p1.png'))));
 });
+const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+test('the cards CI keeps are of this renderer, its libraries and the way it is called', () => {
+  const dir = tmp();
+  for (const d of ['bin', 'scripts']) mkdirSync(join(dir, d));
+  writeFileSync(join(dir, 'bin/dpkg-query'), '#!/bin/sh\nshift 3; echo "$@" > asked; cat installed\n', { mode: 0o755 });
+  const run = /id: cards\n +run: (.+)\n/.exec(ci)[1];
+  const key = (installed, script) => {
+    writeFileSync(join(dir, 'installed'), installed);
+    writeFileSync(join(dir, 'scripts/og.mjs'), script);
+    writeFileSync(join(dir, 'out'), '');
+    execFileSync('bash', ['-e', '-c', run], { cwd: dir, env: { ...process.env, GITHUB_OUTPUT: join(dir, 'out'), PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
+    return readFileSync(join(dir, 'out'), 'utf8');
+  };
+  const one = key('librsvg2-bin 2.58\n', 'a');
+  assert.match(one, /^by=[0-9a-f]{16}\n$/);
+  assert.equal(key('librsvg2-bin 2.58\n', 'a'), one);
+  assert.notEqual(key('librsvg2-bin 2.59\n', 'a'), one, 'another renderer');
+  assert.notEqual(key('librsvg2-bin 2.58\n', 'b'), one, 'called another way');
+  assert.deepEqual(readFileSync(join(dir, 'asked'), 'utf8').trim().split(' ').sort(),
+    ['fontconfig*', 'fonts-*', 'libcairo*', 'libfreetype*', 'libharfbuzz*', 'libpango*', 'libpixman*', 'librsvg2*']);
+  const keys = [...ci.matchAll(/^ +(?:restore-)?key(?:s)?: (og-.*)$/gm)].map((m) => m[1]);
+  assert.equal(keys.length, 3);
+  for (const k of keys) assert.ok(k.startsWith('og-${{ steps.cards.outputs.by }}-'), k);
+});
+test('the gate over the pages runs every test of the cards', () => {
+  const runs = /id: entity-pages\n.*\n +runs: (.+)\n/.exec(readFileSync('.ai/repo/ci/gates.yaml', 'utf8'))[1];
+  const tests = readdirSync('test').filter((f) => f.endsWith('.test.mjs') && readFileSync(join('test', f), 'utf8').includes("from '../scripts/og.mjs'"));
+  assert.ok(tests.includes('og.test.mjs'));
+  for (const f of tests) assert.ok(runs.includes(`node test/${f}`), f);
+});
 test('without a renderer each card stays SVG', async () => {
   const dir = tmp();
   assert.deepEqual(await writeCards([page(1), page(2)], { dir, site, ext: 'svg', drawn: join(dir, 'drawn') }), ['p1', 'p2']);

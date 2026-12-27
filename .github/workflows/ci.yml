@@ -107,10 +107,10 @@ jobs:
       - name: librsvg, which renders each page's card as PNG (scripts/og.mjs)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
       # A card is named by the hash of what it says (scripts/og.mjs); the key adds what draws it: the
-      # renderer, its text layout and the fonts. A run starts from the newest set and keeps its own.
+      # renderer, its libraries, the fonts and the way it is called. A run starts from the newest set and keeps its own.
       - name: What draws the cards
         id: cards
-        run: echo "by=$(dpkg-query -W -f '${Package} ${Version}\n' 'librsvg2*' 'libpango*' 'libcairo*' 'fontconfig*' 'fonts-*' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "by=$({ dpkg-query -W -f '${Package} ${Version}\n' 'librsvg2*' 'libpango*' 'libcairo*' 'libharfbuzz*' 'libfreetype*' 'libpixman*' 'fontconfig*' 'fonts-*' || true; cat scripts/og.mjs; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
         id: drawn
         with:
