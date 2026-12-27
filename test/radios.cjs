@@ -179,12 +179,18 @@ function serve(args, env = {}) {
     assert.deepEqual(await page.$$eval('#mode-group [data-mode]', (all) => all.map((b) => b.textContent.trim())), ['WFM', 'NFM', 'AM']);
     // what its older program lacks stands there and says why, and the radio stays as it is
     assert.deepEqual(await page.$$eval('#mode-group [data-lacks][aria-disabled="true"]', (all) => all.map((b) => b.textContent.trim())), ['USB', 'LSB']);
-    const before = (await params(attic)).mode;
+    // beside a band of speech, as the view of an FM station has no row of receivers
+    const { freq, listen, mode } = await params(attic);
+    const tuned = (body) => fetch(`${attic}/api/tune`, { method: 'POST', headers: { Authorization: 'Bearer opensesame' }, body: JSON.stringify(body) });
+    await tuned({ freq: 124.2e6, listen: 124.45e6, mode: 'am' });
+    await page.waitForFunction(() => window.__sdr.params.mode === 'am' && document.querySelector('#mode-group').offsetParent);
     await page.click('#mode-group [data-lacks="usb"]', { force: true }); // aria-disabled, and it answers all the same
     assert.match(await page.textContent('#tune-error'), /program is older than the receiver USB: it goes on with .*update it/);
     await page.keyboard.press('5');
     assert.match(await page.textContent('#tune-error'), /program is older than the receiver LSB/);
-    assert.equal((await params(attic)).mode, before);
+    assert.equal((await params(attic)).mode, 'am');
+    await tuned({ freq, listen, mode });
+    await page.waitForFunction((m) => window.__sdr.params.mode === m, mode);
     assert.equal(Number(await page.getAttribute('#in-width', 'max')), 250000, 'its own limit');
     await page.unrouteAll({ behavior: 'wait' });
   });
