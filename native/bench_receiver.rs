@@ -11,6 +11,7 @@ use std::time::Instant;
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 use waveglass_dsp::aside::Aside;
+use waveglass_dsp::look;
 use waveglass_dsp::receiver::{live_blocks, Channel, How, Receiver, AUDIO_RATE, Voice};
 use waveglass_dsp::spectrum::Analyzer;
 use waveglass_dsp::stations::Stations;
@@ -137,6 +138,18 @@ fn main() {
     let peaks: usize = (0..200).map(|i| a.look(&clean[i * 32_768..][..32_768], 1e8, 8e6).map_or(0, |l| l.peaks.len())).sum();
     let us = t.elapsed().as_secs_f64() * 1e6 / 200.0;
     figure("native/spectrum.rs: a look at 32768 samples", us, "us", us < 2_000.0 && peaks >= 200);
+    // the same for a page: a HackRF's bytes in, a frame's JSON out
+    let page = look::wg_look_new(4096, 0);
+    let room = look::wg_look_input_i8(page, 32_768);
+    for (i, z) in clean[..32_768].iter().enumerate() {
+        // SAFETY: the room is for 32768 pairs, and nothing else has it.
+        unsafe { room.add(2 * i).write((z.re * 127.0) as i8); room.add(2 * i + 1).write((z.im * 127.0) as i8); }
+    }
+    let t = Instant::now();
+    let wrote: usize = (0..200).map(|_| { look::wg_look_run(page); look::wg_look_take(page, 1e8, 8e6) }).sum();
+    let us = t.elapsed().as_secs_f64() * 1e6 / 200.0;
+    look::wg_look_free(page);
+    figure("native/look.rs: a look at 32768 samples, as the page reads it", us, "us", us < 6_000.0 && wrote > 200 * 4096);
     let mut s = Stations::default();
     let said: Vec<RdsState> = (0..16).map(|i| RdsState { pi: Some(i), ps: Some(format!("STATION{i}")), rt: Some("x".repeat(64)), ..RdsState::default() }).collect();
     let t = Instant::now();

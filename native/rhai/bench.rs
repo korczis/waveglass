@@ -64,7 +64,7 @@ fn main() {
             let _ = rules.ask(name, given);
         }
         let us = t.elapsed().as_secs_f64() * 1e6 / ITERATIONS as f64;
-        figure(&format!("ask the {name} rule"), us, "us", us < 500.0);
+        figure(&format!("native/rhai/rules.rs: the {name} rule asked"), us, "us", us < 500.0);
     }
 
     if wrong > 0 && std::env::args().any(|a| a == "--check") {
