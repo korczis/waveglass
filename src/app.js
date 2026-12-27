@@ -196,7 +196,7 @@
   const panelCharts = new Map();
   function panelChart(box, base) {
     const chart = ecOn(box, 'panel');
-    for (const [old] of panelCharts) if (!old.isConnected) panelCharts.delete(old);
+    for (const old of panelCharts.keys()) if (!old.isConnected) { echarts.getInstanceByDom(old).dispose(); panelCharts.delete(old); }
     panelCharts.set(box, () => chart.setOption(base()));
     chart.setOption(base());
     chart.__drawn = true;
@@ -265,7 +265,8 @@
     if (!band) return;
     if (!t.rate && named) t.rate = rateFor(band.rate);
     if (!t.mode) Object.assign(t, receiveIn(band));
-    url.step = url.step || band.step;
+    // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
+    if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
   }
   function writeUrl() {
     const q = new URLSearchParams(location.search);
@@ -1503,7 +1504,7 @@
   /** A module changed, added or, without one, taken away. One written here is asked first, so it wins a tie. */
   function putView(id, band) {
     const i = VIEWS.findIndex((b) => b.id === id);
-    if (!band) { VIEWS.splice(i, 1); return; }
+    if (!band) { if (i >= 0) VIEWS.splice(i, 1); return; } // one that does not run stood nowhere
     if (i < 0) { VIEWS.unshift(band); return; }
     for (const k of ['kind', 'hear', 'start']) delete VIEWS[i][k]; // what the script no longer says
     Object.assign(VIEWS[i], band);
@@ -1525,8 +1526,10 @@
   // before a link is read: it may name one of them
   const ownViews = async () => {
     if (!localStorage.getItem('waveglass.bands')) return;
-    try { for (const [id, band] of Object.entries(await bandEditor.own())) putView(id, band); } catch (e) { notice(say('The interpreter did not load: {1}', e.message)); }
-    paintBands();
+    try {
+      const broken = await bandEditor.own((id, band) => { putView(id, band); paintBands(); });
+      if (broken) notice(say('Modules of yours that do not run: {1}. The button beside the band\'s name opens the editor, which says why.', broken));
+    } catch (e) { notice(say('The interpreter did not load: {1}', e.message)); }
   };
   // The receivers somebody added, where they belong: this page's server, or this browser.
   const added = () => kinds.list.filter((p) => p.origin && p.origin !== 'shipped');

@@ -45,7 +45,7 @@
     const chips = ['frequency', 'module', 'receiver', 'decoder', 'view'].map((key, i) => {
       const li = root.ownerDocument.createElement('li');
       li.className = `min-w-0 ${i < 2 ? 'col-span-3' : 'col-span-2'}`;
-      li.innerHTML = `<button type="button" data-step="${key}" class="${CHIP}"><span class="flex gap-1 text-[0.6875rem] leading-4 text-body">${i ? '<span class="font-semibold text-fg-brand" aria-hidden="true">→</span>' : ''}<span data-title class="truncate"></span></span><span data-value class="block truncate text-xs leading-4 font-semibold text-heading"></span></button>`;
+      li.innerHTML = `<button type="button" data-step="${key}" class="${CHIP}"><span class="flex gap-1 text-[0.6875rem] leading-4 text-body">${i ? '<span class="font-semibold text-fg-brand" aria-hidden="true">→</span>' : ''}<span data-title class="truncate min-h-4"></span></span><span data-value class="block min-h-4 truncate text-xs leading-4 font-semibold text-heading"></span></button>`;
       const b = li.querySelector('button');
       for (const on of ['mouseenter', 'focus']) b.addEventListener(on, () => { shown = i; tell(); });
       for (const off of ['mouseleave', 'blur']) b.addEventListener(off, () => { shown = null; tell(); });

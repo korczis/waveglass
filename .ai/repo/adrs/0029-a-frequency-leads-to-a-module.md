@@ -56,6 +56,9 @@ shown, and a script could ask for a panel of devices where no decoder reads any.
   modules are one file made by the page's code, `server/modules.json`. Two sets of cases hold the two choices
   together: the proven rank, and the page's answers at and beside every edge.
 
+A kept script that does not run is listed in the editor with its reason. The first version left it out in silence, and
+one labelled `constructor`, a name every object has, kept the page from starting. A review of the pull request found both.
+
 ## Not taken
 
 - **A directory `modules/`.** It would be a second name for the same files, and would move them under every open branch.

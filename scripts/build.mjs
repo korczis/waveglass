@@ -42,7 +42,7 @@ import { alone } from './one-build.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
 const dist = join(root, 'dist');
-alone(join(nm, '.cache/build.lock'));
+alone(join(root, '.build.lock')); // the checkout's own: many worktrees share one node_modules
 
 /** The radio's template with every part of a folder of src/ where it says <!--SCRIPTS:<folder>-->: a
  *  panel or a card is one file, and being in its folder is what puts it in the page. A file the

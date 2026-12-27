@@ -55,6 +55,15 @@ test('the panel left open is remembered for each band, and kept while its script
   view.show({ ...AIR, panels: ['density'] });
   assert.equal(view.open(), 'density', 'one that is gone gives way');
 });
+test('a panel that holds something gives it back when the band is left', () => {
+  let ended = 0;
+  window.WaveglassPanels.map = part('map', { destroy: () => { ended += 1; } });
+  view.show({ ...AIR, panels: ['map', 'log'] });
+  view.go('log');
+  assert.equal(ended, 0, 'a tab beside it is not leaving');
+  view.show(AIR);
+  assert.equal(ended, 1);
+});
 test('outside every band nothing is remembered, and the button offers to write a module', () => {
   view.show({ ...AIR, id: '' });
   assert.deepEqual([$('btn-band-edit').textContent, kept], ['Write a module', {}]);

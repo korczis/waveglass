@@ -46,6 +46,7 @@
         card = { kind: band.card, panel: window.WaveglassCards[band.card].make({ root: $('now-playing'), say, word, ...tools }) };
       }
       $('btn-band-edit').textContent = band.id ? say('Edit this view') : say('Write a module');
+      for (const { panel } of made.values()) if (panel.destroy) panel.destroy();
       body.textContent = '';
       made = new Map();
       tabs.innerHTML = band.panels.map((k) => `<button type="button" role="tab" id="tab-${k}" data-panel="${k}" aria-controls="panel-${k}"

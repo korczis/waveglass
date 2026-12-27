@@ -23,10 +23,10 @@ const dialog = $('band-dialog');
 let shown = 0;
 Object.assign(dialog, { showModal() { this.open = true; shown += 1; }, close() { this.open = false; } }); // jsdom has no dialog
 let changes = [];
-const make = ($$, wasm) => globalThis.WaveglassBandEditor({ $: $$, say, scripts: { pmr446: PMR }, schema: json('server/band.schema.json'), kinds: () => kinds,
+const make = ($$, wasm, onChange = (id, band) => changes.push([id, band])) => globalThis.WaveglassBandEditor({ $: $$, say, scripts: { pmr446: PMR }, schema: json('server/band.schema.json'), kinds: () => kinds,
   wasm,
   lacks: (band) => globalThis.WaveglassModules.lacks(band, protocols), start: () => ({ hz: 868.3e6, mode: 'nfm', label: 'My "module"' }),
-  onChange: (id, band) => changes.push([id, band]) });
+  onChange });
 const editor = make($, async () => readFileSync(at('src/wasm/rhai.wasm')));
 
 const wait = async (done) => { for (let i = 0; i < 400 && !done(); i++) await new Promise((r) => { setTimeout(r, 5); }); assert.ok(done(), `it said: ${$('band-errors').textContent}`); };
@@ -94,11 +94,67 @@ test('a shipped view is changed with the keyboard, read again, and put back', as
   await wait(() => changes.length === 2);
   assert.deepEqual([$('band-script').value, kept(), changes[1][1].label, lines()], [PMR, {}, 'PMR446', ['The original is back.']]);
 });
-test('what is kept is read when the page starts: what does not run or belongs to nothing is left out', async () => {
+const listed = () => [...$('band-broken-list').children].map((li) => li.firstChild.textContent);
+const press = (row, label) => [...$('band-broken-list').children[row].querySelectorAll('button')].find((b) => b.textContent === label).click();
+test('what is kept is shown when the page starts, and what does not run is listed with why, to be mended or taken away', async () => {
   const good = template({ hz: 1e8, mode: 'am', label: 'A' });
-  localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-a': good, 'own-b': '#{', pmr446: PMR, gone: good }));
-  assert.deepEqual(Object.keys(await editor.own()), ['own-a', 'pmr446']);
-  for (const text of ['not json', 'null']) { localStorage.setItem('waveglass.bands', text); assert.deepEqual(await editor.own(), {}); }
+  localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-a': good, 'own-b': '#{', pmr446: '#{ label: 1 }', gone: good, constructor: good }));
+  const seen = [];
+  assert.equal(await editor.own((id, band) => seen.push([id, band.label])), 2);
+  assert.deepEqual(seen, [['own-a', 'A']]);
+  editor.open('own-a');
+  assert.equal($('band-broken').hidden, false);
+  assert.deepEqual([listed().length, listed()[0].startsWith('own-b.rhai: Line 1: '), listed()[1].startsWith('pmr446.rhai: ')], [2, true, true]);
+  press(0, 'Show its script');
+  assert.deepEqual([$('band-script').value, `own-b.rhai: ${lines()[0]}`], ['#{', listed()[0]]);
+  press(0, 'Delete this module');
+  assert.deepEqual([Object.keys(kept()).includes('own-b'), changes.at(-1)], [false, ['own-b', null]]);
+  editor.open('own-a');
+  press(0, 'Back to the original');
+  await wait(() => changes.at(-1)[0] === 'pmr446');
+  assert.deepEqual([changes.at(-1)[1].label, $('band-broken').hidden, listed(), $('band-script').value], ['PMR446', true, [], PMR]);
+  for (const text of ['not json', 'null']) { localStorage.setItem('waveglass.bands', text); assert.equal(await editor.own(assert.fail), 0); }
+});
+test('a broken one that is mended is no longer listed', async () => {
+  localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-b': '#{' }));
+  assert.equal(await editor.own(assert.fail), 1);
+  editor.open('own-b');
+  assert.match((await apply(template({ hz: 1e8, mode: 'am', label: 'B' })))[0], /^The view runs your version/);
+  assert.equal($('band-broken').hidden, true);
+});
+test('a script the page cannot show is not kept, stops nothing else, and what stood there before stands again', async () => {
+  const [one, two] = ['One', 'Two'].map((label) => template({ hz: 1e8, mode: 'am', label }));
+  const shown2 = [];
+  const show = (id, band) => { shown2.push([id, band && band.label]); if (band && band.label === 'One') throw new Error('no words'); };
+  localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-one': one, 'own-two': two, pmr446: one }));
+  assert.equal(await editor.own(show), 2);
+  assert.deepEqual(shown2, [['own-one', 'One'], ['own-one', null], ['own-two', 'Two'], ['pmr446', 'One'], ['pmr446', 'PMR446']]);
+  localStorage.clear();
+  const { document: far } = page();
+  const $far = (id) => far.getElementById(id);
+  Object.assign($far('band-dialog'), { showModal() {}, close() {} });
+  const picky = make($far, async () => readFileSync(at('src/wasm/rhai.wasm')), show);
+  picky.create();
+  $far('band-script').value = one;
+  $far('band-apply').click();
+  await wait(() => $far('band-errors').textContent);
+  assert.deepEqual([$far('band-errors').textContent, kept(), shown2.slice(-2)], ['The page cannot show it: no words', {}, [['own-one', 'One'], ['own-one', null]]]);
+  // nor is it shown over one that did not run before
+  localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-one': '#{' }));
+  picky.open('own-one'); // the button that adds it anew would only say that the name is taken
+  $far('band-script').value = one;
+  shown2.length = 0;
+  $far('band-errors').textContent = '';
+  $far('band-apply').click();
+  await wait(() => $far('band-errors').textContent);
+  assert.deepEqual([shown2, kept()], [[['own-one', 'One'], ['own-one', null]], { 'own-one': '#{' }]);
+});
+test('a browser that keeps nothing says so, and the view runs all the same', async () => {
+  editor.create();
+  const { setItem } = window.Storage.prototype;
+  window.Storage.prototype.setItem = () => { throw new Error('the quota is used up'); };
+  try { assert.deepEqual(await apply(), ['The view runs your version, but this browser did not keep it: the quota is used up']); } finally { window.Storage.prototype.setItem = setItem; }
+  assert.deepEqual([changes.length, kept()], [1, {}]);
 });
 test('a script is opened from a file and saved to one', async () => {
   const input = $('band-open');
@@ -125,7 +181,7 @@ test('without the interpreter each press says so, and what is kept stays', async
   Object.assign($far('band-dialog'), { showModal() {}, close() {} });
   const other = make($far, async () => { throw new Error('offline'); });
   localStorage.setItem('waveglass.bands', JSON.stringify({ pmr446: PMR }));
-  await assert.rejects(other.own(), /offline/);
+  await assert.rejects(other.own(assert.fail), /offline/);
   for (const press of [() => other.open('pmr446'), () => $far('band-apply').click(), () => $far('band-reset').click()]) {
     $far('band-errors').textContent = '';
     press();

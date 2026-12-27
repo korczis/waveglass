@@ -23,6 +23,8 @@
     const { interpreter, check, complete } = g.WaveglassBands;
     let rhai = null;
     let id = null; // null while a new module has no name yet
+    const broken = new Map(); // id -> what is wrong with a kept script that does not run, for the reader to see
+    const shipped = (k) => (Object.hasOwn(scripts, k) ? scripts[k] : undefined);
     const kept = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } };
     const store = (all) => localStorage.setItem(KEY, JSON.stringify(all));
     const load = async () => { rhai = rhai || await interpreter(await wasm()); return rhai; };
@@ -38,15 +40,25 @@
       if (band) wrong.push(...lacks(band));
       return wrong.length ? { wrong } : { band };
     }
-    /** The bands changed or written in this browser, by id: one that no longer runs is left out. */
-    async function own() {
-      const out = {};
-      for (const [k, source] of Object.entries(kept())) {
-        if (scripts[k] === undefined && !k.startsWith(OWN)) continue;
-        const { band } = await run(k, source);
-        if (band) out[k] = band;
+    /** A band shown by `show`, or why the page could not: then what stood there before is shown again. */
+    async function shows(show, k, band, before) {
+      try { show(k, band); return null; } catch (e) {
+        show(k, before === undefined ? null : (await run(k, before)).band || null);
+        return say('The page cannot show it: {1}', e.message);
       }
-      return out;
+    }
+    /** Shows every band changed or written in this browser, each on its own: one that does not run stops
+     * neither the others nor the page, and is listed in the editor. Answers how many do not run. */
+    async function own(show) {
+      broken.clear();
+      const all = Object.entries(kept()).filter(([k]) => shipped(k) !== undefined || k.startsWith(OWN));
+      if (all.length) await load();
+      for (const [k, source] of all) {
+        const { band, wrong } = await run(k, source);
+        const why = band ? await shows(show, k, band, shipped(k)) : wrong[0];
+        if (why) broken.set(k, why);
+      }
+      return broken.size;
     }
     function says(lines, good) {
       $('band-errors').innerHTML = '';
@@ -54,11 +66,34 @@
       $('band-errors').className = `space-y-1 text-sm min-h-10 ${good ? 'text-fg-success-strong' : 'text-fg-danger-strong'}`;
     }
     function names() {
-      const mine = id === null || scripts[id] === undefined;
+      const mine = id === null || shipped(id) === undefined;
       $('band-dialog-title').textContent = mine ? say('Your own module') : say('Edit this view');
       $('band-file').textContent = id === null ? '' : `${mine ? '' : 'bands/'}${id}.rhai`;
       $('band-reset').hidden = id === null;
       $('band-reset').textContent = mine ? say('Delete this module') : say('Back to the original');
+      listBroken();
+    }
+    /** The kept scripts that do not run, each with why, to be mended or taken away. */
+    function listBroken() {
+      $('band-broken').hidden = !broken.size;
+      $('band-broken-list').textContent = '';
+      for (const [k, why] of broken) {
+        const li = document.createElement('li');
+        li.className = 'flex flex-wrap items-center gap-2';
+        const text = document.createElement('span');
+        text.className = 'flex-1 min-w-0 wrap-anywhere';
+        text.textContent = `${k}.rhai: ${why}`;
+        li.append(text);
+        for (const [label, act] of [[say('Show its script'), () => open(k)], [shipped(k) === undefined ? say('Delete this module') : say('Back to the original'), () => { open(k); reset(); }]]) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'min-h-11 px-2 text-sm font-medium text-fg-brand hover:underline';
+          b.textContent = label;
+          b.addEventListener('click', act);
+          li.append(b);
+        }
+        $('band-broken-list').append(li);
+      }
     }
     async function apply() {
       const source = $('band-script').value;
@@ -66,17 +101,21 @@
       try { ran = await run(id, source); } catch (e) { failed(e); return; }
       const { band, wrong } = ran;
       if (wrong) { says(wrong); return; }
-      if (id === null && kept()[band.id] !== undefined) { says([say('You already have a module called {1}: give this one another label.', band.label)]); return; }
+      if (id === null && Object.hasOwn(kept(), band.id)) { says([say('You already have a module called {1}: give this one another label.', band.label)]); return; }
+      // shown first and kept after: a script the page cannot show must not wait in the browser for the next start
+      const why = await shows(onChange, band.id, band, kept()[band.id] || shipped(band.id));
+      if (why) { says([why]); return; }
       id = band.id;
-      store({ ...kept(), [id]: source });
+      broken.delete(id);
+      try { store({ ...kept(), [id]: source }); } catch (e) { names(); says([say('The view runs your version, but this browser did not keep it: {1}', e.message)]); return; }
       names();
       says([say('The view runs your version. It stays in this browser.')], true);
-      onChange(id, band);
     }
     async function reset() {
       const { [id]: _, ...rest } = kept();
       const gone = id;
-      if (scripts[gone] === undefined) {
+      if (shipped(gone) === undefined) {
+        broken.delete(gone);
         store(rest);
         $('band-dialog').close();
         onChange(gone, null);
@@ -84,7 +123,9 @@
       }
       let original;
       try { original = await run(gone, scripts[gone]); } catch (e) { failed(e); return; }
+      broken.delete(gone);
       store(rest);
+      names();
       $('band-script').value = scripts[gone];
       says([say('The original is back.')], true);
       onChange(gone, original.band);
@@ -96,7 +137,7 @@
       load().catch(failed);
       if (!$('band-dialog').open) $('band-dialog').showModal();
     }
-    function open(bandId) { id = bandId; show(kept()[id] || scripts[id]); }
+    function open(bandId) { id = bandId; show(kept()[id] || scripts[id]); if (broken.has(id)) says([broken.get(id)]); }
     function create(source) { id = null; show(source || template(start())); }
     function save() {
       const a = document.createElement('a');

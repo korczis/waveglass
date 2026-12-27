@@ -26,6 +26,7 @@ Tuning by hand into another band does not change the receiver: the step shows bo
 - test: the way from the frequency to the view is drawn
 - test: a link needs only a frequency or a module
 - test: a module of one's own is written where there is none
+- test: a kept module that does not run, or has a name every object has
 - doc: **Shows how a frequency became a view.**
 - explained: The dial is here, and this chooses the rest.
 - ui: btn-band-edit

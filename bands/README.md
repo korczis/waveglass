@@ -78,6 +78,8 @@ A program asks the same at `/api/module?mhz=121.5`, an agent with the tool `modu
 
 **New module** in that editor writes one of your own (id `own-<label>`), kept in the browser, saved to and
 opened from a `.rhai` file. It is asked before the shipped ones, so it wins a tie.
+A kept script that does not run stops neither the page nor the others: the page says how many there are, and
+the editor lists each with what is wrong, to be mended or deleted. A script the page cannot show is not kept.
 
 To try a change without a build, open the band in the radio and press **Edit this view**: the same
 interpreter runs in the page, says what is wrong and on which line, and keeps your version in your

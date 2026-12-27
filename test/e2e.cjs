@@ -2318,6 +2318,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const plain = await visit('f=125&listen=121.5', 'Airband');
     assert.deepEqual([plain.mode, plain.listen, plain.step, plain.module], ['am', 121.5e6, 25000, null]);
     assert.equal((await visit('f=125&listen=121.5&m=nfm', 'Airband')).mode, 'nfm');
+    // the step goes with the receiver: the band's own for its receiver, NFM's for NFM
+    assert.deepEqual([(await visit('f=98&m=nfm', 'FM broadcast')).step, (await visit('f=98&m=wfm', 'FM broadcast')).step], [12500, 100000]);
     const named = await visit('module=ads-b', 'ADS-B');
     assert.deepEqual([named.freq, named.listen, named.rate, named.module], [1092e6, 1090e6, 8e6, 'ads-b']);
     // the name holds wherever the dial goes, until the frequency is let choose again
@@ -2884,6 +2886,28 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#btn-band-edit');
     await page.click('#band-reset');
     await title('Outside the bands');
+    await chooseBand(page, 'fm-broadcast');
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6, null, { timeout: 15000 });
+  });
+
+  await step('a kept module that does not run, or has a name every object has, stops neither the page nor the others', async () => {
+    const title = (text) => page.waitForFunction((t) => window.__sdr && window.__sdr.last && document.getElementById('band-title').textContent === t, text, { timeout: 30000 });
+    await page.evaluate(() => {
+      const named = (label) => `#{ label: "${label}", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "${label}")] }`;
+      localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-broken': '#{', 'own-constructor': named('constructor') }));
+    });
+    await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}f=300&listen=300`);
+    await title('constructor');
+    assert.match(await page.textContent('#tune-error'), /do not run: 1/);
+    await page.click('#btn-band-edit');
+    assert.match(await page.textContent('#band-broken-list'), /^own-broken\.rhai: Line 1: /);
+    await page.click('#band-broken-list button:has-text("Delete this module")');
+    await page.click('#btn-band-edit');
+    assert.equal(await page.isVisible('#band-broken'), false);
+    await page.click('#band-reset');
+    await title('Outside the bands');
+    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.bands')), '{}');
+    await pane(page, 'tune');
     await chooseBand(page, 'fm-broadcast');
     await page.waitForFunction(() => window.__sdr.last.freq === 98e6, null, { timeout: 15000 });
   });
