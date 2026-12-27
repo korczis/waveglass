@@ -1,7 +1,7 @@
 // The gate of project.every-control-tested against what it must refuse.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as path } from 'node:path';
 import test from 'node:test';
@@ -31,6 +31,23 @@ test('a reason that is empty, stale or for nothing is refused', () => {
 });
 test('readings that saw nothing are not whole', () => {
   assert.equal(judge(join([]), {}).findings.length, 3);
+});
+test('a suite leaves its reading where no folder was, and one that cannot be written fails the suite', () => {
+  const dir = mkdtempSync(path(tmpdir(), 'ui-record-'));
+  const suite = (out, end) => spawnSync(process.execPath, ['-e', `require('./test/ui-record.cjs').seen.page = { home: true }; ${end}`],
+    { encoding: 'utf8', env: { ...process.env, WG_COVERAGE: out } });
+  for (const end of ['', 'process.exit(0)']) {
+    const out = path(dir, `fresh${end.length}/deep/cov-x.json`);
+    assert.equal(suite(out, end).status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(out.replace('.json', '.ui.json'), 'utf8')), { page: { home: true } });
+  }
+  writeFileSync(path(dir, 'file'), 'no folder can stand here');
+  for (const end of ['', 'process.exit(0)']) {
+    const r = suite(path(dir, 'file/cov-x.json'), end);
+    assert.notEqual(r.status, 0, 'a lost reading is a failure');
+    assert.match(r.stderr, /ui-record: the reading is lost: /);
+  }
+  assert.equal(suite(path(dir, 'file/cov-x.json'), 'process.exit(3)').status === 0, false);
 });
 test('the command refuses a missing reading and an unused control, and passes a used one', () => {
   const dir = mkdtempSync(path(tmpdir(), 'ui-tested-'));
