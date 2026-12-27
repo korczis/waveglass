@@ -1,5 +1,6 @@
 //! The MCP server as an agent drives it: the program itself over stdio, against the simulated
 //! radio's server, and against a stand-in for the answers a healthy radio never gives.
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -202,9 +203,20 @@ fn an_agent_drives_the_simulated_radio() {
     a.tool("tune", json!({ "span_mhz": 20 })).unwrap();
     assert!(a.until(20, "devices", |r| r.as_ref().is_err_and(|e| e.contains("rate"))).unwrap_err().ends_with("at this sample rate: choose one from 2 to 10 MS/s."));
     a.tool("tune", json!({ "freq_mhz": 1090, "span_mhz": 2 })).unwrap();
-    let told = (0..6).map(|_| a.tool("devices", json!({ "seconds": 10 })).unwrap())
-        .find(|d| d["devices"].as_array().unwrap().len() == 3).expect("the three simulated aircraft within a minute");
-    assert!(told["devices"].as_array().unwrap().iter().all(|d| d["protocol"] == "mode-s"), "{told}");
+    // A busy machine loses blocks (`lost`), and a pause of three seconds between two questions empties the list.
+    // So they are gathered over the questions, by flight: a device's number is only its place in one list.
+    let (mut flights, mut heard) = (BTreeSet::new(), String::new());
+    for k in 1..=6 {
+        let told = a.tool("devices", json!({ "seconds": 10 })).unwrap();
+        let devices = told["devices"].as_array().unwrap();
+        assert!(devices.iter().all(|d| d["protocol"] == "mode-s"), "{told}");
+        flights.extend(devices.iter().filter_map(|d| d["values"]["callsign"].as_str()).map(str::to_owned));
+        heard += &format!("\nquestion {k}: {} devices, bursts {}, read {}, lost {}", devices.len(), told["bursts"], told["read"], told["lost"]);
+        if flights.len() == 3 {
+            break;
+        }
+    }
+    assert_eq!(flights.iter().map(String::as_str).collect::<Vec<_>>(), ["SIM101", "SIM202", "SIM303"], "{heard}");
     a.end();
 }
 
