@@ -4065,7 +4065,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
   await step('no console errors', async () => {
     // The static demo site answers api/status with a file that is no JSON: no 404, and the page
     // runs its own simulator.
+    // A server takes 20 tunes a second. Keys pressed faster than a hand can are refused with a 429, the page waits
+    // and sends the latest (tune() in src/app.js), and each step judges where that ends: no error of the page.
     const left = consoleErrors;
+    if (MODE !== 'demo') left.splice(0, left.length, ...left.filter((e) => !/status of 429 /.test(e)));
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 400));
     if (MODE === 'demo') assert.deepEqual([...new Set(gate)], ['answered here'], 'the page asked whether a radio waits, and this suite answered');
     // and what is not that request is still an error: said by a script, and by the browser of a request

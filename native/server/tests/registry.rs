@@ -82,7 +82,7 @@ fn a_damaged_file_is_never_written_over() {
 #[test]
 fn a_job_nobody_here_understands_costs_its_radio_the_job_and_nothing_else() {
     let dir = Folder::new("later");
-    let later = json!({ "kind": "scan", "tuning": { "rate": 20_000_000 }, "from": 1, "to": 2 });
+    let later = json!({ "kind": "later", "tuning": { "rate": 20_000_000 }, "from": 1, "to": 2 });
     let odd = json!({ "tuning": 7 });
     let known = json!({ "kind": "watch", "tuning": { "freq": 433_920_000 } });
     let one = |id: &str, job: &serde_json::Value| { let mut r = json!(radio(id)); r["job"] = job.clone(); r };
