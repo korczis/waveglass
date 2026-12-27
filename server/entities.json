@@ -7257,7 +7257,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7279,7 +7279,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
    "facts": {
     "status": "stable",
-    "holds": 6,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7300,7 +7300,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98&m=wfm",
    "facts": {
     "status": "stable",
-    "holds": 6,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7321,7 +7321,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7343,7 +7343,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7369,7 +7369,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7391,7 +7391,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7413,7 +7413,7 @@
    "app": "https://korczis.github.io/waveglass/app/?module=airband",
    "facts": {
     "status": "stable",
-    "holds": 6,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7435,7 +7435,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=124.000&sr=8&m=am&listen=124.45",
    "facts": {
     "status": "stable",
-    "holds": 6,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7456,7 +7456,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7532,7 +7532,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7557,7 +7557,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7582,7 +7582,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1&bw=150",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7604,7 +7604,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7626,7 +7626,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 5,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7662,7 +7662,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 6,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7704,7 +7704,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&max=1",
    "facts": {
     "status": "stable",
-    "holds": 5,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7722,7 +7722,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 5,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7765,7 +7765,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=99.000&m=wfm",
    "facts": {
     "status": "stable",
-    "holds": 5,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7817,7 +7817,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7842,7 +7842,7 @@
    "app": null,
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7865,7 +7865,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 6,
+    "holds": 7,
     "not_applicable": 1
    },
    "relations": {
@@ -7886,7 +7886,7 @@
    "app": null,
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -7937,7 +7937,7 @@
    "app": "https://korczis.github.io/waveglass/app/?setup=1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {
@@ -8101,7 +8101,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1&explain=1",
    "facts": {
     "status": "stable",
-    "holds": 6,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {

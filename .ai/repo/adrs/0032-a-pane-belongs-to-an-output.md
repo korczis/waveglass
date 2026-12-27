@@ -44,10 +44,12 @@ Measured on production on 2026-12-27:
    `picture`. Rate, width, parameters and limits of a receiver are read from algoglyph's list, not typed again.
    A default that was measured (a squelch of 4 dB in FM, 2 dB in AM) stands in the profile's manifest, with the
    measurement named beside it.
-   A burst is `{ hz, runs, at }`. `runs` is flat, in microseconds, a pulse first and a pulse last, pulse and gap
-   in turn: the silence after the last pulse is no run. `at` is in seconds from the first sample of the stream;
+   A burst is `{ hz, runs, at }`. `runs` is flat, in microseconds, mark and space in turn, a mark first. Of a
+   carrier keyed on and off the last run is a mark too, since the silence after it is no run; of two tones it
+   may be either. `at` is in seconds from the first sample of the stream;
    who joins several streams adds when each began, not the block.
-   Everything keyed on and off gives this form, and there is no second one.
+   There is no second form. A soft bit is positive for mark, and 1 for a clean symbol.
+   algoglyph's list says the domain of every row, so the menu knows it before the receiver runs.
 2. **An output carries its time, and its state where it has one.** Symbols, bits and frames are `searching`,
    `locked` or `lost`; runs have no state. Without a lock no pane shows points as if they
    were symbols. Audio has its squelch, open or shut, with the reading and the threshold. A gap in time is

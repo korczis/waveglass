@@ -3075,6 +3075,28 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#band-close');
   });
 
+  if (MODE === 'demo') await step('the top bar names the radio whole, and says that it is simulated, at every width and in both languages', async () => {
+    const context = await browser.newContext();
+    const bar = await context.newPage();
+    try {
+      for (const url of [URL, URL.replace(/app\/$/, 'cs/app/')]) {
+        await bar.goto(`${url}?demo=1&module=fm-broadcast`);
+        await bar.waitForFunction(() => window.__sdr && window.__sdr.last && !document.getElementById('sim-badge').classList.contains('hidden'));
+        for (const width of [640, 768, 880, 1024, 1280, 1366, 1920]) {
+          await bar.setViewportSize({ width, height: 800 });
+          const seen = await bar.evaluate(() => {
+            const box = (e) => e.getBoundingClientRect();
+            const [name, sim, form] = ['radio-name', 'sim-badge', 'goto-form'].map((id) => document.getElementById(id));
+            const arrow = document.querySelector('#btn-radio > svg:last-child');
+            return { cut: name.scrollWidth - name.clientWidth, over: Math.max(0, box(sim).right - box(arrow).left),
+              search: !form.offsetParent || box(form).width >= 110, sideways: document.documentElement.scrollWidth - innerWidth };
+          });
+          assert.deepEqual(seen, { cut: 0, over: 0, search: true, sideways: 0 }, `${url} at ${width} px`);
+        }
+      }
+    } finally { await context.close(); }
+  });
+
   await step('CB: the arrow keys go through all 80 channels, and a click lands on one', async () => {
     const channels = require('../server/bands.json').bands.find((b) => b.id === 'cb-radio').plan.map((c) => Math.round(c.mhz * 1e6));
     assert.equal(channels.length, 80);
