@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "algoglyph-kernels"
 version = "0.1.0"
-source = "git+https://github.com/korczis/algoglyph?rev=f19315059257ad3ee2a4871a9e5b97d24a678d26#f19315059257ad3ee2a4871a9e5b97d24a678d26"
+source = "git+https://github.com/korczis/algoglyph?rev=69c129c451d058a126298c3934285b745ca43808#69c129c451d058a126298c3934285b745ca43808"
 
 [[package]]
 name = "cfg-if"
