@@ -55,6 +55,20 @@ test('a suite that records no lines is asked for its controls alone', () => {
   assert.deepEqual(expected(yml, () => ''), [{ job: 'a', files: ['cov-x.ui.json'], node: false }]);
   assert.deepEqual(expected(yml, () => "require('./browser-coverage.cjs')")[0].files, ['cov-x.ui.json', 'cov-x.json']);
 });
+test('only the step that runs the script takes its job off the list, no comment or name that mentions it', () => {
+  const names = (more) => expected(`\njobs:\n  a:\n    steps:\n${more}      - run: WG_COVERAGE=test/.out/cov-x.json node test/x.cjs\n`, () => '').map((w) => w.job);
+  assert.deepEqual(names('      # scripts/readings.mjs asks for it; run: node scripts/readings.mjs a b\n'), ['a']);
+  assert.deepEqual(names('      - name: run: node scripts/readings.mjs a b\n        run: true\n'), ['a']);
+  assert.deepEqual(names('      - name: x\n        run: node scripts/readings.mjs a b\n'), []);
+  assert.deepEqual(names('      - run: node scripts/readings.mjs a b\n'), []);
+});
+test('the jobs asked for are those that upload readings, and the suites those the workflow runs', () => {
+  // read from the uploads and the commands themselves, not by the code under test
+  const text = read('.github/workflows/ci.yml').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const all = (re) => [...text.matchAll(re)].map((m) => m[1]).sort();
+  assert.deepEqual(want.map((w) => w.job).sort(), all(/^ {10}name: readings-([\w-]+)$/gm));
+  assert.deepEqual(want.flatMap((w) => w.files).filter((f) => f.endsWith('.ui.json')).sort(), all(/\b(cov-[\w-]+)\.json node test\//g).map((n) => `${n}.ui.json`));
+});
 test('every step that names a reading or Node\'s coverage is one readings.mjs understands', () => {
   for (const { job, files, node } of want) {
     const text = ci.get(job);

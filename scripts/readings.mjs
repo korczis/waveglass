@@ -23,7 +23,7 @@ export function jobs(workflow) {
 export function expected(workflow, suite) {
   const out = [];
   for (const [job, text] of jobs(workflow)) {
-    if (text.includes('scripts/readings.mjs')) continue; // the job that reads them
+    if (/^ +(?:- )?run: node scripts\/readings\.mjs /m.test(text)) continue; // the job that reads them: its step, not a word about it
     const files = [...text.matchAll(/WG_COVERAGE=test\/\.out\/(cov-[\w-]+)\.json node (\S+)/g)]
       .flatMap(([, name, file]) => [`${name}.ui.json`, ...(suite(file).includes("require('./browser-coverage.cjs')") ? [`${name}.json`] : [])]);
     const node = text.includes('NODE_V8_COVERAGE=$NODECOV ');
