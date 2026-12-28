@@ -1149,7 +1149,7 @@ refuses what it must.
 On every pull request and every push to `main`, CI (`.github/workflows/ci.yml`) runs the crates' tests and
 benchmarks beside one build of the receiver and the page. Five jobs then test that build side by side: the
 gates and every browser suite, with coverage. One job puts their readings together (`scripts/readings.mjs`
-refuses when a suite's is missing) and judges the controls and the lines. From `main` it deploys
+refuses when a suite's is missing, or one is there that no gate would read) and judges the controls and the lines. From `main` it deploys
 the site to GitHub Pages only when all of it passed; then checks that production serves the pushed commit
 (`revision.txt`) and passes the radio's and the landing's browser tests there.
 
