@@ -5,7 +5,7 @@
 (function () {
   const EVERY_MS = 5000;
 
-  window.WaveglassBridges = ({ help, say, word, shown, showing, onChange }) => {
+  window.WaveglassBridges = ({ help, say, word, shown, showing, onChange, onJob = () => {} }) => {
     const names = new Map(); // as each was last heard
     let last = null;
     const rows = window.WaveglassRadioRows({ attr: 'bridge', id: 'bridges-list', title: say('Radios on this network'), onChoose: pick });
@@ -40,6 +40,7 @@
       rows(several ? all : []);
       help.classList.toggle('hidden', !several);
       if (shown()) showing();
+      onJob(chosen && chosen.online ? chosen.job : null);
       return chosen && chosen.online ? chosen.id : '';
     }
     // `onChange` says whether the radio answered; one that did not is asked again when it is back

@@ -109,6 +109,7 @@ fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
         assert_eq!(get(at, path).0, 404, "{path}");
     }
     assert_eq!(tune(at, "/api/status", "", token).0, 404);
+    assert_eq!(tune(at, "/api/job", r#"{"start":{},"tuning":{}}"#, token).0, 404, "whoever has the token begins no job here");
     assert_eq!(get(at, "/api/status?bridge=nobody"), (503, json!({ "error": "no radio bridge nobody is known here" })));
 }
 

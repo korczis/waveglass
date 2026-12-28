@@ -176,12 +176,12 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
         ("POST", "/api/profiles") => install(radio, asked),
         ("GET", "/api/spectrum") => snapshot(radio, SNAPSHOT),
         ("POST", "/api/tune") => {
-            match wish(asked).and_then(|u| radio.tune(&automatic(u, &radio.tuning(), inside))) {
+            match wish(asked, BODY).and_then(|u| radio.tune(&automatic(u, &radio.tuning(), inside))) {
                 Ok(now) => json(200, &now),
                 Err(no) => refused(no),
             }
         }
-        ("POST", "/api/plan") => match wish(asked).and_then(|u| radio.preview(&u)) {
+        ("POST", "/api/plan") => match wish(asked, BODY).and_then(|u| radio.preview(&u)) {
             Ok(plan) => json(200, &plan),
             Err(no) => refused(no),
         },
@@ -192,9 +192,11 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
         _ => error(404, "not found"),
     }
 }
-/// What a tuning or a plan asks for.
-fn wish(asked: &mut Asked) -> Result<Value, No> {
-    let sent = asked.body(4096).map_err(|_| "the body did not come, or is over 4096 bytes".to_owned());
+/// The longest tuning; a job's holds two, and the words around them.
+const BODY: usize = 4096;
+/// What a tuning or a plan asks for, in at most `most` bytes.
+fn wish(asked: &mut Asked, most: usize) -> Result<Value, No> {
+    let sent = asked.body(most).map_err(|_| format!("the body did not come, or is over {most} bytes"));
     sent.and_then(|b| if b.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&b).map_err(|e| e.to_string()) }).map_err(|why| No::Wrong(Wrong::from(why)))
 }
 fn refused(no: No) -> Answer {
@@ -283,6 +285,14 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
     server.serve(&[], move |asked| {
         if !crate::front::same(asked.header(&SECRET_HEADER.to_lowercase()), &secret) {
             return error(401, "this radio answers its own server only");
+        }
+        // here and not in `answer`, which `waveglass bridge` gives to everybody: only the server that keeps the
+        // radio begins its job
+        if (asked.method.as_str(), asked.path.as_str()) == ("POST", "/api/job") {
+            return match wish(asked, 4 * BODY).and_then(|u| radio.begin(&u["start"], &u["tuning"])) {
+                Ok(now) => json(200, &now),
+                Err(no) => refused(no),
+            };
         }
         answer(&radio, &record, &host, asked)
     });

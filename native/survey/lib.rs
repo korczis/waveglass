@@ -32,7 +32,7 @@ pub struct Arg {
     pub about: &'static str,
     pub takes: Takes,
 }
-type Answer = Result<Value, String>;
+pub type Answer = Result<Value, String>;
 pub struct Question {
     pub name: &'static str,
     pub about: &'static str,
@@ -113,6 +113,19 @@ struct Band {
     reach: i64,
 }
 
+/// One spectrum of the radio, as far as the memory needs it. Times in seconds, the levels from the lowest frequency up.
+pub struct Seen {
+    pub t: f64,
+    pub freq: f64,
+    pub rate: f64,
+    pub floor: f64,
+    /// It only draws, and its peaks are left out.
+    pub between: bool,
+    pub db: Vec<f32>,
+    /// Where each stands, Hz, its level, dBFS, and what its transmission calls it.
+    pub peaks: Vec<(f64, f64, Option<String>)>,
+}
+
 /// One radio's memory.
 pub struct Survey {
     watch: Watch,
@@ -161,17 +174,31 @@ impl Survey {
     /// hold a last look at the old frequency, named as the new one. `here` is when it came, by our clock in seconds.
     pub fn see(&mut self, f: &Value, here: f64) {
         let (Some(t), Some(freq), Some(rate), Some(floor)) = (f["t"].as_f64(), f["freq"].as_f64(), f["rate"].as_f64(), f["floor"].as_f64()) else { return };
-        self.heard = Some((t, here));
-        let retuned = self.tuned.replace((freq, rate)).is_some_and(|t| t != (freq, rate));
-        if retuned || f["between"] == true {
+        let db = f["db"].as_array().into_iter().flatten().filter_map(|v| v.as_f64().map(|x| x as f32)).collect();
+        let peaks = f["peaks"].as_array().into_iter().flatten().filter_map(|p| Some((p["hz"].as_f64()?, p["db"].as_f64()?, p["name"].as_str().map(str::to_owned)))).collect();
+        self.look(Seen { t, freq, rate, floor, between: f["between"] == true, db, peaks }, here);
+    }
+
+    /// The same of a frame that was already read.
+    pub fn look(&mut self, f: Seen, here: f64) {
+        self.heard = Some((f.t, here));
+        let retuned = self.tuned.replace((f.freq, f.rate)).is_some_and(|t| t != (f.freq, f.rate));
+        if retuned || f.between {
             return;
         }
-        let db: Vec<f32> = f["db"].as_array().into_iter().flatten().filter_map(|v| v.as_f64().map(|x| x as f32)).collect();
-        let hits: Vec<Hit> = f["peaks"].as_array().into_iter().flatten().filter_map(|p| {
-            let level = p["db"].as_f64()?;
-            Some(Hit { hz: p["hz"].as_f64()?.round() as i64, db: level as f32, snr: (level - floor) as f32, name: p["name"].as_str().map(str::to_owned) })
-        }).collect();
-        self.watch.see(&Frame { at: (t * 1e3) as i64, freq: freq as i64, rate: rate as i64, db: &db, hits: &hits });
+        let hits: Vec<Hit> = f.peaks.into_iter().map(|(hz, level, name)| Hit { hz: hz.round() as i64, db: level as f32, snr: (level - f.floor) as f32, name }).collect();
+        self.watch.see(&Frame { at: (f.t * 1e3) as i64, freq: f.freq as i64, rate: f.rate as i64, db: &f.db, hits: &hits });
+    }
+
+    /// Ends the look that is open: before a question whose answer must hold everything seen so far.
+    pub fn close(&mut self) {
+        self.watch.close();
+    }
+
+    /// Answers a question from what is remembered up to the last look that ended, at `now` in seconds.
+    pub fn tell(&self, name: &str, asked: &Map<String, Value>, now: f64) -> Answer {
+        let q = question(name)?;
+        (q.run)(self, &Given::read(q, asked)?, (now * 1e3) as i64)
     }
 
     /// Answers a question. `watch` is given the seconds to watch the radio, once the arguments are

@@ -26,6 +26,8 @@ path = "main.rs"
 algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
 # What the radio showed, as questions (native/survey).
 waveglass-survey = { path = "../survey" }
+# Which window of a wide range comes next (jobs/scan.rs).
+spectrum-core = { path = "../core" }
 # The radio of a worker (native/radio).
 waveglass-radio = { path = "../radio" }
 waveglass-profile = { path = "../profile" }
@@ -55,6 +57,12 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 async-trait = "0.1"
 bytes = "1"
 hmac = "0.12"
+
+# The radio's decoder: what a `decode` job may be saved for is compared with it, and its cost is measured. The server
+# itself reaches it only through the radio's process.
+[dev-dependencies]
+waveglass-dsp = { path = ".." }
+spectrum-core = { path = "../core" }
 
 [[test]]
 name = "modules"
@@ -119,6 +127,10 @@ path = "tests/registry.rs"
 [[test]]
 name = "front"
 path = "tests/front.rs"
+
+[[test]]
+name = "jobs"
+path = "tests/jobs.rs"
 
 [[test]]
 name = "supervisor"

@@ -1,7 +1,7 @@
 // Where the radio's centre may stand so that a protocol's receiver works. Its record says it: `within`
 // MHz on each side of the carrier must lie in the span (protocols/*.rhai), so 1090 MHz at 2.4 MS/s is
 // read from 200 kHz around it and at 2 MS/s from 1090 alone. The server decides the same in
-// native/carrier.rs; proofs/Waveglass/Carrier.lean holds both.
+// native/profile/carrier.rs; proofs/Waveglass/Carrier.lean holds both.
 //
 //   reads(radio, rate, freq)     whether that record's receiver works there
 //   rates(radio)                 [the least, the most] sample rate at which it does

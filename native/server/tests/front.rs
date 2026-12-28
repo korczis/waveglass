@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::front::{digest, find, own_page, supervised, Front, Settings, Site as Program};
+use waveglass::front::{began, digest, find, own_page, supervised, Front, Settings, Site as Program};
+use waveglass::gateway::{Bridge, Kind};
 use waveglass::http::Server;
 use waveglass::registry::Registry;
 use waveglass::drivers::Drivers;
@@ -220,6 +221,19 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
 }
 
 #[test]
+fn a_radio_that_cannot_begin_a_job_says_so_and_is_not_tuned_without_it() {
+    use waveglass::runner::Tuned;
+    assert!(matches!(began(Some((200, json!({ "freq": 1e8, "rate": 2e6 })))), Tuned::Band(f, r) if (f, r) == (1e8, 2e6)));
+    assert!(matches!(began(Some((400, json!({ "error": "no" })))), Tuned::Refused(why) if why == "no"));
+    assert!(matches!(began(Some((400, json!({})))), Tuned::Refused(why) if why == "its radio refuses the tuning"));
+    assert!(matches!(began(Some((404, json!({ "error": "not found" })))), Tuned::Refused(why) if why.contains("another version")));
+    assert!(matches!(began(Some((409, json!({ "configuration": 2 })))), Tuned::Since), "somebody tuned it since");
+    for said in [None, Some((503, json!({})))] {
+        assert!(matches!(began(said), Tuned::Again(_)));
+    }
+}
+
+#[test]
 fn a_page_is_the_servers_own_only_under_a_name_no_stranger_can_own() {
     for (origin, host, own) in [
         ("http://192.0.2.5:8073", "192.0.2.5:8073", true), ("http://[2001:db8::1]:8073", "[2001:db8::1]:8073", true),
@@ -238,13 +252,15 @@ fn a_token_guards_the_tuning_and_the_admin_key_the_antennas_voltage() {
     let radios = json!([{ "id": "a", "name": "A", "driver": "sim", "enabled": true }, { "id": "r", "name": "R", "driver": "rtlsdr", "enabled": true }]);
     let s = site("token", radios, TOKEN, &digest(KEY));
     up(&s, &["a"]);
+    // the other one has no device and never comes up, but its program says what its switches do
+    until("the program of r runs", || manage(&s, "GET", "", Value::Null).1["radios"][1]["state"]["process"] == "up");
     let tune = |q: &str, key: &str, body: Value| post(&format!("{}/api/tune?bridge={q}", s.base), &[("Authorization", &format!("Bearer {key}"))], body);
     assert_eq!(post(&format!("{}/api/tune", s.base), &[], json!({})).0, 401);
     assert_eq!((tune("a", "opensesamo", json!({})).0, tune("a", TOKEN, json!({ "freq": 98_800_000 })).0, tune("a", KEY, json!({})).0), (401, 200, 200));
     let bridges = get(&format!("{}/api/bridges", s.base)).1;
     assert_eq!((&bridges["bridges"][0]["tune_needs_token"], &get(&format!("{}/api/status", s.base)).1["tune_needs_token"]), (&json!(true), &json!(true)));
     // the switch by itself or among the others; off is anybody's
-    for body in [json!({ "biastee": true }), json!({ "switches": { "biastee": true } }), json!({ "switches": { "biastee": 1 } })] {
+    for body in [json!({ "biastee": true }), json!({ "switches": { "biastee": true } }), json!({ "switches": { "biastee": 1 } }), json!({ "take": true, "biastee": true }), json!({ "take": "page", "switches": { "biastee": true } })] {
         let (status, why) = tune("r", TOKEN, body);
         assert_eq!(status, 401);
         assert!(why["error"].as_str().unwrap().contains("only with the admin key"), "{why}");
@@ -322,11 +338,195 @@ fn found_devices_name_their_radio_and_what_each_driver_takes_is_told() {
 }
 
 #[test]
+fn a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one() {
+    let later = json!({ "kind": "later", "tuning": { "freq": 1 } });
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let mut stopped = watch.clone();
+    stopped["on"] = json!(false);
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": later },
+                        { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "job": stopped }]);
+    let s = site("later", radios, "", &digest(KEY));
+    up(&s, &["a", "b"]);
+    let public = job_of(&s.base, "a");
+    assert_eq!((&public["state"], &public["code"], &public["why"], &public["kind"]), (&json!("failed"), &json!("not-understood"), &json!("this server cannot take its job"), &json!("later")));
+    let all = manage(&s, "GET", "", Value::Null).1;
+    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode, scan", "its operator reads why");
+    // brought back as a file whose job runs: it stays stopped, and what nobody understood stays in the file
+    let mut next: Vec<Value> = all["radios"].as_array().unwrap().clone();
+    next.iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });
+    next[1]["job"] = watch.clone();
+    let (status, now) = manage(&s, "PUT", "", json!({ "revision": all["revision"], "radios": next }));
+    assert_eq!((status, &now["radios"][1]["job"]), (200, &stopped));
+    let on_disk = || serde_json::from_slice::<Value>(&std::fs::read(s.dir.0.join("radios.json")).unwrap()).unwrap()["radios"][0].get("job").cloned();
+    assert_eq!(on_disk(), Some(later));
+    // its operator takes it away
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": now["radios"][0]["revision"], "job": null })).0, 200);
+    assert_eq!((on_disk(), job_of(&s.base, "a")), (None, Value::Null));
+}
+
+#[test]
 fn an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna() {
     let s = site("import", json!([]), "", &digest(KEY));
     let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true } });
     let (status, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [{ "id": "n", "name": "New", "driver": "rtlsdr", "enabled": true, "start": start }] }));
     assert_eq!((status, &now["radios"][0]["enabled"], &now["radios"][0]["start"]), (200, &json!(false), &json!({ "freq": 98_000_000, "switches": {} })));
+}
+
+/// How the job of a radio fares, as anybody who may see the radio reads it.
+fn job_of(base: &str, id: &str) -> Value {
+    let all = get(&format!("{base}/api/bridges")).1;
+    all["bridges"].as_array().unwrap().iter().find(|b| b["id"] == id).map_or(Value::Null, |b| b["job"].clone())
+}
+fn job_is(base: &str, id: &str, state: &str) -> Value {
+    let mut now = Value::Null;
+    until(&format!("the job is {state}"), || { now = job_of(base, id); now["state"] == state });
+    now
+}
+
+#[test]
+fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over() {
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": watch },
+                        { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "start": { "freq": 99_600_000 } }]);
+    let s = site("jobs", radios, "", &digest(KEY));
+    let now = job_is(&s.base, "a", "running");
+    let last = &now["last"];
+    assert!(last["at"].as_f64().unwrap() > 1.7e9 && last["floor_dbfs"].as_f64().unwrap() < 0.0, "{now}");
+    assert_eq!((&now["kind"], &now["tuning"], now.get("why")), (&watch["kind"], &watch["tuning"], None));
+    let status = |id: &str| get(&format!("{}/api/status?bridge={id}", s.base)).1;
+    let of_a = status("a");
+    assert_eq!((&of_a["job"]["state"], &of_a["radio"]["streaming"], &of_a["radio"]["viewers"], &of_a["params"]["freq"]), (&json!("running"), &json!(true), &json!(1), &json!(433_920_000)));
+    // the job alone, with a page beside it, and alone again: `viewers` counts both, and the job is told apart
+    let watched = || { let r = &status("a")["radio"]; json!([r["viewers"], r["job_viewers"], r["listeners"]]) };
+    assert_eq!(watched(), json!([1, 1, 0]));
+    let mut page = send("GET", &format!("{}/api/stream?bridge=a", s.base), &[], "").2.into_reader();
+    page.read_exact(&mut [0; 2000]).unwrap();
+    assert_eq!(watched(), json!([2, 1, 0]));
+    drop(page);
+    until("the page left", || watched() == json!([1, 1, 0]));
+    assert_eq!(get(&format!("{}/api/readings?bridge=a", s.base)), (404, json!({ "error": "the radio Attic has no job that keeps readings" })));
+    // an agent reads it with the tools it had
+    for name in ["bridges", "status"] {
+        let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": {} } })).1.to_string();
+        assert!(told.contains("433920000") && told.contains("strongest"), "{name}: {told}");
+    }
+    // a radio without one is as it was
+    up(&s, &["b"]);
+    assert_eq!((job_of(&s.base, "b"), status("b").get("job"), &status("b")["radio"]["streaming"]), (Value::Null, None, &json!(false)));
+
+    // a tuning that would take it from its band is refused with the job's name; one inside it is not
+    let tune = |body: Value| post(&format!("{}/api/tune?bridge=a", s.base), &[], body);
+    let busy = json!({ "job": "watch", "error": "this radio works for its job watch: take it over first, with take" });
+    assert_eq!(tune(json!({ "freq": 98_000_000 })), (409, busy));
+    assert_eq!((tune(json!({ "listen": 433_500_000 })).0, status("a")["job"]["state"].clone()), (200, json!("running")));
+    // an agent hears the same, and takes it over with its own tool
+    let agent = |arguments: Value| post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "tune", "arguments": arguments } })).1;
+    let no = agent(json!({ "freq_mhz": 98 }));
+    assert!(no["result"]["isError"] == true && no.to_string().contains("works for its job watch"), "{no}");
+    let before = status("a")["params"].clone();
+    agent(json!({ "freq_mhz": 99, "span_mhz": 4, "gains": { "lna": 40 }, "fft": 1024, "take_over": true }));
+    assert_eq!((&status("a")["params"]["rate"], &status("a")["params"]["gains"]["lna"]), (&json!(4_000_000), &json!(40)));
+    assert_eq!((job_of(&s.base, "a")["held"]["by"].clone(), status("a")["params"]["freq"].clone()), (json!("agent"), json!(99_000_000)));
+    assert_eq!((get(&format!("{}/api/spectrum?bridge=a", s.base)).0, job_of(&s.base, "a")["state"].clone()), (200, json!("paused")));
+    agent(json!({ "give_back": true }));
+    job_is(&s.base, "a", "running");
+    let after = status("a")["params"].clone();
+    for its in ["freq", "rate", "fft", "gains", "switches"] {
+        assert_eq!(after[its], before[its], "{its}: nothing of who had it stays");
+    }
+    // a band that brings the receiver of CB brings it with the take-over alone, and its deviation with it
+    let cb = json!({ "freq": 26_985_000, "listen": 26_965_000, "mode": "waveglass.profile.analog.fm.citizens-band" });
+    let receives = || { let p = status("a")["params"].clone(); json!([p["freq"], p["mode"], p["width"], p["parameters"]["deviation"]]) };
+    let stood = receives();
+    assert_eq!((tune(cb.clone()).0, receives()), (409, stood.clone()), "refused, it brings nothing");
+    let mut taking = cb.clone();
+    taking["take"] = json!(true);
+    assert_eq!((tune(taking).0, receives()), (200, json!([26_985_000, cb["mode"], 8000, 2500])));
+    assert_eq!(tune(json!({ "give": true })).0, 200);
+    job_is(&s.base, "a", "running");
+    assert_eq!(receives(), stood, "the job goes on without it");
+    // only the server itself begins a job
+    assert_eq!(post(&format!("{}/api/job?bridge=a", s.base), &[], json!({ "start": {}, "tuning": {} })).0, 404);
+    // a tuning the radio does not take pauses nothing, and take and give say what they are
+    assert_eq!((tune(json!({ "freq": 1, "take": true })).0, job_of(&s.base, "a")["state"].clone()), (400, json!("running")));
+    assert_eq!(tune(json!({ "take": "somebody" })), (400, json!({ "error": "take is true, or who takes the radio: page, agent, remote, program" })));
+    for body in [json!({ "give": true, "freq": 98_000_000 }), json!({ "give": 1 }), json!({ "give": true, "take": true })] {
+        assert_eq!(tune(body), (400, json!({ "error": "give takes true, and nothing beside it" })));
+    }
+    assert_eq!(tune(json!({ "freq": 98_000_000, "take": true })).0, 200);
+    let held = job_of(&s.base, "a");
+    assert_eq!((&held["state"], &held["code"], &held["held"]["by"]), (&json!("paused"), &json!("taken"), &json!("program")));
+    until("the device is let go", || status("a")["radio"]["streaming"] == false);
+    assert_eq!(watched(), json!([0, 0, 0]));
+    assert_eq!((tune(json!({ "freq": 97_000_000, "take": false })).0, status("a")["params"]["freq"].clone()), (200, json!(97_000_000)), "it is theirs");
+    let revision = |id: &str| manage(&s, "GET", "", Value::Null).1["radios"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap()["revision"].clone();
+    let change = |id: &str, mut body: Value| { body["revision"] = revision(id); manage(&s, "PATCH", &format!("/{id}"), body) };
+    let starts = || manage(&s, "GET", "", Value::Null).1["radios"][0]["state"]["starts"].clone();
+    let was = starts();
+    let (code, all) = change("a", json!({ "work": "start" }));
+    assert_eq!((code, &all["radios"][0]["job"]), (200, &watch), "its record is as it was saved");
+    job_is(&s.base, "a", "running");
+    assert_eq!(status("a")["params"]["freq"], 433_920_000);
+
+    // stopped, it is off at once and in the file
+    let (_, all) = change("a", json!({ "work": "stop" }));
+    assert_eq!((&all["radios"][0]["job"]["on"], &all["radios"][0]["state"]["job"]["state"]), (&json!(false), &json!("off")));
+    until("the device is let go", || status("a")["radio"]["streaming"] == false);
+    let kept = Registry::open(s.dir.0.join("radios.json")).radios().unwrap();
+    assert!(!kept.radios[0].job.as_ref().unwrap().wanted());
+    assert_eq!(change("a", json!({ "work": "start" })).1["radios"][0]["job"], watch);
+    assert_eq!(starts(), was, "no change of a job starts the radio's process again");
+
+    // saved beside a listener, it leaves them their tuning until they have gone
+    assert_eq!(post(&format!("{}/api/tune?bridge=b", s.base), &[], json!({ "listen": 99_600_000 })).0, 200);
+    let mut listens = send("GET", &format!("{}/api/audio?bridge=b", s.base), &[], "").2.into_reader();
+    listens.read_exact(&mut [0; 4000]).unwrap();
+    assert_eq!(change("b", json!({ "job": watch })).0, 200);
+    until("it says why it waits", || job_of(&s.base, "b")["why"] == "somebody uses the radio: it starts when they have left");
+    listens.read_exact(&mut [0; 40_000]).unwrap();
+    assert_eq!((job_of(&s.base, "b")["state"].clone(), status("b")["params"]["freq"].clone()), (json!("starting"), json!(99_600_000)));
+    // a guest's address reads it and changes nothing
+    assert_eq!(job_of(&s.only, "b")["state"], "starting");
+    let key = format!("Bearer {KEY}");
+    let asks = [("Authorization", key.as_str()), ("Content-Type", "application/json")];
+    assert_eq!(said(send("PATCH", &format!("{}/api/radios/b", s.only), &asks, "{\"revision\":1,\"work\":\"start\"}")).0, 404);
+    assert_eq!(said(send("PATCH", &format!("{}/api/radios/b", s.base), &asks[1..], "{\"revision\":1,\"work\":\"start\"}")).0, 401);
+    drop(listens);
+    job_is(&s.base, "b", "running");
+    assert_eq!(change("b", json!({ "job": null })).1["radios"][1].get("job"), None);
+    assert_eq!(job_of(&s.base, "b"), Value::Null);
+
+    // a tuning its radio does not take is said in the radio's words
+    assert_eq!(change("a", json!({ "job": { "kind": "watch", "tuning": { "freq": 1 } }, "work": "start" })).0, 200);
+    assert!(job_is(&s.base, "a", "failed")["why"].as_str().unwrap().starts_with("freq must be within"));
+    let all = format!("{}{}", job_of(&s.base, "a"), manage(&s, "GET", "", Value::Null).1);
+    assert!(!all.contains(KEY) && !all.contains(&digest(KEY)) && !all.contains("127.0.0.1"));
+}
+
+#[test]
+fn a_job_that_powers_an_antenna_or_says_what_it_may_not_is_never_saved() {
+    let s = site("job-refused", json!([{ "id": "r", "name": "R", "driver": "rtlsdr" }, { "id": "x", "name": "X", "driver": "gone" }]), "", &digest(KEY));
+    let no = |(status, why): (u16, Value)| { assert_eq!(status, 400, "{why}"); why["error"].as_str().unwrap().to_owned() };
+    let watch = |more: Value| { let mut t = json!({ "freq": 433_920_000 }); t.as_object_mut().unwrap().extend(more.as_object().unwrap().clone()); json!({ "kind": "watch", "tuning": t }) };
+    let bias = watch(json!({ "switches": { "biastee": true } }));
+    let radio = |job: &Value| json!({ "id": "n", "name": "N", "driver": "rtlsdr", "job": job });
+    let told = "Bias tee (4.5 V on the antenna): no job switches this on, it can damage what is connected";
+    assert_eq!(no(manage(&s, "PATCH", "/r", json!({ "revision": 0, "job": bias }))), format!("radio r: {told}"));
+    assert_eq!(no(manage(&s, "POST", "", radio(&bias))), format!("radio n: {told}"));
+    assert_eq!(no(manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio(&bias)] }))), format!("radio n: {told}"));
+    assert_eq!(no(manage(&s, "PATCH", "/r", json!({ "revision": 0, "job": watch(json!({ "biastee": true, "tx": 1 })) }))), "radio r: the tuning of a job of the kind watch takes no biastee, tx");
+    assert_eq!(no(manage(&s, "PATCH", "/r", json!({ "revision": 0, "work": "start" }))), "radio r: it has no job");
+    assert!(no(manage(&s, "PATCH", "/r", json!({ "revision": 0, "work": "dance" }))).starts_with("work: "));
+    assert!(no(manage(&s, "PATCH", "/x", json!({ "revision": 0, "job": watch(json!({})) }))).starts_with("radio x: the driver of X is not readable"));
+    assert_eq!(manage(&s, "GET", "", Value::Null).1["revision"], 1, "nothing was kept");
+
+    // a job from a file is kept stopped; one this radio has already goes on
+    let mine = watch(json!({ "switches": { "biastee": false } }));
+    let (_, all) = manage(&s, "PATCH", "/r", json!({ "revision": 0, "job": mine }));
+    assert_eq!((&all["radios"][0]["job"], &all["radios"][0]["state"]["job"]), (&mine, &json!({ "state": "off", "since": all["radios"][0]["state"]["job"]["since"], "code": "switched-off", "why": "its radio is switched off" })));
+    let r = json!({ "id": "r", "name": "R", "driver": "rtlsdr", "job": mine });
+    let (_, all) = manage(&s, "PUT", "", json!({ "revision": 2, "radios": [r, radio(&watch(json!({})))] }));
+    assert_eq!((all["radios"][0]["job"].get("on"), &all["radios"][1]["job"]["on"]), (None, &json!(false)));
 }
 
 /// The program as an operator uses it: a key, a server, radios from the command line, a restart.
@@ -373,12 +573,51 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     let url = format!("http://127.0.0.1:{port}/api/tune");
     assert_eq!(post(&url, &[], json!({ "freq": 101_000_000 })).0, 200);
     assert!(radio(&["keep", "a"]).0);
-    for wrong in [vec!["on", "none"], vec!["remove", "none"], vec!["add", "b", "sim", "serial"], vec!["add", "a", "sim"], vec!["dance"], vec![]] {
+    assert_eq!(radio(&["job", "a"]), (true, "no job".into()));
+    let set = radio(&["job", "a", "watch", "freq=433920000", "rate=2000000", "gains.lna=16", "gains.vga=20"]);
+    assert!(set.0 && set.1.starts_with("watch 433.9200 MHz: starting"), "{set:?}");
+    until("the job runs", || radio(&["job", "a"]).1.contains(": running, noise -"));
+    assert!(radio(&["list"]).1.contains("Attic  [watch 433.9200 MHz: running"));
+    assert_eq!(radio(&["job", "a", "stop"]).1.split(',').next(), Some("watch 433.9200 MHz: off"));
+    assert!(radio(&["job", "a", "start"]).1.starts_with("watch 433.9200 MHz: starting"));
+    for wrong in [vec!["job", "none"], vec!["job", "a", "watch"], vec!["job", "a", "watch", "freq"], vec!["job", "a", "watch", "freq=high"], vec!["job", "a", "watch", "freq.a=1", "freq=2", "freq.b=1"], vec!["on", "none"], vec!["remove", "none"], vec!["add", "b", "sim", "serial"], vec!["add", "a", "sim"], vec!["dance"], vec![]] {
         assert!(!radio(&wrong).0, "{wrong:?}");
     }
     assert!(!text(run(&["radio", "list"], "no key", &root)).0);
     drop(server);
     let _server = start();
+    // its job is back too, with nobody asking, and without it the radio starts as it was kept
+    job_is(&format!("http://127.0.0.1:{port}"), "a", "running");
+    assert_eq!(get(&format!("http://127.0.0.1:{port}/api/params")).1["freq"], 433_920_000);
+    assert!(radio(&["off", "a"]).0);
+    assert!(radio(&["job", "a"]).1.starts_with("watch 433.9200 MHz: off (its radio is switched off)"));
+    assert!(radio(&["on", "a"]).0);
+    // each example is a job a radio takes and does
+    for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/jobs")).unwrap().map(|f| f.unwrap().path()) {
+        let given = radio(&["job", "a", file.to_str().unwrap()]);
+        let kind = file.file_name().unwrap().to_str().unwrap().split('-').next().unwrap();
+        assert!(given.0 && given.1.starts_with(&format!("{kind} {}", if kind == "scan" { "87.5000 MHz to 108.0000 MHz: " } else { "43" })), "{file:?}: {given:?}");
+        assert!(radio(&["job", "a", "start"]).0);
+        until("the example runs", || { let now = radio(&["job", "a"]).1; [": running, noise -", ": running, devices ", ": running, passes "].iter().any(|w| now.contains(w)) });
+    }
+    // a job in words, its own fields among them, and what it received
+    let words = ["job", "a", "decode", "freq=434000000", "rate=2000000", "protocols=nexus-th,ev1527", "keep.readings=500"];
+    assert!(radio(&words).1.starts_with("decode 434.0000 MHz: starting"));
+    assert_eq!(radio(&["readings", "a"]), (true, "nothing was received yet".into()));
+    assert!(radio(&["job", "a", "start"]).0);
+    until("two devices are heard", || { let now = radio(&["job", "a"]).1; now.contains(": running, devices 2, readings ") && now.contains("the newest from device ") });
+    until("the newest alone", || { let now = radio(&["readings", "a", "1"]).1; now.starts_with("older ones kept: ") && now.contains("  0.0 s  device ") });
+    assert!(radio(&["readings", "a"]).1.contains("nexus-th "));
+    assert!(radio(&["job", "a", "decode", "freq=433920000", "rate=2000000", "protocols=keeloq"]).1.contains("no protocol keeloq is known here"));
+    let broken = std::env::temp_dir().join(format!("waveglass-job-{}.json", std::process::id()));
+    std::fs::write(&broken, "{").unwrap();
+    for file in [broken.to_str().unwrap(), "nowhere.json"] {
+        let (did, told) = radio(&["job", "a", file]);
+        assert!(!did && told.contains(file), "{told}");
+    }
+    std::fs::remove_file(&broken).unwrap();
+    assert_eq!(radio(&["job", "a", "remove"]), (true, "no job".into()));
+    assert!(radio(&["off", "a"]).0 && radio(&["on", "a"]).0);
     until("the radio comes back as it was kept", || get(&format!("http://127.0.0.1:{port}/api/params")).1["freq"] == 101_000_000);
     let off = radio(&["off", "a"]).1;
     assert!(off.contains(" stopping ") || off.contains(" off "), "{off}");
@@ -476,6 +715,43 @@ fn a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why() {
     assert!(get("/api/radios")["radios"][0]["start"].as_object().is_none_or(|m| m.is_empty()));
 }
 
+/// A radio gets a driver that this server can open it with, or the answer says which there are.
+#[test]
+fn a_radio_is_kept_only_with_a_driver_of_a_radio() {
+    let s = site("driven", json!([{ "id": "old", "name": "Old", "driver": "gone" }, { "id": "a", "name": "Attic", "driver": "sim" }]), "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("typo.rhai"), "#{ label: }").unwrap();
+    let radio = |id: &str, driver: &str| json!({ "id": id, "name": "N", "driver": driver });
+    let there = "there is hackrf, rtlsdr, sim, typo";
+    for (driver, why) in [
+        ("flipper", format!("the driver flipper is for a device that is no radio of a server; for a radio {there}")),
+        ("none", format!("no driver none: {there}")),
+        ("../x", "\"../x\" is no driver's name".to_owned()),
+    ] {
+        let revision = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+        for (method, path, body, id) in [
+            ("POST", "", radio("n", driver), "n"),
+            ("PUT", "", json!({ "revision": revision, "radios": [radio("n", driver)] }), "n"),
+            ("PUT", "", json!({ "revision": revision, "radios": [radio("a", driver)] }), "a"),
+            ("PATCH", "/a", json!({ "revision": 0, "driver": driver }), "a"),
+        ] {
+            let (status, said) = manage(&s, method, path, body);
+            assert_eq!((status, &said["error"]), (400, &json!(format!("radio {id}: {why}"))), "{method}{path}");
+        }
+        assert_eq!(manage(&s, "GET", "", Value::Null).1["revision"], revision, "nothing was kept");
+    }
+    // one whose driver went away stays as it is, and is renamed or gets a driver there is
+    let (status, now) = manage(&s, "PATCH", "/old", json!({ "revision": 0, "name": "Older" }));
+    assert_eq!(status, 200, "{now}");
+    assert_eq!(manage(&s, "PUT", "", json!({ "revision": now["revision"], "radios": [radio("old", "gone"), radio("a", "sim")] })).0, 200);
+    let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    assert_eq!(manage(&s, "PATCH", "/old", json!({ "revision": at, "driver": "sim" })).0, 200);
+    // a file of one's own that does not read yet is a driver: its radio says what is wrong
+    let (status, now) = manage(&s, "POST", "", radio("n", "typo"));
+    assert_eq!(status, 200, "{now}");
+}
+
 /// Which types of radio there are is told to everybody, what is wrong with a file only to who runs the server.
 #[test]
 fn the_types_are_told_to_all_and_a_broken_file_to_the_admin_alone() {
@@ -524,6 +800,37 @@ fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {
     assert!(why["error"].as_str().unwrap().contains("unknown parameter: supply"), "{why}");
     assert_eq!((post(&url, &[("Authorization", &key)], json!({ "switches": { "volts": true } })).0, volts()), (200, json!(true)));
     assert_eq!((post(&url, &[], json!({ "switches": { "volts": false } })).0, volts()), (200, json!(false)), "off is anybody's");
+}
+
+/// A job keeps the device open with nobody there, and a voltage with it: so nobody switches one on beside it, not even
+/// with the admin key. Who takes the radio over may, and the job goes on without it.
+#[test]
+fn no_voltage_stays_on_an_antenna_through_a_job() {
+    let own = |s: &Site| {
+        std::fs::create_dir_all(s.dir.0.join("drivers")).unwrap();
+        std::fs::write(s.dir.0.join("drivers/mast.rhai"), "compose([base(\"sim\"), #{ label: \"Mast\", switches: [#{ id: \"volts\", label: \"Mast supply\", powers_antenna: true, \"default\": false, gain: #{ element: \"AMP\", on: 14, off: 0 } }] }])").unwrap();
+    };
+    let s = site("volts", json!([{ "id": "a", "name": "Attic", "driver": "mast" }]), "", &digest(KEY));
+    own(&s);
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let (code, why) = manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true, "job": watch }));
+    assert_eq!(code, 200, "{why}");
+    job_is(&s.base, "a", "running");
+    let key = format!("Bearer {KEY}");
+    let tune = |body: Value| post(&format!("{}/api/tune", s.base), &[("Authorization", &key)], body);
+    let volts = || get(&format!("{}/api/params", s.base)).1["switches"]["volts"].clone();
+    let busy = "this radio works for its job watch: take it over first, with take";
+    // what no such switch is counts as one: beside a job nothing is sent that nobody can judge
+    for body in [json!({ "switches": { "volts": true } }), json!({ "volts": true }), json!({ "gains": { "lna": 8 }, "switches": { "volts": true } }), json!({ "switches": { "supply": true } })] {
+        let (code, why) = tune(body);
+        assert_eq!((code, &why["error"], volts()), (409, &json!(busy), json!(false)));
+    }
+    assert_eq!((tune(json!({ "switches": { "volts": false } })).0, job_of(&s.base, "a")["state"].clone()), (200, json!("running")), "off takes nothing");
+    assert_eq!((tune(json!({ "switches": { "volts": true }, "take": true })).0, volts()), (200, json!(true)));
+    job_is(&s.base, "a", "paused");
+    assert_eq!(tune(json!({ "give": true })).0, 200);
+    job_is(&s.base, "a", "running");
+    assert_eq!(volts(), json!(false), "the job goes on without it");
 }
 
 /// A radio that does not say what its switches do is not switched, and nobody waits long to hear that.
@@ -774,4 +1081,113 @@ fn a_server_starts_without_the_package_that_broke() {
     for k in 0..512 { std::fs::write(dir.0.join(format!("m{k}.rhai")), NARROW.replace(NARROW_ID, &format!("local.profile.m{k}"))).unwrap(); }
     let (r, out) = all.read();
     assert!(r.profiles().count() == 511 && out.iter().any(|w| w.code == "too_many"), "512 fitted, and one of them does not hold");
+}
+
+#[test]
+fn a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what_it_kept() {
+    let decode = json!({ "kind": "decode", "tuning": { "freq": 434_000_000, "rate": 2_000_000 }, "protocols": ["nexus-th", "ev1527"] });
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }, { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "job": decode }]);
+    let s = site("decode", radios, "", &digest(KEY));
+    let mut now = Value::Null;
+    // they send every 5 and 7 s, so three readings are 10 s of the air at least, and a host that runs every test at
+    // once loses a burst or two: the bound is long, and what the job said last stands in the failure
+    let end = Instant::now() + Duration::from_secs(90);
+    while !(now["last"]["devices"] == 2 && now["last"]["readings"].as_u64() > Some(2)) {
+        assert!(Instant::now() < end, "both devices are heard: {now}");
+        std::thread::sleep(Duration::from_millis(20));
+        now = job_of(&s.base, "b");
+    }
+    let last = &now["last"];
+    assert!(last["newest"]["at"].as_f64().unwrap() > 1.7e9 && last["newest"]["values"].get("id").is_none() && last.get("row").is_none(), "{now}");
+    let read = |base: &str, more: &str| get(&format!("{base}/api/readings?bridge=b{more}"));
+    let (status, all) = read(&s.base, "");
+    assert_eq!((status, &all["schema"], &all["keep"]), (200, &json!("waveglass-readings/1"), &json!({ "readings": 1000, "age_s": 86400 })));
+    let mut heard: Vec<_> = all["devices"].as_array().unwrap().iter().map(|d| d["protocol"].as_str().unwrap()).collect();
+    heard.sort_unstable();
+    assert_eq!(heard, ["ev1527", "nexus-th"]);
+    // the numbers these two send on the air stay with the radio
+    let text = all.to_string();
+    assert!(!text.contains("\"id\"") && !text.contains("370085"), "{text}");
+    let (_, one) = read(&s.base, "&limit=1");
+    assert!(one["readings"].as_array().unwrap().len() == 1 && one["more"].as_u64() > Some(1), "{one}");
+    assert_eq!(read(&s.base, "&limit=all"), (400, json!({ "error": "limit takes a whole number" })));
+    // a guest's address reads it, a server that passes this one on too, and so does an agent
+    assert_eq!((read(&s.only, "").0, get(&format!("{}/api/readings?bridge=a", s.only)).0), (200, 503));
+    let mut far = std::process::Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["web", "--bridges", &s.only, "--port", "0"]).env("WAVEGLASS_ROOT", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut said = BufReader::new(far.stdout.take().unwrap());
+    let mut line = String::new();
+    said.read_line(&mut line).unwrap();
+    let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap();
+    until("the other server found it", || get(&format!("{at}/api/bridges")).1["bridges"][0]["online"] == true);
+    let count = |more: &str| get(&format!("{at}/api/readings{more}")).1["readings"].as_array().map_or(0, Vec::len);
+    let counts = (count("?limit=1"), count("") > 1);
+    far.kill().unwrap();
+    far.wait().unwrap();
+    assert_eq!(counts, (1, true));
+    let agent = |args: Value| {
+        let told = post(&format!("{}/mcp?bridge=b", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "readings", "arguments": args } })).1;
+        told["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+    assert!(agent(json!({ "limit": 1 })).contains("waveglass-readings/1"));
+    assert_eq!(agent(json!({ "count": 1 })), "unknown argument(s): count");
+    // the other radio is free for whoever comes
+    up(&s, &["a"]);
+    assert_eq!(post(&format!("{}/api/tune?bridge=a", s.base), &[], json!({ "freq": 98_000_000 })).0, 200);
+    assert_eq!(job_of(&s.base, "b")["state"], "running");
+    // a band without a device is said before it is saved
+    let (status, why) = manage(&s, "PATCH", "/a", json!({ "revision": 0, "job": { "kind": "decode", "tuning": { "freq": 98_000_000, "rate": 2_000_000 } } }));
+    assert_eq!((status, &why["error"]), (400, &json!("radio a: no protocol known here sends in this band; they send at 433.92, 1090 MHz")));
+}
+
+#[test]
+fn a_radio_that_scans_stands_still_for_a_listener_and_answers_for_its_whole_range() {
+    let scan = json!({ "kind": "scan", "tuning": { "rate": 2_000_000 }, "from": 94_000_000, "to": 102_000_000, "look_ms": 200 });
+    let s = site("scan", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": scan }]), "", &digest(KEY));
+    job_is(&s.base, "a", "running");
+    let window = || job_of(&s.base, "a")["last"]["window"].as_u64();
+    let first = window();
+    until("it goes on by itself", || window() != first);
+
+    // somebody listens, here or through what carries a radio to who is elsewhere; then they are gone without a word
+    let far = Bridge::new(&s.base, "a", true, false, &Default::default()).unwrap();
+    let here = || -> Box<dyn FnOnce()> {
+        let mut hears = send("GET", &format!("{}/api/audio?bridge=a", s.base), &[], "").2.into_reader();
+        Box::new(move || drop(hears.read(&mut [0; 64])))
+    };
+    let afar = || -> Box<dyn FnOnce()> {
+        let mut hears = far.stream(Kind::Audio).unwrap();
+        Box::new(move || drop(hears.next()))
+    };
+    for (who, listens) in [("here", &here as &dyn Fn() -> Box<dyn FnOnce()>), ("afar", &afar)] {
+        let leaves = listens();
+        until(&format!("it stands for who listens {who}"), || job_of(&s.base, "a")["why"] == "somebody listens: it goes on when they stop");
+        let held = window();
+        std::thread::sleep(Duration::from_millis(1500)); // seven looks
+        assert_eq!((window(), job_of(&s.base, "a")["state"].clone()), (held, json!("running")), "{who}");
+        leaves();
+        until(&format!("it goes on when who listened {who} is gone"), || window() != held && job_of(&s.base, "a").get("why").is_none());
+    }
+
+    // who wants to hear a channel of it takes it over, and an agent is told the same
+    let tune = |v: Value| post(&format!("{}/api/tune?bridge=a", s.base), &[("Content-Type", "application/json")], v);
+    let (code, why) = tune(json!({ "listen": 98_000_000 }));
+    assert_eq!((code, &why["job"]), (409, &json!("scan")), "{why}");
+    assert_eq!(tune(json!({ "listen": 98_000_000, "freq": 98_000_000, "take": "page" })).0, 200);
+    job_is(&s.base, "a", "paused");
+    assert_eq!(tune(json!({ "give": true })).0, 200);
+    job_is(&s.base, "a", "running");
+
+    // the four questions, of the range it scans; and a radio that scans nothing says so
+    let ask = |q: &str| get(&format!("{}/api/{q}", s.base));
+    until("it found a station", || ask("emissions?bridge=a&limit=1").1["emissions"].as_array().is_some_and(|e| !e.is_empty()));
+    let (code, map) = ask("survey?bridge=a&points=8");
+    assert_eq!((code, &map["from_mhz"], &map["to_mhz"]), (200, &json!(94.0), &json!(102.0)));
+    assert_eq!((ask("changes?bridge=a").0, ask("explain?bridge=a&mhz=98").0, ask("explain?bridge=a").0), (200, 200, 400));
+    let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "survey", "arguments": { "seconds": 0 } } })).1.to_string();
+    assert!(told.contains("94") && told.contains("102"), "an agent asks the same memory: {told}");
+    let revision = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision, "job": null })).0, 200);
+    let (code, why) = ask("survey?bridge=a");
+    assert_eq!((code, why["error"].as_str()), (404, Some("the radio Attic has no job that scans")));
 }

@@ -181,9 +181,9 @@ impl Supervisor {
         }
         for radio in radios {
             let owner = owners.entry(radio.id.clone()).or_insert_with(|| self.owner(radio));
-            // a tuning kept for the next start leaves the running radio as it is
+            // a tuning kept for the next start, and a job, leave the running radio as it is
             *lock(&owner.start) = radio.start.clone();
-            let alike = Radio { start: owner.radio.start.clone(), revision: owner.radio.revision, ..radio.clone() };
+            let alike = Radio { start: owner.radio.start.clone(), revision: owner.radio.revision, job: owner.radio.job.clone(), lost: owner.radio.lost.clone(), ..radio.clone() };
             if owner.radio != alike {
                 owner.radio = radio.clone();
                 let _ = owner.tell.send(Order::Be(Box::new(radio.clone())));
@@ -256,7 +256,7 @@ impl Drop for Running {
 /// Why an owner stopped with a worker.
 enum Left {
     /// A new order; it is the radio to be, or None to end.
-    Told(Option<Radio>),
+    Told(Option<Box<Radio>>),
     Broke(String),
 }
 
@@ -302,7 +302,7 @@ impl Life {
                 }
             };
             let next = match left {
-                Left::Told(next) => Some(next),
+                Left::Told(next) => Some(next.map(|radio| *radio)),
                 Left::Broke(why) => {
                     if began.elapsed() > self.times.pause.1 {
                         pause = self.times.pause.0; // it had run well
@@ -370,7 +370,7 @@ impl Life {
                 Err(RecvTimeoutError::Timeout) => {}
             }
             if let Some(told) = self.told(Some(Duration::ZERO)) {
-                return Left::Told(told);
+                return Left::Told(told.map(Box::new));
             }
         };
         let way = Way { base: format!("http://127.0.0.1:{port}"), secret };
@@ -415,7 +415,7 @@ impl Life {
                 }
             }
             if let Some(told) = self.told(Some(self.times.look)) {
-                return Left::Told(told);
+                return Left::Told(told.map(Box::new));
             }
         }
     }

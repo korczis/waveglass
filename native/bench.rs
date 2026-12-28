@@ -7,7 +7,7 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
 use spectrum_core::block::{Block, Format};
 use waveglass_dsp::devices::{protocol, Devices};
-use waveglass_dsp::{carrier, rds_code, sim::Sim};
+use waveglass_dsp::{rds_code, sim::Sim};
 
 const RATE: u32 = 2_000_000;
 const CENTRE: f64 = 434_000_000.0;
@@ -65,11 +65,6 @@ fn main() {
     let sum = (0..1_000_000u32).fold(0, |s, d| s ^ rds_code::block(d as u16, rds_code::OFFSETS[(d % 4) as usize]));
     let ns = t.elapsed().as_secs_f64() * 1e3;
     figure("native/rds_code.rs: a block", ns, "ns", ns < 200.0 && sum < 1 << 26);
-    // asked of every block and of every frame
-    let t = Instant::now();
-    let read = (0..100_000i64).filter(|k| carrier::reads(&records[(k % records.len() as i64) as usize], 2_400_000, 1_090_000_000 + k)).count();
-    let ns = t.elapsed().as_secs_f64() * 1e4;
-    figure("native/carrier.rs: one record asked", ns, "ns", ns < 5_000.0 && read > 0);
     // the half minute a radio keeps, saved and heard again
     let mut ring = spectrum_core::ring::Ring::new(48_000_000);
     let bytes: std::sync::Arc<[u8]> = (0..32_000u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 27) as u8).collect::<Vec<_>>().into();

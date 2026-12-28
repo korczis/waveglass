@@ -296,6 +296,13 @@ fn a_radio_that_answers_badly_is_named_never_believed() {
     let broken = Fake::new(false, |_| (200, b"data: {\"error\": \"the device is gone\"}\n\n".into()));
     assert_eq!(Api::new(&broken.url, "", "").watch(1.0, |_| ()), Err("the device is gone".into()));
     assert!(Api::new("http://127.0.0.1:9", "", "").audio(0.5).unwrap_err().starts_with("the radio does not answer"));
+    // a question the radio's scan answers is not worked out here; one with odd words is refused here and never sent
+    let radio = Fake::new(false, |_| ok(json!({ "emissions": [] })));
+    let ask = |v: Value| Api::new(&radio.url, "", "").ask("emissions", v.as_object().unwrap());
+    assert_eq!(ask(json!({ "state": "gone", "limit": 2 })), Ok(json!({ "emissions": [] })));
+    assert!(radio.last().starts_with("GET /api/emissions?state=gone&limit=2 "), "{}", radio.last());
+    assert!(ask(json!({ "state": "gone&limit=9" })).unwrap_err().contains("state"));
+    assert_eq!(radio.got.lock().unwrap().len(), 1);
     // audio that breaks off is described as far as it came: here not far enough
     let radio = Fake::new(true, |path| if path == "/api/audio" { (200, vec![0; 401]) } else { ok(json!({ "listen": 1 })) });
     assert_eq!(Api::new(&radio.url, "", "").audio(0.5).unwrap().len(), 100);

@@ -1,7 +1,7 @@
 // The selector against the application's own DOM. test/radios.cjs covers layout
 // and the real browser's focus and device lifecycle.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
@@ -135,4 +135,11 @@ test('keyboard, backdrop, focus, resizing and the ways to one more', () => {
     assert.ok(!menu.isOpen());
   }
   assert.equal(closed, 6, 'each way out of the selector tells the page to drop what it was asking for');
+});
+
+test('the README says how a radio gets a job, and links an example of each kind', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const section = /^\*\*Give a radio a job\.\*\*[\s\S]*?(?=^#|^\*\*[A-Z])/m.exec(readme);
+  assert.ok(section, 'a merge that takes one side of the README whole loses it');
+  for (const file of readdirSync(new URL('../examples/jobs/', import.meta.url))) assert.ok(section[0].includes(`(examples/jobs/${file})`), file);
 });

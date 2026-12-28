@@ -1,0 +1,95 @@
+{
+ "about": "What the server says of a radio's job, one example a state: `job` of a radio in GET /api/bridges, and of GET /api/status. The job's record comes first (kind, tuning, and on: false when it was stopped), then its state and since, when that state began; code (one of a closed list) and why (its sentence) come together or not at all, last when a frame came: hz are the edges of its row, at most 64 values, each the strongest of its bins. This radio is an invented one with four bins. native/server/tests/jobs.rs compares it with what the server answers. decode has the same states; its running one is under decode, with last as that kind has it (devices and readings within its bound, and the newest reading or null when it heard none), and readings is the whole answer of GET /api/readings for it. scan has a running one of its own: how far it is, how much of its range it has seen (seen, of 1), how many signals it found and the strongest three. paused says in held who took the radio over and until when at most. A page shows a state it does not know by its name.",
+ "states": {
+  "off": {
+   "kind": "watch",
+   "tuning": { "freq": 433920000, "rate": 2000000 },
+   "on": false,
+   "state": "off",
+   "since": 1766700000.25,
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+  },
+  "starting": {
+   "kind": "watch",
+   "tuning": { "freq": 433920000, "rate": 2000000 },
+   "state": "starting",
+   "since": 1766700000.25,
+   "code": "in-use",
+   "why": "somebody uses the radio: it starts when they have left"
+  },
+  "running": {
+   "kind": "watch",
+   "tuning": { "freq": 433920000, "rate": 2000000 },
+   "state": "running",
+   "since": 1766700000.25,
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+  },
+  "paused": {
+   "kind": "watch",
+   "tuning": { "freq": 433920000, "rate": 2000000 },
+   "state": "paused",
+   "since": 1766700000.25,
+   "code": "taken",
+   "why": "somebody took the radio over: the job goes on when they give it back, or when they are gone",
+   "held": { "by": "page", "until": 1766703600.25 },
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+  },
+  "elsewhere": {
+   "kind": "watch",
+   "tuning": { "freq": 433920000, "rate": 2000000 },
+   "state": "elsewhere",
+   "since": 1766700000.25,
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+  },
+  "failed": {
+   "kind": "watch",
+   "tuning": { "freq": 433920000, "rate": 2000000 },
+   "state": "failed",
+   "since": 1766700000.25,
+   "code": "device",
+   "why": "no device found"
+  }
+ },
+ "scan": {
+  "running": {
+   "kind": "scan",
+   "tuning": { "rate": 2000000 },
+   "from": 100000000,
+   "to": 106000000,
+   "look_ms": 1000,
+   "state": "running",
+   "since": 1766700000.25,
+   "last": {
+    "at": 1766700004.0, "hz": [100000000, 106000000], "passes": 0, "window": 3, "windows": 9, "pass_s": 18.0, "on_mhz": 104.0, "seen": 0.527, "found": 1,
+    "strongest": [{ "id": 1, "mhz": 101.3, "name": "Test FM", "state": "active", "db": -50.0, "best_snr_db": 40.0, "heard": 2, "looks": 2, "first_ago_s": 4.0, "last_ago_s": 3.0, "band": "FM broadcast" }]
+   }
+  }
+ },
+ "decode": {
+  "running": {
+   "kind": "decode",
+   "tuning": { "freq": 434000000, "rate": 2000000 },
+   "keep": { "readings": 3, "age_s": 3600 },
+   "state": "running",
+   "since": 1766700000.25,
+   "last": {
+    "at": 1766700000.5, "devices": 2, "readings": 3,
+    "newest": { "at": 1766699998.5, "device": 1, "protocol": "nexus-th", "values": { "battery_ok": true, "channel": 2, "humidity": 40, "temperature": 21.5 } }
+   }
+  },
+  "readings": {
+   "schema": "waveglass-readings/1",
+   "keep": { "readings": 3, "age_s": 3600 },
+   "devices": [
+    { "device": 1, "protocol": "nexus-th", "values": { "battery_ok": true, "channel": 2, "humidity": 40, "temperature": 21.5 }, "hz": 433920000, "level_db": -35.2, "snr_db": 14.1, "first": 1766699938.5, "last": 1766699999.5, "readings": 2 },
+    { "device": 2, "protocol": "ev1527", "values": { "button": 8 }, "hz": 433820000, "level_db": -30.1, "snr_db": null, "first": 1766699968.5, "last": 1766699968.5, "readings": 1 }
+   ],
+   "readings": [
+    { "at": 1766699998.5, "device": 1, "values": { "battery_ok": true, "channel": 2, "humidity": 40, "temperature": 21.5 } },
+    { "at": 1766699968.5, "device": 2, "values": { "button": 8 } },
+    { "at": 1766699938.5, "device": 1, "values": { "battery_ok": true, "channel": 2, "humidity": 41, "temperature": 21.4 } }
+   ],
+   "more": 0
+  }
+ }
+}

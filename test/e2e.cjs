@@ -1474,12 +1474,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'modulations', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'readings', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'modulations', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
+    if (simulated) {
+      // the demo's radio says so itself, a server's with a 404, which Chrome logs: this one is asked for
+      assert.match((await call('readings')).value, MODE === 'demo' ? /^this radio has no job/ : /^the radio ci has no job that keeps readings$/);
+      for (let i = 0; MODE === 'sim' && !consoleErrors.some((m) => /status of 404/.test(m)) && i < 50; i += 1) await page.waitForTimeout(100);
+      if (MODE === 'sim') consoleErrors.splice(consoleErrors.findIndex((m) => /status of 404/.test(m)), 1);
+    }
     const { value: air } = await call('module', { mhz: 121.5 });
     assert.deepEqual([air.module.id, air.module.mode, air.by, air.name], ['airband', 'am', 'channel', 'Emergency']);
     assert.deepEqual((await call('presets')).value, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'bands.json'), 'utf8')).bands.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })));
@@ -3721,7 +3727,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
         };
       });
       await page.waitForFunction((n) => { const d = window.__sdr.last.devices; return d.gaps === 1 && d.missing_s > 0 && d.devices[0].readings > n; }, readings, { timeout: 30000 });
-      assert.match(await sum.textContent(), /samples lost 1 times: a transmission cut there counts as two$/);
+      // the panel is painted after the frame that says it: on a slow computer the text of the frame before still stood
+      const lost = /samples lost 1 times: a transmission cut there counts as two$/;
+      await page.waitForFunction((re) => new RegExp(re).test(document.querySelector('#panel-devices > p:last-of-type').textContent), lost.source, { timeout: 10000 }).catch(() => {});
+      assert.match(await sum.textContent(), lost);
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });

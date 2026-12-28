@@ -106,6 +106,15 @@ pub fn enough(sdp: &str, stun: bool, relay: bool, past: Duration, times: &Times)
     (!stun || has(" typ srflx") || past >= times.stun) && (!relay || has(" typ relay") || past >= times.gather)
 }
 
+/// A tuning as this door passes it on: whoever takes the radio over through it is somebody far away.
+fn by_remote(update: &Value) -> Value {
+    let mut update = update.clone();
+    if update.get("take").is_some_and(|t| *t != json!(false)) {
+        update["take"] = json!("remote");
+    }
+    update
+}
+
 /// What identifies one end of a connection: the hashes of its certificate.
 fn fingerprints(sdp: &str) -> String {
     let mut all: Vec<_> = sdp.lines().filter(|l| shows(l, "a=fingerprint:")).map(str::trim).collect();
@@ -288,7 +297,7 @@ impl Host {
             keys.iter().filter_map(|k| Some(((*k).to_owned(), of.get(k)?.clone()))).collect()
         }
         let said = self.bridge.status()?;
-        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits"]);
+        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits", "job"]);
         if let Some(limits) = out.get_mut("limits").and_then(Value::as_object_mut) {
             limits.remove("iq_rate");
         }
@@ -314,10 +323,12 @@ impl Host {
             // what runs, or what a request would come to: nothing changes, so anybody may ask
             Some("plan") if ask["update"].is_object() => self.bridge.plan(&ask["update"]),
             Some("plan") => self.bridge.read("/api/plan"),
+            // the newest only: the answer is one message
+            Some("readings") => self.bridge.read("/api/readings?limit=100"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
-            Some("tune") => self.bridge.tune(&self.allowed(&ask["update"])?, &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
-            _ => Err(Refused::new(400, "ask for hello, status, tuning, plan or tune")),
+            Some("tune") => self.bridge.tune(&by_remote(&self.allowed(&ask["update"])?), &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
+            _ => Err(Refused::new(400, "ask for hello, status, tuning, plan, readings or tune")),
         }
     }
 

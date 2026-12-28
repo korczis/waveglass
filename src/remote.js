@@ -176,6 +176,7 @@
       status: async () => ({ ...await now.ask('status'), tune_needs_token: false }),
       tune: (update) => now.ask('tune', { update }),
       plan: (update) => now.ask('plan', update ? { update } : {}),
+      readings: () => now.ask('readings'),
       connect: (onFrame, onLost) => listen({ kind: 'frames', onItem: (text) => onFrame(JSON.parse(text)), onState: onLost }),
       audioSource: () => (push, signal) => new Promise((done) => {
         const stop = listen({ kind: 'audio', onItem: (buf) => push(window.WaveglassAudio.int16ToFloat(new Uint8Array(buf), null, 2).samples) });
