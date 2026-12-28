@@ -10,8 +10,10 @@ left, the server lets the device go. A radio with a job is read by the server it
 page open. One can stand on [433 MHz](band:433-mhz-ism) while you listen to
 [FM broadcast](band:fm-broadcast) on the other.
 
-There are three kinds of job:
+There are four kinds of job:
 
+- **listen**: the radio stays on one station with its receiver and its settings, so whoever opens it hears that station at
+  once. The server says how strong the station is and what it calls itself.
 - **watch**: the radio stands on a band. The server keeps one small result of it: when it last received, the noise
   floor, the strongest signal, and the last frame as a coarse row of at most {{job_row}} levels.
 - **decode**: the radio stands on a band and the server keeps what the devices there said, by the
@@ -21,9 +23,16 @@ There are three kinds of job:
 
 ## Give a radio its job
 
+In the page, open [the radios of this server](feature:many-radios) and press **Job** on a radio's card, or open the radio
+and choose **Its job** beside its band. Both need the admin key. Choose what the radio does, and the form shows the fields
+of that kind and of that radio, and no others: another driver or another receiver brings its own. **Save and start**
+begins at once, **Stop** lets the radio go, and **Nothing of its own** takes the job away. When the server refuses a
+value, it says why under that field. No switch that puts a voltage on the antenna is in the form.
+
 A job is a few lines of data in the radio's record: its kind, its tuning and what its kind takes beside them. The
 one below is [a file of the repository](file:examples/jobs/decode-433-mhz.json), and there is
-[one that only watches](file:examples/jobs/watch-433-mhz.json), and
+[one that only watches](file:examples/jobs/watch-433-mhz.json),
+[one that listens](file:examples/jobs/listen-fm.json), and
 [one that scans the FM band](file:examples/jobs/scan-fm.json):
 
 ```sh
@@ -38,9 +47,16 @@ waveglass radio job garden stop         # and start, remove
 `garden` is the id of a radio [the server has](feature:many-radios). Over HTTP a job is set by
 [changing the radio](operation:patch-api-radios-id), with the same key. Everybody who sees the radio
 sees its job, in [the list of radios](operation:get-api-bridges) and in
-[the radio's status](operation:get-api-status); an agent asks the tool [`bridges`](tool:bridges). The page shows
-a scan; what the other two kinds found it does not show yet. It asks before it takes a radio from its job, and says
-who has it.
+[the radio's status](operation:get-api-status); an agent asks the tool [`bridges`](tool:bridges), or
+[`jobs`](tool:jobs) for those radios alone and for [the kinds and what each takes](operation:get-api-jobs). An agent reads
+jobs and sets none. The page asks before it takes a radio from its job, and says who has it.
+
+## What a listening job holds
+
+Its station is the job's, and not only its band. Whoever chooses another frequency or another receiver there is asked
+whether to **take over**, also inside the band; the gain and the volume stay free. After a take-over the radio is on its
+station again. The page starts the sound when you press **Listen** on the card, never by itself, and one radio sounds at a
+time. Left alone, the middle of the band is put beside the station, because the radio's own spike stands in the middle.
 
 <!-- spec:job -->
 
@@ -56,7 +72,8 @@ Tune **beside** the frequency of the devices, as the example does with 434 MHz f
 middle of a band stands the radio's own spike, and a device that sends there is not heard.
 
 The list of radios carries a short form: how many devices, how many readings, and the newest one. All of them are one
-[request](operation:get-api-readings) away, and an agent asks the tool [`readings`](tool:readings).
+[request](operation:get-api-readings) away, and an agent asks the tool [`readings`](tool:readings). In the page
+they stand under **Its job**, the newest first, each with its time and with a link to the page of its device.
 
 **A restart of the server forgets the readings**: they are kept in memory only. So does another job, and a changed
 `keep` or `protocols` makes it another one. A job that is stopped, or whose radio was tuned elsewhere, keeps what it
@@ -109,7 +126,7 @@ A job that is saved takes the radio from nobody: it starts when nobody has read 
 **start** does not wait, and tunes the radio at once.
 
 A radio at work stays on its band. Whoever may tune can listen to any channel **inside** that band and set the gain,
-and the job goes on. A tuning that would leave the band is refused with the job's name, and the page asks whether to
+and the job goes on; only a job that listens keeps its channel too. A tuning that would leave the band is refused with the job's name, and the page asks whether to
 **take over**. So is one that puts a voltage on the antenna, even with the admin key: a job keeps the device open with
 nobody there, and the voltage would stay on. Then the job is paused and everybody sees by whom.
 
@@ -133,8 +150,9 @@ remove`, or restore the file `radios.json.before` if it has none.
 ## What a job never does
 
 It never puts a voltage on an antenna, and it never transmits: a tuning that names either is refused when it is
-saved, and once more before it runs. That no antenna gets a voltage, and that a stopped job never holds a radio,
-is [proven in Lean](file:proofs/Waveglass/Jobs.lean), and so is
+saved, and once more before it runs. That no antenna gets a voltage, that a stopped job never holds a radio, and
+that what passes without a take-over leaves a listening radio on its station,
+is [proven in Lean](file:proofs/Waveglass/Jobs.lean), as it is that [the form offers no such switch](file:proofs/Waveglass/JobForm.lean), and so is
 [the bound of what it keeps](file:proofs/Waveglass/Readings.lean),
 and that [a scan never leaves its range](file:proofs/Waveglass/Scan.lean); the server's tests replay the proofs' own cases.
 

@@ -64,7 +64,7 @@ fn read(raw: &[u8]) -> Result<Radios, String> {
     let mut lost = Vec::new();
     for (i, r) in all["radios"].as_array_mut().into_iter().flatten().enumerate() {
         let Some(job) = r.get("job").filter(|j| !j.is_null()) else { continue };
-        let holds = serde_json::from_value::<Job>(job.clone()).map_err(|e| format!("its job is not readable: {e}")).and_then(|j| j.check());
+        let holds = serde_json::from_value::<Job>(job.clone()).map_err(|e| format!("its job is not readable: {e}")).and_then(|j| j.check().map_err(|no| no.why));
         if let Err(why) = holds {
             lost.push((i, Lost { raw: r["job"].take(), why }));
         }
@@ -108,6 +108,8 @@ pub enum Refused {
     /// Somebody changed the radios since: the revision in force.
     Stale(u64),
     Invalid(String),
+    /// A job that is not taken: the field that is wrong, by its place in the job, and why.
+    Field(String, String),
     Unknown(String),
     /// The file cannot be read or written.
     Storage(String),
@@ -118,7 +120,7 @@ impl std::fmt::Display for Refused {
         match self {
             Self::Stale(now) => write!(f, "this changed since: revision {now} is in force"),
             Self::Unknown(id) => write!(f, "no radio {id} is configured"),
-            Self::Invalid(why) | Self::Storage(why) => f.write_str(why),
+            Self::Invalid(why) | Self::Field(_, why) | Self::Storage(why) => f.write_str(why),
         }
     }
 }

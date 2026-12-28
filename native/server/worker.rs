@@ -58,6 +58,12 @@ pub fn said(command: &[String], most: Duration) -> String {
     out.trim().to_owned()
 }
 
+/// The receiver a radio of this record would have after it began a job of this tuning, or why it would not begin it.
+/// It opens no device: the server asks before it saves a job.
+pub fn begins(record: &Value, start: &Value, job: &Value, all: &Registry) -> Result<String, Wrong> {
+    Ok(Record::read(record)?.begins(start, job, all)?.choice.profile)
+}
+
 /// The machine around the radio, for the station card.
 pub struct Host {
     pub revision: String,

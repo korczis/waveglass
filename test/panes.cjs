@@ -16,6 +16,58 @@ exports.tuneForm = async (page, fill) => {
   }
   await page.click('#tune-form button[type="submit"]');
 };
+/**
+ * Fills every field of a radio's job form as a reader does, by the keyboard and the mouse, each with a value that is
+ * not its default, and returns the job that this is. The fields are the form's own descriptors (src/job-model.js).
+ *   prefix, kind      the form's ids begin with it; what the radio is to do
+ *   record            the driver's record, as GET /api/radios has it
+ *   mhz(place)        where in the spectrum, for a field that asks: 'tuning.freq', 'from', …
+ *   chosen            for the fields that take one of many or many: { place: value }
+ */
+exports.fillJob = async (page, { prefix, kind, record, mhz, chosen = {} }) => {
+  await page.selectOption(`#${prefix}-kind`, kind);
+  const fields = await page.evaluate(([id, driver]) => {
+    const held = (of) => JSON.parse(document.getElementById(of).textContent);
+    const spec = held('jobs-data');
+    return window.WaveglassJobModel.fields(spec.kinds.find((k) => k.id === id), { spec, record: driver,
+      profiles: held('profiles-spec').profiles, protocols: held('protocols-data').protocols.map((p) => ({ id: p.id, title: p.id })) });
+  }, [kind, record]);
+  const more = page.locator(`#${prefix}-advanced`);
+  if (await more.count() && !(await more.evaluate((e) => e.open))) await more.locator('summary').click();
+  const job = { kind };
+  for (const d of fields) {
+    const id = `#${prefix}-${d.key}`;
+    const box = page.locator(`fieldset:has(${id})`);
+    if (!(await box.isVisible())) { // it is another receiver's
+      if (!d.needs) throw new Error(`${id} does not stand in the form`);
+      continue;
+    }
+    let value = chosen[d.at];
+    if (d.kind === 'range') {
+      value = d.default === d.max ? d.max - d.step : d.max;
+      await page.press(id, 'Home');
+      if (Number(await page.inputValue(`${id}-number`)) !== d.min) throw new Error(`${id} does not move its number`);
+      await page.fill(`${id}-number`, String(value));
+      await page.press(`${id}-number`, 'Tab');
+      if (Number(await page.inputValue(id)) !== value) throw new Error(`${id} does not follow its number`);
+    } else if (d.kind === 'number') {
+      value = d.of === 'freq' ? mhz(d.at) * d.scale : d.max;
+      await page.fill(id, String(value / (d.scale || 1)));
+    } else if (d.kind === 'choice') {
+      value = value || d.options.map((o) => o.value).filter((v) => v !== d.default).pop();
+      await page.selectOption(id, String(value));
+    } else if (d.kind === 'switch') {
+      value = !d.default;
+      if (await page.isChecked(id) !== value) await box.locator('label').click();
+    } else if (d.kind === 'many') {
+      for (const o of d.options) await box.locator(`[value="${o.value}"]`).setChecked(value.includes(o.value));
+    } else throw new Error(`${id}: nobody fills a ${d.kind} here`);
+    const way = d.at.split('.');
+    const last = way.pop();
+    way.reduce((into, k) => (into[k] = into[k] || {}), job)[last] = value;
+  }
+  return job;
+};
 /** A click on a link arrives where the link says, in a tab of its own or in this one; that page itself is tested elsewhere. */
 exports.arrives = async (page, link) => {
   const want = await link.evaluate((a) => a.href);

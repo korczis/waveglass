@@ -5,9 +5,9 @@
   const sorted = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
   const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
   /** What an operator sets of a radio; the server leaves out what is empty. */
-  const own = ({ id, name, driver, device = {}, enabled = false, start = {} }) => ({ id, name, driver, device, enabled, start });
+  const own = ({ id, name, driver, device = {}, enabled = false, start = {}, job }) => ({ id, name, driver, device, enabled, start, ...(job && { job }) });
   /** Which of it differs. */
-  const changed = (a, b) => ['name', 'driver', 'device', 'start', 'enabled'].filter((k) => !same(own(a)[k], own(b)[k]));
+  const changed = (a, b) => ['name', 'driver', 'device', 'start', 'enabled', 'job'].filter((k) => !same(own(a)[k], own(b)[k]));
 
   /** An id nobody of `taken` has, from a name. */
   function idOf(name, taken) {
@@ -16,10 +16,11 @@
   }
 
   /** What becomes of a draft made from `base` when `now` is in force: 'keep' it, 'renew' the form, or
-   *  a 'clash' the operator settles. */
+   *  a 'clash' the operator settles. A job has a form of its own, so another job alone keeps the draft. */
   function standing(draft, base, now) {
-    if (base.revision === now.revision) return 'keep';
-    return draft && changed(draft, base).length && changed(base, now).length ? 'clash' : 'renew';
+    const news = changed(base, now);
+    if (base.revision === now.revision || (draft && String(news) === 'job')) return 'keep';
+    return draft && changed(draft, base).length && news.length ? 'clash' : 'renew';
   }
 
   /** What an import of `next` does to the radios `was`, one line a radio: { what, radio, old, fields }. */
