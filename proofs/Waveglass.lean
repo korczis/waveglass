@@ -3,6 +3,7 @@ import Waveglass.Evidence
 import Waveglass.Plan
 import Waveglass.Block
 import Waveglass.Pace
+import Waveglass.KeepUp
 import Waveglass.Patience
 import Waveglass.Budget
 import Waveglass.Asking
