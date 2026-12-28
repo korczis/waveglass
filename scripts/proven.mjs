@@ -15,9 +15,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
-const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
+const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring', 'server-even'],
   'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'],
-  'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps'] };
+  'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps', 'leaves', 'setting'] };
 // what the page and the server both decide: held to in both
 const BOTH = ['module'];
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
@@ -59,7 +59,7 @@ export function twice(text) {
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
-  gear, params,
+  gear, params, evenRow, jobs,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -124,6 +124,9 @@ export async function differs(lines, {
       said = [...[0, 1, 2].map((n) => at(gear.find(s, n))), s.current ?? '-'].join(' '); proven = c[1];
     } else if (kind === 'stay') {
       said = steady.stay(c[0]); proven = c[1];
+    } else if (kind === 'even') {
+      const [d, tol, raster, xs, among, row] = c;
+      said = evenRow.isRow(d, tol, [raster], xs, among); proven = row;
     } else if (kind === 'still') {
       const [d, was, now, counts] = c;
       said = order.hold(d, was, now); proven = counts;
@@ -159,6 +162,16 @@ export async function differs(lines, {
       const blocks = ends.map(([from, to]) => ({ from, to }));
       const found = plan.ask({ blocks, places: [], channels: [] }, x);
       said = [found && blocks.indexOf(found.block)]; proven = [i];
+    } else if (kind === 'offered') {
+      said = [jobs.offered(c[0].map((powers) => ({ powers_antenna: powers }))).map((s) => s.powers_antenna)]; proven = [c[1]];
+    } else if (kind === 'setting') {
+      const [named, job, saved, own, answer] = c;
+      const width = (v) => (v === null ? {} : { parameters: { width: v } });
+      said = [jobs.values([{ key: 'w', at: 'tuning.parameters.width', default: own }], { job: { tuning: { ...(named && { profile: 'nfm' }), ...width(job) } }, start: { profile: 'nfm', ...width(saved) } }).w]; proven = [answer];
+    } else if (kind === 'form') {
+      const [scale, held, places] = c;
+      const text = params.written({ scale }, held);
+      said = [Math.round(Number(text) * 1e9), params.typed({ scale }, text)]; proven = [places, held];
     } else if (kind === 'hold') {
       said = air.hold(c[0]); proven = c[1];
     } else if (kind === 'retry') {
@@ -229,8 +242,10 @@ async function main() {
     await import('../src/flipper/view.js');
     await import('../src/gear/state.js');
     await import('../src/gear/params.js');
+    await import('../src/job-model.js');
     await import('../src/order.js');
     await import('../src/steady.js');
+    await import('../src/even-row.js');
     await import('../src/setup-model.js');
     await import('../src/bands.js');
     await import('../src/band-list.js');
@@ -244,8 +259,8 @@ async function main() {
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
-      gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, modules: globalThis.WaveglassModules,
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
+      gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
       carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
       stations: globalThis.WaveglassStations }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);

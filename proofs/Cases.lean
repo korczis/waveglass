@@ -104,6 +104,15 @@ def main : IO Unit := do
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
   for n in List.range 10 do
     IO.println s!"[\"stay\",{n},{Steady.stay 15000 n}]"
+  for (d, tol, r, xs) in [((960 : Int), (30 : Int), (125 : Int), ([0, 960, 1920, 2880, 3840] : List Int)), (960, 30, 125, [0, 960, 1920, 2880]),
+      (960, 30, 125, [0, 975, 1900, 2890, 4810]), (960, 30, 125, [0, 960, 1920, 2880, 5760]), (1000, 30, 125, [0, 1000, 2000, 3000, 4000]),
+      (960, 30, 480, [7, 967, 1927, 2887, 3847]), (1000, 30, 125, [31, 1031, 2031, 3031, 4031, 5031]),
+      (500, 30, 1250, (List.range 6).map (fun (k : Nat) => 500 * (k : Int))), (500, 30, 1250, (List.range 7).map (fun (k : Nat) => 500 * (k : Int))),
+      (500, 30, 1250, (List.range 11).map (fun (k : Nat) => 500 * (k : Int))), (500, 30, 1250, (List.range 12).map (fun (k : Nat) => 500 * (k : Int))),
+      (960, 30, 1250, (List.range 11).map (fun (k : Nat) => 960 * (k : Int)))] do
+    for who in ["even", "server-even"] do
+      for among in [xs.length, 6, 7, 12, 13, 42] do
+        IO.println s!"[\"{who}\",{d},{tol},{r},{xs},{among},{EvenRow.isRow d tol xs.head! xs.getLast! [r] xs among}]"
   for was in [(0 : Int), 7, 30] do
     for k in List.range 13 do
       let now := was + (k : Int) - 6
@@ -144,6 +153,10 @@ def main : IO Unit := do
   for freq in ([none, some 100, some 101] : List (Option Int)) do
     for rate in ([none, some 20, some 21] : List (Option Int)) do
       IO.println s!"[\"moves\",{show_ freq},{show_ rate},{Jobs.moves freq rate (some (100, 20))},{Jobs.moves freq rate none},{Jobs.takes freq rate (some 105) (some (100, 20)) true},{Jobs.takes freq rate (some 0) (some (100, 20)) true}]"
+  -- a tuning beside a job that listens at 105 with the receiver 1
+  for listen in ([none, some 105, some 106] : List (Option Int)) do
+    for receiver in ([none, some 1, some 2] : List (Option Int)) do
+      IO.println s!"[\"leaves\",{show_ listen},{show_ receiver},{Jobs.leaves listen receiver (105, 1)}]"
   -- a tuning against the switches of a record: said off, on, something else, or not at all
   for marked in [false, true] do
     for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do
@@ -154,6 +167,11 @@ def main : IO Unit := do
       for said in ([.unsaid, .off, .on] : List Jobs.Said) do
         let on := (Jobs.begins [(⟨marked, said⟩, start)]).any (·.2)
         IO.println s!"[\"begins\",{marked},{start},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]},{on}]"
+  -- the width a job's receiver begins with, 12000 by itself: named or not, what the job says, what the radio is saved with
+  for named in [false, true] do
+    for job in ([none, some 6000] : List (Option Int)) do
+      for saved in ([none, some 8000] : List (Option Int)) do
+        IO.println s!"[\"setting\",{named},{show_ job},{show_ saved},12000,{Jobs.setting named job saved 12000}]"
   for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
     let best := match Jobs.strongest db with | some x => toString x | none => "null"
     IO.println s!"[\"strongest\",{db},{best}]"
@@ -233,6 +251,12 @@ def main : IO Unit := do
     for k in List.range 60 do
       let v := lo - 20 + (k : Int) * 7
       IO.println s!"[\"snap\",{lo},{lo + width},{step},{v},{Params.snap lo width step v}]"
+  -- the form of a job: the switches it offers, and a number written in a unit of its own and read again
+  for l in ([[], [true], [false], [true, false], [false, true, false], [true, true]] : List (List Bool)) do
+    IO.println s!"[\"offered\",{l},{JobForm.offered l}]"
+  for scale in [1, 3600, 1000000] do
+    for v in [0, 1, 7, 1000, 86400, 99100000, 433920000, 1090000001, 5999999999] do
+      IO.println s!"[\"form\",{scale},{v},{JobForm.written scale v}]"
   -- settings that need others: the place of the needed one, and whether it holds a value that is needed
   for seed in List.range 200 do
     let mut x := seed * 6151 + 1

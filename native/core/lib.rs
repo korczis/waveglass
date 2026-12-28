@@ -7,7 +7,9 @@
 #![deny(missing_docs)]
 
 pub mod block;
+pub mod even_row;
 pub mod follow;
+pub mod interference;
 pub mod ledger;
 pub mod pace;
 pub mod plan;

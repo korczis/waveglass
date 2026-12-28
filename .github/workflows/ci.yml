@@ -43,6 +43,8 @@ jobs:
         run: scripts/rust-coverage.sh test/.out/rust
       - name: Weak bursts read, noise not, and what it costs (native/bench.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench devices -- --check
+      - name: What each part of the protocol decoder costs (native/bench_protocol.rs)
+        run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench protocol -- --check
       - name: Receiver quality on a synthetic stereo broadcast with a strong neighbour, and what it costs (native/bench_receiver.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench receiver -- --check
       - name: What the scanner's core costs (native/core/bench.rs)
@@ -135,6 +137,9 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/one-build.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/protocols.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node scripts/sources.mjs --check
+          NODE_V8_COVERAGE=$NODECOV node test/sources.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/captures.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/waveform.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
           node test/budget.test.mjs
@@ -231,6 +236,11 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/arrived.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/survey.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/found.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/recording.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/device-panel.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/ranking.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/confusion.test.mjs
+          node scripts/confusion.mjs # says that it is skipped: the recordings have no licence and are not here
           NODE_V8_COVERAGE=$NODECOV node test/allocations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/wave.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/knowledge.test.mjs
@@ -301,6 +311,8 @@ jobs:
       - uses: ./.github/actions/servers
       - name: The selector and Flipper example agrees over HTTP and stdio MCP
         run: node examples/flipper.mjs http://127.0.0.1:8075
+      - name: The interference example reads the HTTP stream and the MCP tool
+        run: node examples/interference.mjs http://127.0.0.1:8075
       - name: The module example asks the running server
         run: node examples/module.mjs http://127.0.0.1:8075 121.5 1090 433.92
       - name: The aircraft example lists the simulated ones over HTTP

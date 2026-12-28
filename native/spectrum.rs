@@ -67,6 +67,10 @@ impl Look {
     pub fn floor_at(&self, bin: usize) -> f32 {
         self.curve[bin.min(self.curve.len() - 1)]
     }
+    /// The noise floor under every level of [`Look::db`], dBFS.
+    pub fn under(&self) -> &[f32] {
+        &self.curve
+    }
 }
 
 /// The bin of a carrier at the centre, which algoglyph always passes over: for a radio that leaves

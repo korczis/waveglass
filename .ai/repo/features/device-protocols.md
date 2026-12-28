@@ -9,15 +9,21 @@ summary: A device protocol is one Rhai record of its timing, its frame and what 
 status: stable
 weight: 28
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
-docs: [README.md, protocols/README.md]
+docs: [README.md, protocols/README.md, .ai/repo/adrs/0030-protocols-are-read-while-it-runs.md]
 tags: [decoders, rhai]
 ---
 
 ## What it does
 
-It describes devices that send short bursts at 433.92 MHz: thermometers of the Nexus-TH family, the EV1527 chip of doorbells and door contacts, and the HT12E and HT6P20 chips of remote controls. On a protocol's page you set the values, slow the clock or damage some rows, and the decoder that runs in your browser says what it still reads, or that too few rows agree.
+It describes devices that send short bursts at 433.92 MHz: thermometers, hygrometers, weather masts, rain gauges, a soil probe, the contacts of a house alarm, and the chips of doorbells and remotes. On a protocol's page you set the values, slow the clock or damage some rows, and the decoder that runs in your browser says what it still reads, or that too few rows agree. The page also says whether the record ever met a real device: how it read the recordings other people made of one, or that none was at hand.
 
 In the 433 MHz view the Devices tab lists those the radio hears, each with what it last said, its level and its age. algoglyph's burst receiver finds them anywhere in the span; the same Rust runs in the server and in the page.
+
+Two kinds of device can send the same frame. A check of eight bits or more decides where the frame has one; where nothing decides, the tab names both and shows no value.
+
+A burst no protocol reads is listed under the devices: its frequency, level, pulse and gap lengths, how a bit is likely told, and which protocols it looks like. That is a guess from its shape and never a device.
+
+Each device has a panel made for it: a gauge, a trend, a lamp, a compass or a plain value, as a short script beside its protocol says. A protocol of your own is a folder on the server with those two scripts. The server reads it when the radio starts, without a build, and `waveglass protocol check` says what is wrong with it.
 
 When the computer or the radio loses samples, the list says how many times. A transmission is never put together over a gap: the part before it and the part after it are read each for itself (`native/core/block.rs`). The two halves of an aircraft's position are messages of their own, so they are joined over a gap when they came at most ten seconds apart. While the computer is busy elsewhere, up to a second of samples waits for the receiver: 64 MB at 8 million samples a second, for each radio.
 
@@ -27,18 +33,25 @@ The receiver of aircraft needs 1 MHz of the span on each side of 1090 MHz. The b
 
 The Map tab places the same aircraft on a real map, which you can enlarge; a click on one opens all it said and lights the way it came. An aircraft that says nothing for a minute leaves the list and the map. Where there is none, the tabs say why, with a button where a tune puts it right. The map library is loaded when the tab opens, and the map itself comes from tiles.openfreemap.org.
 
+A recording from a file goes the same way: a Flipper Zero's raw `.sub`, or the samples of HackRF, rtl_433 or URH. Open it in the Devices tab, where it stays in the page, or run `waveglass read`. What a file only claims is shown as a claim.
+
 ## What it does not do
 
-Two devices that send at the same moment less than 75 kHz apart are lost to each other. Above 10 million samples a second devices are not read, and below 2 million no aircraft are. A device's own number, an aircraft's address included, is never shown or given out. The sky and the map are centred on the aircraft and do not know where the radio stands. Without a way to the internet, or in a page a radio serves alone, the Map tab says that it could not load, and the Sky tab shows the same aircraft. It never sends, and it reads no rolling code and no tyre sensor.
+Two devices that send at the same moment less than 75 kHz apart are lost to each other. Above 10 million samples a second devices are not read, and below 2 million no aircraft are. A device's own number, an aircraft's address included, is never shown or given out. It reads no device that keys its frequency instead of its carrier. The sky and the map are centred on the aircraft and do not know where the radio stands. Without a way to the internet, or in a page a radio serves alone, the Map tab says that it could not load, and the Sky tab shows the same aircraft. A protocol of your own is read by a radio of the server; one that the browser drives reads the shipped ones. It never sends, and it reads no rolling code and no tyre sensor.
 
 ## Evidence
 
 - test: every field is read back at both its ends
+- test: a protocol says on its page whether it was ever tried on a real device
+- test: a_burst_nobody_read_is_never_kept_as_a_device_whatever_it_looks_like
 - test: noise is no device
+- test: a Nexus-TH and a Rubicson share a frame
+- test: recordings are read from their samples, counted by protocol, and a false reading is counted too
 - test: the 433 MHz view names the devices it knows
 - test: every protocol's figure sends a frame and reads it back
 - test: the Devices tab lists what the simulated devices said, and never their own number
 - test: the ADS-B view lists the simulated aircraft and draws them on the sky
+- test: a recording from a file is read in this page, from pulses and from samples
 - test: the ADS-B band shows a Map tab
 - test: test/map.test.mjs
 - test: test/carrier.test.mjs
@@ -54,6 +67,12 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: a HackRF on USB hears the devices of the band, read in this page
 - test: a block lost on its way is said, and the devices are heard on
 - test: a_gap_is_said_and_no_transmission_is_put_together_over_it
+- test: test/device-panel.test.mjs
+- test: a_folder_is_a_protocol_and_its_recording_is_read_by_it
+- test: what_does_not_hold_is_left_out_with_its_reason_and_the_others_are_read
+- test: a device of a protocol the page was not built with is drawn by the panel its server gives
+- test: a_burst_nobody_reads_is_shown_by_its_shape_and_a_guess
+- test: test/confusion.test.mjs
 - doc: **Device protocols as records.**
 - explained: Those heard stand in the Devices tab
 - ui: band-devices

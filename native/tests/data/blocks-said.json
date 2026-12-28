@@ -1,13 +1,16 @@
 [
   {
+    "ambiguous": 0,
     "bursts": 3,
     "devices": [
       {
         "device": 1,
         "first": 1000.1,
         "hz": 433920000.0,
+        "integrity": "absent",
         "last": 1001.2,
         "level_db": -3.2,
+        "numbered": true,
         "protocol": "ev1527",
         "readings": 1,
         "snr_db": 35.9,
@@ -26,18 +29,24 @@
     ],
     "gaps": 0,
     "missing_s": 0.0,
+    "partial": 0,
     "read": 1,
-    "schema": "waveglass-devices/1"
+    "schema": "waveglass-devices/1",
+    "unread": [],
+    "unsure": []
   },
   {
+    "ambiguous": 0,
     "bursts": 3,
     "devices": [
       {
         "device": 1,
         "first": 1000.1,
         "hz": 433920000.0,
+        "integrity": "absent",
         "last": 1001.2,
         "level_db": -3.2,
+        "numbered": true,
         "protocol": "ev1527",
         "readings": 1,
         "snr_db": 35.9,
@@ -56,18 +65,24 @@
     ],
     "gaps": 1,
     "missing_s": 0.033,
+    "partial": 0,
     "read": 1,
-    "schema": "waveglass-devices/1"
+    "schema": "waveglass-devices/1",
+    "unread": [],
+    "unsure": []
   },
   {
+    "ambiguous": 0,
     "bursts": 4,
     "devices": [
       {
         "device": 1,
         "first": 1000.1,
         "hz": 433920000.0,
+        "integrity": "absent",
         "last": 1001.2,
         "level_db": -3.2,
+        "numbered": true,
         "protocol": "ev1527",
         "readings": 2,
         "snr_db": 35.9,
@@ -92,18 +107,95 @@
     ],
     "gaps": 1,
     "missing_s": 0.066,
+    "partial": 2,
     "read": 2,
-    "schema": "waveglass-devices/1"
+    "schema": "waveglass-devices/1",
+    "unread": [
+      {
+        "at": 1000.8,
+        "burst": 2,
+        "count": 1,
+        "hz": 433920000.0,
+        "keying": "width",
+        "level_db": -3.2,
+        "looks_like": [
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "brennenstuhl-rcs-1000"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "conrad-rsl366"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "ev1527"
+          }
+        ],
+        "off_us": [
+          300.0,
+          900.0
+        ],
+        "on_us": [
+          300.0,
+          900.0
+        ],
+        "pulses": 32,
+        "snr_db": 36.5
+      },
+      {
+        "at": 1000.6,
+        "burst": 1,
+        "count": 1,
+        "hz": 433920000.0,
+        "keying": "width",
+        "level_db": -3.2,
+        "looks_like": [
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "brennenstuhl-rcs-1000"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "conrad-rsl366"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "ev1527"
+          }
+        ],
+        "off_us": [
+          300.0,
+          900.0
+        ],
+        "on_us": [
+          300.0,
+          900.0
+        ],
+        "pulses": 25,
+        "snr_db": 41.1
+      }
+    ],
+    "unsure": []
   },
   {
+    "ambiguous": 0,
     "bursts": 4,
     "devices": [
       {
         "device": 1,
         "first": 1000.1,
         "hz": 433920000.0,
+        "integrity": "absent",
         "last": 1001.2,
         "level_db": -3.2,
+        "numbered": true,
         "protocol": "ev1527",
         "readings": 2,
         "snr_db": 35.9,
@@ -128,18 +220,95 @@
     ],
     "gaps": 1,
     "missing_s": 0.0,
+    "partial": 2,
     "read": 2,
-    "schema": "waveglass-devices/1"
+    "schema": "waveglass-devices/1",
+    "unread": [
+      {
+        "at": 1000.8,
+        "burst": 2,
+        "count": 1,
+        "hz": 433920000.0,
+        "keying": "width",
+        "level_db": -3.2,
+        "looks_like": [
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "brennenstuhl-rcs-1000"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "conrad-rsl366"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "ev1527"
+          }
+        ],
+        "off_us": [
+          300.0,
+          900.0
+        ],
+        "on_us": [
+          300.0,
+          900.0
+        ],
+        "pulses": 32,
+        "snr_db": 36.5
+      },
+      {
+        "at": 1000.6,
+        "burst": 1,
+        "count": 1,
+        "hz": 433920000.0,
+        "keying": "width",
+        "level_db": -3.2,
+        "looks_like": [
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "brennenstuhl-rcs-1000"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "conrad-rsl366"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "ev1527"
+          }
+        ],
+        "off_us": [
+          300.0,
+          900.0
+        ],
+        "on_us": [
+          300.0,
+          900.0
+        ],
+        "pulses": 25,
+        "snr_db": 41.1
+      }
+    ],
+    "unsure": []
   },
   {
+    "ambiguous": 0,
     "bursts": 3,
     "devices": [
       {
         "device": 1,
         "first": 1000.1,
         "hz": 433920000.0,
+        "integrity": "absent",
         "last": 1001.2,
         "level_db": -3.2,
+        "numbered": true,
         "protocol": "ev1527",
         "readings": 1,
         "snr_db": 35.9,
@@ -158,18 +327,24 @@
     ],
     "gaps": 0,
     "missing_s": 0.0,
+    "partial": 0,
     "read": 1,
-    "schema": "waveglass-devices/1"
+    "schema": "waveglass-devices/1",
+    "unread": [],
+    "unsure": []
   },
   {
+    "ambiguous": 0,
     "bursts": 4,
     "devices": [
       {
         "device": 1,
         "first": 1000.1,
         "hz": 434020000.0,
+        "integrity": "absent",
         "last": 1001.2,
         "level_db": -3.2,
+        "numbered": true,
         "protocol": "ev1527",
         "readings": 2,
         "snr_db": 35.9,
@@ -194,7 +369,65 @@
     ],
     "gaps": 0,
     "missing_s": 0.0,
+    "partial": 1,
     "read": 2,
-    "schema": "waveglass-devices/1"
+    "schema": "waveglass-devices/1",
+    "unread": [
+      {
+        "at": 1000.7,
+        "burst": 2,
+        "count": 1,
+        "hz": 434020000.0,
+        "keying": "width",
+        "level_db": -3.2,
+        "looks_like": [
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "brennenstuhl-rcs-1000"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "conrad-rsl366"
+          },
+          {
+            "category": "remote",
+            "fit": 1.0,
+            "protocol": "ev1527"
+          }
+        ],
+        "off_us": [
+          300.0,
+          900.0
+        ],
+        "on_us": [
+          300.0,
+          900.0
+        ],
+        "pulses": 52,
+        "snr_db": 36.2
+      },
+      {
+        "at": 1000.6,
+        "burst": 1,
+        "count": 1,
+        "hz": 433920000.0,
+        "keying": "width",
+        "level_db": -3.2,
+        "looks_like": [],
+        "off_us": [
+          300.0,
+          900.0
+        ],
+        "on_us": [
+          300.0,
+          900.0
+        ],
+        "pulses": 46,
+        "snr_db": 38.8
+      }
+    ],
+    "unsure": []
   }
 ]

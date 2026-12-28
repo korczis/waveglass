@@ -41,12 +41,15 @@ import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/order.js';
 import '../src/steady.js';
+import '../src/even-row.js';
+import '../src/interference.js';
 import '../src/hush.js';
 import '../src/flac.js';
 import '../src/recorder.js';
 import '../src/clip.js';
 import '../src/setup-model.js';
 import '../src/floor.js';
+import '../src/job-model.js';
 import '../src/watch.js';
 import '../src/wave.js';
 
@@ -72,6 +75,16 @@ async function cost(fn, rounds = ROUNDS) {
 let sink = 0;
 const order = globalThis.WaveglassOrder.create();
 const steady = globalThis.WaveglassSteady();
+// a row of sixteen lines and eight more beside it, as they stand after a minute: every fifth look searches
+const LINES = globalThis.WaveglassInterference.create();
+const EVEN = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60, simulated: false, db: new Array(1024).fill(-60) };
+const TEETH = [...Array.from({ length: 16 }, (_, k) => 20 + k * 41), 31, 77, 183, 290, 411, 777, 852, 940];
+for (const i of TEETH) EVEN.db[i] = -45;
+const SORTED = TEETH.map((i) => Math.round(149.8e6 + ((i + 0.5) * 2.4e6) / 1024)).sort((a, b) => a - b);
+let dice = 7;
+const RANDOM = Array.from({ length: 42 }, () => { dice = (Math.imul(dice, 1664525) + 1013904223) >>> 0; return Math.round(26e6 + (dice / 2 ** 32) * 2e6); }).sort((a, b) => a - b);
+const LOOKED = { bands: [], step: 12500, occupied: 12000, named: () => false };
+for (let i = 0; i < 100; i++) LINES.read(EVEN, LOOKED);
 const hush = globalThis.WaveglassHush({ rate: 48000 });
 const SOUND = new Float32Array(1920).fill(0.5);
 const AIR = Array.from({ length: 40 }, (_, i) => ({ hz: 87500000 + ((i * 17) % 40) * 200000, name: i % 5 ? `Radio ${i % 9}` : '', level: i % 13 }));
@@ -86,6 +99,9 @@ await import('../src/panels/kit.js');
 const memory = await globalThis.WaveglassSurvey({ wasm: readFileSync(fileURLToPath(new URL('../src/wasm/survey.wasm', import.meta.url))), bands: [] });
 const LOOK = { t: 1, freq: 98e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90.5), peaks: Array.from({ length: 32 }, (_, k) => ({ hz: 98.1e6 + k * 1e5, db: -40 })) };
 const model = globalThis.WaveglassSetupModel;
+const jobModel = globalThis.WaveglassJobModel;
+const fromServer = (f) => JSON.parse(readFileSync(fileURLToPath(new URL(`../server/${f}.json`, import.meta.url)), 'utf8'));
+const JOBS = { spec: fromServer('jobs'), record: JSON.parse(readFileSync(fileURLToPath(new URL('../drivers/hackrf.json', import.meta.url)), 'utf8')), profiles: fromServer('profiles').registry.profiles, protocols: fromServer('protocols').protocols.map(({ id }) => ({ id, title: id })) };
 const watch = globalThis.WaveglassWatch.create();
 const BAND = { freq: 1e8, rate: 8e6, rbw: 1000, floor: -90, simulated: true, peaks: Array.from({ length: 40 }, (_, i) => ({ hz: 97e6 + i * 1e5, db: -20 - i })) };
 const RADIOS = Array.from({ length: 32 }, (_, n) => ({ id: n ? `attic-${n + 1}` : 'attic', name: 'Attic', driver: 'sim', revision: n, start: { freq: 98e6 + n, gains: { lna: 24 } } }));
@@ -173,9 +189,9 @@ const at = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
 const { protocols: RECORDS } = JSON.parse(readFileSync(at('server/protocols.json'), 'utf8'));
 const { kinds: KINDS } = JSON.parse(readFileSync(at('server/kinds.json'), 'utf8'));
 const dom = new JSDOM('<html lang="en"><main></main></html>').window;
-for (const file of ['src/panels/kit.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
+for (const file of ['src/panels/kit.js', 'src/device-panel.js', 'src/recording.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
 const devicesPanel = dom.WaveglassPanels.devices.make({ root: dom.document.querySelector('main'), say: (s, ...v) => s + v, word: (s) => s, listen() {}, kinds: KINDS, aircraft: { sent: () => true, why: () => null, mend() {} },
-  protocol: (id) => ({ title: id, href: '#', says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
+  protocol: (id) => ({ title: id, href: '#', panel: [], range: () => [0, 1], says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
 const TABLES = [0, 1].map((n) => ({ now: 1e12 + n * 1000, frame: { devices: { bursts: 64 + n, read: 64, devices: Array.from({ length: 64 }, (_, i) => ({ device: i, protocol: 'mode-s', hz: 1090e6,
   level_db: -40 - n, snr_db: null, last: 1e9, readings: 5 + n, values: { callsign: `SIM${i}`, altitude: 30000 + n * 25, speed: 400, track: 90 } })) } } }));
 devicesPanel.paint(TABLES[0]);
@@ -268,6 +284,9 @@ export const FIGURES = [
     } },
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // each row of the list, ten times a second
+  { module: 'src/even-row.js', name: 'a row of 16 among 24 lines', rounds: 500, bound: 2e7, run: () => { sink += globalThis.WaveglassEvenRow.find(SORTED, 2930, [12500, 25000, 100000]).at.length; } },
+  { module: 'src/even-row.js', name: 'no row among 42 lines at random', rounds: 200, bound: 2e7, run: () => { sink += globalThis.WaveglassEvenRow.find(RANDOM, 2441, [10000, 12500, 25000, 100000]) ? 1 : 0; } },
+  { module: 'src/interference.js', name: 'a look at 24 lines, 16 of them a row', rounds: 2000, bound: 4e6, run: () => { LINES.read(EVEN, LOOKED); sink += LINES.rows().length; } },
   { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },
   // each 20 ms of sound
   { module: 'src/hush.js', name: 'a block let through', bound: 20000, run: () => { sink += hush.pass(SOUND)[0]; } },
@@ -300,6 +319,8 @@ export const FIGURES = [
   // once a page
   { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },
+  // each choice of a kind of job, and each change in its form
+  { module: 'src/job-model.js', name: 'the settings of every kind of job, and one written', bound: 2e6, run: () => { for (const k of JOBS.spec.kinds) sink += jobModel.write(k, jobModel.fields(k, JOBS), (d) => d.default, null).kind.length; }, rounds: 300 },
   { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(BAND), rounds: 2000 },
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
   // each new frame placed on the map, some three a second

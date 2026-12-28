@@ -33,9 +33,11 @@ const SECRET = 's'.repeat(40);
 const KEY = 'correct horse battery';
 
 let failures = 0;
+let seen = async () => ''; // what the page showed when a step failed, once there is a page
+/** Runs a step; a failure names the lines of this file that waited, for ten waits of one step fail with the same words. */
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')} | lines ${[...String(e.stack).matchAll(/remote\.cjs:(\d+)/g)].map((m) => m[1]).join(' < ')} | ${await seen().catch((why) => why.message)}`); }
 }
 const children = new Set();
 /** A program and what `ready` finds in what it prints. */
@@ -108,6 +110,10 @@ const pages = () => new Promise((resolve) => {
   });
   const page = await context.newPage();
   const said = async () => (await page.evaluate(() => window.__said.slice(-12))).join(' / ');
+  seen = async () => JSON.stringify(await page.evaluate(() => {
+    const s = window.__sdr;
+    return { said: window.__said?.slice(-6), src: s?.src?.remote, may: s?.src?.mayTune, listen: s?.params?.listen, freq: s?.params?.freq, frames: s?.frames, signals: s?.signals?.length, player: !!s?.player, rms: s?.audioRms, kept: Object.keys(localStorage) }; // names only: a key is never printed
+  }));
   await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
@@ -261,7 +267,7 @@ const pages = () => new Promise((resolve) => {
     const data = { freq: 202e6, rate: 8e6, listen: 204.6e6, mode: 'waveglass.profile.analysis.spectrum' };
     await goes(data);
     await page.click('#btn-play');
-    assert.match(await page.textContent('#radio-state'), /needs its key/);
+    await page.locator('#tune-error', { hasText: 'needs its key' }).waitFor(); // in sight, where there is no volume to stand beside
     assert.deepEqual(await page.evaluate(() => [!!window.__sdr.player, document.getElementById('btn-play').disabled]), [false, false]);
     assert.equal(await page.isVisible('#in-remote-key'), false);
     assert.deepEqual(await stands(), data, 'a guest changes nothing');

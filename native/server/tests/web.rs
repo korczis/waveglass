@@ -83,6 +83,8 @@ fn kept(at: &str, path: &str) {
 }
 /// Everything a page asks of a radio, and what only its token changes.
 fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
+    let (code, reads) = get(at, "/api/protocols");
+    assert!(code == 200 && reads["protocols"].as_array().unwrap().iter().any(|p| p["id"] == "mode-s") && reads["left_out"] == json!([]), "{}", reads["left_out"]);
     assert_eq!(get(at, "/healthz"), (200, json!({ "ok": true })));
     assert_eq!(get(at, "/readyz").1["ok"], true);
     let status = get(at, "/api/status").1;

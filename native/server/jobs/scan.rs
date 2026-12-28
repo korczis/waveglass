@@ -20,7 +20,7 @@ use spectrum_core::sweep::Windows;
 use spectrum_core::watch::used;
 use waveglass_survey::{Seen, Survey};
 
-use super::{values, Frame, Job, Keep, Kind};
+use super::{values, Frame, Job, Keep, Kind, Wrong};
 
 /// How long it looks at a window, in ms, when it does not say.
 pub const LOOK_MS: u64 = 500;
@@ -40,10 +40,9 @@ const CARD: u64 = 3;
 /// The kind `scan`.
 pub static KIND: Kind = Kind {
     id: "scan",
-    about: "goes through a wide range window by window and keeps what it found, and what it has not looked at",
-    tuning: &["rate", "fft", "gains", "switches"],
-    fields: &["from", "to", "look_ms"],
+    station: false,
     check,
+    tunes,
     keeper: |job| Box::new(Scan::new(job)),
 };
 
@@ -55,22 +54,32 @@ fn windows(from: u64, to: u64, rate: u64) -> Option<Windows> {
     Windows::new(from as i64, to as i64, rate as i64, used(rate as i64).1)
 }
 
-fn check(job: &Job) -> Result<(), String> {
+/// It goes from one end of its range to the other, so its radio has to reach both.
+fn tunes(job: &Job) -> Vec<(Map<String, Value>, &'static str)> {
+    ["from", "to"].into_iter().map(|end| {
+        let mut tuning = job.tuning.clone();
+        tuning.insert("freq".into(), json!(field(job, end)));
+        (tuning, end)
+    }).collect()
+}
+
+fn check(job: &Job) -> Result<(), Wrong> {
     values(job)?;
     let rate = job.tuning.get("rate").and_then(Value::as_u64).filter(|r| (RATES.0..=RATES.1).contains(r))
-        .ok_or_else(|| format!("a job of the kind scan needs tuning.rate, the width of one window, from {} to {} Hz", RATES.0, RATES.1))?;
+        .ok_or_else(|| Wrong::at("tuning.rate", format!("a job of the kind scan needs tuning.rate, the width of one window, from {} to {} Hz", RATES.0, RATES.1)))?;
     let (Some(from), Some(to)) = (field(job, "from"), field(job, "to")) else {
-        return Err("a job of the kind scan needs from and to, the ends of its range in whole Hz".into());
+        let lacks = if field(job, "from").is_none() { "from" } else { "to" };
+        return Err(Wrong::at(lacks, "a job of the kind scan needs from and to, the ends of its range in whole Hz"));
     };
     if from == 0 || from >= to || to > TOP_HZ {
-        return Err(format!("from must be over 0 and under to, and to at most {TOP_HZ} Hz"));
+        return Err(Wrong::at(if to > TOP_HZ { "to" } else { "from" }, format!("from must be over 0 and under to, and to at most {TOP_HZ} Hz")));
     }
     if job.more.contains_key("look_ms") && !field(job, "look_ms").is_some_and(|n| (LOOK_LEAST_MS..=LOOK_MOST_MS).contains(&n)) {
-        return Err(format!("look_ms takes a whole number from {LOOK_LEAST_MS} to {LOOK_MOST_MS}"));
+        return Err(Wrong::at("look_ms", format!("look_ms takes a whole number from {LOOK_LEAST_MS} to {LOOK_MOST_MS}")));
     }
     match windows(from, to, rate).map(|w| w.count()) {
         Some(n) if n <= WINDOWS_MAX => Ok(()),
-        _ => Err(format!("this range takes more than {WINDOWS_MAX} windows of {rate} Hz: a wider rate or a narrower range")),
+        _ => Err(Wrong::at("tuning.rate", format!("this range takes more than {WINDOWS_MAX} windows of {rate} Hz: a wider rate or a narrower range"))),
     }
 }
 

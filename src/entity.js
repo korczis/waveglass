@@ -203,10 +203,10 @@
   const loadWaves = () => { waves = waves || loadAsset(root, 'wave.js').then(() => fetch(`${root}assets/waves.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => WebAssembly.instantiate(b, {})).then((m) => m.instance.exports).catch((e) => { waves = null; throw e; }); return waves; };
   const NEEDS = { frame: loadHost, wave: loadWaves };
-  /** Where fields of these widths (bits) lie in a row, by its runs from `lead` on, two a bit: [from, to]. */
-  const spansOf = (widths, lead) => widths.map((w, i) => { const from = lead + 2 * widths.slice(0, i).reduce((a, b) => a + b, 0); return [from, from + 2 * w]; });
-  /** A gap in row `i` of a burst, another bit's in each. */
-  const gapOf = (bits, i) => i * 2 * (bits + 1) + 3 + 2 * (i % bits);
+  /** The bits fields of these widths take, one after another: [from, to]. */
+  const spansOf = (widths) => widths.map((w, i) => { const from = widths.slice(0, i).reduce((a, b) => a + b, 0); return [from, from + w]; });
+  /** A gap in the `i`th row of a burst, another bit's in each: a row is `row` runs from `start` on, its bits from its run `from` on. */
+  const gapOf = (row, from, start, i) => start + (from | 1) + 2 * (i % Math.floor((row - from) / 2));
   /** The frequency of bin `k` of `n`, in bins from the middle. */
   const binOf = (n, k) => ((k + n / 2) % n) - n / 2;
   /** The widest of a radio's filters that is no wider than `most`, else its narrowest. */
@@ -225,21 +225,19 @@
       const record = JSON.parse(p.record);
       const values = Object.fromEntries(record.fields.filter((x) => x.name).map((x) => [x.name, typeof s[x.name] === 'boolean' ? s[x.name] : Number(s[x.name])]));
       const sent = ask.call({ op: 'encode', record, values }).ok;
-      const row = 2 * (record.frame.bits + 1);
-      const runs = sent.runs.map((x) => x * (1 + Number(s.clock) / 100));
-      for (let i = 0; i < Number(s.lost); i++) runs[gapOf(record.frame.bits, i)] *= 9; // one gap of the row, each time another
+      const { rows, row, at } = sent; // where its rows and bits stand, whatever its coding
+      const slow = 1 + Number(s.clock) / 100;
+      const runs = sent.runs.map((x) => x * slow);
+      let from = 0; // the run the first bit stands in
+      for (let us = 0; us + sent.runs[from] <= at[0]; from += 1) us += sent.runs[from];
+      for (let i = 0; i < Number(s.lost); i++) runs[gapOf(row, from, rows[i], i)] *= 9; // one gap of the row, each time another
       const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
       const c = pal();
       const first = [];
-      const tAt = []; // time (ms) at the start of each run of the first row, then the row's end
       let t = 0;
-      runs.slice(0, row).forEach((x, i) => { tAt.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
-      tAt.push(t);
-      // a gap-first word opens on a single sync pulse, a pulse-first word on a pulse and its gap, so
-      // the first bit starts one or two runs in; each bit is two runs, and a field spans its own bits
-      const spans = spansOf(record.fields.map((x) => x.bits), record.line.first === 'gap' ? 1 : 2);
-      const areas = record.fields.map((x, i) => [{ name: x.name ? p.names[x.name].label : '', xAxis: tAt[spans[i][0]],
-        itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: tAt[spans[i][1]] }]);
+      runs.slice(0, row).forEach((x, i) => { first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
+      const spans = spansOf(record.fields.map((x) => x.bits));
+      const areas = record.fields.map((x, i) => [{ name: x.name ? p.names[x.name].label : '', xAxis: (at[spans[i][0]] * slow) / 1000, itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: (at[spans[i][1]] * slow) / 1000 }]);
       chart.setOption({
         grid: { left: 40, right: 16, top: 40, bottom: 64 },
         tooltip: { trigger: 'axis', valueFormatter: (v) => (v ? say('on') : say('off')) },
@@ -254,8 +252,8 @@
         const { label, unit } = p.names[name];
         return `${label}: ${typeof v === 'boolean' ? (v ? say('yes') : say('no')) : v}${unit ? ` ${unit}` : ''}`;
       };
-      return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', record.checks[0].times),
-        reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: too few rows agree, so no reading is shown') };
+      return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', (record.checks.find((x) => x.kind === 'agree') || { times: 1 }).times),
+        reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: the frame is not proven, so no reading is shown') };
     },
     // an FM signal at the receiver's channel rate: its IQ, the discriminator's reading, its spectrum
     fm(p, s, chart) {

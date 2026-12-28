@@ -47,8 +47,9 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     let times = Times { look: Duration::from_millis(100), pause: (Duration::from_millis(100), Duration::from_secs(1)), ..Times::default() };
     let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
     let profiles = Arc::new(Profiles::open(dir.0.join("profiles")).unwrap());
-    let set = Settings { profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
-    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers, profiles));
+    let protocols = Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.0.join("protocols")));
+    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers, profiles, protocols));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
         let s = server.clone();
@@ -201,7 +202,7 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
     for path in ["assets/maplibre-gl.css", "assets/other.js", "assets/site.css", "assets/../app/index.html"] {
         assert_eq!(page(path).0, 404, "{path}");
     }
-    for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/modules", "modules"), ("api/module?mhz=121.5", "module"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
+    for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/modules", "modules"), ("api/module?mhz=121.5", "module"), ("api/protocols", "protocols"), ("api/jobs", "kinds"), ("api/entities", "kinds")] {
         assert!(!page(path).1[key].is_null(), "{path}");
     }
     for wrong in ["api/module", "api/module?mhz=", "api/module?mhz=air", "api/module?mhz=0"] {
@@ -223,7 +224,7 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
 #[test]
 fn a_radio_that_cannot_begin_a_job_says_so_and_is_not_tuned_without_it() {
     use waveglass::runner::Tuned;
-    assert!(matches!(began(Some((200, json!({ "freq": 1e8, "rate": 2e6 })))), Tuned::Band(f, r) if (f, r) == (1e8, 2e6)));
+    assert!(matches!(began(Some((200, json!({ "freq": 1e8, "rate": 2e6 })))), Tuned::Band(f, r, _) if (f, r) == (1e8, 2e6)));
     assert!(matches!(began(Some((400, json!({ "error": "no" })))), Tuned::Refused(why) if why == "no"));
     assert!(matches!(began(Some((400, json!({})))), Tuned::Refused(why) if why == "its radio refuses the tuning"));
     assert!(matches!(began(Some((404, json!({ "error": "not found" })))), Tuned::Refused(why) if why.contains("another version")));
@@ -350,7 +351,7 @@ fn a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one() 
     let public = job_of(&s.base, "a");
     assert_eq!((&public["state"], &public["code"], &public["why"], &public["kind"]), (&json!("failed"), &json!("not-understood"), &json!("this server cannot take its job"), &json!("later")));
     let all = manage(&s, "GET", "", Value::Null).1;
-    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode, scan", "its operator reads why");
+    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode, scan, listen", "its operator reads why");
     // brought back as a file whose job runs: it stays stopped, and what nobody understood stays in the file
     let mut next: Vec<Value> = all["radios"].as_array().unwrap().clone();
     next.iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });
@@ -384,6 +385,56 @@ fn job_is(base: &str, id: &str, state: &str) -> Value {
 }
 
 #[test]
+fn a_radio_that_listens_on_citizens_band_keeps_the_receiver_of_that_band() {
+    let cb = "waveglass.profile.analog.fm.citizens-band";
+    let listen = json!({ "kind": "listen", "tuning": { "freq": 27_215_000, "listen": 26_965_000, "profile": cb, "rate": 2_000_000 } });
+    let s = site("job-cb", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": listen }]), "", &digest(KEY));
+    let now = job_is(&s.base, "a", "running");
+    assert_eq!((&now["tuning"], &now["last"]["station"]["hz"]), (&listen["tuning"], &json!(26_965_000)));
+    let stands = || {
+        let p = &get(&format!("{}/api/status?bridge=a", s.base)).1["params"];
+        json!([p["freq"], p["listen"], p["mode"], p["width"], p["parameters"]["deviation"], p["parameters"]["audio_cut"]])
+    };
+    let its = json!([27_215_000, 26_965_000, cb, 8000, 2500, 3000]);
+    assert_eq!(stands(), its);
+    // the narrow receiver of the other bands is another one, and it is refused; its own is what stands there already
+    let tune = |body: Value| post(&format!("{}/api/tune?bridge=a", s.base), &[], body);
+    let (code, why) = tune(json!({ "mode": "nfm" }));
+    assert_eq!((code, &why["job"]), (409, &json!("listen")), "{why}");
+    assert_eq!((tune(json!({ "mode": cb })).0, tune(json!({ "width": 12_000 })).0), (200, 409));
+    assert_eq!((stands(), job_of(&s.base, "a")["state"].clone()), (its, json!("running")));
+}
+
+/// What a job does not name of its receiver is that receiver's own default: not what the radio is saved with, and not
+/// what somebody had there.
+#[test]
+fn a_job_that_names_only_its_receiver_has_that_receivers_defaults_whoever_was_there() {
+    let listen = json!({ "kind": "listen", "tuning": { "freq": 446_250_000, "listen": 446_056_250, "profile": "nfm", "rate": 2_000_000 } });
+    let start = json!({ "profile": "nfm", "parameters": { "width": 8000, "deviation": 2000 } });
+    let s = site("job-defaults", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "start": start, "job": listen }]), "", &digest(KEY));
+    let nfm = "waveglass.profile.analog.fm.voice";
+    let own: serde_json::Map<String, Value> = waveglass_profile::Registry::shipped().profile(nfm).unwrap().parameters.iter().map(|(name, p)| (name.clone(), p.default.clone())).collect();
+    let its = json!({ "profile": nfm, "parameters": own });
+    let stands = || {
+        let p = &get(&format!("{}/api/status?bridge=a", s.base)).1["params"];
+        json!({ "profile": p["profile"], "parameters": p["parameters"] })
+    };
+    assert_eq!((&job_is(&s.base, "a", "running")["receiver"], stands()), (&its, its.clone()), "not as the radio is saved");
+    let tune = |body: Value| post(&format!("{}/api/tune?bridge=a", s.base), &[], body);
+    for theirs in [json!({ "take": true, "mode": "nfm", "parameters": { "width": 6000, "deviation": 3000 } }),
+                   json!({ "take": true, "mode": "am", "parameters": { "width": 6000 } }),
+                   json!({ "take": true, "mode": "wfm", "stereo": false, "deemph": 75 })] {
+        let (code, now) = tune(theirs.clone());
+        let job = job_of(&s.base, "a");
+        assert_eq!((code, &job["state"], &job["receiver"], &job["tuning"]), (200, &json!("paused"), &its, &listen["tuning"]), "{now}");
+        assert_ne!(stands(), its, "{theirs}");
+        assert_eq!(tune(json!({ "give": true })).0, 200);
+        job_is(&s.base, "a", "running");
+        assert_eq!(stands(), its, "after {theirs}");
+    }
+}
+
+#[test]
 fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over() {
     let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
     let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": watch },
@@ -410,6 +461,15 @@ fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_tak
         let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": {} } })).1.to_string();
         assert!(told.contains("433920000") && told.contains("strongest"), "{name}: {told}");
     }
+    // the tool for jobs alone says the kinds too, only of the radios that have one, and takes nothing to set
+    let jobs = |arguments: Value| {
+        let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "jobs", "arguments": arguments } })).1;
+        told["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+    let told: Value = serde_json::from_str(&jobs(json!({}))).unwrap();
+    assert_eq!((told["radios"].as_array().unwrap().len(), &told["radios"][0]["bridge"], &told["radios"][0]["job"]["kind"]), (1, &json!("a"), &json!("watch")));
+    assert_eq!(told["kinds"], get(&format!("{}/api/jobs", s.base)).1["kinds"]);
+    assert_eq!(jobs(json!({ "work": "stop" })), "unknown argument(s): work");
     // a radio without one is as it was
     up(&s, &["b"]);
     assert_eq!((job_of(&s.base, "b"), status("b").get("job"), &status("b")["radio"]["streaming"]), (Value::Null, None, &json!(false)));
@@ -497,7 +557,12 @@ fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_tak
     assert_eq!(job_of(&s.base, "b"), Value::Null);
 
     // a tuning its radio does not take is said in the radio's words
-    assert_eq!(change("a", json!({ "job": { "kind": "watch", "tuning": { "freq": 1 } }, "work": "start" })).0, 200);
+    let far = change("a", json!({ "job": { "kind": "watch", "tuning": { "freq": 1 } }, "work": "start" }));
+    assert_eq!((far.0, &far.1["field"], &far.1["error"]), (400, &json!("tuning.freq"), &json!("radio a: freq must be within 1000000..6000000000 Hz")));
+    assert_eq!(change("a", json!({ "job": null, "start": { "freq": 2_000_000 } })).0, 200);
+    // one that got in all the same, by a file or a record that is another one now, fails in the radio's own words
+    drop(s);
+    let s = site("job-far", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": { "kind": "watch", "tuning": { "freq": 1 } } }]), "", &digest(KEY));
     assert!(job_is(&s.base, "a", "failed")["why"].as_str().unwrap().starts_with("freq must be within"));
     let all = format!("{}{}", job_of(&s.base, "a"), manage(&s, "GET", "", Value::Null).1);
     assert!(!all.contains(KEY) && !all.contains(&digest(KEY)) && !all.contains("127.0.0.1"));
@@ -596,7 +661,7 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/jobs")).unwrap().map(|f| f.unwrap().path()) {
         let given = radio(&["job", "a", file.to_str().unwrap()]);
         let kind = file.file_name().unwrap().to_str().unwrap().split('-').next().unwrap();
-        assert!(given.0 && given.1.starts_with(&format!("{kind} {}", if kind == "scan" { "87.5000 MHz to 108.0000 MHz: " } else { "43" })), "{file:?}: {given:?}");
+        assert!(given.0 && given.1.starts_with(&format!("{kind} {}", match kind { "scan" => "87.5000 MHz to 108.0000 MHz: ", "listen" => "99.1000 MHz", _ => "43" })), "{file:?}: {given:?}");
         assert!(radio(&["job", "a", "start"]).0);
         until("the example runs", || { let now = radio(&["job", "a"]).1; [": running, noise -", ": running, devices ", ": running, passes "].iter().any(|w| now.contains(w)) });
     }

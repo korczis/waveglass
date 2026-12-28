@@ -13,6 +13,8 @@ import '../src/gear/state.js';
 import '../src/gear/params.js';
 import '../src/bands.js';
 import '../src/setup-model.js';
+import '../src/even-row.js';
+import '../src/job-model.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
@@ -82,6 +84,14 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
   assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
   assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
+  // a receiver the job names is not the saved one's: 8000 is what the radio is saved with
+  page.jobs = globalThis.WaveglassJobModel;
+  assert.equal(await differs(['["setting",true,null,8000,12000,12000]', '["setting",true,6000,8000,12000,6000]', '["setting",false,null,8000,12000,8000]', '["setting",false,null,null,12000,12000]'], page), '');
+  assert.match(await differs(['["setting",true,null,8000,12000,8000]'], page), /the page says 12000/);
+  // five lines are a row among six and none among seven, where chance makes one
+  page.evenRow = globalThis.WaveglassEvenRow;
+  assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
+  assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
 });
 {
   const report = (row) => `# src/address.js passes\n# start of coverage report\n# file | line %\n# src  |  |\n${row}# all files | 100.00 |\n# end of coverage report\n`;
@@ -95,6 +105,13 @@ await check('an answer other than the proven one is named', async () => {
   const alone = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.test.mjs') && !named.includes(`test/${f}`));
   assert.deepEqual(alone, [], 'no CI job runs these');
   console.log('ok   every unit test is run by a CI job');
+}
+{
+  // lake builds what proofs/Waveglass.lean imports: a proof it leaves out is checked by nobody
+  const all = readFileSync(new URL('../proofs/Waveglass.lean', import.meta.url), 'utf8').split('\n');
+  const alone = readdirSync(new URL('../proofs/Waveglass/', import.meta.url)).filter((f) => f.endsWith('.lean') && !all.includes(`import Waveglass.${f.slice(0, -5)}`));
+  assert.deepEqual(alone, [], 'no build checks these proofs');
+  console.log('ok   every proof is built');
 }
 {
   // a module two joined branches both registered: JSON alone would drop one entry in silence
