@@ -27,7 +27,7 @@ It does not find the right settings by itself, and it keeps them in this browser
 - test: a station keeps the settings of its receiver, and a recall sets them again
 - test: test/memories.test.mjs
 - doc: **Sets the receiver, and keeps it so.**
-- explained: What this receiver can be set to
+- explained: Settings: what this receiver can be set to
 - ui: btn-settings
 - api: /api/params
 - mcp: listen
