@@ -2483,7 +2483,7 @@
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
       state.job = s.job;
-      taken.show(s.job);
+      taken.show(s.job, s.now);
       state.station = word(s.station);
       if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
       $('token-form').classList.toggle('hidden', !s.tune_needs_token);
@@ -2636,8 +2636,8 @@
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     async jobs(a) {
       onlyKnown('jobs', a);
-      const there = state.src === live ? (await bridges.known()).bridges : [];
-      return { radios: there.filter((b) => b.job).map((b) => ({ bridge: b.id, name: b.name, job: b.job })), ...JOBS.spec };
+      const { bridges: there, now } = state.src === live ? await bridges.known() : { bridges: [] };
+      return { now, radios: there.filter((b) => b.job).map((b) => ({ bridge: b.id, name: b.name, job: b.job })), ...JOBS.spec };
     },
     readings(a) {
       onlyKnown('readings', a);

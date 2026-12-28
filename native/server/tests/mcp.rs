@@ -342,6 +342,23 @@ fn a_radio_that_answers_badly_is_named_never_believed() {
 }
 
 #[test]
+fn an_agent_that_only_looks_keeps_no_job_waiting_and_one_that_took_the_radio_keeps_it() {
+    for (job, holds) in [(json!(null), false), (json!({ "state": "starting" }), false), (json!({ "state": "paused", "held": { "by": "page" } }), false), (json!({ "state": "paused", "held": { "by": "agent" } }), true)] {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let frame = fresh_frame(|path| {
+            asked.borrow_mut().push(path.to_owned());
+            Ok(if path == "/api/status" { json!({ "job": job, "params": { "freq": 1, "rate": 2 } }) } else { json!({ "freq": 1, "rate": 2 }) })
+        }, Duration::from_secs(5));
+        assert!(frame.is_ok());
+        assert_eq!(asked.into_inner()[1], if holds { "/api/spectrum" } else { "/api/spectrum?holds=0" }, "{job}");
+        let status = json!({ "job": job }).to_string().into_bytes();
+        let radio = Fake::new(false, move |_| (200, status.clone()));
+        let _ = Api::new(&radio.url, "", "attic").watch(1.0, |_| ());
+        assert!(radio.last().starts_with(if holds { "GET /api/stream?bridge=attic " } else { "GET /api/stream?holds=0&bridge=attic " }), "{}", radio.last());
+    }
+}
+
+#[test]
 fn a_frame_of_the_old_tuning_is_waited_past() {
     let frame = |freq: u64| Ok(json!({ "freq": freq, "rate": 8_000_000 }));
     let radio = |frames: Vec<Result<Value, String>>| {

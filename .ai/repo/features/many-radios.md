@@ -37,6 +37,7 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why
 - test: what_would_do_damage_or_is_no_record_is_refused_with_its_reason
 - test: a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over
+- test: a_job_waits_for_who_uses_the_radio_and_not_for_who_only_looks
 - test: a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what_it_kept
 - test: a_job_that_powers_an_antenna_or_says_what_it_may_not_is_never_saved
 - test: no_voltage_stays_on_an_antenna_through_a_job

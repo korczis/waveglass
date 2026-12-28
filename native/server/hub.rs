@@ -43,6 +43,8 @@ struct Queue {
 struct Seat {
     queue: Mutex<Queue>,
     came: Condvar,
+    /// It takes only what is received anyway, and is no reason to leave the radio as it is.
+    passing: bool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -99,11 +101,18 @@ impl Hub {
 
     /// A reader from now on; None when the hub is full.
     pub fn join(&self) -> Option<Reader> {
+        self.seat(false)
+    }
+    /// The same for one that takes only what is received anyway: it keeps no job waiting.
+    pub fn join_passing(&self) -> Option<Reader> {
+        self.seat(true)
+    }
+    fn seat(&self, passing: bool) -> Option<Reader> {
         let mut room = lock(&self.0.room);
         if room.seats.len() >= self.0.bounds.readers {
             return None;
         }
-        let seat = Arc::new(Seat::default());
+        let seat = Arc::new(Seat { passing, ..Seat::default() });
         room.seats.push(seat.clone());
         if room.running.is_none() {
             let me = Arc::new(AtomicBool::new(true));
@@ -116,6 +125,10 @@ impl Hub {
 
     pub fn readers(&self) -> usize {
         lock(&self.0.room).seats.len()
+    }
+    /// Those of them who use the radio, and do not only take what it receives.
+    pub fn holders(&self) -> usize {
+        lock(&self.0.room).seats.iter().filter(|s| !s.passing).count()
     }
 }
 

@@ -150,6 +150,12 @@ pub struct Front {
     agent: ureq::Agent,
 }
 
+/// Whether who reads at this address uses the radio: with `holds=0` they take only what it receives anyway, and no job
+/// waits for them.
+fn holds(whole: &str) -> bool {
+    query(whole, "holds") != "0"
+}
+
 /// The streams of every radio, and what a job needs to run on one.
 struct Streams {
     supervisor: Arc<Supervisor>,
@@ -172,8 +178,11 @@ impl Streams {
     }
     /// The readers of these streams of a radio.
     fn readers(&self, id: &str, kinds: &[Kind]) -> usize {
+        self.count(id, kinds, Hub::readers)
+    }
+    fn count(&self, id: &str, kinds: &[Kind], of: fn(&Hub) -> usize) -> usize {
         let hubs = lock(&self.hubs);
-        kinds.iter().filter_map(|kind| hubs.get(&(id.to_owned(), *kind))).map(Hub::readers).sum()
+        kinds.iter().filter_map(|kind| hubs.get(&(id.to_owned(), *kind))).map(of).sum()
     }
 }
 impl Reach for Streams {
@@ -184,7 +193,7 @@ impl Reach for Streams {
         self.drivers.record(&radio.driver).map_err(|why| unreadable(radio, &why))
     }
     fn readers(&self, id: &str) -> usize {
-        self.readers(id, &Kind::ALL)
+        self.count(id, &Kind::ALL, Hub::holders)
     }
     fn listeners(&self, id: &str) -> usize {
         self.readers(id, &[Kind::Audio, Kind::Iq])
@@ -414,15 +423,15 @@ impl Front {
             }
             ("GET", "/api/params" | "/api/plan" | "/api/spectrum" | "/readyz") => {
                 let radio = self.radio(&bridge, only)?;
-                if path == "/api/spectrum" {
+                if path == "/api/spectrum" && holds(&whole) {
                     self.jobs.read(&radio.id);
                 }
                 let (status, said) = self.ask(&radio, path, None)?;
                 Ok(Answer::new(status, JSON, said))
             }
-            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
-            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
-            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
+            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, holds(&whole)),
+            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio, true),
+            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq, true),
             ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
             ("GET", _) => document(&self.set.root, &whole).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
@@ -557,7 +566,7 @@ impl Front {
             }
             b
         }).collect();
-        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp"], "bridges": all })))
+        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp"], "now": runner::unix(), "bridges": all })))
     }
 
     /// The radio's own status with this server's readers: the radio sees one of each kind.
@@ -573,6 +582,7 @@ impl Front {
             if let Some(job) = self.jobs.shown(radio) {
                 said["job"] = job;
             }
+            said["now"] = json!(runner::unix());
             said["tune_needs_token"] = json!(!self.set.token.is_empty());
         } // untested: a radio that runs refuses its status to nobody
         Ok(say(status, &said))
@@ -661,8 +671,8 @@ impl Front {
 
     // ---- streams ----------------------------------------------------------------------------------
 
-    fn stream(&self, radio: &Result<Radio, No>, kind: Kind) -> Result<Answer, No> {
-        match radio.clone().and_then(|r| self.join(&r, kind)) {
+    fn stream(&self, radio: &Result<Radio, No>, kind: Kind, holds: bool) -> Result<Answer, No> {
+        match radio.clone().and_then(|r| self.join(&r, kind, holds)) {
             Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, QUIET, out)).with("X-Accel-Buffering", "no")),
             // an EventSource gives up on any other answer than a stream: told in one, it asks again
             Err((_, why)) if kind.tells() => Ok(Answer::new(200, kind.media(), said(&why))),
@@ -681,7 +691,7 @@ impl Front {
             let kind = Kind::ALL.into_iter().find(|k| k.name() == stream).ok_or_else(|| format!("no stream {stream:?}: frames, smooth, audio or iq"))?;
             let front = me.upgrade().ok_or("the server ends")?;
             let radio = front.radio(bridge, only.as_deref()).map_err(|(_, why)| why)?;
-            let reader = front.join(&radio, kind).map_err(|(_, why)| why)?;
+            let reader = front.join(&radio, kind, true).map_err(|(_, why)| why)?;
             Ok(Opened { reader, bridge: radio.id, rate: kind.rate() })
         };
         let answer = Answer::talk("websocket", move |stream, rest| speak(stream, rest, &open, QUIET)).with("Sec-WebSocket-Accept", &accept(key));
@@ -708,10 +718,12 @@ impl Front {
         Ok(mcp::handle(&api, &msg).map_or_else(|| Answer::empty(202), |said| say(200, &said)))
     }
 
-    /// A reader of a radio's stream.
-    fn join(&self, radio: &Radio, kind: Kind) -> Result<Reader, No> {
+    /// A reader of a radio's stream, who uses the radio or takes only what it receives anyway.
+    fn join(&self, radio: &Radio, kind: Kind, holds: bool) -> Result<Reader, No> {
         self.way(radio)?;
-        self.streams.hub(&radio.id, kind).join().ok_or_else(|| (503, format!("{} has as many readers as it takes", radio.name)))
+        let hub = self.streams.hub(&radio.id, kind);
+        let reader = if holds { hub.join() } else { hub.join_passing() };
+        reader.ok_or_else(|| (503, format!("{} has as many readers as it takes", radio.name)))
     }
 
     // ---- management -------------------------------------------------------------------------------

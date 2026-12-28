@@ -74,7 +74,7 @@ test('a server that names no build, one that is not there, and a tree without a 
     await assert.rejects(request.ours(url, join(dist, 'app')), /holds no build: node scripts\/build.mjs/);
     gone = url;
   });
-  await against(({ dist }) => assert.rejects(request.ours(gone, dist), /does not answer \(ECONNREFUSED\)/));
+  await against(({ dist }) => assert.rejects(request.ours(gone, dist), /does not answer \(ECONN(REFUSED|RESET)\)/)); // reset: fetch had kept a connection to it
 });
 
 const here = new URL('.', import.meta.url).pathname;
