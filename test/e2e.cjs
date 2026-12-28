@@ -3990,11 +3990,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await refused({ refuseGain: true }, /the radio refused a gain of \d+ dB/);
       // a tuning the radio takes in part: the frames say where it is
       await usbOpen();
-      await fake({ fail: 17 });
+      await fake({ fail: 17, times: 1 });
       const half = await page.evaluate(() => window.__sdr.src.tune({ freq: 101e6, amp: !window.__sdr.last.gain.amp }).then(() => 'accepted', (e) => e.message));
       assert.equal(half, 'request 17 answered stall');
       await page.waitForFunction(() => window.__fakeHackrf.radio.freq === 101e6 && window.__sdr.last.freq === 101e6, null, { timeout: 10000 });
       await fake(reset);
+      // the amplifier refused, and refused off too: nobody knows whether it is on, and no surface says that it is off
+      const amp = () => page.$eval('#in-amp', (e) => [e.checked, e.indeterminate]);
+      assert.deepEqual(await amp(), [false, false], 'refused once, it was sent off');
+      await fake({ fail: 17 });
+      await page.evaluate(() => { const e = document.getElementById('in-amp'); e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); });
+      await usbState(/^the radio stopped: request 17 answered stall; whether its amplifier is on is unknown: unplug the radio$/, 'why');
+      await page.waitForFunction(() => document.getElementById('in-amp').indeterminate && /AMP \?$/.test(document.getElementById('honesty').textContent));
+      await press(page, 'hackrf', 'disconnect');
+      await usbState(/^whether its amplifier is on is unknown: unplug the radio$/, 'why'); // it stands in its row after it was closed
+      await fake(reset);
+      await usbOpen();
+      assert.deepEqual(await amp(), [false, false]);
       // a request that is never answered: the radio has stopped, and its late answer changes nothing
       const tuning = (u) => page.evaluate((x) => window.__sdr.src.tune(x).then(() => 'accepted', (e) => e.message), u);
       await fake({ hang: 16 });

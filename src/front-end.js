@@ -5,7 +5,7 @@
 // but for a switch that puts a voltage on the antenna: a link is made by somebody else, so it leaves that one as it is.
 // `unmet` says what becomes of one whose need is not met: 'told', it stands there and says so, or 'hidden'.
 (function () {
-  const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand group-disabled:opacity-50"></span>`;
+  const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand peer-indeterminate:bg-danger peer-indeterminate:after:opacity-0 group-disabled:opacity-50"></span>`;
   const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand';
   const CHECK = 'w-4 h-4 shrink-0 border border-default-medium rounded-xs bg-neutral-secondary-medium text-brand focus:ring-2 focus:ring-brand-soft';
   const BUTTON = 'w-full min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary';
@@ -51,7 +51,7 @@
     function put(d, value) {
       const v = P.fit(d, value);
       if (d.kind === 'many') { for (const b of boxes(d)) b.checked = (v || []).includes(b.value); return; }
-      if (d.kind === 'switch') el(d).checked = v; else el(d).value = d.kind === 'number' ? P.written(d, v) : String(v);
+      if (d.kind === 'switch') { el(d).checked = v; doubt(d, value === null); } else el(d).value = d.kind === 'number' ? P.written(d, v) : String(v);
       if (d.kind === 'range') number(d).value = String(v);
     }
     const get = (d) => P.fit(d, d.kind === 'switch' ? el(d).checked : d.kind === 'number' ? P.typed(d, el(d).value)
@@ -62,6 +62,14 @@
       const its = said.get(d.key) || said.set(d.key, new Set()).get(d.key);
       if (on) its.add(what); else its.delete(what);
       if (its.size) el(d).setAttribute('aria-describedby', [...its].map((x) => `${prefix}-${d.key}-${x}`).join(' ')); else el(d).removeAttribute('aria-describedby');
+    }
+    /** A switch nobody knows the state of is shown as neither on nor off, and it is said under it. */
+    function doubt(d, on) {
+      el(d).indeterminate = on;
+      const p = document.getElementById(`${prefix}-${d.key}-wrong`);
+      p.textContent = on ? say('Whether it is on is unknown.') : '';
+      p.classList.toggle('hidden', !on);
+      describe(d, 'wrong', on);
     }
     const reset = () => valued().filter((d) => d.default !== undefined);
     /** What follows from the values: which settings work now, and whether any is off its default. */
@@ -154,14 +162,14 @@
       for (const d of params) if (d.powers) q.delete(d.key);
     }
     /** Every setting of a tuning by its key, a switch as 0 or 1. */
-    const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
-    const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' ? !!P.held(d, p) : P.held(d, p)])));
+    const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
+    const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' && P.held(d, p) !== null ? !!P.held(d, p) : P.held(d, p)])));
     return { paint, show, fill, unpower, refuse, working, read, heldBack, fromUrl, toUrl, values, text };
   };
-  /** A frame's gains in words: the stages with their dB, and the switches that are on. */
+  /** A frame's gains in words: the stages with their dB, the switches that are on, and with a question mark the ones nobody knows of. */
   window.WaveglassFrontEnd.text = (gain) => {
     const all = Object.entries(gain).map(([id, v]) => [id.toUpperCase(), v]);
     return [`${all.filter(([, v]) => typeof v === 'number').map(([n, v]) => `${n} ${v}`).join(' · ')} dB`,
-      ...all.filter(([, v]) => v === true).map(([n]) => n)].join(' · ');
+      ...all.filter(([, v]) => v === true || v === null).map(([n, v]) => (v ? n : `${n} ?`))].join(' · ');
   };
 })();

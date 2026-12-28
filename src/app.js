@@ -492,6 +492,7 @@
         err.textContent = heard(e.message);
         err.classList.remove('hidden');
       }
+      if (state.src.usb && state.params) await inForce(); // it may have taken a part, and is where it says
       if (state.params && !pending) { // show what is in force
         state.dial = state.params.listen || state.params.freq;
         renderDial();
@@ -502,6 +503,16 @@
     } finally {
       if (sending === ticket) sending = 0;
     }
+  }
+  /** The radio on this computer's USB is asked what it stands at after a tune failed or it stopped. */
+  async function inForce() {
+    const { src } = state;
+    const { params, radio } = await src.status();
+    if (src !== state.src) return;
+    const moved = JSON.stringify(params) !== JSON.stringify(state.params);
+    state.params = params;
+    if (moved) fillForm(); else frontEnd.fill(params); // what was written of a tune refused whole stays, to be mended; its gains and switches are shown as they are
+    if (!radio.streaming) $('honesty').textContent = frontEnd.text(params);
   }
   /** Where the simulated radio is, and whether its receiver was picked: a page opened without an address goes on there. */
   function keepPlace() {
@@ -1967,7 +1978,9 @@
   }
   function connect() {
     if (state.close) state.close();
-    state.close = state.src.connect(onFrame, (s, over) => gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }));
+    state.close = state.src.connect(onFrame, (s, over) => {
+      if (gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }) && state.src.usb && state.params) inForce();
+    });
   }
   function pause() {
     state.paused = !state.paused;

@@ -97,6 +97,7 @@ const within = (ms, what, promise) => Promise.race([promise, wait(ms).then(() =>
 /** The requests sent since `from`, as [number, value]. */
 const requests = (from) => fake.log.slice(from).filter((e) => e.dir).map((e) => [e.request, e.dir === 'out' ? e.value : e.index]);
 const REST = [[17, 0], [1, 0]];
+const UNKNOWN = '; whether its amplifier is on is unknown: unplug the radio';
 const atRest = () => [fake.radio.amp, fake.radio.mode].join() === '0,0';
 /** The radio's own setting, in the page's words. */
 const hardware = () => ({ freq: fake.radio.freq, rate: fake.radio.rate, lna: fake.radio.lna, vga: fake.radio.vga, amp: !!fake.radio.amp });
@@ -341,7 +342,7 @@ await withRadio('a stream that fails in the middle of a tune ends it: nothing el
   const from = fake.log.length;
   fake.set({ stall: true, slow: 100 });
   await assert.rejects(source.tune(ALL), { message: 'the stream answered stall' });
-  await until('the radio to rest', atRest);
+  await until('the page to be told', () => states.length);
   const sent = requests(from);
   assert.deepEqual([sent.slice(-2), sent.filter(([r, v]) => r === 17 && v === 1)], [REST, []]);
   assert.deepEqual([await told(source), spectra, states[0][1]], [before, 1, true]);
@@ -363,13 +364,83 @@ await withRadio('a stream that fails under a tune that then fails too leaves the
   const sent = requests(from);
   assert.deepEqual([sent.filter(([r, v]) => r === 17 && v === 1).length, sent.slice(-2), atRest()], [0, REST, true]);
 });
+
+// ---- the amplifier is never said to be off when it may be on
+/** What the page says of it: in its status and in the last frame. */
+const said = async (source, frames) => [(await source.status()).params.amp, frames.at(-1).gain.amp];
+for (const late of [false, true]) {
+  const how = late ? 'refused, though it was done' : 'refused';
+  for (const on of [true, false]) {
+    await withRadio(`the amplifier ${on ? 'on' : 'off'}, ${how}: it is sent off, and off is what is said`, { switches: { amp: !on } }, async (source, { states, frames }) => {
+      const from = fake.log.length;
+      fake.set({ fail: 17, times: 1, late });
+      await assert.rejects(source.tune({ amp: on }), { message: 'request 17 answered stall' });
+      assert.deepEqual(requests(from).filter(([r]) => r === 17), [[17, Number(on)], [17, 0]]);
+      frames.length = 0;
+      await until('a frame', () => frames.length);
+      assert.deepEqual([fake.radio.amp, ...await said(source, frames), states], [0, false, false, []]);
+      assert.equal((await source.tune({ amp: true })).amp, true, 'and it takes the next one');
+    });
+    await withRadio(`the amplifier ${on ? 'on' : 'off'}, ${how}, and so is sending it off: the radio has stopped, its amplifier is unknown`, { switches: { amp: !on } }, async (source, { states, frames }) => {
+      await until('a frame', () => frames.length);
+      fake.set({ fail: 17, late });
+      const why = `request 17 answered stall${UNKNOWN}`;
+      await assert.rejects(source.tune({ freq: 105e6, amp: on }), { message: why });
+      await until('the page to be told', () => states.length);
+      assert.deepEqual(states[0], [`the radio stopped: ${why}`, true]);
+      assert.equal((await source.status()).params.amp, null);
+      await assert.rejects(source.tune({ lna: 32 }), { message: why });
+    });
+  }
+}
+await withRadio('the amplifier refused after the other settings were taken: they are shown, and it is off', {}, async (source, { states }) => {
+  fake.set({ fail: 17, times: 1, late: true });
+  await assert.rejects(source.tune(ALL), { message: 'request 17 answered stall' });
+  assert.deepEqual([await told(source), hardware(), states], [{ ...ALL, amp: false }, { ...ALL, amp: false }, []]);
+});
+for (const on of [true, false]) {
+  await withRadio(`the amplifier ${on ? 'on' : 'off'}, and no answer: it is unknown, though the settings before it were taken`, { switches: { amp: !on } }, async (source) => {
+    fake.set({ hang: 17 });
+    await assert.rejects(source.tune({ lna: 32, amp: on }), { message: `request 17 did not answer in time${UNKNOWN}` });
+    assert.equal((await source.status()).params.amp, null);
+  });
+}
+await withRadio('another setting refused says nothing against an amplifier that is known', AMP, async (source) => {
+  const from = fake.log.length;
+  fake.set({ fail: 20, times: 1 });
+  await assert.rejects(source.tune({ vga: 40 }), { message: 'request 20 answered stall' });
+  assert.deepEqual([(await source.status()).params.amp, requests(from).filter(([r]) => r === 17)], [true, []]);
+});
+await check('a radio that refuses its amplifier as it is opened is not opened, and it is said that it is unknown', async () => {
+  const opening = open(AMP);
+  fake.set({ fail: 17, late: true });
+  await assert.rejects(opening, { message: `request 17 answered stall${UNKNOWN}` });
+  assert.equal(device.opened, false);
+});
+await check('one that was unplugged has no power for it', async () => {
+  const source = await open(AMP);
+  fake.unplug();
+  await source.close();
+  assert.equal(source.amp, false);
+});
+await check('after it was closed the driver says what is left to do: nothing, or to unplug it', async () => {
+  const all = await globalThis.WaveglassProfiles.local({ wasm: async () => wasm('profile'), rhai: async () => wasm('rhai'), storage: { getItem: () => null, setItem() {} } });
+  const driver = globalThis.WaveglassDrivers[0].make({ say: (s) => s, heard: (s) => s, tuning: async () => ({}), records: [], profiles: async () => all });
+  for (const [knobs, left] of [[{}, ''], [{ fail: 17 }, UNKNOWN.slice(2)], [{ hang: 17 }, UNKNOWN.slice(2)]]) {
+    fake.set(calm);
+    const link = await driver.open(device, { settings: AMP, limits: LIMITS });
+    fake.set(knobs);
+    await link.close();
+    assert.equal(link.left(), left);
+  }
+});
 for (const [what, request] of [['rate', 6], ['frequency', 16], ['amplifier', 17]]) {
   await withRadio(`a request for the ${what} that is never answered stops the radio, and its late answer changes nothing`, {}, async (source, { states }) => {
     const before = await told(source);
     await wait(100);
     const from = fake.log.length;
     fake.set({ hang: request });
-    const why = `request ${request} did not answer in time`;
+    const why = `request ${request} did not answer in time${request === 17 ? UNKNOWN : ''}`;
     const next = assert.rejects(source.tune({ lna: 0 }).then(() => source.tune(ALL)).then(() => source.tune({ vga: 0 })), { message: why });
     await within(2 * CONTROL_MS + 100, 'the refusal', next);
     await within(200, 'the word of it', until('the page to be told', () => states.length));
@@ -381,7 +452,7 @@ for (const [what, request] of [['rate', 6], ['frequency', 16], ['amplifier', 17]
     fake.answer();
     await wait(100);
     assert.ok(atRest(), 'what waited behind it is done in its order');
-    assert.deepEqual([requests(from).length, await told(source), { ...s, lna: before.lna }], [sent.length, s, before]);
+    assert.deepEqual([requests(from).length, await told(source), { ...s, lna: before.lna }], [sent.length, s, { ...before, amp: request === 17 ? null : false }]);
     await assert.rejects(source.tune({ lna: 32 }), { message: why });
   });
 }
@@ -396,7 +467,8 @@ await check('a radio that does not answer as it is brought to rest is told, and 
   source.connect(() => {}, (text) => states.push(text));
   fake.set({ stall: true, hang: 17 });
   await until('the page to be told', () => states.length);
-  assert.equal(states[0], 'the radio stopped: the stream answered stall');
+  assert.equal(states[0], `the radio stopped: the stream answered stall${UNKNOWN}`);
+  assert.equal((await source.status()).params.amp, null);
   await within(CONTROL_MS + 100, 'closing', source.close());
   assert.deepEqual([device.opened, spectra], [false, 0]);
 });
@@ -431,7 +503,7 @@ await check('a radio that does not answer as it is opened is refused in a bounde
   const driver = make({ say: (s) => s, heard: (s) => s, tuning: async () => ({}), records: [], profiles: async () => all });
   for (const request of [14, 17]) {
     fake.set({ ...calm, hang: request });
-    await within(2 * CONTROL_MS + 100, 'opening', assert.rejects(driver.open(device, { settings: {}, limits: LIMITS }), { message: `request ${request} did not answer in time` }));
+    await within(2 * CONTROL_MS + 100, 'opening', assert.rejects(driver.open(device, { settings: {}, limits: LIMITS }), { message: `request ${request} did not answer in time${request === 17 ? UNKNOWN : ''}` }));
     assert.deepEqual([device.opened, spectra], [false, 0]);
   }
   fake.set(calm);

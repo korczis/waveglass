@@ -75,7 +75,10 @@
     let lost = false; // a request was never answered: nothing it is asked after that can be relied on
     let halted = null; // why nothing more is set: it failed, or it is being closed
     let resting = null;
+    let rested = false;
     let rate = 0;
+    let amp = null; // true or false once the radio said so, null while nobody knows: a page before this one may have left it on
+    let asks = 0; // for the amplifier: the last one decides, for the radio answers them in their order
     const answer = async (request, asked) => {
       const late = new Error(`request ${request} did not answer in time`);
       const r = await within(asked, late).catch((e) => { lost = lost || e === late; throw e; });
@@ -84,12 +87,25 @@
     };
     const out = (request, value = 0, index = 0, data) => answer(request, device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request, value, index }, data));
     const into = (request, index, length) => answer(request, device.controlTransferIn({ requestType: 'vendor', recipient: 'device', request, value: 0, index }, length));
+    // Refused, it may have been done all the same, so only one that was off and is asked off again is known to be off.
+    // One that was unplugged has no power left for it.
+    const amplifier = async (on) => {
+      asks += 1;
+      const mine = asks;
+      const was = amp;
+      amp = null;
+      const is = await out(REQ.AMP_ENABLE, on ? 1 : 0).then(() => on, (e) => {
+        if (mine === asks) amp = (was === false && !on) || e.name === 'NotFoundError' ? false : null;
+        throw e;
+      });
+      if (mine === asks) amp = is;
+    };
     // every setting comes through here, also the second request of a rate
     const set = (send, ...asked) => { if (halted) throw halted; return send(...asked); };
     // At rest, as far as it still listens: its amplifier off whatever else it answers. Both are sent at once, in this
     // order: a page that is being closed may not live to send a second. Once is enough: whoever asks has ended the tunes.
     const rest = () => {
-      resting = resting || Promise.all([out(REQ.AMP_ENABLE, 0), out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF)].map((t) => t.catch(() => {})));
+      resting = resting || Promise.all([amplifier(false), out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF)].map((t) => t.catch(() => {}))).then(() => { rested = true; });
       return resting;
     };
     const board = (await into(REQ.BOARD_ID_READ, 0, 1)).getUint8(0);
@@ -105,6 +121,9 @@
       board: BOARDS[board], version, serial: device.serialNumber || '',
       get lost() { return lost; },
       get halted() { return halted; },
+      get rested() { return rested; },
+      /** Whether its amplifier is on; null when that is not known. */
+      get amp() { return amp; },
       /** The rate it took, whether or not it took the filter that goes with it. */
       get rate() { return rate; },
       /** Nothing is set from now on; the first reason stands. */
@@ -120,7 +139,7 @@
       },
       setLna: (db) => gain(REQ.SET_LNA_GAIN, lnaGain(db)),
       setVga: (db) => gain(REQ.SET_VGA_GAIN, vgaGain(db)),
-      setAmp: async (on) => set(out, REQ.AMP_ENABLE, on ? 1 : 0),
+      setAmp: async (on) => set(amplifier, on),
       // Receive: `take(bytes)` sees each transfer in order, until stop() or a failure (`fail`).
       // Transfers still waiting when it stops end as the interface is released (close()).
       start(take, fail) {
@@ -170,8 +189,10 @@
     };
     const radio = await open(device);
     const pick = window.WaveglassProfiles.chosen(all);
-    try { return await client(radio, start, records, all, { pick, limits, none, allowed }); } catch (e) { pick.leave(); await radio.close(); throw e; }
+    try { return await client(radio, start, records, all, { pick, limits, none, allowed }); } catch (e) { pick.leave(); await radio.close(); throw told(radio, e); }
   }
+  /** Why it ended. An amplifier nobody can say is off is never passed over: it can harm the radio. */
+  const told = (radio, why) => (radio.amp === null ? new Error(`${why.message}; whether its amplifier is on is unknown: unplug the radio`) : why);
   async function client(radio, start, records, all, { pick, limits, none, allowed }) {
     const demo = window.WaveglassDemo;
     const begins = Object.fromEntries([...limits.gains, ...limits.switches].map((x) => [x.id, x.default]));
@@ -234,7 +255,7 @@
       count = 0;
       const { db, averages, floor, peaks } = look.take(params.freq, params.rate);
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
-        bins: BINS, rbw: params.rate / params.fft, averages, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
+        bins: BINS, rbw: params.rate / params.fft, averages, gain: { lna: params.lna, vga: params.vga, amp: radio.amp },
         listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: false, source: 'usb', floor, peaks, db,
         devices: ear.heard(params.rate, params.freq), devices_need: ear.needs(params.rate, params.freq),
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
@@ -246,8 +267,14 @@
     };
     // a stream that failed: the radio is brought to rest, behind the tune under way
     const stop = radio.start(take, (e) => { radio.halt(e); tuned = tuned.then(radio.rest); });
+    /** Throws why it ended, if it did, once it is known how its amplifier was left. */
+    async function over() {
+      if (!radio.halted) return;
+      await radio.rest();
+      throw told(radio, radio.halted);
+    }
     async function tune(u) {
-      if (radio.halted) throw radio.halted;
+      await over();
       const [p, next] = wish(u);
       const moved = SETS.filter(([k]) => p[k] !== params[k]);
       const retuned = moved.some(([k]) => k === 'rate' || k === 'freq');
@@ -257,6 +284,8 @@
       try {
         for (const [k, set] of moved) { await radio[set](p[k]); taken[k] = p[k]; }
       } catch (e) {
+        // the amplifier refused, on or off: it goes off, and one that refuses that too has stopped
+        if (radio.amp === null && !radio.halted && !radio.lost) await radio.setAmp(false).then(() => { taken.amp = false; }, () => radio.halt(e));
         if (!radio.halted && !radio.lost) {
           const q = demo.validate(params, { ...taken, rate: radio.rate }, limits); // what the radio took before it refused the rest is where it is now
           use(q, pick.ask({}, at(q)));
@@ -265,15 +294,17 @@
         }
         radio.halt(e); // one that no longer answers has stopped: where it is nobody knows
         stop();
-        await radio.rest();
       }
-      if (radio.halted) throw radio.halted; // it ended meanwhile, perhaps during the last setting
+      await over(); // it ended meanwhile, perhaps during the last setting
       use(p, next);
       settle(p.rate);
       return { ...params };
     }
     const timer = setInterval(() => {
-      if (radio.halted) { for (const s of subs) s.onState(`the radio stopped: ${radio.halted.message}`, true); return; }
+      if (radio.halted) { // said once it is known how its amplifier was left
+        if (radio.rested) for (const s of subs) s.onState(`the radio stopped: ${told(radio, radio.halted).message}`, true);
+        return;
+      }
       const f = frame();
       if (f) for (const s of subs) s.onFrame(f);
     }, 100);
@@ -281,6 +312,7 @@
       simulated: false,
       usb: true,
       board: radio.board,
+      get amp() { return radio.amp; },
       get drops() { return usb.drops; },
       async status() {
         const meta = document.querySelector('meta[name="waveglass-revision"]');
@@ -288,7 +320,7 @@
           simulated: false, devices: [{ driver: 'webusb', label: `${radio.board} (USB)`, version: radio.version, serial: radio.serial }],
           services: {}, versions: { libhackrf: '' },
           radio: { streaming: !radio.halted, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops },
-          params, limits: demo.offers(limits, all), tune_needs_token: false };
+          params: { ...params, amp: radio.amp }, limits: demo.offers(limits, all), tune_needs_token: false };
       },
       // one after another: each is read against what the one before it left in force
       tune(u) {
@@ -337,7 +369,8 @@
       });
       source.onBlock = (q, perf) => onBlock(q, perf); // its receiver's readings stand for the channel, as this browser's do (rx=browser)
       const { version } = (await source.status()).devices[0];
-      return { source, note: say('{1} · firmware {2}', source.board, version || '?'), close: () => source.close() };
+      return { source, note: say('{1} · firmware {2}', source.board, version || '?'), close: () => source.close(),
+        left: () => (source.amp === null ? say('whether its amplifier is on is unknown: unplug the radio') : '') };
     },
     // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
     why: (e) => say('could not open the radio: {1}', heard(e.message)),

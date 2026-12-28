@@ -928,7 +928,9 @@ station as complex IQ, real-time pacing, a stall for anything else) through ever
 requests and their bytes, the spectrum, the station's tone and SNR, the gains, a refused board,
 request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget;
 `test/usb-rest.test.mjs` drives the same model through every failure of a tune, of the stream and of
-closing, on a clock of its own. No run with
+closing, on a clock of its own. An amplifier that refuses to go on or off is sent off; when that is
+refused too, or not answered, the page says that its state is unknown and to unplug the radio, never
+that it is off. No request of the page sets the antenna's voltage. No run with
 a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
 
 ### A Flipper Zero on this computer (Web Serial)
