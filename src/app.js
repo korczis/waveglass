@@ -313,14 +313,14 @@
     Object.assign(t, window.WaveglassCarrier.held(t, band, RADIOS, state.limits));
     t.entered = window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band || null; // a module named for another place brings none
     if (!t.mode) Object.assign(t, receiveIn(band));
-    const own = window.WaveglassAutoReceiver.next({ hand: url.hand, now: t.mode, band }, kinds);
-    if (own) { // the receiver of an old link was the radio's, picked by nobody: its width and step go with it
-      t.mode = own;
+    if (window.WaveglassAutoReceiver.next({ hand: url.hand, now: t.mode, band: heardAs(band) }, kinds)) {
+      // the receiver of an old link was the radio's, picked by nobody: its width and step go with it
       url.step = band.step;
       for (const k of ['width', 'parameters']) delete t[k];
+      Object.assign(t, receiveIn(band));
     }
     // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
-    if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
+    if (!t.mode || kinds.get(t.mode).id === kinds.get(heardAs(band).mode).id) url.step = url.step || band.step;
   }
   function writeUrl() {
     if (!began) return; // the link is still to be opened
@@ -439,7 +439,7 @@
     }
     const asked = update;
     const own = !('mode' in update || 'profile' in update) && ('listen' in update || 'freq' in update) ? receiverAt(update) : null;
-    if (own) update = { ...update, mode: own.mode };
+    if (own) update = { ...bring(own), ...update };
     const ticket = supersede();
     sending = ticket;
     const err = $('tune-error');
@@ -485,6 +485,7 @@
         return tune({ ...asked, __retried: true });
       }
       state.refused = e.message;
+      state.lacking = ''; // it came with this tune, and the next one may have nothing to do with it
       if (!taken.refused(e.message, asked, state.hand)) {
         err.textContent = heard(e.message);
         err.classList.remove('hidden');
@@ -774,7 +775,16 @@
     return {};
   }
   // A band only looked at: a radio older than such a profile goes on with what it has, unsaid.
-  const receiveIn = (band) => (band.audible || kinds.has(band.mode) ? known(band.mode) : {});
+  // Where the band's own receiver is missing, one like it takes its place, and that is said.
+  const standIn = (band) => (kinds.has(band.mode) ? null : window.WaveglassProfiles.stand(kinds, presetKinds, band.mode));
+  /** The band as this radio receives it. */
+  const heardAs = (band) => (band ? { ...band, ...standIn(band) } : null);
+  function receiveIn(band) {
+    const like = standIn(band);
+    if (!like) return band.audible || kinds.has(band.mode) ? known(band.mode) : {};
+    state.lacking = presetKinds.get(band.mode).short;
+    return like;
+  }
   /** Tunes this radio to a module: its middle, its width and its receiver. */
   async function tuneTo(band) {
     const at = window.WaveglassBandList.opens(band, state.limits.freq);
@@ -783,15 +793,17 @@
     return ok;
   }
   const heardWith = (band) => (kinds.hears(band.hear) ? band.hear : kinds.name(kinds.quick[0].id));
-  /** The receiver of the band a tune goes to, when it is another one than runs now; null to stay. */
+  /** The receiver of the band a tune goes to, when it is another one than runs now; null to stay. With the width
+   *  where another one stands in for it. It only looks: `bring` is what a tune asks for, and says what is missing. */
   function receiverAt({ freq, listen, rate }, { hand, params: p } = { hand: state.hand, params: state.params }) {
     if (!p) return null;
     const to = { freq: freq ?? p.freq, rate: rate ?? p.rate };
     to.listen = listen ?? window.WaveglassPan.kept({ ...to, listen: p.listen });
     const { band } = window.WaveglassModules.resolve(VIEWS, to, { named: state.module, opened: state.opened });
-    const next = window.WaveglassAutoReceiver.next({ hand, now: p.mode, band }, kinds);
-    return next && { mode: next, step: band.step };
+    const next = window.WaveglassAutoReceiver.next({ hand, now: p.mode, band: heardAs(band) }, kinds);
+    return next && { mode: next, step: band.step, band };
   }
+  const bring = (own) => (own ? receiveIn(own.band) : {});
   const nothingToHear = () => window.WaveglassAutoReceiver.silent({ hand: state.hand, now: mode(), band: bandNow() }, kinds);
   /** The reader's own choice: it stays, wherever the dial goes, until Auto is pressed. */
   async function pickMode(m, step) {
@@ -805,12 +817,16 @@
     writeUrl();
     return ok;
   }
+  /** Takes the receiver of the band the radio is in, where it runs another one. */
+  async function takeOwn() {
+    const own = receiverAt({});
+    if (own && await tune(bring(own))) setStep(own.step);
+  }
   /** The receiver follows the frequency again, from here on. */
   async function autoReceiver() {
     if (locked()) return askKey();
     state.hand = false;
-    const own = receiverAt({});
-    if (own) await setMode(own.mode, own.step);
+    await takeOwn();
     paintModes();
     keepPlace();
     writeUrl();
@@ -954,7 +970,7 @@
   /** The way from the frequency to the view, as the steps under the band's name (src/band-path.js). */
   function paintPath() {
     const { band, by, name } = moduleNow();
-    const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode);
+    const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode) && profile().id !== profile(band.mode).id;
     path.paint({ hz: state.params.listen || state.dial || state.params.freq, by, name, band, receiver: profile().short, own: other ? profile(band.mode).short : '', hears: kinds.hears(mode()),
       decoders: band ? window.WaveglassModules.decoders(band, DEVICES.protocols).map((p) => p.label) : [],
       panels: bandView.band().panels.map((k) => window.WaveglassPanels[k].title(say)), open: window.WaveglassPanels[bandView.open()].title(say) });
@@ -1961,8 +1977,7 @@
     }
     $('btn-play').disabled = true;
     // what only looks at the band gives nothing to hear: the band says what to hear it with
-    const own = receiverAt({}); // a radio left with another receiver than its band has
-    if (own && !locked()) await setMode(own.mode, own.step);
+    if (!locked()) await takeOwn(); // a radio left with another receiver than its band has
     if (nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
     try {
       state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
@@ -2548,7 +2563,10 @@
       }
       if (a.take_over) u.take = 'agent';
       const now = await handed(u.mode ? u.mode !== 'auto' : state.hand, () => {
-        if (u.mode === 'auto') u.mode = (receiverAt(u) || { mode: mode() }).mode;
+        if (u.mode === 'auto') {
+          delete u.mode;
+          Object.assign(u, { mode: mode(), ...bring(receiverAt(u)), ...u }); // a width that is asked for stands
+        }
         return agentTune(u);
       });
       if (u.mode) setStep(profile().presentation.step);

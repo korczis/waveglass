@@ -9,7 +9,7 @@ const { edges, reach, opens, heard, use, range, brief, rows } = globalThis.Waveg
 const { bands } = JSON.parse(readFileSync(new URL('../server/bands.json', import.meta.url), 'utf8'));
 const band = (more) => ({ id: 'x', label: 'X', about: 'About X.', mhz: 100, mode: 'am', plan: [], parts: [], panels: ['log'], audible: true, ...more });
 const RTL = [24e6, 1766e6];
-const WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t.replace(/</g, '&lt;'), modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: RTL };
+const WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t.replace(/</g, '&lt;'), modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' }, 'waveglass.profile.analog.fm.citizens-band': { label: 'CB FM' } }, limits: RTL };
 
 test('a band lies from the lowest to the highest of its parts and channels', () => {
   assert.deepEqual(edges(band({ parts: [{ from: 99, to: 101 }], plan: [{ mhz: 98.5 }, { mhz: 100 }] })), { from: 98.5e6, to: 101e6 });
