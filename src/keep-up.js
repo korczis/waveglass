@@ -5,7 +5,7 @@
 //
 //   const keeping = WaveglassKeepUp(take)   take(item) does the work: it reads and draws a frame
 //   keeping.hear(item)                      each item, as it comes; at once when there is time for it
-//   keeping.stop()                          what waits belongs to a stream that was left
+//   keeping.stop()                          what waits belongs to a stream that was left or lost; one that comes back is heard
 (function (g) {
   const REST_MS = 100;
   /** The pause after a turn of `took` ms: as long as the turn, so that a click finds a moment too. */

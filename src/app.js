@@ -2081,7 +2081,10 @@
   function connect() {
     if (state.close) state.close();
     const keeping = window.WaveglassKeepUp(onFrame); // a page slower than the stream passes frames over (src/keep-up.js)
-    const close = state.src.connect(keeping.hear, (s, over) => gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }));
+    const close = state.src.connect(keeping.hear, (s, over) => {
+      keeping.stop(); // a frame that waited would say after the loss that the radio is there
+      gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) });
+    });
     state.close = () => { keeping.stop(); close(); };
   }
   function pause() {
