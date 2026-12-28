@@ -181,18 +181,16 @@ test('locked is said only of points that hold: not of a receiver begun anew, nor
   }
 });
 
-test('two places can be said locked at a wrong symbol rate, which is why the page says so; four are not at that one', () => {
-  for (const [row, locked] of [['bpsk', true], ['dbpsk', true], ['qpsk', false]]) {
-    const { table } = kinds.get(row);
-    assert.equal(table.length === 2, locked);
-    const rx = Dsp.receiver(x, how(row, { 'symbol-rate': 7000 }), RATE, 0);
-    assert.equal(points(rx, sent({ row, table, rate: RATE, seconds: 1.5 })).symbols.locked, locked, row);
+test('a receiver can say locked at a wrong symbol rate, which is why the page says so beside it', () => {
+  // two places at another rate, four at twice the sender's
+  for (const [row, symbolRate, told] of [['bpsk', 4800, 7000], ['qpsk', 2400, 4800]]) {
+    const air = sent({ row, table: kinds.get(row).table, rate: RATE, seconds: 2.5, symbolRate });
+    const rx = Dsp.receiver(x, how(row, { 'symbol-rate': told }), RATE, 0);
+    let held = 0;
+    for (let k = 0; k < air.length; k += 40000) { rx.frames(air.subarray(k, k + 40000)); held += rx.symbols().symbols.locked; }
+    assert.ok(held > 10, `${row} at ${told} for ${symbolRate}: ${held}`);
     rx.free();
   }
-  // a bare carrier is held by two places: test/profiles.cjs shows the words on one
-  const rx = Dsp.receiver(x, how('bpsk'), RATE, 0);
-  assert.ok(points(rx, Float32Array.from({ length: 2 * RATE }, (_, i) => (i % 2 ? 0 : 0.1) + 0.002 * Math.sin(i * i))).symbols.locked);
-  rx.free();
 });
 
 /** The exports of native/symbols.rs as the page calls them, over the sender of the tests. */

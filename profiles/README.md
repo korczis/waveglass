@@ -83,8 +83,7 @@ package says only what differs. `default` is a word of Rhai's own, so it stands 
 The fifteen receivers of symbols have no package here. Their profiles, `waveglass.profile.symbols.<row>`, are
 derived from algoglyph's list by `scripts/profiles.mjs`, with every range, default and text. Numbers are whole:
 where a kernel wants a fraction, `per` in the parameter says how many units make one (`rolloff` 35 is 0.35).
-With two points (a `table` of two places, as BPSK and DBPSK have) the receiver can say locked at a wrong symbol
-rate too, so the rate has to be known; the profile's `about` says it.
+The receiver can say locked at a wrong symbol rate too, so the rate has to be known.
 
 A package may stand on one of them. [`tetra-carrier.rhai`](../docs/examples/profiles/tetra-carrier.rhai) says of
 the π/4-DQPSK receiver what a TETRA carrier has: 18,000 symbols a second, a roll-off of 0.35 and channels 25 kHz

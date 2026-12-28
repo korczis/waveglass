@@ -15,7 +15,7 @@
       <div class="contents @lg:block @lg:min-w-0 @lg:flex-1"><div class="order-1">
         <p class="flex flex-wrap items-center gap-2"><span data-state role="status"></span><span data-name class="text-sm font-medium text-heading"></span></p>
         <p data-reading class="mt-1 text-sm text-heading"></p>
-        <p data-two class="mt-1 text-sm text-body"></p></div>
+        <p data-rate class="mt-1 text-sm text-body"></p></div>
         <div data-more class="order-3 min-w-0">
         <div data-advice class="mt-2 text-sm text-body"><p data-try class="font-medium text-heading"></p><ul class="mt-1 ps-5 list-disc space-y-1"></ul></div>
         <p data-silent class="mt-2 text-sm text-body"></p>
@@ -31,8 +31,8 @@
       say('Try another roll-off, then a wider carrier loop.'),
       say('Try another modulation: each has its own places.'),
     ].map((text) => { const li = document.createElement('li'); li.textContent = text; return li; }));
-    // two places lie on one line, and points at a wrong rate lie near it as well: test/dsp.test.mjs
-    set(part(box, 'two'), say('With two points the receiver can say locked at a wrong symbol rate too, so the rate has to be known.'));
+    // the lock is decided by the error alone, and points at a wrong rate can lie near their places: test/dsp.test.mjs
+    set(part(box, 'rate'), say('The receiver can say locked at a wrong symbol rate too, so the rate has to be known.'));
     set(part(box, 'silent'), say('This receiver gives points and no sound, and it does not read the message.'));
     set(part(box, 'how'), say('Each dot is one symbol: how far it lies from the middle is its strength, which way it lies is its phase. The rings are the places the modulation uses. A cloud around each ring is noise; dots all over the plane mean that the receiver has not found the symbols.'));
     root.append(box);
@@ -76,7 +76,7 @@
       set(part(box, 'reading'), !s ? say('Put the dial on a digital signal: its points appear here.')
         : locked && error !== null ? say('{1} dots stand around the {2} places, {3} % away from them on average.', many, table.length, error)
           : say('{1} dots, and no pattern the receiver can hold.', many));
-      part(box, 'two').classList.toggle('hidden', !locked || table.length !== 2);
+      part(box, 'rate').classList.toggle('hidden', !locked);
       part(box, 'advice').classList.toggle('hidden', locked);
       // a rate and an offset are worth something only while the loops hold
       own.set({ rate: locked ? `${s.rate.toFixed(0)} Bd` : '–', evm: locked && error !== null ? `${error} %` : '–',

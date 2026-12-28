@@ -267,19 +267,33 @@ async function serve() {
         assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 150 && Math.abs(box.width - box.height) < 2, `${width}: ${JSON.stringify(box)}`);
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no sideways scroll`);
       }
-      assert.equal(await p.isVisible('[data-two]'), false, 'four places need no such words');
-      // a bare carrier is locked to: with two places the page says beside it what that does not prove
-      const { mhz } = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.kind === 'cw' && !s.burst);
-      await p.setViewportSize({ width: 390, height: 844 });
-      await open(`${SITE}/app/?f=${(mhz - 0.5).toFixed(3)}&sr=2&listen=${mhz}&m=bpsk`, p);
-      await p.locator('[data-two]').waitFor({ state: 'visible', timeout: 30000 });
+      assert.equal(await p.textContent('[data-rate]'), 'The receiver can say locked at a wrong symbol rate too, so the rate has to be known.');
+      assert.equal(await p.isVisible('[data-rate]'), true, 'it stands beside the lock');
+      // The receiver of the longest name. No station here sends its modulation, so the words of a lock are put into
+      // the panel it painted, and measured before it is painted again.
+      const { profiles } = JSON.parse(fs.readFileSync(path.join(ROOT, 'server/profiles.json'), 'utf8')).registry;
+      const [long] = profiles.filter((x) => x.table).sort((x, y) => y.label.length - x.label.length);
+      await open(`${digital(`${SITE}/app`).replace(/m=qpsk$/, '')}m=${long.aliases[0]}`, p);
+      await p.waitForFunction((label) => document.querySelector('#band-panels [data-name]')?.textContent === label, long.label);
       for (const width of [320, 390, 1024, 1440]) {
         await p.setViewportSize({ width, height: 844 });
-        const [words, panel, drawing] = await p.evaluate(() => ['[data-two]', '#band-panels', '#band-panels canvas[role="img"]'].map((q) => { const { left, right, top, bottom } = document.querySelector(q).getBoundingClientRect(); return { left, right, top, bottom }; }));
-        const said = `${width}: ${JSON.stringify({ words, panel, drawing })}`;
-        assert.ok(words.left >= Math.max(0, panel.left) && words.right <= Math.min(width, panel.right) + 1, said);
-        assert.ok(words.bottom <= drawing.top || words.left >= drawing.right || words.right <= drawing.left, `${said}: the words lie beside the drawing, not on it`);
-        assert.ok(await p.evaluate(() => { const e = document.querySelector('[data-two]'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), `${width}: nothing is cut`);
+        const seen = await p.evaluate((places) => {
+          const at = (q) => document.querySelector(`#band-panels ${q}`);
+          at('[data-state]').textContent = 'locked';
+          at('[data-reading]').textContent = `256 dots stand around the ${places} places, 12.3 % away from them on average.`;
+          at('[data-rate]').classList.remove('hidden');
+          at('[data-advice]').classList.add('hidden');
+          const box = (e) => { const { left, right, top, bottom } = e.getBoundingClientRect(); return { left, right, top, bottom }; };
+          return { panel: box(document.getElementById('band-panels')), drawing: box(at('canvas[role="img"]')), over: document.documentElement.scrollWidth - innerWidth,
+            words: ['state', 'name', 'reading', 'rate'].map((k) => { const e = at(`[data-${k}]`); return { k, ...box(e), cut: getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth }; }) };
+        }, long.table.length);
+        const { panel, drawing, words, over } = seen;
+        const said = `${width}: ${JSON.stringify(seen)}`;
+        assert.ok(over <= 0, said);
+        for (const w of words) {
+          assert.ok(w.right > w.left && !w.cut && w.left >= Math.max(0, panel.left) && w.right <= Math.min(width, panel.right) + 1, `${w.k} at ${said}`);
+          assert.ok(w.bottom <= drawing.top || w.left >= drawing.right || w.right <= drawing.left, `${w.k} lies on the drawing at ${said}`);
+        }
       }
     } finally {
       await p.close();

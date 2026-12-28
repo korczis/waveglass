@@ -95,8 +95,8 @@ bar says what each part is.
   **Constellation** beside the dial draws the newest 256 points over the places of the modulation and says in
   words whether the receiver is locked, how far the points lie from their places (EVM), the symbol rate and the
   carrier's offset; unlocked, it says what to try. A modulation of 16 places or more is found only near its carrier: within about
-  10 Hz of the dial at 4,800 symbols a second, or 50 Hz with the carrier loop at 25 ‰. A bare carrier can read as locked too, with all its dots in one place. With two points (BPSK, DBPSK) the receiver can say locked
-  at a wrong symbol rate too, so the rate has to be known; the page says so beside it. The readings come with each frame (`channel.symbols` of
+  10 Hz of the dial at 4,800 symbols a second, or 50 Hz with the carrier loop at 25 ‰. A bare carrier can read as locked too, with all its dots in one place. The receiver can say locked
+  at a wrong symbol rate too, so the rate has to be known. The readings come with each frame (`channel.symbols` of
   `/api/stream`). The simulator sends one such station, QPSK at 1296.2 MHz.
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
