@@ -57,6 +57,7 @@ import Waveglass.Setup
 import Waveglass.Sigmf
 import Waveglass.Signals
 import Waveglass.Spectrum
+import Waveglass.Splinter
 import Waveglass.States
 import Waveglass.Steady
 import Waveglass.Supervisor
