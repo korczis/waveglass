@@ -726,7 +726,9 @@ What it opens: with `all`, anybody sees and hears what the radio receives, which
 it stands, and learns the public address of its network. It opens no other thing of that network.
 Two networks that both hide their ports find no direct way. With a TURN key of Cloudflare's in the two
 settings below, the radio also waits at a relay, which passes on what it cannot read
-([ADR 0014](.ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md)).
+([ADR 0014](.ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md)). When a caller was answered and its
+channel never opened, the log says so: how many ways of each kind the two sides named, and when the search for one
+and the encryption reached which state. It names no address.
 
 | Setting | Environment | Default |
 |---|---|---|
