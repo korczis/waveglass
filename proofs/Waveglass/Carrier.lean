@@ -1,5 +1,5 @@
 /-! Where the centre may stand so that a protocol's receiver works: `reads` and `place` of
-src/carrier.js, `reads` of native/carrier.rs, in whole Hz.
+src/carrier.js, `reads` of native/profile/carrier.rs, in whole Hz.
 
 `far rate need` is `Math.floor(rate / 2) - within`: how far from the carrier the centre may stand. -/
 namespace Waveglass.Carrier

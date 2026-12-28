@@ -46,6 +46,9 @@ test('what is used at a frequency stands first, with the receiver of the band th
   const { used } = globalThis.WaveglassModulations;
   const at = (ids, mode) => used(ids, names, modulations, kinds, protocols, mode);
   assert.deepEqual(['wfm', 'nfm', 'am'].map((m) => kinds.name(at(['fm'], m)[0].receiver)), ['wfm', 'nfm', 'nfm']);
+  const CB = 'waveglass.profile.analog.fm.citizens-band';
+  assert.deepEqual([at(['fm'], CB)[0], at(['am-dsb'], CB)[0].receiver].map((r) => r.receiver || r), [CB, 'waveglass.profile.analog.am.voice'], 'FM on CB is the receiver of CB');
+  assert.equal(kinds.name(at(['fm'], 'x.unknown')[0].receiver), 'nfm', 'a band whose receiver this radio lacks');
   assert.deepEqual(at(['ofdm', 'odd'], 'nfm').map((r) => [r.state, r.receiver]), [['read', null], ['read', null]]);
   const html = menu(modulations, kinds, plain, protocols, at(['am-dsb', 'ofdm'], 'am'));
   assert.match(html, /<optgroup label="Used at this frequency"><option value="[^"]+" data-used="am-dsb" data-state="here">AM \(A3E\)<\/option><option value="" data-used="ofdm" data-state="read" disabled>/);

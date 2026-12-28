@@ -434,6 +434,17 @@ fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_tak
     for its in ["freq", "rate", "fft", "gains", "switches"] {
         assert_eq!(after[its], before[its], "{its}: nothing of who had it stays");
     }
+    // a band that brings the receiver of CB brings it with the take-over alone, and its deviation with it
+    let cb = json!({ "freq": 26_985_000, "listen": 26_965_000, "mode": "waveglass.profile.analog.fm.citizens-band" });
+    let receives = || { let p = status("a")["params"].clone(); json!([p["freq"], p["mode"], p["width"], p["parameters"]["deviation"]]) };
+    let stood = receives();
+    assert_eq!((tune(cb.clone()).0, receives()), (409, stood.clone()), "refused, it brings nothing");
+    let mut taking = cb.clone();
+    taking["take"] = json!(true);
+    assert_eq!((tune(taking).0, receives()), (200, json!([26_985_000, cb["mode"], 8000, 2500])));
+    assert_eq!(tune(json!({ "give": true })).0, 200);
+    job_is(&s.base, "a", "running");
+    assert_eq!(receives(), stood, "the job goes on without it");
     // only the server itself begins a job
     assert_eq!(post(&format!("{}/api/job?bridge=a", s.base), &[], json!({ "start": {}, "tuning": {} })).0, 404);
     // a tuning the radio does not take pauses nothing, and take and give say what they are
@@ -970,7 +981,7 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
         if answer["result"]["isError"] == true { Err(text) } else { Ok(serde_json::from_str::<Value>(&text).unwrap()) }
     };
     let before = installed("a");
-    assert_eq!((before["profiles"].as_array().unwrap().len(), before["authority"].as_str().unwrap().starts_with("server-")), (4, true));
+    assert_eq!((before["profiles"].as_array().unwrap().len(), before["authority"].as_str().unwrap().starts_with("server-")), (waveglass_profile::shipped().len(), true));
 
     // who may: the server's own page with the admin key, and nobody on the address of one radio
     assert_eq!(post(&format!("{}/api/profiles", s.base), &[("Content-Type", "application/json")], json!({ "source": NARROW })).0, 401);
@@ -1053,7 +1064,7 @@ fn a_radio_whose_receiver_is_gone_starts_without_it_and_says_so() {
 fn what_can_be_received_is_known_before_a_radio_runs() {
     let s = site("idle", json!([{ "id": "off", "name": "Shelf", "driver": "sim" }]), "", "");
     let (status, all) = get(&format!("{}/api/profiles", s.base));
-    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, 4), "{all}");
+    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, waveglass_profile::shipped().len()), "{all}");
 }
 
 /// A package that no longer holds is left out by itself when a server starts, and said.

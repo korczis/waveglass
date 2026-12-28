@@ -88,7 +88,7 @@
    "title": "Modes",
    "about": "What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.",
    "source": "profiles/receive",
-   "count": 4,
+   "count": 5,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"
   },
@@ -763,13 +763,13 @@
    "kind": "band",
    "id": "cb-radio",
    "title": "CB radio",
-   "summary": "CB radio: centred on 26.985 MHz, demodulated as NFM, tuned in steps of 10 kHz.",
+   "summary": "CB radio: centred on 26.985 MHz, demodulated as CB FM, tuned in steps of 10 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/cb-radio/",
    "api": "https://korczis.github.io/waveglass/api/bands/cb-radio.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=nfm&step=10000",
+   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=waveglass.profile.analog.fm.citizens-band&step=10000",
    "facts": {
     "centre_mhz": 26.985,
-    "mode": "nfm",
+    "mode": "waveglass.profile.analog.fm.citizens-band",
     "step_hz": 10000,
     "span_mhz": 2,
     "channels": 80,
@@ -777,7 +777,7 @@
    },
    "relations": {
     "mode": [
-     "nfm"
+     "analog-fm-citizens-band"
     ],
     "station": [],
     "protocol": []
@@ -3609,7 +3609,7 @@
    "summary": "Public radio on 27 MHz, used mainly by truck drivers and hobbyists. It needs no exam.",
    "page": "https://korczis.github.io/waveglass/signals/cb-radio/",
    "api": "https://korczis.github.io/waveglass/api/signals/cb-radio.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=27.185&m=nfm",
+   "app": "https://korczis.github.io/waveglass/app/?f=27.185&m=waveglass.profile.analog.fm.citizens-band",
    "facts": {
     "family": "everybody",
     "facts": 3,
@@ -6887,7 +6887,6 @@
      "446-05625-mhz"
     ],
     "band": [
-     "cb-radio",
      "2-m-amateur",
      "marine-vhf",
      "pmr446"
@@ -6933,6 +6932,40 @@
     ],
     "guide": [
      "principle"
+    ]
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "analog-fm-citizens-band",
+   "title": "CB FM",
+   "summary": "Narrowband FM (CB radio): a channel filter of 4 kHz to 10 kHz in steps of 0.5 kHz, 8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/analog-fm-citizens-band/",
+   "api": "https://korczis.github.io/waveglass/api/modes/analog-fm-citizens-band.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=waveglass.profile.analog.fm.citizens-band&step=10000",
+   "facts": {
+    "profile": "waveglass.profile.analog.fm.citizens-band",
+    "version": "1.0.0",
+    "gives": "audio, level",
+    "default_hz": 8000,
+    "min_hz": 4000,
+    "max_hz": 10000,
+    "step_hz": 500
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "fm-discriminator",
+     "resampler"
+    ],
+    "station": [],
+    "band": [
+     "cb-radio"
     ]
    }
   },
@@ -6990,6 +7023,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7015,6 +7049,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7040,6 +7075,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7065,6 +7101,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7090,6 +7127,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7115,6 +7153,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7141,7 +7180,8 @@
    "relations": {
     "mode": [
      "wfm",
-     "nfm"
+     "nfm",
+     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -7286,6 +7326,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [

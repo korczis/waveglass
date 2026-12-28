@@ -53,7 +53,7 @@ fn each_refusal_says_what_would_be_taken() {
         json!({ "listen": 90_000_000 })]), [
         "body must be a JSON object", "unknown parameter: nope", "freq must be within 1000000..6000000000 Hz", "freq must be a number", "freq must be a number",
         "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000", "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000",
-        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", "mode must be one of wfm, nfm, am, waveglass.profile.analysis.spectrum",
+        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", "mode must be one of wfm, nfm, am, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum",
         "width must be 100000..260000 Hz", "gains must be an object", "this radio's gains are lna, vga, not amp", "this radio's switches are amp, not lna",
         "lna must be 0..40 in steps of 8 dB", "listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)"]);
     assert_eq!(all(&rtl, &rtl.defaults(&Registry::shipped()), &[json!({ "lna": 8 }), json!({ "gains": { "tuner": 50 } })]), ["unknown parameter: lna", "tuner must be 0..49 in steps of 1 dB"]);
@@ -133,5 +133,5 @@ fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     assert_eq!(r.tune(&n, &json!({ "freq": 97_000_000 }), &gone).unwrap_err().refusals[0].code, "unknown_profile");
     assert!(r.tune(&n, &json!({ "mode": "am" }), &gone).is_ok());
     let limits = r.limits(&all);
-    assert_eq!((limits["modes"].as_object().unwrap().len(), limits["profiles"].as_array().unwrap().len(), &limits["registry"]["authority"]), (3, 5, &json!("test")));
+    assert_eq!((limits["modes"].as_object().unwrap().len(), limits["profiles"].as_array().unwrap().len(), &limits["registry"]["authority"]), (3, waveglass_profile::shipped().len() + 1, &json!("test")));
 }

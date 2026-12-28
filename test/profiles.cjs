@@ -205,7 +205,8 @@ async function serve() {
     await page.click(`[data-remove="${NARROW}"]`);
     await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
     await page.click('#profile-close');
-    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [4, 1]);
+    const { profiles } = require('../server/profiles.json').registry; // those without an older name stand apart in the menu
+    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [profiles.length, profiles.filter((p) => !p.aliases.length).length]);
   });
 
   await step('on the public page the browser keeps it, receives with it, and the server says it has none', async () => {

@@ -20,7 +20,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use waveglass_radio::carrier;
+use waveglass_profile::carrier;
 
 use super::{band, strange, Frame, Job, Keep, Kind};
 
