@@ -67,17 +67,14 @@ test('a page of the same revision with another text is refused', () => against(a
 }));
 
 test('a server that names no build, one that is not there, and a tree without a build are refused', async () => {
+  let gone;
   await against(async ({ dist, says, url }) => {
     says['/'] = '<title>something else</title>';
     await assert.rejects(request.ours(url, dist), /names no build, and dist\/ is a{40}/);
     await assert.rejects(request.ours(url, join(dist, 'app')), /holds no build: node scripts\/build.mjs/);
+    gone = url;
   });
-  // an address nobody was asked at yet: over a connection kept from before, a server that left says ECONNRESET at times
-  const server = createServer();
-  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
-  const gone = `http://127.0.0.1:${server.address().port}/`;
-  await new Promise((r) => { server.close(r); });
-  await against(({ dist }) => assert.rejects(request.ours(gone, dist), /does not answer \(ECONNREFUSED\)/));
+  await against(({ dist }) => assert.rejects(request.ours(gone, dist), /does not answer \(ECONN(REFUSED|RESET)\)/)); // reset: fetch had kept a connection to it
 });
 
 const here = new URL('.', import.meta.url).pathname;

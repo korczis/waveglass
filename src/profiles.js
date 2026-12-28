@@ -165,7 +165,9 @@
     let now = null;
     let number = 0;
     const leave = all.uses((choose) => { if (now) choose(now.choice, {}, now.at); });
-    const alike = (a, b) => JSON.stringify([a.choice, a.plan]) === JSON.stringify([b.choice, b.plan]);
+    // who asked for a value, and in what words, changes nothing that runs
+    const runs = ({ parameters, ...plan }) => JSON.stringify([plan, Object.entries(parameters).map(([k, p]) => [k, p.value])]);
+    const alike = (a, b) => runs(a.plan) === runs(b.plan) && JSON.stringify(a.told) === JSON.stringify(b.told);
     const shown = (of) => ({ configuration: number, plan: of.plan, wishes: of.choice.wishes });
     return {
       get told() { return now.told; },
@@ -176,7 +178,7 @@
       leave,
       plan: () => shown(now),
       /** What a request would come to; a listener stays while its receiver is the same. */
-      preview: (next) => ({ ...shown(next), restarts: JSON.stringify(next.plan) !== JSON.stringify(now.plan) }),
+      preview: (next) => ({ ...shown(next), restarts: runs(next.plan) !== runs(now.plan) }),
     };
   }
   /** A request parted: the radio's own fields, and what is a choice of receiver. */

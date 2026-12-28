@@ -15,6 +15,8 @@ provenance:
 
 # ADR 0012: the server in Rust
 
+- Amended by ADR 0026 in item 3: receive profiles are data, installed while the program runs.
+
 ## Context
 
 - Inputs: the owner's order of 2026-12-25 ("nenavidim python, chci vsude kde to je mozne rhai/rust/wasm +

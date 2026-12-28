@@ -2,6 +2,7 @@
 // other and straight between them (`floors`, native/spectrum.rs). A frame without it, of an older
 // radio or a recording, has one floor for the whole band. No DOM.
 //
+//   WaveglassFloor.given(frame)      the curve's places, one for a frame with a single floor
 //   WaveglassFloor.at(frame, hz)     the floor there, dBFS; past an edge, that of the edge
 //   WaveglassFloor.bins(frame)       the floor under each level of `frame.db`
 //   WaveglassFloor.noise(frame, hz)  the noise of one hertz there, dBFS: a receiver of w Hz reads 10 log10 w more
@@ -18,6 +19,7 @@
     const [a, b] = [floors[i], floors[i + 1]];
     return a + (b - a) * (x - i);
   }
+  /** The places of a frame's curve, from its lower edge to its upper: one for a frame without them. */
   const given = (frame) => (frame.floors && frame.floors.length ? frame.floors : [frame.floor]);
   const at = (frame, hz) => along(given(frame), (hz - frame.freq) / frame.rate + 0.5);
   // A floor is where the highest of several bins stands, so it says the noise of a width only roughly: a radio
@@ -30,5 +32,5 @@
     return kept.get(frame);
   }
   const above = (frame, p) => (Number.isFinite(p.above) ? p.above : p.db - at(frame, p.hz));
-  g.WaveglassFloor = { along, at, noise, bins, above };
+  g.WaveglassFloor = { along, given, at, noise, bins, above };
 })(globalThis);

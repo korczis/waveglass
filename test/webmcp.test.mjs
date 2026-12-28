@@ -19,14 +19,17 @@ test('every tool of the server is offered as it stands there, and answered by th
   const { signal } = new AbortController();
   assert.deepEqual(await register(tools, handlers, signal), { offered: true, names: tools.map((t) => t.name) });
   for (const [i, [t, options]] of mc.got.entries()) {
-    assert.deepEqual([t.name, t.description, t.inputSchema, options], [tools[i].name, tools[i].description, tools[i].inputSchema, { signal }]);
+    assert.deepEqual([t.name, t.description, t.inputSchema, t.annotations, options], [tools[i].name, tools[i].description, tools[i].inputSchema, annotations(tools[i]), { signal }]);
     assert.deepEqual(JSON.parse((await t.execute({ a: 1 })).content[0].text), { tool: t.name, input: { a: 1 } });
   }
   await assert.rejects(register([{ name: 'fly' }], handlers), /no handler for the tool fly/);
 });
 test('only tune, receiver_apply and listen change anything, and what comes off the air is said to', () => {
-  assert.deepEqual(tools.map((t) => t.name).filter((n) => !annotations(n).readOnlyHint), ['tune', 'receiver_apply', 'listen']);
-  assert.deepEqual([annotations('receiver').untrustedContentHint, annotations('status').untrustedContentHint, annotations('tune').consequentialHint], [true, false, false]);
+  const HINTS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint', 'untrustedContentHint'];
+  for (const t of tools) assert.deepEqual(HINTS.map((h) => typeof t.annotations?.[h]), HINTS.map(() => 'boolean'), `${t.name} declares every hint`);
+  const hints = Object.fromEntries(tools.map((t) => [t.name, annotations(t)]));
+  assert.deepEqual(tools.map((t) => t.name).filter((n) => !hints[n].readOnlyHint), ['tune', 'receiver_apply', 'listen']);
+  assert.deepEqual([hints.receiver.untrustedContentHint, hints.status.untrustedContentHint, hints.tune.consequentialHint, hints.listen.consequentialHint], [true, false, true, false]);
 });
 test('an older browser has it on navigator, and one without it is told so', async () => {
   delete document.modelContext;

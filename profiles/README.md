@@ -90,6 +90,8 @@ apart. Its points show whether the carrier is held, how clean it is and how far 
 over it is not read. `test/dsp.test.mjs` holds it to a carrier made in the test; it was not tried on the air.
 
 Their contracts are in [`blocks.json`](../native/profile/blocks.json) and in the answer of `GET /api/profiles`.
+`server/mcp.json` and `server/openapi.json` repeat some of their limits, and `node test/profiles.test.mjs`
+refuses a difference.
 A receiver is one block: a profile sets it and cannot change its inside. Another kind of demodulation needs
 a kernel in [algoglyph](https://github.com/korczis/algoglyph), a contract here, its two bindings
 (`native/receiver.rs`, `src/dsp.js`) and a new build.
