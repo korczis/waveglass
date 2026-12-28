@@ -2036,6 +2036,45 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
   });
 
+  await step('a link with a step that goes down opens with the receiver\'s own: up goes up', async () => {
+    const back = page.url();
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1&step=-12500' + (/[?&]demo=1/.test(back) ? '&demo=1' : ''));
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && window.__sdr.params.listen === 99.1e6);
+    assert.equal(await page.inputValue('#in-step'), '100000');
+    await page.click('#tune-up');
+    await page.waitForFunction(() => window.__sdr.dial !== 99.1e6);
+    assert.equal(await page.evaluate(() => window.__sdr.dial), 99.2e6);
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
+  });
+
+  if (simulated) await step('a frequency with two points tunes nothing: it is looked up as a name', async () => {
+    const dial = await page.evaluate(() => window.__sdr.dial);
+    await page.fill('#goto', '1.2.3');
+    await page.press('#goto', 'Enter');
+    assert.equal(await page.inputValue('#bands-find'), '1.2.3', 'it stands there to be put right');
+    assert.equal(await page.evaluate(() => window.__sdr.dial), dial);
+    await page.press('#bands-find', 'Escape');
+  });
+
+  if (simulated) await step('a centre off the whole kilohertz is kept to the hertz while something else is changed', async () => {
+    const was = await page.evaluate(() => { const { freq, fft } = window.__sdr.params; return { freq, fft }; });
+    try {
+      await fillTuneForm(page, { 'in-freq': '98.00625' });
+      await page.waitForFunction(() => window.__sdr.params.freq === 98006250);
+      assert.equal(await page.inputValue('#in-freq'), '98.00625');
+      assert.match(page.url(), /[?&]f=98\.00625(&|$)/, 'and so does a link');
+      const fft = was.fft === 2048 ? 4096 : 2048;
+      await fillTuneForm(page, { 'in-fft': fft }); // the size alone
+      await page.waitForFunction((n) => window.__sdr.params.fft === n, fft);
+      assert.equal(await page.evaluate(() => window.__sdr.params.freq), 98006250);
+    } finally {
+      await fillTuneForm(page, { 'in-freq': String(was.freq / 1e6), 'in-fft': was.fft });
+      await page.waitForFunction((p) => window.__sdr.params.freq === p.freq && window.__sdr.params.fft === p.fft, was);
+      await pane(page, 'tune');
+    }
+  });
+
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
     const windows = () => page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));

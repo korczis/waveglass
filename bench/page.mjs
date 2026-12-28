@@ -17,6 +17,7 @@ import '../src/modulations.js';
 import '../src/band-editor.js';
 import '../src/band-path.js';
 import '../src/tree.js';
+import '../src/typed.js';
 import '../src/band-tree.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
@@ -224,6 +225,8 @@ export const FIGURES = [
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
+  // each tuning: the form filled and the address written
+  { module: 'src/typed.js', name: 'a frequency shown and read', bound: 25000, run: (i) => { sink += globalThis.WaveglassTyped.frequency(globalThis.WaveglassTyped.shown(446006250 + i)); } },
   { module: 'src/tree.js', name: 'the tree of every band', bound: 20e6, run: () => { sink += TREE.branches(EVERY_BAND).length; }, rounds: 50 },
   { module: 'src/tree.js', name: 'the tree drawn', bound: 20e6, run: () => { sink += globalThis.WaveglassTree.html(BRANCHES, TREE_WORDS).length; }, rounds: 100 },
   { module: 'src/tree.js', name: 'a search as it is typed', bound: 20e6, run: () => { sink += TREE.search(EVERY_BAND, 'letectvi 124').length; }, rounds: 50 },

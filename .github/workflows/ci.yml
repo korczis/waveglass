@@ -148,6 +148,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/radio-key.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/taken.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/typed.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/board.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/webmcp.test.mjs

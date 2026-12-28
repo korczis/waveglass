@@ -62,6 +62,7 @@ import Waveglass.Steady
 import Waveglass.Supervisor
 import Waveglass.Tuning
 import Waveglass.Turn
+import Waveglass.Typed
 import Waveglass.Watch
 import Waveglass.Ways
 import Waveglass.Web
