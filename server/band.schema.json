@@ -21,7 +21,8 @@
       "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 24 },
         "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
-        "about": { "type": "string", "maxLength": 120 }
+        "about": { "type": "string", "maxLength": 120 },
+        "width": { "type": "integer", "minimum": 1000, "maximum": 40000000 }
       } } },
     "parts": { "type": "array", "maxItems": 64, "items": {
       "type": "object", "required": ["from", "to", "name"], "additionalProperties": false,

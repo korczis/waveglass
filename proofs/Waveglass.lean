@@ -1,3 +1,4 @@
+import Waveglass.Activity
 import Waveglass.Aside
 import Waveglass.Evidence
 import Waveglass.Plan

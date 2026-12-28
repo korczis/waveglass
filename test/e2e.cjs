@@ -3256,6 +3256,97 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#theme-toggle');
   });
 
+  if (simulated) await step('every channel in use is counted once, on a phone and a desktop: neighbours each, a Wi-Fi sender on its own channel, and a move of the centre forgets nothing', async () => {
+    const { frame: heard } = await import('./air.mjs');
+    const on = (kind, list) => list.map(([mhz, db]) => ({ hz: mhz * 1e6, kind, db }));
+    const gsm = heard({ freq: 947e6, rate: 20e6, on: on('gmsk', [[942.2, 54], [942.4, 58], [942.6, 52], [945, 48]]) });
+    const quiet = heard({ freq: 2437e6, rate: 20e6 });
+    const wifi = heard({ freq: 2437e6, rate: 20e6, look: 1, on: [...on('ofdm', [[2437, 60]]), ...on('hop', [[2433, 75]])] });
+    const narrow = [heard({ freq: 2437e6, rate: 8e6 }), heard({ freq: 2437e6, rate: 8e6, look: 1, on: on('ofdm', [[2437, 60]]) })];
+    const voice = heard({ freq: 157e6, rate: 8e6, on: on('nfm', [[156.65, 34], [156.675, 26]]) });
+    const moved = heard({ freq: 162e6, rate: 8e6 });
+    const silent = heard({ freq: 157e6, rate: 8e6 });
+    // the page's module by a clock of its own: two minutes pass in a moment
+    const said = await page.evaluate((f) => {
+      const bands = JSON.parse(document.getElementById('bands-data').textContent);
+      const run = (id, looks) => {
+        let t = 1000;
+        const act = window.WaveglassActivity.create({ now: () => t });
+        for (const [x, n = 1, pause = 0] of looks) { t += pause; for (let i = 0; i < n; i++) { t += 100; act.read(x, bands.find((b) => b.id === id), []); } }
+        return { open: act.channels().filter((c) => c.open).map((c) => c.hz / 1e6), known: act.known(), log: act.log(), pulse: act.pulse() };
+      };
+      const free = { ...f.silent, peaks: [{ hz: 158.5e6, db: f.silent.floor + 30 }], db: f.silent.db.map((v, i) => (i === 704 ? f.silent.floor + 30 : v)) };
+      return { gsm: run('gsm-900', [[f.gsm, 3]]).open, wifi: run('wi-fi-2-4-ghz', [[f.quiet], [f.wifi]]).open, narrow: run('wi-fi-2-4-ghz', [[f.narrow[0]], [f.narrow[1]]]).open,
+        moved: run('marine-vhf', [[f.voice, 10], [f.moved, 10], [f.silent, 10], [f.voice, 5], [f.silent, 5, 5000]]),
+        gone: run('marine-vhf', [[free, 2], [f.silent, 1250]]) };
+    }, { gsm, quiet, wifi, narrow, voice, moved, silent });
+    assert.deepEqual([said.gsm, said.wifi, said.narrow], [[942.2, 942.4, 942.6, 945], [2437], []]);
+    assert.deepEqual(said.moved.log.map((e) => e.hz / 1e6).sort(), [156.65, 156.65, 156.675, 156.675]);
+    const spoke = said.moved.known.find((c) => c.hz === 156650000);
+    assert.ok(!spoke.open && Math.abs(spoke.duty - 0.5) < 0.05, `on the air half of the time it was looked at: ${spoke.duty}`);
+    assert.ok(said.gone.log.some((e) => e.hz === 158500000) && !said.gone.known.some((c) => c.hz === 158500000), 'one nobody planned is forgotten after two minutes');
+
+    // and the page as a person reads it, given these frames in place of the radio's
+    const start = await page.evaluate(() => ({ freq: window.__sdr.params.freq, rate: window.__sdr.params.rate, listen: window.__sdr.params.listen }));
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      const p = await browser.newPage({ viewport: { width, height } });
+      try {
+        await p.goto(URL);
+        await p.waitForFunction(() => window.__sdr && window.__sdr.last);
+        const open = async (id, ...looks) => {
+          await pane(p, 'tune');
+          await chooseBand(p, id);
+          await p.waitForFunction((i) => window.__sdr.last.freq === JSON.parse(document.getElementById('bands-data').textContent).find((b) => b.id === i).mhz * 1e6, id);
+          if (width < 1024) await p.keyboard.press('Escape'); // the pane lies over the panels there
+          await p.evaluate((given) => {
+            const { src, last } = window.__sdr;
+            const real = src.connect;
+            src.connect = (give) => {
+              let n = 0;
+              window.__looks = given;
+              const timer = setInterval(() => { const x = window.__looks[n % window.__looks.length]; n += 1; give({ ...last, ...x, seq: last.seq + n, t: Date.now() / 1000, simulated: last.simulated }); }, 100);
+              return () => { clearInterval(timer); src.connect = real; };
+            };
+            document.getElementById('btn-pause').click();
+            document.getElementById('btn-pause').click();
+          }, looks);
+        };
+        const back = () => p.evaluate(() => { document.getElementById('btn-pause').click(); document.getElementById('btn-pause').click(); });
+        const lit = (names) => p.waitForFunction((want) => {
+          const now = [...document.querySelectorAll('#panel-channels button[data-open="true"] [data-name]')].map((e) => e.textContent);
+          return JSON.stringify(now) === JSON.stringify(want);
+        }, names, { timeout: 15000 });
+        const plan = JSON.parse(await p.textContent('#bands-data'));
+        await open('gsm-900', gsm);
+        await p.click('#tab-channels');
+        await lit([942.2, 942.4, 942.6, 945].map((mhz) => plan.find((b) => b.id === 'gsm-900').plan.find((c) => c.mhz === mhz).name));
+        await p.waitForFunction(() => document.querySelector('#now-playing [data-count]').textContent === '4'); // the card counts the same
+        await p.screenshot({ path: path.join(OUT, `${TAG}-channels-gsm-${width}.png`) });
+        await back();
+        await open('wi-fi-2-4-ghz', quiet, wifi);
+        await p.click('#tab-channels');
+        await lit(['Wi-Fi 6']);
+        await p.screenshot({ path: path.join(OUT, `${TAG}-channels-wifi-${width}.png`) });
+        await back();
+        // the page draws the frames of the tuning it knows of, so the radio is moved as well
+        const move = (hz) => p.evaluate((f) => window.__sdr.src.tune({ freq: f, listen: f }), hz);
+        await open('marine-vhf', voice);
+        await move(157e6);
+        await p.click('#tab-channels');
+        await lit(plan.find((b) => b.id === 'marine-vhf').plan.filter((c) => c.mhz === 156.65 || c.mhz === 156.675).map((c) => c.name));
+        await move(162e6);
+        await p.evaluate((x) => { window.__looks = [x]; }, moved);
+        await p.click('#tab-log');
+        await p.waitForFunction(() => window.__sdr.last.freq === 162e6 && [...document.querySelectorAll('#panel-log li')].filter((l) => /156\.6(50|75)/.test(l.innerText)).length === 2);
+        await p.waitForFunction(() => /156\.6(50|75)/.test(document.getElementById('now-playing').innerText)); // the card still says who spoke last
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing is wider than the screen');
+        await back();
+      } finally { await p.close(); }
+    }
+    await page.evaluate((s) => window.__sdr.src.tune(s), start);
+    await page.waitForFunction((s) => window.__sdr.last.freq === s.freq && window.__sdr.last.rate === s.rate, start);
+  });
+
   await step('every band has the card and the controls its script asks for, and none of them moves the page', async () => {
     const bands = JSON.parse(await page.textContent('#bands-data'));
     const heights = new Set();

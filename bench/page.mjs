@@ -16,6 +16,7 @@ import '../src/auto-receiver.js';
 import '../src/modulations.js';
 import '../src/band-editor.js';
 import '../src/band-path.js';
+import '../src/activity.js';
 import '../src/tree.js';
 import '../src/typed.js';
 import '../src/band-tree.js';
@@ -136,6 +137,13 @@ const SAID = { label: 'Own', mhz: 446.1, mode: 'nfm', parts: [{ from: 446, to: 4
 const { protocols: PROTOCOLS } = JSON.parse(readFileSync(fileURLToPath(new URL('../server/protocols.json', import.meta.url)), 'utf8'));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
 const EVERY_MODULATION = JSON.parse(readFileSync(new URL('../server/modulations.json', import.meta.url), 'utf8')).modulations;
+// every channel of GSM in use at once, and a Wi-Fi sender as wide as its channel
+const crowd = globalThis.WaveglassActivity.create();
+const gsm = BAND_ROWS.find((b) => b.id === 'gsm-900');
+const FULL = { freq: 947e6, rate: 20e6, fft: 4096, bins: 1024, floor: -90, simulated: true, peaks: [], db: Array.from({ length: 1024 }, (_, i) => -90 + (i % 10 < 7 ? 40 : 12)) };
+const overlap = globalThis.WaveglassActivity.create();
+const wifi = BAND_ROWS.find((b) => b.id === 'wi-fi-2-4-ghz');
+const SENDER = { ...FULL, freq: 2437e6, db: Array.from({ length: 1024 }, (_, i) => -90 + (Math.abs(i - 512) < 450 ? 25 + (i % 5) : 0)) };
 const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds, PROTOCOLS)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
@@ -225,6 +233,9 @@ export const FIGURES = [
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
+  { module: 'src/activity.js', name: 'a frame of a full GSM band', bound: 12e6, rounds: 100, run: () => crowd.read(FULL, gsm, []) },
+  { module: 'src/activity.js', name: 'its channels told, with their share of the time', bound: 6e6, rounds: 100, run: () => { sink += crowd.channels().length; } },
+  { module: 'src/activity.js', name: 'a frame with a Wi-Fi sender', bound: 6e6, rounds: 100, run: () => overlap.read(SENDER, wifi, []) },
   // each tuning: the form filled and the address written
   { module: 'src/typed.js', name: 'a frequency shown and read', bound: 25000, run: (i) => { sink += globalThis.WaveglassTyped.frequency(globalThis.WaveglassTyped.shown(446006250 + i)); } },
   { module: 'src/tree.js', name: 'the tree of every band', bound: 20e6, run: () => { sink += TREE.branches(EVERY_BAND).length; }, rounds: 50 },

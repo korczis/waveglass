@@ -186,6 +186,9 @@ bar says what each part is.
   with its RDS, a channel with who spoke last, or, where there is nothing to hear, how many transmit and how
   full the band is in place of the listening controls. **Write a module** adds one of your own at the frequency on the dial, and **Edit this view** changes the script in the page, for
   your browser only. The panels see ten looks a second, so a burst between two looks is missed.
+  Neighbouring channels in use at once each count, one Wi-Fi sender counts once, and the log and the
+  shares of time stay while the centre moves within the band ([example](examples/channels.mjs):
+  `node examples/channels.mjs http://127.0.0.1:8073 gsm-900` prints the same from a server's stream).
 - **Knows what every frequency is for.** The Czech Telecommunication Office publishes the national
   frequency plan as open data. A converter in Rust checks it and joins its 27 tables into one file
   ([`allocations/`](allocations/README.md)). Beside the dial stands who the tuned frequency is given
