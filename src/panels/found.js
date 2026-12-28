@@ -10,7 +10,7 @@
   // unseen is hatched: it is not the same as empty
   const FOG = 'repeating-linear-gradient(135deg, var(--color-default-medium) 0 2px, transparent 2px 5px)';
 
-  window.WaveglassPanels.found = { title: (say) => say('Found'), make({ root, say, word, listen, survey, range: whole, bandPage }) {
+  window.WaveglassPanels.found = { title: (say) => say('Found'), make({ root, say, word, listen, survey, range: whole, bandPage, lineAt = () => null, lineWords, lineWhy }) {
     const words = { any: say('All'), active: say('On air'), gone: say('Gone') };
     const said = { active: say('on air'), gone: say('gone'), unknown: say('not looked at lately') };
     const head = node(`<div class="mb-1"><div data-strip role="img" class="flex h-6 overflow-hidden rounded-base border border-default"></div>
@@ -61,7 +61,10 @@
       part(li, 'dot').className = `h-2 w-2 shrink-0 rounded-full ${STATES[s.state]}`;
       part(li, 'dot').title = said[s.state];
       set(part(li, 'name'), s.name ? `${s.name} · ${at}` : at);
-      set(part(li, 'when'), s.state === 'active' ? said.active : ago(s.last_ago_s * 1000, say));
+      const note = s.state === 'active' && !s.name ? lineAt({ at: s.mhz * 1e6 }) : null;
+      const line = note && !note.coarse ? note : null; // it stands there, but nobody is on the air
+      set(part(li, 'when'), line ? lineWords(line) : s.state === 'active' ? said.active : ago(s.last_ago_s * 1000, say));
+      part(li, 'when').title = line ? lineWhy(line) : '';
       set(part(li, 'level'), `+${Math.round(s.best_snr_db)} dB`);
       li.firstChild.setAttribute('aria-pressed', String(Math.abs(s.mhz * 1e6 - dial) < 5000));
       const grounds = [[say('Measured'), say('{1} dB over the noise at most, heard in {2} of {3} looks, first {4}', s.best_snr_db.toFixed(0), s.heard, s.looks, ago(s.first_ago_s * 1000, say))],

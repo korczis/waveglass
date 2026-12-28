@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 42,
+   "count": 43,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -8608,6 +8608,28 @@
   },
   {
    "kind": "feature",
+   "id": "interference",
+   "title": "Interference",
+   "summary": "See which steady lines come from a power supply and not from a station.",
+   "page": "https://korczis.github.io/waveglass/features/interference/",
+   "api": "https://korczis.github.io/waveglass/api/features/interference.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "watch"
+    ],
+    "operation": [
+     "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "band-views",
    "title": "Band views",
    "summary": "A board of stations, a board of channels, a timeline or a log, whichever the band needs.",
@@ -9534,6 +9556,7 @@
    },
    "relations": {
     "feature": [
+     "interference",
      "agents"
     ]
    }
@@ -10465,7 +10488,8 @@
    "relations": {
     "feature": [
      "spectrum-waterfall",
-     "station-names"
+     "station-names",
+     "interference"
     ],
     "guide": [
      "principle",

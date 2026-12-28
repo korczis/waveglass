@@ -84,6 +84,8 @@ import Waveglass.Sigmf
 import Waveglass.Signals
 import Waveglass.Sky
 import Waveglass.Spectrum
+import Waveglass.EvenRow
+import Waveglass.Splinter
 import Waveglass.States
 import Waveglass.Stations
 import Waveglass.Steady

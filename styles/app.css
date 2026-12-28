@@ -48,6 +48,10 @@
   --color-body-subtle: var(--color-gray-400);
 }
 
+/* What the page says over itself never lies on a card that asks something: it goes to the other corner. */
+:is(#taken, #clip-toast):not(.hidden) ~ #tune-error { top: 5rem; bottom: auto; }
+#main-content:has(.viz-max) > #tune-error { z-index: 60; } /* over a chart that fills the screen too */
+
 /* Mobile first: under sm a phone reads no text under 16 px. The radio's dense small steps (xs, sm)
    start at sm; below it they are the base size, so a page never asks a phone to zoom. */
 @media (width < 40rem) {
@@ -276,6 +280,13 @@
     #now-playing dl dd { min-width: 0; }
   }
   #now-playing [data-about] { margin: 0; min-height: 1.125rem; line-height: 1.125rem; }
+  /* the evidence about a line is read whole; that it is always there stands in it, so the time on air gives it the room */
+  #now-playing [data-line] [data-about] { min-height: 2.25rem; -webkit-line-clamp: 2; line-clamp: 2; }
+  #now-playing [data-line] + dl { display: none; }
+  @container (width < 340px) { /* two lines more, in the place of who spoke last elsewhere: the log has that. With the name they fill the card's row, 5.25rem */
+    #now-playing [data-line] [data-about] { min-height: 3.75rem; font-size: .75rem; line-height: .9375rem; -webkit-line-clamp: 4; line-clamp: 4; }
+    #now-playing [data-line] ~ button { display: none; }
+  }
   #now-playing [data-count], #now-playing [data-name] { font-size: 1.125rem; }
   #now-playing > :first-child:not(#rds-row) > .h-8 { height: 1.5rem; }
   #now-playing button { min-height: 1.5rem; }
@@ -436,6 +447,9 @@
   #band-view { order: 2; }
   #band-tabs { flex-wrap: wrap; flex-shrink: 0; }
   #now-playing { height: 7rem; min-height: 0; padding-block: .5rem; overflow-y: auto; }
+  #now-playing:has([data-about]) { height: auto; } /* a channel's card always has the same rows, so it shows them all */
+  #now-playing [data-about] { min-height: 3rem; }
+  #now-playing [data-line] [data-about] { -webkit-line-clamp: 3; line-clamp: 3; }
   #rds-row { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
   #rds-row.hidden { display: none; }
   #rds-row > #rds-rt { order: 1; }
