@@ -3248,7 +3248,8 @@
         "type": "object",
         "required": [
           "configuration",
-          "plan"
+          "plan",
+          "wishes"
         ],
         "properties": {
           "configuration": {
@@ -3258,6 +3259,16 @@
           "restarts": {
             "type": "boolean",
             "description": "A preview only: whether the receiver would start anew"
+          },
+          "wishes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "boolean"
+              ]
+            },
+            "description": "What was asked for and is kept, by parameter, each as the value it was brought to. A switch or a choice stays over a change of profile, so one may be named here that this profile does not have"
           },
           "plan": {
             "type": "object",
@@ -3310,7 +3321,9 @@
                 "additionalProperties": {
                   "type": "object",
                   "properties": {
-                    "requested": {},
+                    "requested": {
+                      "description": "As it was asked for, before it is brought to a step"
+                    },
                     "value": {},
                     "unit": {
                       "type": "string"
@@ -3321,7 +3334,7 @@
                         "saved",
                         "profile"
                       ],
-                      "description": "Whose value it is"
+                      "description": "Whose value it is: request, named by the last tuning; saved, kept from an earlier one; profile, its own default"
                     }
                   }
                 }

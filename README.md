@@ -199,6 +199,9 @@ bar says what each part is.
   with its RDS, a channel with who spoke last, or, where there is nothing to hear, how many transmit and how
   full the band is in place of the listening controls. **Write a module** adds one of your own at the frequency on the dial, and **Edit this view** changes the script in the page, for
   your browser only. The panels see ten looks a second, so a burst between two looks is missed.
+  Neighbouring channels in use at once each count, one Wi-Fi sender counts once, and the log and the
+  shares of time stay while the centre moves within the band ([example](examples/channels.mjs):
+  `node examples/channels.mjs http://127.0.0.1:8073 gsm-900` prints the same from a server's stream).
 - **Knows what every frequency is for.** The Czech Telecommunication Office publishes the national
   frequency plan as open data. A converter in Rust checks it and joins its 27 tables into one file
   ([`allocations/`](allocations/README.md)). Beside the dial stands who the tuned frequency is given
@@ -1058,8 +1061,11 @@ also holds the bands the sidebar lists), and answers them from the radio it show
 demo an agent tunes, reads RDS and listens to algoglyph's receiver with no server at all. The four
 questions about what was seen are answered from the page's own memory, by the engine the stdio server
 uses (`native/survey`, as wasm), and the panel **Found** of every band draws it: which part of
-the band was looked at, which signals are or were there, and why each is called what it is. Reading
-tools say they are read-only; `receiver` and `listen` say their content comes off the air. The
+the band was looked at, which signals are or were there, and why each is called what it is. What
+each tool does stands beside it in that file (`annotations`): most only read; `tune`,
+`receiver_apply` and `listen` change the tuning every viewer shares; what comes off the air is marked
+as untrusted, and `tune` as able to do damage, because it can power the antenna. A client
+decides from this what it may run unasked. The
 sidebar shows whether this browser registered them.
 
 ## Proofs and benchmarks
@@ -1094,6 +1100,8 @@ shrinks.
 |---|---|---|
 | DSP, demodulators, simulator, HTTP server, MCP server, the drivers' records, discovery over real UDP, a gateway between real processes, and the layers' imports | `scripts/native.sh`, or `cargo test --manifest-path native/server/Cargo.toml` for one crate | the seeded simulator, real sockets |
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
+| The built page started without a browser: a key pressed while it opens its radio, and another radio chosen in a pause | `node --test test/page-start.test.mjs` | the build |
+| Every name the browser suites use is defined | `node --test test/names.test.mjs` | nothing |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | Devices nobody has heard of, in Chrome: listed, connected, their own settings drawn and set by pointer and keys, on a phone and a desktop, light and dark, in Czech | `node test/devices.cjs` | two invented drivers (`test/fake-devices.js`) |
 | The device store: what each event allows, random runs of events, settings kept to their steps, two invented drivers | `node --test test/gear.test.mjs` | the modules of `src/gear/` |

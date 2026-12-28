@@ -66,6 +66,19 @@ test('the card stays for the next band of the same kind, with what it shows, and
   view.dialCard({ snr: 3 });
   assert.deepEqual([names().filter((n) => n === 'make ~traffic').length, $('now-playing').textContent, asked.at(-1)[0], asked.at(-1)[1].band.id], [1, '', 'traffic', 'road']);
 });
+test('only a panel the reader chose is remembered: what was forgotten does not come back with the next band', () => {
+  view.show(AIR);
+  view.show({ ...AIR, id: 'sea' });
+  assert.deepEqual(kept, {}, 'the radio was tuned, nobody chose a panel');
+  view.go('density');
+  key('ArrowLeft');
+  assert.deepEqual(kept, { sea: 'activity' });
+  tab('log').click();
+  assert.deepEqual(kept, { sea: 'log' });
+  kept = {};
+  view.show(AIR);
+  assert.deepEqual(kept, {});
+});
 test('a panel that holds something gives it back when the band is left', () => {
   let ended = 0;
   window.WaveglassPanels.map = part('map', { destroy: () => { ended += 1; } });
