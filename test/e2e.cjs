@@ -3872,7 +3872,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await pane(page, 'sound');
       const said = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('smeter-text').textContent), re, { timeout: 20000 })
         .catch(async () => { throw new Error(`the signal reads "${await page.textContent('#smeter-text')}", not ${re}: ${JSON.stringify(await page.evaluate(() => window.__sdr.last.channel))}`); });
-      const follow = async (hz) => { await page.fill('#in-afc', String(hz)); await page.press('#in-afc', 'Tab'); await page.waitForFunction((v) => window.__sdr.params.parameters.afc === v, hz); };
+      const set = async (name, v) => { await page.fill(`#in-${name}`, String(v)); await page.press(`#in-${name}`, 'Tab'); await page.waitForFunction(([k, x]) => window.__sdr.params.parameters[k] === x, [name, v]); };
+      const follow = (hz) => set('afc', hz);
       const usual = await page.inputValue('#in-afc');
       await follow(2500);
       await listenAndHear(1000, 'followed');
@@ -3882,10 +3883,93 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await follow(0);
       await said('carrier \\+1[.,\\s]?[45]\\d\\d Hz.*tone 88\\.5 Hz');
       await follow(Number(usual));
-      await page.evaluate(() => { window.__fakeHackrf.set({ voice: null }); });
+      // the tone is named only while the reader wants it
+      for (const named of [false, true]) {
+        await page.click('label:has(#in-ctcss)');
+        await page.waitForFunction((on) => { const { params, last } = window.__sdr; return params.parameters.ctcss === on && last.channel && last.channel.off !== null && last.channel.tone === (on ? 88.5 : null); }, named, { timeout: 20000 });
+        await page.waitForFunction((on) => { const t = document.getElementById('smeter-text').textContent; return /follows/.test(t) && /tone 88\.5 Hz/.test(t) === on; }, named, { timeout: 10000 });
+      }
+      // the voice ends, and the squelch stays open as long as it was told to
+      const hang = Number(await page.inputValue('#in-hang'));
+      const closes = async (ms) => {
+        await set('hang', ms);
+        await page.evaluate(() => { window.__fakeHackrf.set({ voice: { hz: 145.5015e6, tone: 88.5 } }); });
+        await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.open && window.__sdr.last.channel.tone === 88.5, null, { timeout: 20000 });
+        return page.evaluate(() => new Promise((done, late) => {
+          const from = performance.now();
+          window.__fakeHackrf.set({ voice: null });
+          const poll = setInterval(() => {
+            const { channel } = window.__sdr.last;
+            const took = performance.now() - from;
+            if (channel && channel.open === false) { clearInterval(poll); done(took); } else if (took > 20000) { clearInterval(poll); late(new Error('the squelch never closed')); }
+          }, 20);
+        }));
+      };
+      const [long, short] = [await closes(3000), await closes(0)];
+      assert.ok(long >= 2900 && long - short > 1000, `closed after ${long.toFixed(0)} ms with 3000, after ${short.toFixed(0)} with 0`);
+      await set('hang', hang);
       await page.waitForSelector('#squelch-why', { state: 'visible', timeout: 10000 });
       await page.click('#btn-play');
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 2, listen_mhz: 0, mode: 'wfm' }));
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
+    });
+
+    await step('packages with expressions decide in this page: who is heard, also after their interpreter did not come, and where the floor lies', async () => {
+      const own = async (file) => { // read first, then taken; kept in this browser
+        await page.click('#btn-profiles');
+        await page.fill('#profile-source', fs.readFileSync(path.join(__dirname, '../docs/examples/profiles', file), 'utf8'));
+        await page.click('#profile-put');
+        await page.waitForFunction(() => /They only compute/.test(document.getElementById('profile-errors').textContent), null, { timeout: 20000 });
+        await page.click('#profile-put');
+        await page.waitForFunction(() => /is in/.test(document.getElementById('profile-errors').textContent), null, { timeout: 20000 });
+        await page.click('#profile-close');
+      };
+      const speaks = (tone) => page.evaluate((hz) => { window.__fakeHackrf.set({ voice: { hz: 145.5e6, tone: hz } }); }, tone);
+      const reads = (open, tone) => page.waitForFunction(([o, t]) => { const { channel } = window.__sdr.last; return channel && channel.open === o && channel.tone === t; }, [open, tone], { timeout: 20000 })
+        .catch(async () => { throw new Error(`not ${open} at ${tone} Hz: ${JSON.stringify(await page.evaluate(() => window.__sdr.last.channel))}`); });
+      const [group, flat] = ['local.profile.analog.fm.our-group', 'local.profile.analysis.flat-floor'];
+      await pane(page, 'sound');
+      await own('only-our-group.rhai');
+      await own('one-flat-floor.rhai');
+      await speaks(123);
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 145.3, span_mhz: 2, listen_mhz: 145.5, mode: 'nfm' }));
+      await page.waitForFunction(() => window.__sdr.last.freq === 145.3e6 && window.__sdr.params.mode === 'nfm' && window.__sdr.params.listen === 145.5e6);
+      await listenAndHear(1000, 'another group');
+      // its interpreter does not come: the usual decision stands, and another group is still heard
+      let asked = 0;
+      const gone = (route) => { asked += 1; return route.fulfill({ status: 503, body: '' }); };
+      await page.route('**/rhai.wasm', gone);
+      await page.selectOption('#in-profile', group);
+      await page.waitForFunction((id) => window.__sdr.params.profile === id, group);
+      assert.match(await page.evaluate(() => window.WaveglassDsp.rules().then(() => 'it came', (e) => e.message)), /did not load \(rhai\.wasm: 503\)/);
+      assert.ok(asked >= 3, `asked ${asked} times`);
+      await reads(true, 123);
+      assert.equal(await page.textContent('#squelch-rule'), 'by a rule');
+      // the next setting asks for it again: now only this group opens the squelch
+      await page.unroute('**/rhai.wasm', gone);
+      for (const m of consoleErrors.filter((e) => /status of 503/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
+      await page.fill('#in-hang', '300');
+      await page.press('#in-hang', 'Tab');
+      await reads(false, 123);
+      await speaks(88.5);
+      await reads(true, 88.5);
+      await listenAndHear(1000, 'our group');
+      assert.equal(await page.textContent('#rules-wrong'), '');
+      await page.click('#btn-play');
+      // a floor of its own: one number where the radio's own is a curve
+      const floors = () => page.evaluate(() => new Set(window.__sdr.last.floors).size);
+      assert.ok(await floors() > 1, 'a curve until then');
+      await page.selectOption('#in-profile', flat);
+      await page.waitForFunction((id) => { const { params, last } = window.__sdr; return params.profile === id && last.rules && last.rules.for.join() === 'floor' && !last.rules.wrong && new Set(last.floors).size === 1; }, flat, { timeout: 20000 });
+      await page.click('#mode-group [data-mode="nfm"]');
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && !window.__sdr.last.rules && new Set(window.__sdr.last.floors).size > 1);
+      await page.click('#btn-profiles');
+      for (const id of [group, flat]) {
+        await page.click(`[data-remove="${id}"]`);
+        await page.waitForSelector(`[data-remove="${id}"]`, { state: 'detached' });
+      }
+      await page.click('#profile-close');
+      await page.evaluate(() => { window.__fakeHackrf.set({ voice: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 2, listen_mhz: 0, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
 
