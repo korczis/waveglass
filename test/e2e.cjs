@@ -4292,7 +4292,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.goto(URL + '?f=98.000&sr=8&listen=99.1');
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.mode === 'wfm');
       const last = (id) => page.waitForFunction((lna) => window.__sdr.params.gains.lna === lna, id, { timeout: 4000 });
-      for (const [first, then] of [[8, 24], [32, 16]]) { // the second comes while the page asks after the first
+      for (const [first, then] of [[8, 16], [32, 24]]) { // the second comes while the page asks after the first; 24 is the shipped one
         await tune({ gains: { lna: first } });
         await page.waitForTimeout(130);
         await tune({ gains: { lna: then } });
