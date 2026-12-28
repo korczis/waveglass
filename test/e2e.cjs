@@ -2785,6 +2785,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const known = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.filter((p) => p.radio.mhz > 433 && p.radio.mhz < 435).map((p) => `protocol:${p.id}`));
     assert.deepEqual(links.map((l) => l[0]).sort(), known.sort());
     for (const [key, href] of links) assert.ok(href.endsWith(`/protocols/${key.split(':')[1]}/`), href);
+    assert.match(await page.textContent('#band-devices > span'), new RegExp(`, ${known.length}:$`));
+    // however many there are, the panel under them is seen
+    const before = page.viewportSize();
+    for (const [size, most] of [[{ width: 390, height: 844 }, 112], [{ width: 1280, height: 800 }, 56], [{ width: 1512, height: 844 }, 56]]) {
+      await page.setViewportSize(size);
+      const box = await page.evaluate(() => ['band-devices', 'band-panels'].map((id) => document.getElementById(id).getBoundingClientRect().height));
+      assert.ok(box[0] > 0 && box[0] <= most + 1, `${size.width}: the list is ${box[0]} px high`);
+      assert.ok(box[1] >= 40, `${size.width}: the panel is ${box[1]} px high`);
+    }
+    await page.setViewportSize(before);
     await arrives(page, page.locator('#band-devices a').first());
     await chooseBand(page, 'pmr446');
     await page.waitForFunction(() => document.getElementById('band-devices').classList.contains('hidden'));

@@ -2271,7 +2271,7 @@
     const known = ((band && band.relations.protocol) || []).map((id) => entity('protocol', id));
     p.classList.toggle('hidden', !known.length);
     p.classList.toggle('flex', known.length > 0);
-    p.innerHTML = known.length ? `<span>${esc(say('Devices known here:'))}</span>${known.map((e) => `<a ${pageAttrs(e)} class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6">${esc(word(e.title))}${NEW_TAB}</a>`).join('')}` : '';
+    p.innerHTML = known.length ? `<span>${esc(say('Devices known here, {1}:', known.length))}</span>${known.map((e) => `<a ${pageAttrs(e)} class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6">${esc(word(e.title))}${NEW_TAB}</a>`).join('')}` : '';
   }
   function crumb(id, e) {
     const li = $(id);
