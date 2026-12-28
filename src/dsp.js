@@ -265,7 +265,7 @@ function air(self) {
   const perf = { load: 0, bps: 0, reconnects: 0 };
   let bytes = 0;
   let since = 0;
-  const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
+  const fail = (e) => self.postMessage({ error: e.message });
   const waiting = []; // the page's radio's blocks that come before the module is ready
   // The stations on the air and the receiver are rebuilt apart: a new mode keeps the
   // transmitters (their phase, their noise), a retune keeps the receiver, and a new width
@@ -387,7 +387,7 @@ function air(self) {
     try {
       x = await dsp.load(e.data.module);
     } catch (err) {
-      fail(err);
+      fail(new Error(`the receiver could not be loaded: ${err.message}`));
       return;
     }
     if (plan.url) { net(); return; }

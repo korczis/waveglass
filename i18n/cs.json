@@ -920,6 +920,7 @@
   "audio stopped: {1}": "zvuk se zastavil: {1}",
   "buffered": "přes buffer",
   "playing {1}": "hraje {1}",
+  "the receiver could not be loaded: {1}": "přijímač se nepodařilo načíst: {1}",
   "audio failed: {1}": "zvuk selhal: {1}",
   "A sideband has no carrier to be seen: this is near the voice. Tune by ear with the arrows, 100 Hz a step, until it sounds natural.": "Postranní pásmo nemá nosnou, kterou by bylo vidět: tohle je místo poblíž hlasu. Dolaďte sluchem šipkami po 100 Hz, dokud nezní přirozeně.",
   "stopped": "zastaveno",
