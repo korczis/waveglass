@@ -256,6 +256,28 @@ check('beside a louder one a channel stands at its own middle, and a wide sender
   assert.ok(Math.abs(e.at - 2437e6) < 8.9e6 && e.at !== e.hz, `${e.at}`);
   assert.equal(seen.at, e.at);
 });
+check('who talks on under a louder neighbour is in use again at the first look after that one stops', () => {
+  const marine = the('marine-vhf');
+  const [soft, loud] = [156.4, 156.375];
+  let t = 1000;
+  const act = create({ now: () => t });
+  const see = (on, n) => { for (let i = 0; i < n; i++) { t += 100; act.read(heardAt({ freq: marine.mhz * 1e6, rate: marine.rate, fft: 4096, look: i, on: on.map(([mhz, db]) => ({ hz: mhz * 1e6, kind: 'nfm', db })) }), marine, []); } };
+  const lit = () => act.channels().filter((c) => c.open).map((c) => +(c.hz / 1e6).toFixed(3));
+  see([[soft, 20]], 5);
+  assert.deepEqual(lit(), [soft]);
+  see([[soft, 20], [loud, 60]], 20);
+  assert.deepEqual(lit(), [loud, soft], 'one 40 dB louder hides nobody here');
+  see([[soft, 20]], 5);
+  see([[soft, 20], [loud, 70]], 3);
+  assert.deepEqual(lit(), [loud, soft], 'as long as a pause in speech may last it stays');
+  see([[soft, 20], [loud, 70]], 20);
+  assert.deepEqual(lit(), [loud], 'then nobody can tell it from the skirt');
+  see([[soft, 20]], 1);
+  assert.ok(lit().includes(soft), `in use at the first look, 100 ms later: ${lit()}`);
+  see([[soft, 20]], 4);
+  assert.deepEqual(lit(), [soft]);
+  assert.deepEqual(act.log().filter((e) => e.hz === soft * 1e6).map((e) => e.to === null), [true, false], 'in the log it is two transmissions');
+});
 check('GSM: four carriers, three side by side, are four', () => {
   assert.deepEqual(counted(the('gsm-900'), 'gmsk', [[942.2, 54], [942.4, 58], [942.6, 52], [945, 48]], 20e6, 4096, 947e6), [942.2, 942.4, 942.6, 945]);
 });
