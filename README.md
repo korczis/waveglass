@@ -412,7 +412,7 @@ view is there only while the band's own receiver runs, because it leaves no room
 The menu beside the receivers starts with the modulations used at the frequency you are on, by the knowledge base and
 the frequency plan. Below them it lists every modulation algoglyph has or plans, by family. Those this radio receives can
 be chosen. The others say why not: *decoded by itself, under Devices* (remotes, sensors and aircraft need no receiver), *not connected to this radio yet* (algoglyph follows it live, no profile here does),
-*only from a recording*, or *planned*. The list is algoglyph's own: `node scripts/modulations.mjs` writes
+*only from a recording*, *planned*, or *here only inside OFDM* (DAB+ and LTE send theirs on many carriers, which a receiver of one does not follow). The list is algoglyph's own: `node scripts/modulations.mjs` writes
 `server/modulations.json`, CI checks it, and `GET /api/algoglyph-modulations` and the MCP tool `modulations` answer it.
 A row opens by itself once a receive profile brings its block.
 

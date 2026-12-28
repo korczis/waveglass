@@ -1534,6 +1534,7 @@
   "decoded by itself, under Devices": "dekóduje se samo, viz Zařízení",
   "Used at this frequency": "Na této frekvenci se používá",
   "not connected to this radio yet": "k tomuto rádiu zatím nepřipojeno",
+  "here only inside OFDM": "zde jen uvnitř OFDM",
   "only from a recording, in algoglyph": "jen ze záznamu, v algoglyphu",
   "Every modulation algoglyph has or plans; what this radio receives can be chosen": "Všechny modulace, které algoglyph má nebo plánuje; vybrat lze ty, které toto rádio přijímá",
   "Every modulation algoglyph has or plans (server/modulations.json; also the MCP tool modulations)": "Všechny modulace, které algoglyph má nebo plánuje (server/modulations.json; také nástroj MCP modulations)",
