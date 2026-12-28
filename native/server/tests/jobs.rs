@@ -33,7 +33,7 @@ fn tee() -> Value {
 fn the_states_are_the_proven_ones() {
     let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Paused, At::Elsewhere, At::Deaf, At::Refused];
     let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again, Event::Take, Event::Give];
-    let mut seen = [0; 11];
+    let mut seen = [0; 12];
     for line in include_str!("data/proven-jobs.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
@@ -92,6 +92,21 @@ fn the_states_are_the_proven_ones() {
                 assert_eq!((json!(began.is_err()), json!(began.is_ok_and(|t| t.switches[0]))), (case[4].clone(), case[5].clone()), "{line}");
                 seen[9] += 1;
             }
+            "setting" => {
+                // the width of a receiver: whether the job names it, what the job and the radio's start say of its width
+                let all = waveglass_profile::Registry::shipped();
+                let with = |named: bool, width: &Value| {
+                    let mut t = json!({});
+                    if named { t["profile"] = json!("nfm"); }
+                    if !width.is_null() { t["parameters"] = json!({ "width": width }); }
+                    t
+                };
+                let record: Value = serde_json::from_str(include_str!("../../../drivers/hackrf.json")).unwrap();
+                let began = waveglass_radio::tuning::Record::read(&record).unwrap().begins(&with(true, &case[3]), &with(case[1] == true, &case[2]), &all).unwrap();
+                assert_eq!(began.plan.parameters["width"].value, case[5], "{line}");
+                assert_eq!(all.profile("nfm").unwrap().parameters["width"].default, case[4], "the case is of this receiver");
+                seen[11] += 1;
+            }
             "row" => {
                 let db: Vec<f64> = serde_json::from_value(case[1].clone()).unwrap();
                 assert_eq!(json!(row(&db, case[2].as_u64().unwrap() as usize)), case[3], "{line}");
@@ -115,7 +130,7 @@ fn the_states_are_the_proven_ones() {
             }
         }
     }
-    assert_eq!(seen, [150, 8, 6, 21, 30, 8, 35, 9, 40, 12, 9]);
+    assert_eq!(seen, [150, 8, 6, 21, 30, 8, 35, 9, 40, 12, 9, 8]);
 }
 
 /// What keeps the results of a decode job on 433.92 MHz with these fields.
@@ -262,6 +277,8 @@ fn a_running_listen_is_what_its_example_says() {
     let example = &file["listen"]["running"];
     let job = job(json!({ "kind": example["kind"], "tuning": example["tuning"] }));
     let mut kept = (job.kind().unwrap().keeper)(&job);
+    let own: serde_json::Map<String, Value> = waveglass_profile::Registry::shipped().profile("wfm").unwrap().parameters.iter().map(|(name, p)| (name.clone(), p.default.clone())).collect();
+    assert_eq!(example["receiver"], json!({ "profile": "waveglass.profile.analog.fm.broadcast", "parameters": own }));
     let frame = json!({ "t": 1_766_700_000.5, "freq": job.tunes()["freq"], "rate": 2_000_000, "floor": -81.2, "db": [-80.0, -40.5, -60.0, -70.0], "peaks": [{ "hz": 99_100_000, "db": -40.5, "name": "Test FM" }] });
     kept.take(serde_json::from_value(frame).unwrap());
     assert_eq!(kept.last(0.0).unwrap(), example["last"]);
@@ -278,6 +295,7 @@ fn a_radio_that_listens_keeps_its_station_and_comes_back_to_it() {
     *s.fake.view.lock().unwrap() = None;
     s.start();
     assert_eq!(s.take(&json!({ "listen": 433_670_000 }), None), Err("listen".into()));
+    assert_eq!(s.told().get("receiver"), None);
     let answer = there.clone();
     *s.fake.answer.lock().unwrap() = Box::new(move || Tuned::Band(BAND.0, BAND.1, answer.clone()));
     *s.fake.view.lock().unwrap() = running(1);
@@ -287,6 +305,8 @@ fn a_radio_that_listens_keeps_its_station_and_comes_back_to_it() {
     frame(json!(433_670_000));
     s.is("running");
     assert_eq!(s.told()["last"]["station"]["hz"], 433_670_000);
+    let its = json!({ "profile": there["profile"], "parameters": there["parameters"] });
+    assert_eq!(s.told()["receiver"], its);
     for stays in [json!({ "listen": 433_670_000.0 }), json!({ "mode": "nfm" }), json!({ "profile": there["profile"], "parameters": { "width": 12_000 } }), json!({ "gains": { "lna": 8 } }), json!({ "freq": BAND.0 }), json!({ "width": 12_000 })] {
         assert_eq!(s.take(&stays, None), Ok(()), "{stays}");
     }
@@ -295,7 +315,7 @@ fn a_radio_that_listens_keeps_its_station_and_comes_back_to_it() {
     }
     // taken over and given back, it is on its station again
     s.take(&json!({ "listen": 434_000_000 }), Some("page")).unwrap();
-    assert_eq!(s.told()["state"], "paused");
+    assert_eq!((&s.told()["state"], &s.told()["receiver"]), (&json!("paused"), &its), "what it comes back to, not what they have");
     assert!(s.runner.give("a"));
     s.until("it tunes again", |_| s.fake.tunes() == 2);
     frame(json!(434_000_000)); // still the frame of whoever had it
@@ -308,6 +328,7 @@ fn a_radio_that_listens_keeps_its_station_and_comes_back_to_it() {
     s.radio.job = Some(job(json!({ "kind": "watch", "tuning": { "freq": 433_920_000 } })));
     s.start();
     s.until("it tunes for the other job", |_| s.fake.tunes() == 3);
+    assert_eq!(s.told().get("receiver"), None);
     frame(json!(434_000_000));
     s.is("running");
     assert_eq!(s.take(&json!({ "listen": 434_000_000, "mode": "am" }), None), Ok(()));

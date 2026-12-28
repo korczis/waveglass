@@ -137,6 +137,9 @@ page counts the minutes, marks the last five, and **Keep it** begins them again.
 The job then begins from what the radio itself starts with, and not from what was tuned meanwhile: the band, the gain and
 the switches of whoever had it are gone, and a switch that puts a voltage on the antenna is off.
 
+A receiver the job names has its own defaults for everything the job does not say, however the radio itself is saved. The
+API tells all of its settings in `receiver`, also while somebody else has the radio.
+
 Over HTTP a [tuning](operation:post-api-tune) carries `"take": true`, and `{"give": true}` gives the radio back. An
 agent has `take_over` and `give_back` in the tool [`tune`](tool:tune).
 

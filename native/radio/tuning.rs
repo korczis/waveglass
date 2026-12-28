@@ -215,12 +215,17 @@ impl Record {
 
     /// The tuning a radio's job begins with: the driver's defaults, what the radio itself starts with, then the job's
     /// own. Whatever somebody tuned before is gone, and no switch puts a voltage on the antenna, whoever turned one
-    /// on: nobody may be there to turn it off. A start that no longer holds is left out.
+    /// on: nobody may be there to turn it off. A start that no longer holds is left out. A job that names its receiver
+    /// names it as it is: what the job does not say of it is that receiver's default, not what the radio is saved with
+    /// (`setting` in proofs/Waveglass/Jobs.lean).
     pub fn begins(&self, start: &Value, job: &Value, all: &Registry) -> Result<Tuning, Wrong> {
         let plain = self.defaults(all);
         let mut from = self.tune(&plain, start, all).unwrap_or(plain);
         for (switch, on) in self.switches.iter().zip(&mut from.switches) {
             *on &= !switch.powers_antenna;
+        }
+        if ["profile", "mode"].iter().any(|its| job.get(its).is_some()) {
+            from.choice.wishes.clear();
         }
         let t = self.tune(&from, job, all)?;
         match self.switches.iter().zip(&t.switches).find(|(switch, on)| switch.powers_antenna && **on) {

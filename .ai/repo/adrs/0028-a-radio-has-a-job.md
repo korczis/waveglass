@@ -184,6 +184,9 @@ once, each for something else. Choices made while building it:
 - **A listening radio holds its station.** For the other kinds a channel inside the band is free. Here the channel is
   the job, so another one, or another receiver, needs the take-over
   ([proven](../../../proofs/Waveglass/Jobs.lean), `station_stays`). The gain stays free, as everywhere.
+- **A receiver the job names is that receiver as it is.** A setting the job does not name is the receiver's default, not
+  what the radio is saved with ([proven](../../../proofs/Waveglass/Jobs.lean), `a_named_receiver_is_its_own`), and
+  `receiver` in what is told of the job says every one. A job that names no receiver has the radio's own, as it is saved.
 - **The sound starts with a press.** A card's **Listen** is one; a page that is only opened stays silent (ADR 0008).
 - **An agent reads jobs and sets none.** The tool `jobs` answers the kinds and who is at work. To manage radios takes
   the admin key, which no agent is given.

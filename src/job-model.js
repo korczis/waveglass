@@ -68,7 +68,9 @@
   const offers = (sources) => sources.spec.kinds.filter((k) => fields(k, sources).every((d) => !P.wrong(d)));
 
   function values(params, { job, start }) {
-    const began = { ...start, profile: start.profile ?? start.mode };
+    // a receiver the job names is that receiver as it is, whatever the radio is saved with (`begins` in tuning.rs)
+    const named = get(job, 'tuning.profile') !== undefined;
+    const began = { ...start, profile: start.profile ?? start.mode, ...(named && { parameters: {} }) };
     return Object.fromEntries(params.map((d) => {
       const said = get(job, d.at);
       if (said !== undefined) return [d.key, said];

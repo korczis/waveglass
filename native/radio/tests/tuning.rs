@@ -71,6 +71,11 @@ fn a_job_begins_from_what_the_radio_starts_with_and_never_with_a_voltage() {
     assert_eq!((t.freq, t.rate, r.front_end(&t)["tuner"].clone(), volts(&t)), (433_920_000, r.defaults(&all).rate, json!(20), false));
     let own = r.begins(&start, &json!({ "gains": { "tuner": 8 }, "switches": { "biastee": false } }), &all).unwrap();
     assert_eq!((own.freq, r.front_end(&own)["tuner"].clone()), (90_000_000, json!(8)), "the job's own word counts");
+    // a receiver the job names is that receiver as it is; one it does not name is the radio's, as it is saved
+    let saved = json!({ "profile": "nfm", "parameters": { "width": 8000 }, "stereo": false });
+    let has = |job: Value| { let t = r.begins(&saved, &job, &all).unwrap(); (t.plan.parameters["width"].value.clone(), t.choice.wishes.len()) };
+    assert_eq!([has(json!({ "profile": "nfm" })), has(json!({ "mode": "nfm" })), has(json!({ "profile": "nfm", "parameters": { "width": 6000 } })), has(json!({}))],
+        [(json!(12_000), 0), (json!(12_000), 0), (json!(6000), 1), (json!(8000), 2)]);
     // a start that no longer holds leaves the driver's own
     assert_eq!(r.begins(&json!({ "profile": "gone" }), &json!({}), &all).unwrap().freq, r.defaults(&all).freq);
     let on = json!({ "switches": { "biastee": true } });
