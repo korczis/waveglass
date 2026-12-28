@@ -320,6 +320,24 @@ fn every_row_of_symbols_locks_on_its_own_station() {
         }
     }
 }
+/// The page shows the symbol rate as a whole number. A second after the start that number holds, wherever in the
+/// message it began and with the settings a user tries; before, the timing loop is up to three symbols a second off.
+#[test]
+fn the_rate_of_symbols_holds_to_a_whole_number_a_second_after_the_start() {
+    let all = Registry::shipped();
+    let air = symbols("qpsk", 4_800, 0.35, 0, 3.0);
+    for tried in [serde_json::json!({}), serde_json::json!({ "carrier-loop": 25 }), serde_json::json!({ "carrier-loop": 25, "rolloff": 30 })] {
+        for start in 0..12 {
+            let mut r = Receiver::new(2_000_000, 300_000.0, set(&all, "qpsk", tried.clone())).unwrap();
+            for (i, block) in air[start * 83_371..].chunks_exact(200_000).enumerate() {
+                r.process(block, &mut Vec::new());
+                let s = r.symbols().unwrap();
+                let off = (s.rate - 4_800.0).abs();
+                assert!(i < 5 || (s.locked && off < if i < 10 { 3.0 } else { 0.5 }), "{tried} from {start}, {i} tenths: {} {}", s.locked, s.rate);
+            }
+        }
+    }
+}
 /// The settings reach the receiver in the kernel's own units, and noise alone locks nothing.
 #[test]
 fn a_row_of_symbols_takes_its_settings() {

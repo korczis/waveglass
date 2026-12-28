@@ -174,7 +174,8 @@ async function serve() {
   const DIGITAL = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.symbol_rate);
   const drawn = async (p) => {
     await p.waitForFunction((hz) => { const { channel, freq } = window.__sdr.last; return freq && channel && channel.symbols && channel.symbols.locked && channel.symbols.evm < 0.15 && Math.abs(channel.symbols.carrier) < 100 && window.__sdr.params.listen === hz; }, Math.round(DIGITAL.mhz * 1e6), { timeout: 30000 });
-    await p.waitForFunction(() => document.querySelector('[data-reading]') && /dots stand around the 4 places/.test(document.querySelector('[data-reading]').textContent));
+    // the rate settles within a second of the lock: native/tests/receiver.rs
+    await p.waitForFunction((rate) => document.getElementById('symbols-rate').textContent === rate && /dots stand around the 4 places/.test(document.querySelector('[data-reading]').textContent), `${DIGITAL.symbol_rate} Bd`);
     const seen = await p.evaluate(() => ({ points: window.__sdr.last.channel.symbols.points.length, evm: window.__sdr.last.channel.symbols.evm, rate: document.getElementById('symbols-rate').textContent, play: document.getElementById('btn-play').disabled, player: !!window.__sdr.player,
       label: document.querySelector('#band-panels canvas[role="img"]').getAttribute('aria-label'), advice: !!document.querySelector('[data-advice]').offsetParent }));
     assert.deepEqual({ ...seen, evm: seen.evm < 0.15 }, { points: 512, evm: true, rate: `${DIGITAL.symbol_rate} Bd`, play: true, player: false, label: 'Constellation: QPSK. locked', advice: false }, JSON.stringify(seen));
@@ -237,6 +238,7 @@ async function serve() {
       await receives('waveglass.profile.analog.fm.voice');
     } finally {
       await context.unroute('**/api/iq', gone);
+      await open(`${at}/?${THERE}&m=nfm`); // back to the station of the steps after this
     }
   });
   await step('the public page draws a digital signal by itself, and the drawing fits a phone', async () => {
@@ -386,7 +388,9 @@ async function serve() {
     await page.click(`[data-remove="${NARROW}"]`);
     await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
     await page.click('#profile-close');
-    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [SHIPPED.length, SHIPPED.filter((p) => !p.presentation.quick).length]);
+    assert.equal((await get('/api/profiles')).profiles.length, SHIPPED.length);
+    // in the menu too, those that are a modulation under its family
+    assert.deepEqual((await page.$$eval('#in-profile option:not([disabled], [data-used])', (all) => all.map((o) => o.value).filter(Boolean))).sort(), SHIPPED.map((p) => p.id).sort());
   });
 
   await step('on the public page the browser keeps it, receives with it, and the server says it has none', async () => {
