@@ -49,6 +49,8 @@ jobs:
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench receiver -- --check
       - name: What the scanner's core costs (native/core/bench.rs)
         run: cargo bench --quiet --manifest-path native/core/Cargo.toml --locked --bench core -- --check
+      - name: The scripting host holds its bounds, the count of a raster and the protocols (rule project.proven-and-measured)
+        run: cargo bench --quiet --manifest-path native/rhai/Cargo.toml --locked --bench protocol -- --check
       - name: What the radio's memory costs (native/survey/bench.rs)
         run: cargo bench --quiet --manifest-path native/survey/Cargo.toml --locked --bench survey -- --check
       - name: What a registry, a plan and a choice of receive profiles cost (native/profile/bench.rs)

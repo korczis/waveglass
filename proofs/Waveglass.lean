@@ -4,6 +4,7 @@ import Waveglass.Evidence
 import Waveglass.Plan
 import Waveglass.Block
 import Waveglass.Pace
+import Waveglass.KeepUp
 import Waveglass.Patience
 import Waveglass.Budget
 import Waveglass.Asking
@@ -47,6 +48,7 @@ import Waveglass.Pan
 import Waveglass.RemoteKeys
 import Waveglass.Profile
 import Waveglass.Raster
+import Waveglass.RasterCount
 import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Recording

@@ -36,6 +36,7 @@ import '../src/remote-keys.js';
 import '../src/bands.js';
 import '../src/pan.js';
 import '../src/patience.js';
+import '../src/keep-up.js';
 import '../src/rows.js';
 import '../src/survey.js';
 import '../src/profiles.js';
@@ -55,6 +56,7 @@ import '../src/watch.js';
 import '../src/wave.js';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
+const paced = globalThis.WaveglassKeepUp(() => { sink += 1; });
 const wave = globalThis.WaveglassWave;
 const waves = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(fileURLToPath(new URL('../src/wasm/waves.wasm', import.meta.url))))).exports;
 const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
@@ -267,6 +269,7 @@ export const FIGURES = [
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each frame, 30 a second
+  { module: 'src/keep-up.js', name: 'a frame heard', bound: 2000, run: (i) => { paced.hear({ between: i % 3 !== 0 }); } },
   { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
