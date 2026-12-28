@@ -19,7 +19,7 @@ It follows the carrier and the symbols of the signal at the dial and draws its n
 
 ## What it does not do
 
-It gives no sound and reads no message. It does not find the modulation or the symbol rate by itself: the rate has to be right to one per cent. A table of sixteen places or more is found only close to its carrier: within about 10 Hz of the dial at 4,800 symbols a second, and within about 50 Hz with the carrier loop at 25 ‰. A bare carrier with nothing on it can read as locked: all its dots then stand in one place.
+It gives no sound and reads no message. It does not find the modulation or the symbol rate by itself: the rate has to be right to one per cent. A table of sixteen places or more is found only close to its carrier: within about 10 Hz of the dial at 4,800 symbols a second, and within about 50 Hz with the carrier loop at 25 ‰. A bare carrier with nothing on it can read as locked: all its dots then stand in one place. With two points (BPSK, DBPSK) the receiver can say locked at a wrong symbol rate too, so the rate has to be known. The page says so beside "locked".
 
 ## Evidence
 

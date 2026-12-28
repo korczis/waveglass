@@ -267,6 +267,20 @@ async function serve() {
         assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 150 && Math.abs(box.width - box.height) < 2, `${width}: ${JSON.stringify(box)}`);
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no sideways scroll`);
       }
+      assert.equal(await p.isVisible('[data-two]'), false, 'four places need no such words');
+      // a bare carrier is locked to: with two places the page says beside it what that does not prove
+      const { mhz } = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.kind === 'cw' && !s.burst);
+      await p.setViewportSize({ width: 390, height: 844 });
+      await open(`${SITE}/app/?f=${(mhz - 0.5).toFixed(3)}&sr=2&listen=${mhz}&m=bpsk`, p);
+      await p.locator('[data-two]').waitFor({ state: 'visible', timeout: 30000 });
+      for (const width of [320, 390, 1024, 1440]) {
+        await p.setViewportSize({ width, height: 844 });
+        const [words, panel, drawing] = await p.evaluate(() => ['[data-two]', '#band-panels', '#band-panels canvas[role="img"]'].map((q) => { const { left, right, top, bottom } = document.querySelector(q).getBoundingClientRect(); return { left, right, top, bottom }; }));
+        const said = `${width}: ${JSON.stringify({ words, panel, drawing })}`;
+        assert.ok(words.left >= Math.max(0, panel.left) && words.right <= Math.min(width, panel.right) + 1, said);
+        assert.ok(words.bottom <= drawing.top || words.left >= drawing.right || words.right <= drawing.left, `${said}: the words lie beside the drawing, not on it`);
+        assert.ok(await p.evaluate(() => { const e = document.querySelector('[data-two]'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), `${width}: nothing is cut`);
+      }
     } finally {
       await p.close();
     }

@@ -157,6 +157,16 @@ test('constellation: the points, the places and the words agree, locked or not',
   assert.equal(kit.part(p.root, 'state').className.endsWith('off'), true);
   shown({ db: -30, symbols: { ...symbols, evm: null, carrier: -3 } });
   assert.deepEqual([own('evm'), own('carrier')], ['–', '-3 Hz']);
+  // two places, whatever the modulation is called: beside "locked" stands what it does not prove, and only there
+  const warned = () => !kit.part(p.root, 'two').classList.contains('hidden');
+  assert.equal(warned(), false, 'four places');
+  profile.table = [[1000, 0], [-1000, 0]];
+  shown({ db: -30, symbols });
+  assert.deepEqual([warned(), p.text(p.root, 'two')], [true, 'With two points the receiver can say locked at a wrong symbol rate too, so the rate has to be known.']);
+  shown({ db: -30, symbols: { ...symbols, locked: false } });
+  assert.equal(warned(), false, 'not locked');
+  shown(null);
+  assert.equal(warned(), false, 'nothing received');
 });
 test('occupancy: the bars, the sentence under them and the tooltip agree', () => {
   for (const [n, d, percent, busy] of cases('Panels', 'share')) assert.deepEqual([panels.occupancy.percent(n / d), panels.occupancy.busy(n / d)], [percent, busy], `${n}/${d}`);

@@ -19,6 +19,9 @@ const FILE = 'server/profiles.json';
 const LIVE = 'native/profile/live.json';
 const about = `The receive profiles, evaluated from profiles/**/manifest.rhai, and those of symbols derived from ${LIVE}, by node scripts/profiles.mjs; do not edit.`;
 
+/** What a receiver whose points have two places says besides: the same words as the constellation's. */
+const TWO = 'With two points the receiver can say locked at a wrong symbol rate too, so the rate has to be known.';
+
 /** The records of the receivers that give points, by where each comes from. A signal is as wide as its symbol
  *  rate and its roll-off make it; the spike in the middle of a band is kept out of the widest. */
 export function symbols(blocks) {
@@ -27,7 +30,7 @@ export function symbols(blocks) {
     const of = (name, key) => b.parameters[name][key] / (b.parameters[name].per || 1);
     const wide = (key) => Math.round(of('symbol-rate', key) * (1 + of('rolloff', key)));
     return [`${LIVE}#${row}`, { schema: 1, host: 1, id: `waveglass.profile.symbols.${row}`, version: b.version, label: b.label, short: row.toUpperCase(),
-      about: 'A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound.',
+      about: `A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound.${b.table.length === 2 ? ` ${TWO}` : ''}`,
       group: ['digital', 'symbols'], aliases: [row], compose: { receiver: { block: b.id } },
       presentation: { step: 1000, stay: 30, occupied: wide('default'), dc_guard: wide('max') / 2 } }];
   }));

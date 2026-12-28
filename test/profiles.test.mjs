@@ -143,6 +143,7 @@ await test('what one radio offers is looked up by id and by older name, and what
   assert.equal(kinds.name(LOOK), LOOK, 'one with no older name keeps its id');
   // a receiver of symbols: its points are no sound, and its whole numbers become what the kernel takes
   assert.deepEqual([symbols.length, kinds.hears('qpsk'), kinds.draws('qpsk'), kinds.draws('am'), kinds.draws('x')], [15, false, true, false, false]);
+  assert.ok(symbols.every((p) => / at a wrong symbol rate too, so the rate has to be known\.$/.test(p.about) === (p.table.length === 2)), 'two places, and only they, say what their lock does not prove');
   assert.ok(symbols.every((p) => p.table.length === kinds.get(p.id).table.length && p.table.length > 1 && !p.parameters.width));
   assert.deepEqual(kinds.how({ mode: 'qpsk', parameters: { rolloff: 20 } }), { block: 'waveglass.block.algoglyph.qpsk', station: false, values: { 'carrier-loop': 1, rolloff: 0.2, 'symbol-rate': 4800 } });
   assert.deepEqual([kinds.wide({ mode: 'qpsk', parameters: { rolloff: 20 } }), kinds.wide({ mode: 'am' })], [5760, 0]);

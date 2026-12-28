@@ -2401,7 +2401,7 @@
                   },
                   "locked": {
                     "type": "boolean",
-                    "description": "Whether its loops hold the signal; the other readings are worth something only while they do"
+                    "description": "Whether its loops hold the signal; the other readings are worth something only while they do. A receiver whose `table` has two places can say so at a wrong symbol rate too, so the rate has to be known"
                   },
                   "evm": {
                     "type": [
