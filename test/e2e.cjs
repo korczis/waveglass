@@ -4661,7 +4661,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr.dial === 145700000 && !/interference/.test(document.getElementById('now-playing').innerText));
       for (const width of [390, 1280]) {
         await page.setViewportSize({ width, height: 800 });
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}: no sideways scroll`);
+        // the charts take their new width a moment after the window has it: judged is where the page comes to rest
+        await page.waitForFunction((w) => window.innerWidth === w && document.documentElement.scrollWidth <= w, width, { timeout: 5000 })
+          .catch(async () => { throw new Error(`${width}: the page scrolls sideways, ${await page.evaluate(() => document.documentElement.scrollWidth)} px wide`); });
       }
       // twice the span: a bin is a third of the channel, so it says that it cannot tell
       await open('&sr=4&listen=145.0300');
