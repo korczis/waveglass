@@ -137,7 +137,7 @@ async function serve() {
       await page.press('#receiver-settings [data-parameter="afc"]', 'Enter');
       await until('afc', afc);
       await page.waitForFunction((v) => new URL(location).searchParams.get('p.afc') === v, String(afc)); // a link says it too
-      await agent('tune', { parameters: { squelch: 7 } });
+      await agent('receiver_apply', { parameters: { squelch: 7 } });
       await until('squelch', 7);
       await page.click('#btn-settings-keep');
       assert.match(await page.textContent('#settings-kept'), /MHz/);
@@ -167,7 +167,7 @@ async function serve() {
       await page.setViewportSize(was);
       await forget(page, await page.evaluate(() => window.__sdr.dial));
       await page.evaluate(() => { if (!document.getElementById('receiver-settings').classList.contains('hidden')) document.getElementById('btn-settings').click(); });
-      await agent('tune', { parameters: { squelch, afc: usual } });
+      await agent('receiver_apply', { parameters: { squelch, afc: usual } });
     }
   });
 
