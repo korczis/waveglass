@@ -37,3 +37,10 @@ test('a radio the page did not take is not the page\'s', async () => {
   assert.equal(await bench(async () => false).a.open('192.0.2.20'), false);
   assert.equal(await bench(async () => true).a.open('no address at all'), false);
 });
+test('the page hears whether its reader asked for a radio, or it comes back to the last one by itself', async () => {
+  const asked = [];
+  const { a } = bench(async (source, status, by) => { asked.push([source.url, by]); return true; });
+  await a.open('192.0.2.20');
+  await a.choose('http://192.0.2.20:8073', false);
+  assert.deepEqual(asked, [['http://192.0.2.20:8073', true], ['http://192.0.2.20:8073', false]]);
+});
