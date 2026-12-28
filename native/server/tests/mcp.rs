@@ -164,6 +164,10 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!((f["db"].as_array().unwrap().len(), &f["span_mhz"]), (100, &json!(2.0)));
     let peaks = a.until(20, "peaks", |p| p.as_ref().is_ok_and(|p| !p["peaks"].as_array().unwrap().is_empty())).unwrap();
     assert!(peaks["peaks"].as_array().unwrap().iter().any(|p| (p["mhz"].as_f64().unwrap() - 99.1).abs() < 0.15), "{peaks}");
+    // whether a line looks like interference is said once the band was watched long enough
+    assert!(f.get("interference").is_some() && peaks["peaks"][0].get("interference").is_some(), "{peaks}");
+    let watched = a.tool("watch", json!({ "seconds": 9 })).unwrap();
+    assert_eq!(watched["interference"], json!([]), "{watched}");
 
     // and what was seen is remembered
     let told = a.tool("emissions", json!({ "seconds": 3, "from_mhz": 99, "to_mhz": 99.2 })).unwrap();

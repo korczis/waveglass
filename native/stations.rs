@@ -109,7 +109,11 @@ impl Stations {
     }
     /// The name of the station a peak belongs to.
     pub fn name_of(&self, peak: &Peak) -> Option<&str> {
-        self.0.get(&channel(peak.hz))?.name()
+        self.name_at(peak.hz)
+    }
+    /// The name of the station whose channel `hz` is in.
+    pub fn name_at(&self, hz: f64) -> Option<&str> {
+        self.0.get(&channel(hz))?.name()
     }
 }
 

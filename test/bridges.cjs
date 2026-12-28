@@ -149,7 +149,7 @@ const tcpPort = () => new Promise((resolve) => {
     assert.equal(await page.inputValue('#in-token'), '');
     await page.evaluate(() => { window.__sdr.dial = 99.1e6; });
     await page.click('#btn-play');
-    await page.waitForFunction(() => /^tuning Garden needs a token, .* add it to --bridges$/.test(document.getElementById('radio-state').textContent));
+    await page.locator('#tune-error', { hasText: /^tuning Garden needs a token, .* add it to --bridges$/ }).waitFor();
     await radios(page);
     await page.click('[data-bridge="configured-1"]');
     await title('Attic');

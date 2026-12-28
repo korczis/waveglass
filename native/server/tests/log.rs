@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::json;
 use waveglass::front::digest;
-use waveglass::log::line;
+use waveglass::log::{line, Went};
 
 mod http;
 use http::{ask, until};
@@ -157,4 +157,21 @@ fn an_answer_nobody_takes_is_an_error_and_no_panic() {
     let said = std::io::read_to_string(reader).unwrap();
     assert_eq!(asked.wait().unwrap().code(), Some(1));
     assert!(said.starts_with("waveglass driver: the answer reached nobody: "), "{said}");
+}
+
+#[test]
+fn the_log_says_how_far_a_call_came_that_never_opened() {
+    let offer = "v=0\r\na=candidate:1 1 udp 9 192.0.2.7 4000 typ host\r\na=candidate:2 1 udp 9 192.0.2.8 4000 typ host\r\na=candidate:3 1 udp 9 198.51.100.7 4000 typ srflx raddr 192.0.2.7 rport 4000\r\n";
+    let went = Went::default();
+    went.note("ice", "checking");
+    went.note("call", "connecting");
+    let said = went.unopened(offer, "v=0\r\n").unwrap();
+    let (ways, steps) = said.split_once("; ms: ").unwrap();
+    assert_eq!(ways, "a caller was answered and its channel never opened; ways named by the page: 2 host, 1 srflx, by the radio: none");
+    let words: Vec<_> = steps.split([' ', ',']).filter(|w| w.parse::<u32>().is_err() && !w.is_empty()).collect();
+    assert_eq!(words, ["ice", "checking", "call", "connecting"]);
+    assert!(!said.contains("192.0.2"), "{said}");
+    went.opened();
+    went.note("ice", "completed");
+    assert_eq!(went.unopened(offer, ""), None, "it opened");
 }
