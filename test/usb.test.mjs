@@ -256,6 +256,8 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
   assert.deepEqual([plan().offset, plan().how.values.stereo, plan().how.values.blend], [0, true, true], 'nothing chosen: the centre');
   await r.tune({ listen: 100.7e6, stereo: false, blend: false });
   assert.deepEqual([plan().offset, plan().listen, plan().how.values.stereo, plan().how.values.blend, plan().feed], [700000, 100.7e6, false, false, true]);
+  await r.tune({ mode: 'nfm', parameters: { hang: 3000 } });
+  assert.equal(plan().how.values.hang, 3000, 'how long its squelch stays open is told to the receiver too');
   await r.close();
 });
 test('a receiver that ends after another began leaves the other its samples', async () => {

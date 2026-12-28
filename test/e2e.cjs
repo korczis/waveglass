@@ -3974,10 +3974,27 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
       // the voice ends, and the squelch stays open as long as it was told to
       const hang = Number(await page.inputValue('#in-hang'));
+      await page.evaluate(() => { // what the receiver in its Worker is told last
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (data, ...rest) {
+          if (data.plan) window.__told = data.plan.how.values;
+          return post.call(this, data, ...rest);
+        };
+        window.__untold = () => { Worker.prototype.postMessage = post; };
+      });
       const closes = async (ms) => {
         await set('hang', ms);
         await page.evaluate(() => { window.__fakeHackrf.set({ voice: { hz: 145.5015e6, tone: 88.5 } }); });
-        await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.open && window.__sdr.last.channel.tone === 88.5, null, { timeout: 20000 });
+        // another hang is another squelch, and only one that heard the voice holds it: it is told, then the readings of
+        // ten frames in a row say that it is open, more than blocks of the squelch before can wait on their way
+        await page.waitForFunction((x) => window.__told && window.__told.hang === x, ms, { timeout: 20000 });
+        await page.evaluate(() => { window.__heard = { seq: window.__sdr.last.seq, open: 0 }; });
+        await page.waitForFunction(() => {
+          const { last } = window.__sdr;
+          const { seq, open } = window.__heard;
+          if (last.seq !== seq) window.__heard = { seq: last.seq, open: last.channel && last.channel.open && last.channel.tone === 88.5 ? open + 1 : 0 };
+          return window.__heard.open >= 10;
+        }, null, { timeout: 20000 });
         return page.evaluate(() => new Promise((done, late) => {
           const from = performance.now();
           window.__fakeHackrf.set({ voice: null });
@@ -3990,6 +4007,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       };
       const [long, short] = [await closes(3000), await closes(0)];
       assert.ok(long >= 2900 && long - short > 1000, `closed after ${long.toFixed(0)} ms with 3000, after ${short.toFixed(0)} with 0`);
+      await page.evaluate(() => window.__untold());
       await set('hang', hang);
       await page.waitForSelector('#squelch-why', { state: 'visible', timeout: 10000 });
       await page.click('#btn-play');
@@ -4090,7 +4108,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // the panel is painted after the frame that says it: on a slow computer the text of the frame before still stood
       const lost = /samples lost 1 times: a transmission cut there counts as two$/;
       await page.waitForFunction((re) => new RegExp(re).test(document.querySelector('#panel-devices > p:last-of-type').textContent), lost.source, { timeout: 10000 }).catch(() => {});
-      assert.match(await sum.textContent(), lost);
+      assert.match(await page.textContent('#panel-devices > p:last-of-type'), lost);
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
