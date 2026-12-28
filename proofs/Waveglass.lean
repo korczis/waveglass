@@ -84,6 +84,7 @@ import Waveglass.Rows
 import Waveglass.Rules
 import Waveglass.Scan
 import Waveglass.Scanner
+import Waveglass.Settle
 import Waveglass.Setup
 import Waveglass.Sigmf
 import Waveglass.Signals
