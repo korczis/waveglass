@@ -55,6 +55,7 @@ api! {
     close = b"SoapySDRDevice_closeStream\0": fn(*mut c_void, *mut c_void) -> c_int;
     activate = b"SoapySDRDevice_activateStream\0": fn(*mut c_void, *mut c_void, c_int, c_longlong, usize) -> c_int;
     deactivate = b"SoapySDRDevice_deactivateStream\0": fn(*mut c_void, *mut c_void, c_int, c_longlong) -> c_int;
+    buffer = b"SoapySDRDevice_getStreamMTU\0": fn(*mut c_void, *mut c_void) -> usize;
     read = b"SoapySDRDevice_readStream\0": fn(*mut c_void, *mut c_void, *const *mut c_void, usize, *mut c_int, *mut c_longlong, c_long) -> c_int;
 }
 
@@ -128,6 +129,15 @@ pub struct Device {
     stream: *mut c_void,
 }
 impl Device {
+    fn next(&mut self, into: &mut [C32], wait: c_long) -> Got {
+        let (buffers, mut flags, mut at) = ([into.as_mut_ptr().cast::<c_void>()], 0, 0);
+        // SAFETY: the stream is open; a C32 is two floats, real first, as CF32 is
+        match unsafe { (self.api.read)(self.handle, self.stream, buffers.as_ptr(), into.len(), &mut flags, &mut at, wait) } {
+            0 | TIMEOUT => Got::Nothing,
+            n if n > 0 => Got::Samples((n as usize).min(into.len())),
+            code => Got::Lost(code),
+        }
+    }
     fn done(&self, what: &str, code: c_int) -> Result<(), String> {
         // SAFETY: a constant string
         if code == 0 { Ok(()) } else { Err(format!("the device refused {what}: {}", text(unsafe { (self.api.told)(code) }))) }
@@ -172,13 +182,13 @@ impl Source for Device {
         stopped.and(closed)
     }
     fn read(&mut self, into: &mut [C32]) -> Got {
-        let (buffers, mut flags, mut at) = ([into.as_mut_ptr().cast::<c_void>()], 0, 0);
-        // a C32 is two floats, real first, as CF32 is
-        match unsafe { (self.api.read)(self.handle, self.stream, buffers.as_ptr(), into.len(), &mut flags, &mut at, WAIT_US) } {
-            0 | TIMEOUT => Got::Nothing,
-            n if n > 0 => Got::Samples((n as usize).min(into.len())),
-            code => Got::Lost(code),
-        }
+        self.next(into, WAIT_US)
+    }
+    fn held(&mut self, into: &mut [C32]) -> Got {
+        self.next(into, 0)
+    }
+    fn buffer(&self) -> usize {
+        unsafe { (self.api.buffer)(self.handle, self.stream) }
     }
 }
 impl Drop for Device {

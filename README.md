@@ -600,7 +600,10 @@ so](.ai/repo/adrs/0028-a-radio-has-a-job.md).
 lists the devices they see. Each listener has a queue of its own: a slow one loses its oldest data and the
 others notice nothing, which is [proven in Lean](proofs/Waveglass/Hub.lean). A radio that gives more samples
 than its rate allows is giving old ones again, and is opened anew
-([proven](proofs/Waveglass/Pace.lean)). Why it is built so is
+([proven](proofs/Waveglass/Pace.lean)). After another frequency the driver's buffers still hold samples of the old
+one: they are read away, and then one buffer and 120 ms more are passed over, counted in samples, so that a
+computer that was held up shows nothing of the old frequency under the new one
+([proven](proofs/Waveglass/Settle.lean)). Why it is built so is
 [ADR 0017](.ai/repo/adrs/0017-the-radio-in-rust.md).
 
 The page lists them in the top bar, and `?bridge=garden` names one to every route of the API. Any number of

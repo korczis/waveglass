@@ -453,6 +453,153 @@ fn what_is_over_is_cut_out_and_a_retune_is_a_gap_in_it() {
     assert_eq!((samples(0.0125), samples(0.0), samples(-1.0)), (5_000, 0, 0));
 }
 
+/// A driver with buffers of its own, as SoapyHackRF and SoapyRTLSDR have them: the radio fills one after another
+/// whether or not anybody reads, 15 full ones wait, another frequency empties none, and one that is not read in
+/// time takes the place of the oldest and is told as a loss. A carrier 200 kHz above 98 MHz, silence elsewhere;
+/// for 50 ms after it was told the radio is where it was.
+struct Buffered(Arc<Mutex<Ring>>);
+struct Ring {
+    rate: u64,
+    began: Instant,
+    /// How long its reader is held up as it asks for another frequency, once.
+    stall: Duration,
+    /// The same as it reads the first time after that.
+    again: Duration,
+    /// From which sample it stood at which frequency.
+    stood: Vec<(u64, i64)>,
+    /// The next sample to be read, and how many a reader got; told once that some were lost.
+    next: u64,
+    lost: u64,
+    said: u64,
+    /// It never says that it has none left, as where the reader is slower than the radio.
+    endless: bool,
+}
+const BUFFER: u64 = 131_072;
+impl Ring {
+    fn new(rate: u64) -> Arc<Mutex<Self>> {
+        Arc::new(Mutex::new(Self { rate, began: Instant::now(), stall: ms(0), again: ms(0), stood: Vec::new(), next: 0, lost: 0, said: 0, endless: false }))
+    }
+    fn made(&self) -> u64 {
+        (self.began.elapsed().as_nanos() * u128::from(self.rate) / 1_000_000_000) as u64
+    }
+    /// Up to `into.len()` samples of the buffer that is read; None while it is not full.
+    fn give(&mut self, into: &mut [C32]) -> Option<Got> {
+        let full = self.made() / BUFFER;
+        let oldest = full.saturating_sub(15) * BUFFER;
+        if self.next < oldest {
+            self.lost += oldest - self.next;
+            self.next = oldest;
+            self.said += 1;
+            return Some(Got::Lost(-4));
+        }
+        let end = (self.next / BUFFER + 1) * BUFFER;
+        if end > full * BUFFER { return None; }
+        let n = into.len().min((end - self.next) as usize);
+        for (s, at) in into[..n].iter_mut().zip(self.next..) {
+            let hz = self.stood.iter().rev().find(|(from, _)| *from <= at).map_or(0, |(_, hz)| *hz);
+            let turn = std::f32::consts::TAU * 0.1 * (at % 10) as f32;
+            *s = if hz == 98_000_000 { C32::new(0.5 * turn.cos(), 0.5 * turn.sin()) } else { C32::new(0.0, 0.0) };
+        }
+        self.next += n as u64;
+        Some(Got::Samples(n))
+    }
+}
+impl Source for Buffered {
+    fn rate(&mut self, _: u32, _: f64) -> Result<(), String> { Ok(()) }
+    fn freq(&mut self, hz: i64) -> Result<(), String> {
+        let stall = std::mem::take(&mut self.0.lock().unwrap().stall);
+        std::thread::sleep(stall);
+        let mut r = self.0.lock().unwrap();
+        let from = if r.stood.is_empty() { 0 } else { r.made() + r.rate / 20 };
+        r.stood.push((from, hz));
+        Ok(())
+    }
+    fn manual(&mut self) -> Result<(), String> { Ok(()) }
+    fn gain(&mut self, _: &str, _: i64) -> Result<(), String> { Ok(()) }
+    fn setting(&mut self, _: &str, _: &str) -> Result<(), String> { Ok(()) }
+    fn start(&mut self) -> Result<(), String> {
+        let mut r = self.0.lock().unwrap();
+        (r.began, r.next) = (Instant::now(), 0);
+        Ok(())
+    }
+    fn stop(&mut self) -> Result<(), String> { Ok(()) }
+    fn read(&mut self, into: &mut [C32]) -> Got {
+        let again = { let mut r = self.0.lock().unwrap(); if r.stood.len() > 1 { std::mem::take(&mut r.again) } else { ms(0) } };
+        std::thread::sleep(again);
+        loop {
+            if let Some(got) = self.0.lock().unwrap().give(into) { return got; }
+            std::thread::sleep(ms(1));
+        }
+    }
+    fn held(&mut self, into: &mut [C32]) -> Got {
+        let mut r = self.0.lock().unwrap();
+        r.give(into).unwrap_or(if r.endless { Got::Samples(into.len()) } else { Got::Nothing })
+    }
+    fn buffer(&self) -> usize { BUFFER as usize }
+}
+/// The page's radio on USB had it first: a thread that was held up found the driver's buffers full of the frequency
+/// before, and gave them out as the new one.
+#[test]
+fn what_the_driver_still_holds_of_the_old_frequency_is_not_given_out_as_the_new_one() {
+    // at 1.2 MS/s one buffer lasts nearly as long as the radio settles; 1300 ms are more than 15 buffers at 2 MS/s
+    for (rate, stall, again) in [(2_000_000, 0, 0), (2_000_000, 500, 0), (2_000_000, 0, 400), (2_000_000, 500, 400), (2_000_000, 1300, 0), (8_000_000, 200, 0), (1_200_000, 0, 0)] {
+        let ring = Ring::new(rate);
+        let dev = ring.clone();
+        let radio = Radio::new(set(if rate == 1_200_000 { "rtlsdr" } else { "sim" }, Times::default(), move || Ok(Box::new(Buffered(dev.clone())))));
+        tune(&radio, json!({ "freq": 98_000_000, "rate": rate, "listen": 98_200_000 }));
+        let frames = radio.read(Kind::Frames);
+        let carrier = |f: &Value| f["peaks"].as_array().unwrap().iter().any(|p| p["db"].as_f64() > Some(-20.0));
+        until(&frames, "the carrier", |f| carrier(f) && f["seq"].as_u64() > Some(3));
+        { let mut r = ring.lock().unwrap(); (r.stall, r.again) = (ms(stall), ms(again)); }
+        tune(&radio, json!({ "freq": 100_000_000, "listen": 100_200_000 }));
+        let what = format!("{rate} samples a second, held up {stall} ms before it and {again} ms after");
+        let f = until(&frames, "the new frequency", |f| f["freq"] == 100_000_000);
+        assert!(!carrier(&f), "{what}: a frame of the old frequency, {}", f["peaks"]);
+        let held = || radio.last(60.0).0.into_iter().filter(|p| p.block.centre == 100_200_000).collect::<Vec<_>>();
+        soon("the new channel is kept", || held().len() >= 10);
+        let cut = held();
+        let loud: Vec<_> = cut.iter().map(|p| loudest(p.bytes())).filter(|l| *l > 50).collect();
+        assert!(loud.is_empty(), "{what}: {} of {} pieces hold the old frequency", loud.len(), cut.len());
+
+        // and what was passed over is counted: the pieces are numbered as the radio made them
+        let was = ring.lock().unwrap().next;
+        let end = held().last().unwrap().block.end() * (rate / 400_000);
+        let r = ring.lock().unwrap();
+        assert_eq!(radio.state()["overflows"], r.said, "{what}");
+        assert_eq!(r.said > 0, stall > 1000, "{what}");
+        if r.said == 0 {
+            assert!(end <= r.next && end + 65_536 + 8_000 * rate / 400_000 >= was, "{what}: {end} of {was} to {}", r.next);
+        }
+    }
+}
+
+#[test]
+fn a_gain_alone_passes_over_nothing() {
+    let ring = Ring::new(2_000_000);
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Buffered(ring.clone())))));
+    tune(&radio, json!({ "freq": 98_000_000, "rate": 2_000_000, "listen": 98_200_000 }));
+    let _frames = radio.read(Kind::Frames);
+    let pieces = || radio.last(60.0).0;
+    soon("the channel is kept", || pieces().len() >= 5);
+    tune(&radio, json!({ "gains": { "lna": 8 } }));
+    let n = pieces().len();
+    soon("it goes on", || pieces().len() >= n + 20);
+    assert!(pieces().iter().skip(1).all(|p| p.join == Join::Next));
+}
+
+#[test]
+fn a_driver_that_never_runs_empty_holds_a_retune_up_no_longer_than_it_can_hold_samples() {
+    let ring = Ring::new(2_000_000);
+    ring.lock().unwrap().endless = true;
+    let dev = ring.clone();
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Buffered(dev.clone())))));
+    tune(&radio, json!({ "freq": 98_000_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    frame(&frames);
+    tune(&radio, json!({ "freq": 100_000_000 }));
+    until(&frames, "the new frequency", |f| f["freq"] == 100_000_000);
+}
+
 /// A package installed while the radio runs is received at the next tuning, and what is refused changes nothing.
 #[test]
 fn a_profile_installed_while_it_runs_is_received() {

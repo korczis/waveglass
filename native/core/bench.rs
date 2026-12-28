@@ -11,6 +11,7 @@ use spectrum_core::ledger::{Ledger, Look};
 use spectrum_core::pace::Pace;
 use spectrum_core::plan::{Person, Plan, Sight};
 use spectrum_core::ring::Ring;
+use spectrum_core::settle::Settle;
 use spectrum_core::signals::Hit;
 use spectrum_core::watch::{Frame, Watch};
 use spectrum_core::sweep::{Cycle, Stalest, Sweep, Tour, Windows};
@@ -54,6 +55,10 @@ fn main() {
     let t = Instant::now();
     for _ in 0..1_000_000 { black_box(pace.races(32_768, 8_000_000, 4_096_000)); }
     figure("native/core/pace.rs: a thousand reads", t.elapsed().as_secs_f64() * 1e3, 500.0);
+    let mut settle = Settle::new(8_000_000, 120_000_000, 131_072);
+    let t = Instant::now();
+    for n in 0..1_000_000u64 { black_box(settle.passes(32_768, n * 4_096_000)); }
+    figure("native/core/settle.rs: a thousand reads", t.elapsed().as_secs_f64() * 1e3, 500.0);
     // a minute of the channel, 400,000 samples a second in blocks of 20 ms, and then on
     let mut ring = Ring::new(96_000_000);
     let bytes: std::sync::Arc<[u8]> = vec![0; 32_000].into();

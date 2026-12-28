@@ -1,10 +1,11 @@
 //! Whether a source gives samples faster than there can be any. A radio at a rate gives so many a second and
 //! no more; one that gives more gives old ones again.
 
-/// How far ahead of the clock a source may be, in nanoseconds, and in samples, whichever lasts longer: after a
-/// stall a driver gives all it held at once, and SoapyHackRF holds 15 buffers of 131072 samples whatever the rate.
+/// How far ahead of the clock a source may be, in nanoseconds, or [`HELD`] samples, whichever lasts longer.
 const MOST: u64 = 2_000_000_000;
-const HELD: u64 = 1 << 22;
+/// The most samples a driver may have held: after a stall it gives them all at once, and SoapyHackRF holds 15 buffers
+/// of 131072 whatever the rate.
+pub const HELD: u64 = 1 << 22;
 /// A radio's own clock may be faster than ours, by a fiftieth and not more.
 const FASTER: u64 = 50;
 
