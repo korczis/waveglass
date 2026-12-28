@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
 import '../src/profiles.js';
 import '../src/modulations.js';
 import { main, planned, snapshot, text } from '../scripts/modulations.mjs';
@@ -25,6 +26,22 @@ test('every modulation is in the menu once, under its family, and only what the 
   assert.equal(html.match(/data-modulation=/g).length, modulations.length);
   for (const [, state, rest] of html.matchAll(/data-state="(\w+)"([^>]*)>/g)) assert.equal(rest.includes('disabled'), state !== 'here');
   assert.match(html, /<option value="waveglass\.profile\.analysis\.spectrum"/, 'a receiver that is no modulation stays');
+});
+test('beside the menu and the steps stand only squares, so both can be read on a phone', () => {
+  const { document } = new JSDOM(readFileSync(new URL('../src/index.html', import.meta.url), 'utf8')).window;
+  const box = document.getElementById('in-profile').parentElement;
+  // under the row of the five buttons; what is hidden, and the settings, which open under it, take no room
+  const row = [...box.children].slice([...box.children].findIndex((e) => e.id === 'mode-group') + 1).filter((e) => !['sr-only', 'hidden'].some((c) => e.classList.contains(c)));
+  assert.deepEqual(row.map((e) => e.id), ['in-profile', 'btn-settings', 'in-step', 'now-mode']);
+  const [lists, others] = [row.filter((e) => e.matches('select')), row.filter((e) => !e.matches('select'))];
+  assert.ok(lists.every((e) => e.classList.contains('max-lg:flex-1')) && box.classList.contains('gap-2'));
+  for (const e of others) {
+    assert.ok(['h-11', 'w-11', 'shrink-0'].every((c) => e.classList.contains(c)), `${e.id} is 44 px square`);
+    assert.ok(e.querySelector('.sr-only').textContent.trim() && e.querySelector('svg[aria-hidden="true"]'), `${e.id} has a sign, and a name for a reader`);
+  }
+  assert.match(document.getElementById('btn-settings').title, /^Settings: /);
+  const inside = 390 - 64; // px at a 390 px phone, as test/profiles.cjs finds it
+  assert.ok((inside - 8 * (row.length - 1) - 44 * others.length) / lists.length >= 100);
 });
 test('a row opens by itself once a profile brings its block, and one receiver is offered once', () => {
   const own = { ...profiles[0], id: 'x.phase', aliases: [], compose: { receiver: { block: 'waveglass.block.algoglyph.qpsk' } }, presentation: { ...profiles[0].presentation, quick: undefined } };

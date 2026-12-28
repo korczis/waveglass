@@ -419,6 +419,19 @@ test('a stream that ends is opened again, and given up after so many empty ones 
     assert.equal(said.at(-1).error, 'gone');
   }
 });
+test('the bytes of a second are of the second they came in, also those that waited for the module', async () => {
+  let now = 0;
+  mock.method(performance, 'now', () => now);
+  const w = worker();
+  const eight = (at) => w.tell({ iq: new Int8Array(2 * RATE * 0.1), at });
+  // eight blocks came while the module was being made ready: they are received together, 0.8 s late
+  for (let i = 1; i <= 8; i++) await eight(5000 + 100 * i);
+  now = 5900;
+  await w.tell({ module, plan: { ...NFM, feed: true } });
+  for (let i = 9; i <= 40; i++) { now = 5000 + 100 * i; await eight(now); }
+  const told = new Set(w.said.map((m) => m.perf.bps));
+  assert.deepEqual([...told], [0, 2 * RATE]);
+});
 test('a page without the rules has a Worker that receives as usual', async () => {
   const { WaveglassRules } = globalThis;
   delete globalThis.WaveglassRules;

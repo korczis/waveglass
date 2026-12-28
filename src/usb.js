@@ -184,7 +184,7 @@
       if (inFlight >= QUEUE) { usb.drops += 1; return; }
       inFlight += 1;
       const copy = i8.slice();
-      worker.postMessage({ iq: copy }, [copy.buffer]);
+      worker.postMessage({ iq: copy, at: performance.now() }, [copy.buffer]);
     };
     const frame = () => {
       const now = performance.now();
