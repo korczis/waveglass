@@ -175,7 +175,7 @@ async function serve() {
   const drawn = async (p) => {
     await p.waitForFunction((hz) => { const { channel, freq } = window.__sdr.last; return freq && channel && channel.symbols && channel.symbols.locked && channel.symbols.evm < 0.15 && Math.abs(channel.symbols.carrier) < 100 && window.__sdr.params.listen === hz; }, Math.round(DIGITAL.mhz * 1e6), { timeout: 30000 });
     // the rate settles within a second of the lock: native/tests/receiver.rs
-    await p.waitForFunction((rate) => document.getElementById('symbols-rate').textContent === rate && /dots stand around the 4 places/.test(document.querySelector('[data-reading]').textContent), `${DIGITAL.symbol_rate} Bd`);
+    await p.waitForFunction((rate) => document.getElementById('symbols-rate')?.textContent === rate && /dots stand around the 4 places/.test(document.querySelector('[data-reading]')?.textContent), `${DIGITAL.symbol_rate} Bd`);
     const seen = await p.evaluate(() => ({ points: window.__sdr.last.channel.symbols.points.length, evm: window.__sdr.last.channel.symbols.evm, rate: document.getElementById('symbols-rate').textContent, play: document.getElementById('btn-play').disabled, player: !!window.__sdr.player,
       label: document.querySelector('#band-panels canvas[role="img"]').getAttribute('aria-label'), advice: !!document.querySelector('[data-advice]').offsetParent }));
     assert.deepEqual({ ...seen, evm: seen.evm < 0.15 }, { points: 512, evm: true, rate: `${DIGITAL.symbol_rate} Bd`, play: true, player: false, label: 'Constellation: QPSK. locked', advice: false }, JSON.stringify(seen));
