@@ -17,8 +17,11 @@
 //                         bin, not the channel it is listed by: a signal's (src/stations.js), a channel's and a
 //                         transmission's (src/activity.js). A station louder than the line beside it is so still heard
 //   lines.split(things)   { air, lines }: those that may be somebody, and those that look like interference. Every
-//                         list, count, seek and scan asks here, leaves the second out and says how many they are
-//   lines.count()         how many lines look like interference: of stations 200 kHz wide a list folds several into one
+//                         list, seek and scan asks here and leaves the second out
+//   lines.marks()         [{ hz }]: every line that looks like interference, once, for a count by band
+//   lines.count()         how many they are. Every number of lines a reader sees is this one: a list of stations 200 kHz
+//                         wide folds several lines into one entry, so its entries are never counted for lines
+//   lines.among(things)   the same number where one of these things is such a line, else 0: for a list that a reader narrowed
 //   lines.looks()         how many looks it had at this tuning; a slow computer gives fewer in a second
 //   lines.judged()        whether it has looked long enough to say anything
 //   WaveglassInterference.why(row)   the evidence in English, as the server says it to a program
@@ -84,8 +87,10 @@
     }
     const bare = ({ at }) => { const n = noteAt(at); return !!n && !n.coarse; };
     const split = (things) => ({ air: things.filter((x) => !bare(x)), lines: things.filter(bare) });
-    const count = () => found.reduce((n, r) => n + (r.coarse ? 0 : r.at.length), 0);
-    return { read, rows, count, looks: () => looks, judged, bare, split, at: noteAt };
+    const marks = () => found.filter((r) => !r.coarse).flatMap((r) => r.at.map((hz) => ({ hz })));
+    const count = () => marks().length;
+    const among = (things) => (things.some(bare) ? count() : 0);
+    return { read, rows, marks, count, among, looks: () => looks, judged, bare, split, at: noteAt };
   }
   function why({ spacing, coarse, at, bin }) {
     const khz = (hz) => (Math.round(hz / 100) / 10).toFixed(1);

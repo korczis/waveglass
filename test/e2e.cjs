@@ -4586,6 +4586,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
     };
     const button = (text) => page.locator('#signals-list button', { hasText: text });
+    // the list of stations folds these lines into fewer entries, and every number beside it is of the lines, as the note says
+    const eightEverywhere = async () => {
+      await page.click('#tab-stations');
+      const title = 'Signals in view: 0. Not counted: 8 lines that look like interference';
+      const [band, said] = [page.locator('#bands-list [data-band="fm-broadcast"] [data-heard]'), page.locator('#signals-count')];
+      const branch = page.locator('#bands-list details:has([data-band="fm-broadcast"]) > summary [data-heard-in]').first();
+      const board = page.locator('#panel-stations .station-grid .text-fg-brand').first();
+      for (const el of [band, said, board]) {
+        await el.filter({ hasText: /^0 \+8 interference\?$/ }).waitFor();
+        assert.equal(await el.getAttribute('title'), title);
+      }
+      assert.match(await branch.textContent(), /^\s*0\+8\+8 interference\?$/);
+      assert.equal(await branch.getAttribute('title'), title);
+      const told = await page.evaluate(() => window.WaveglassApp.AGENT.peaks());
+      assert.deepEqual(told.interference.map((r) => r.at.length), [8]);
+    };
     try {
       await open('&sr=2&listen=145.0300');
       const note = page.locator('#signals-lines');
@@ -4663,12 +4679,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.match(await page.textContent('#rf-age'), /^\s*0\+8/);
       // the shares of time draw them grey and leave them out of the sum
       await open('&sr=2', 'f=942.600&m=waveglass.profile.analysis.spectrum');
-      await page.locator('#panel-occupancy p', { hasText: /^0 of \d+ channels in this span .* Grey and not counted: \d+ that look like interference\.$/ }).waitFor({ timeout: 30000 });
+      await page.locator('#panel-occupancy p', { hasText: /^0 of \d+ channels in this span .* Grey and not counted: the channels of 8 lines that look like interference\.$/ }).waitFor({ timeout: 30000 });
       await open('&sr=2&listen=97.6', 'f=98.100&m=wfm');
       await page.waitForFunction(() => /^Looks like interference: one of 8 steady lines/.test(document.getElementById('rds-rt').textContent), null, { timeout: 30000 });
+      await eightEverywhere();
       // and at the span the page opens with, where a bin is wider than the usual rasters: the band's own is 100 kHz
       await open('&sr=8&listen=97.6', 'f=98.100&m=wfm');
       await note.filter({ hasText: /^8 lines look like interference: steady, 14\d(\.\d)? kHz apart, without modulation\. No count, scan or step to the next signal takes them in\.$/ }).waitFor({ timeout: 30000 });
+      await eightEverywhere();
       // in Czech
       const czech = (q) => (MODE === 'demo' ? open(q, undefined, URL.replace(/app\/$/, 'cs/app/')) : open(`${q}&lang=cs`));
       await czech('&sr=4&listen=145.0300');

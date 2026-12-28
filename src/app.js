@@ -1086,11 +1086,12 @@
       : ` <span class="whitespace-nowrap font-normal text-fg-warning">${words}</span>`}`;
     el.title = [say('Signals in view: {1}', n), k ? say('Not counted: {1} lines that look like interference', k) : ''].filter(Boolean).join('. ');
   }
-  /** The same count of a list of signals. */
-  function tallyOf(el, signals, sign) { const { air: on, lines: bare } = lines.split(signals); tally(el, on.length, bare.length, sign); }
+  /** The same count of a list of signals, and of all the lines there are: the list folds them, and the note names them all. */
+  function tallyOf(el, signals, sign, k = lines.count()) { tally(el, lines.split(signals).air.length, k, sign); }
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {
-    const { air: on, lines: bare } = lines.split(state.signals);
+    const on = lines.split(state.signals).air;
+    const bare = lines.marks();
     for (const el of $('pane-tune').querySelectorAll('[data-heard]')) {
       const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), on, frame) || 0;
       const k = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), bare, frame) || 0;
@@ -1818,7 +1819,7 @@
   }
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, tally: tallyOf, listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
     heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),

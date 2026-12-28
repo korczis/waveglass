@@ -1273,7 +1273,7 @@
   "on air now; {1} more look like interference": { "one": "právě vysílá; {1} další vypadá jako rušení", "few": "právě vysílá; {1} další vypadají jako rušení", "other": "právě vysílá; {1} dalších vypadá jako rušení" },
   "No count, scan or step to the next signal takes them in.": "Žádný počet, prohledávání ani krok na další signál je nezahrnuje.",
   "Nothing else to go to: {1} lines here look like interference": { "few": "Není kam jinam jít: {1} čáry tu vypadají jako rušení", "other": "Není kam jinam jít: {1} čar tu vypadá jako rušení" },
-  "Grey and not counted: {1} that look like interference.": { "one": "Šedě a nezapočítáno: {1}, který vypadá jako rušení.", "few": "Šedě a nezapočítáno: {1}, které vypadají jako rušení.", "other": "Šedě a nezapočítáno: {1}, které vypadají jako rušení." },
+  "Grey and not counted: the channels of {1} lines that look like interference.": "Šedě a nezapočítáno: kanály {1} čar, které vypadají jako rušení.",
   "Activity": "Provoz",
   "2 min ago": "před 2 min",
   "now": "teď",

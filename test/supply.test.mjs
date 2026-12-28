@@ -8,13 +8,16 @@ import '../src/even-row.js';
 import '../src/interference.js';
 import '../src/steady.js';
 import '../src/stations.js';
+import '../src/band-list.js';
+import '../src/band-tree.js';
 
 globalThis.window = globalThis;
 await import('../src/demo.js');
 const { synthSpectrum, findPeaks, rng, DEFAULTS } = globalThis.WaveglassDemo;
 const { create, plan } = globalThis.WaveglassInterference;
 const { READINGS, bareBins } = globalThis.WaveglassEvenRow;
-const bands = plan(JSON.parse(readFileSync(new URL('../server/bands.json', import.meta.url), 'utf8')).bands);
+const BANDS = JSON.parse(readFileSync(new URL('../server/bands.json', import.meta.url), 'utf8')).bands;
+const bands = plan(BANDS);
 let failed = 0;
 const check = (name, fn) => { try { fn(); console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 600)); } };
 
@@ -32,7 +35,7 @@ function watch(freq, rate, view, { seed = 7, looks = 300, pause = () => 0.1 } = 
     const frame = { freq, rate, fft: params.fft, bins: db.length, simulated: true, db, ...findPeaks(db, freq, rate) };
     const signals = air.signals(frame, view);
     lines.read(frame, { ...view, bands, named: () => false });
-    return { t, rows: lines.rows().map((x) => [x.at.length, (x.spacing / 1e3).toFixed(1), x.coarse]), on: lines.split(signals).air.map((s) => s.hz), count: lines.count(), looks: lines.looks() };
+    return { t, rows: lines.rows().map((x) => [x.at.length, (x.spacing / 1e3).toFixed(1), x.coarse]), on: lines.split(signals).air.map((s) => s.hz), folded: lines.split(signals).lines.length, marks: lines.marks(), count: lines.count(), looks: lines.looks() };
   });
 }
 
@@ -53,6 +56,16 @@ for (const [name, freq, rate, view, coarse, others] of CASES) {
       assert.equal(said.at(-1).count, coarse ? 0 : 8, 'the notice of a step with nowhere to go names them all');
       if (others) assert.deepEqual(said.at(-1).on, others, 'who else is on the air');
     }
+  });
+}
+for (const [mhz, rate, view, id] of [[98.1, 2e6, WFM, 'fm-broadcast'], [98.1, 8e6, WFM, 'fm-broadcast'], [145.1, 2e6, NFM, '2-m-amateur']]) {
+  check(`${mhz} at ${rate / 1e6} MS/s: the band and its branch count the eight lines of the note, whatever the list folds`, () => {
+    const { folded, marks, count } = watch(mhz * 1e6, rate, view).at(-1);
+    const band = BANDS.find((b) => b.id === id);
+    if (view === WFM) assert.ok(folded < 8, `the list folds them into ${folded}`);
+    const seen = { freq: mhz * 1e6, rate };
+    assert.deepEqual([count, globalThis.WaveglassBandList.heard(band, marks, seen), globalThis.WaveglassBandTree.heard([band, band], marks, seen)], [8, 8, 8]);
+    assert.equal(globalThis.WaveglassBandList.heard({ ...band, parts: [{ from: mhz, to: mhz + 0.3 }], plan: [] }, marks, seen), 2, 'a band that ends among them counts its own');
   });
 }
 check('it counts looks and no seconds: a computer that gives two uneven looks a second has its answer within half a minute', () => {
