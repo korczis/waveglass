@@ -695,8 +695,9 @@ function site() {
     });
 
     /** A radio's job form in the set-up view: radios that are switched off, so nothing is opened. */
-    const jobForm = async (id, driver) => {
+    const jobForm = async (id, driver, has) => {
       radio('add', id, driver, `name=${id}`);
+      if (has) assert.equal((await manage('PATCH', id, { revision: (await configured()).radios.find((r) => r.id === id).revision, ...has })).status, 200);
       const p = await counted('?setup=1');
       p.setDefaultTimeout(25000);
       await p.fill('#in-admin-key', env.WAVEGLASS_ADMIN_KEY);
@@ -734,6 +735,20 @@ function site() {
         }
         await f.done();
       }
+    });
+
+    await step('a job that names only its receiver stands in the form with the defaults of that receiver, not with what its radio is saved with', async () => {
+      const nfm = 'waveglass.profile.analog.fm.voice';
+      const f = await jobForm('niche', 'sim', { start: { profile: nfm, parameters: { width: 8000 } },
+        job: { kind: 'listen', on: false, tuning: { listen: 446056250, profile: nfm } } });
+      const { nth, width } = await f.p.evaluate((id) => {
+        const heard = JSON.parse(document.getElementById('profiles-spec').textContent).profiles.filter((x) => x.gives.includes('audio'));
+        const at = heard.findIndex((x) => x.id === id);
+        return { nth: at, width: heard[at].parameters.width.default };
+      }, nfm);
+      assert.notEqual(width, 8000);
+      assert.equal(Number(await f.p.inputValue(`#${f.id}-receiver-${nth}-width`)), width);
+      await f.done();
     });
 
     await step('the advanced part folds, the defaults come back, a job is kept without starting, and one that somebody changed is said', async () => {

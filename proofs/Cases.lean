@@ -158,6 +158,11 @@ def main : IO Unit := do
       for said in ([.unsaid, .off, .on] : List Jobs.Said) do
         let on := (Jobs.begins [(⟨marked, said⟩, start)]).any (·.2)
         IO.println s!"[\"begins\",{marked},{start},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]},{on}]"
+  -- the width a job's receiver begins with, 12000 by itself: named or not, what the job says, what the radio is saved with
+  for named in [false, true] do
+    for job in ([none, some 6000] : List (Option Int)) do
+      for saved in ([none, some 8000] : List (Option Int)) do
+        IO.println s!"[\"setting\",{named},{show_ job},{show_ saved},12000,{Jobs.setting named job saved 12000}]"
   for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
     let best := match Jobs.strongest db with | some x => toString x | none => "null"
     IO.println s!"[\"strongest\",{db},{best}]"

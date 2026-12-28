@@ -2489,6 +2489,22 @@
               }
             }
           },
+          "receiver": {
+            "type": "object",
+            "description": "Of a listen, once it tuned its radio: the receiver the job has, with every setting of it. What the job does not name is that receiver's default, never what somebody else had there. It stands while the job is paused too: it is what the radio comes back to",
+            "required": [
+              "profile",
+              "parameters"
+            ],
+            "properties": {
+              "profile": {
+                "type": "string"
+              },
+              "parameters": {
+                "type": "object"
+              }
+            }
+          },
           "held": {
             "type": "object",
             "description": "Who took the radio over, there exactly while the job is paused",

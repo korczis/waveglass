@@ -554,7 +554,7 @@ then the job is `paused`, `held` says by whom and until when, and it goes on aft
 nobody there, or an hour after the last tuning. The page asks with a card, an agent has `take_over` and `give_back`. A job
 from a newer server costs its radio the job only; a server older than jobs refuses the file, so remove them first. A radio at work holds its device and counts as one of its `viewers`; `job_viewers` in its status says how many of
 them are jobs, so equal numbers mean that nobody watches. A job begins from the tuning the radio is saved with, so nothing
-of who had it stays, and every switch that powers an antenna is off. No job transmits or puts a voltage on
+of who had it stays, and every switch that powers an antenna is off. A receiver it names has its own defaults for all the job does not say, and `receiver` of a `listen` job says them all. No job transmits or puts a voltage on
 an antenna: one that says so is refused when it is saved and again before it runs
 ([the proof for the antenna](proofs/Waveglass/Jobs.lean)). In the API a job is `job` of a radio, set with `PATCH /api/radios/<id>`
 and the admin key; anybody who sees the radio reads it and its state in `/api/bridges` and `/api/status`, an agent

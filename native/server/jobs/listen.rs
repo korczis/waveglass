@@ -2,7 +2,8 @@
 //!
 //! Its station is what it holds, not only its band: another channel or another receiver there is a take-over
 //! (`leaves` in runner.rs, proven in proofs/Waveglass/Jobs.lean), and after one it comes back to its own. The sound is
-//! made while somebody listens, as ever; the job keeps the radio where that sound is.
+//! made while somebody listens, as ever; the job keeps the radio where that sound is. What the job does not say of the
+//! receiver it names is that receiver's default, and `receiver` in what is told of the job says all of it.
 //!
 //! ```
 //! use waveglass::jobs::Job;
