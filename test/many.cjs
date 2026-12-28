@@ -395,6 +395,10 @@ function site() {
     });
 
     await step('a radio does its job with no page open, waits for a page that listens, and is taken over and given back', async () => {
+      // the first two radios have done their part: at 8 MS/s each took most of a core, and on the four of a runner a
+      // page whose lines are counted then had no time for a click
+      radio('off', 'garden');
+      assert.equal((await fetch(`${url}/api/tune?bridge=attic`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"rate":2000000}' })).status, 200);
       const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'cellar') || {}).job || {};
       const is = async (state) => {
         const end = Date.now() + 30000;
@@ -595,10 +599,6 @@ function site() {
     });
 
     await step('a job is set in the page with the fields of its radio, a refusal stands under its field, and what is decoded is listed', async () => {
-      // the first two radios have done their part: at 8 MS/s each took most of a core, and on the four of a runner a
-      // page whose lines are counted then had no time for a click
-      radio('off', 'garden');
-      assert.equal((await fetch(`${url}/api/tune?bridge=attic`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"rate":2000000}' })).status, 200);
       radio('add', 'loft', 'sim', 'name=Loft');
       radio('on', 'loft');
       const p = await counted('?bridge=loft');
