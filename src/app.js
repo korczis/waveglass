@@ -512,7 +512,7 @@
     state.params = params;
     settled(params);
     const moved = !before || before.freq !== params.freq || before.rate !== params.rate;
-    if (!before) { waterfall.clear(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
+    if (!before) { waterfall.clear(); initReview(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
     if (params.listen) state.dial = params.listen;
     else if (!state.dial || moved) state.dial = params.freq;
     keepPlace();
@@ -1498,7 +1498,7 @@
     const left = (centre - frame.rate / 2) / 1e6;
     const step = frame.rate / n / 1e6;
     const pts = frame.db.map((v, i) => [start + step * (i + 0.5), v]);
-    if (!hold || hold.length !== n || hold.freq !== frame.freq) { hold = frame.db.slice(); hold.freq = frame.freq; }
+    if (!hold || hold.length !== n || hold.freq !== frame.freq || hold.rate !== frame.rate) { hold = frame.db.slice(); hold.freq = frame.freq; hold.rate = frame.rate; }
     else if (!force) for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.1 * rows);
     const top = Math.max(...frame.db);
     state.scale = window.WaveglassStations.scale(state.scale, frame.floor, top);
@@ -1930,8 +1930,8 @@
     if (state.close) state.close();
     state.close = state.src.connect(onFrame, (s, over) => gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }));
   }
-  function pause() {
-    state.paused = !state.paused;
+  /** The slider over what was heard before the pause, at its end; without a history there is nothing to look back at. */
+  function initReview() {
     reviewing = null;
     const review = state.paused && frames.length > 1;
     $('review').classList.toggle('hidden', !review);
@@ -1939,10 +1939,15 @@
     $('review-time').max = frames.length - 1;
     $('review-time').value = frames.length - 1;
     $('review-age').textContent = '0 s';
+  }
+  function pause() {
+    state.paused = !state.paused;
+    initReview();
     $('pause-icon').setAttribute('d', state.paused
       ? 'M6 4v16l14-8z' : 'M5 4h5v16H5zM14 4h5v16h-5z');
     $('pause-label').textContent = state.paused ? say('Resume') : say('Pause');
-    if (state.paused) { state.close(); state.close = null; } else connect();
+    if (!state.paused) connect();
+    else if (state.close) { state.close(); state.close = null; } // none while the radio is still being opened: what opens it leaves it paused
     gear.send({ type: 'pause', on: state.paused });
   }
 
@@ -1992,18 +1997,20 @@
     }
     return startAudio();
   }
+  let starting = false;
   async function startAudio() {
+    if (starting || state.player) return; // a key pressed again while the player is made: there is one
     if (locked() && nothingToHear()) { // to hear anything here the radio must be tuned, and Play is no request for that
       $('radio-state').textContent = heard('tuning this radio needs its key');
       return;
     }
-    $('btn-play').disabled = true;
-    // what only looks at the band gives nothing to hear: the band says what to hear it with
-    // a radio whose job is a station has that station's receiver: to hear it changes nothing
-    const its = works() && state.job.kind === 'listen';
-    if (!its && !locked()) await takeOwn(); // a radio left with another receiver than its band has
-    if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
+    starting = $('btn-play').disabled = true;
     try {
+      // what only looks at the band gives nothing to hear: the band says what to hear it with
+      // a radio whose job is a station has that station's receiver: to hear it changes nothing
+      const its = works() && state.job.kind === 'listen';
+      if (!its && !locked()) await takeOwn(); // a radio left with another receiver than its band has
+      if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
       state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
         state.audio = s;
         $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
@@ -2020,7 +2027,7 @@
       state.player = null;
       $('radio-state').textContent = say('audio failed: {1}', heard(e.message));
     } finally {
-      $('btn-play').disabled = false;
+      starting = $('btn-play').disabled = false;
       paintPlay();
       clip.paint();
     }
@@ -3111,7 +3118,7 @@
     setTimeout(() => {
       begin();
       if (url.max) setMax(true, true);
-      connect();
+      if (!state.paused) connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
     if (url.remote && !linkOnly.aborted) { linked = url.tune.listen || url.tune.freq || 0; linkedBand = (!linked && url.band) || null; openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has

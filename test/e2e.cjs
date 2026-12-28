@@ -2075,6 +2075,79 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('Space pressed again while the player is being made starts no second one', async () => {
+    if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
+    await page.locator('#spectrum-title').click();
+    await page.evaluate(() => { // a slow machine, and every player made and stopped counted
+      const make = window.WaveglassAudio.createPlayer;
+      const seen = window.__players = { made: 0, stopped: 0, restore() { window.WaveglassAudio.createPlayer = make; } };
+      window.WaveglassAudio.createPlayer = async (...args) => {
+        seen.made += 1;
+        await new Promise((r) => setTimeout(r, 400));
+        const player = await make(...args);
+        const { stop } = player;
+        player.stop = () => { seen.stopped += 1; return stop.call(player); };
+        return player;
+      };
+    });
+    try {
+      for (let i = 0; i < 3; i += 1) await page.keyboard.press('Space');
+      await page.waitForFunction(() => window.__sdr.player && !document.getElementById('btn-play').disabled);
+      await page.waitForTimeout(500); // a second one would be there by now
+      assert.equal(await page.evaluate(() => window.__players.made), 1);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => !window.__sdr.player && window.__players.stopped === window.__players.made);
+    } finally { await page.evaluate(() => window.__players.restore()); }
+  });
+
+  await step('P pressed while the page opens its radio leaves it paused, until it is resumed', async () => {
+    const back = page.url();
+    const errors = consoleErrors.length;
+    await page.addInitScript(() => {
+      if (location.hash !== '#pressed-early') return;
+      // the keys work as soon as their list is made, a moment before the first frame is asked for
+      new MutationObserver((_, seen) => {
+        if (!document.querySelector('#shortcuts-list dt')) return;
+        seen.disconnect();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const early = new globalThis.URL(back);
+    early.searchParams.set('sq', '1'); // another address, so the page is loaded and not only scrolled
+    early.hash = 'pressed-early';
+    await page.goto(early.href);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.echarts.getInstanceByDom(document.getElementById('chart-waterfall')));
+    await page.waitForTimeout(800); // frames would have come
+    assert.deepEqual(consoleErrors.slice(errors), []);
+    assert.deepEqual(await page.evaluate(() => [window.__sdr.paused, window.__sdr.frames, document.getElementById('pause-label').textContent]), [true, 0, 'Resume']);
+    await page.click('#btn-pause');
+    await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('pause-label').textContent === 'Pause');
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
+  });
+
+  if (simulated) await step('another span of the same centre begins its peaks anew: none stands where nothing sends', async () => {
+    const was = await page.evaluate(() => window.__sdr.params.rate);
+    const other = was === 10000000 ? 8000000 : 10000000;
+    try {
+      await fillTuneForm(page, { 'in-rate': other });
+      await page.waitForFunction((r) => window.__sdr.last.rate === r, other);
+      const n = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((k) => window.__sdr.frames > k + 2, n); // drawn, not only heard
+      const alone = await page.evaluate(() => {
+        const { series } = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption();
+        const [live, hold] = ['live', 'hold'].map((id) => series.find((s) => s.id === id).data.map(([, db]) => db));
+        const { floor } = window.__sdr.last;
+        return hold.filter((db, i) => db > floor + 25 && !live.slice(Math.max(0, i - 8), i + 9).some((x) => x > floor + 12)).length;
+      });
+      assert.equal(alone, 0, `${alone} old peaks stand at another frequency`);
+    } finally {
+      await fillTuneForm(page, { 'in-rate': was });
+      await page.waitForFunction((r) => window.__sdr.last.rate === r, was);
+      await pane(page, 'tune');
+    }
+  });
+
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
     const windows = () => page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
@@ -3771,6 +3844,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const usbOpen = async () => { await press(page, 'hackrf'); await usbState(/^HackRF One · firmware/, 'about'); };
     const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
     const tuneForm = (fill) => fillTuneForm(page, fill);
+
+    await step('another radio chosen while the picture is paused has no past to look back at', async () => {
+      if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
+      const errors = consoleErrors.length;
+      const n = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((k) => window.__sdr.frames > k + 40, n); // a second or two to look back at
+      await page.click('#btn-pause');
+      await page.waitForSelector('#review-time', { state: 'visible' });
+      await page.focus('#review-time');
+      await page.keyboard.press('Home');
+      await selector(page);
+      await page.click('#btn-usb');
+      await usbState(/^HackRF One/);
+      if (await page.isVisible('#review-time')) { await page.focus('#review-time'); await page.keyboard.press('ArrowRight'); }
+      assert.deepEqual(consoleErrors.slice(errors), []);
+      assert.equal(await page.isVisible('#review-time'), false);
+      await page.click('#btn-pause');
+      const seq = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((k) => window.__sdr.last.source === 'usb' && window.__sdr.frames > k + 20, seq);
+      await page.click('#btn-pause');
+      await page.waitForSelector('#review-time', { state: 'visible' }); // its own past, now that it has one
+      await page.click('#btn-pause');
+      await selector(page);
+      await page.click('#btn-usb');
+      await usbState(/^disconnected$/);
+      await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.source !== 'usb');
+    });
 
     await step('a HackRF over WebUSB: opened by a click, tuned with libhackrf\'s requests, its spectrum drawn here', async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
