@@ -30,7 +30,8 @@
   // first transfer asked for after the last setting was answered. Those in flight then are held back whole, however
   // much that is: a page that was held up finds them full of what came before the setting. A gain or a switch alone
   // holds nothing back: the sound would drop out at each step of a slider. Its twin is `settle` in
-  // native/radio/engine.rs, which goes by the time a block was asked for; test/usb-rest.test.mjs holds them together.
+  // native/radio/engine.rs, which reads away what the driver holds, passes over one more buffer and then counts the
+  // same; test/usb-rest.test.mjs holds them together.
   const SETTLE_MS = 120;
   // So long the radio has for one control transfer, and the browser for letting go of it. The firmware answers
   // in milliseconds, so one that takes a second has stopped; and whoever closes it waits a few of these at most.
