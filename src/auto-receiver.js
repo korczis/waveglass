@@ -20,8 +20,9 @@
   /** The width and the settings of one receiver are not another's: a squelch moved just before would stand in for
    *  the new one's own. What `given`, the tune as it was asked for, says itself stays. */
   const over = (update, given) => Object.fromEntries(Object.entries(update).filter(([k]) => !['width', 'parameters'].includes(k) || k in given));
-  /** How many are on a radio, by its status read before the page joins it. A program that says no number has nobody. */
-  const others = ({ viewers = 0, listeners = 0 } = {}) => viewers + listeners;
+  /** How many are on a radio, by its status read before the page joins it. A program that says no number has nobody,
+   *  and the radio's own job, which reads it too, picks no receiver. */
+  const others = ({ viewers = 0, listeners = 0, job_viewers: jobs = 0 } = {}) => viewers - jobs + listeners;
   /** Not the band's own, and somebody else is there: it stays. With nobody there it was only left behind. */
   const theirs = ({ radio, now, band }, kinds) => others(radio) > 0 && next({ hand: false, now, band }, kinds) !== null;
   /** A radio older than the profile that only looks goes on in NFM: the band still has nothing to hear. */

@@ -23,7 +23,7 @@ pub const SHIPPED: [(&str, &str); 3] =
 
 /// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own; anything else is
 /// looked at before it goes on. `lna` and `vga` can be switches: a driver of one's own names them.
-const NO_SWITCH: [&str; 6] = ["expect", "freq", "rate", "fft", "listen", "gains"];
+const NO_SWITCH: [&str; 8] = ["expect", "freq", "rate", "fft", "listen", "gains", "take", "give"];
 
 /// Whether a tuning may name a switch. Most name none, and then the radio need not be asked what it has.
 pub fn may_switch(update: &Value) -> bool {
@@ -88,6 +88,20 @@ impl Drivers {
     /// The names of those a radio of this server may have: a device that only a browser reaches is none.
     pub fn ids(&self) -> Vec<String> {
         self.all().into_iter().filter(|id| self.record(id).map_or(true, |r| r["match"].is_object())).collect()
+    }
+
+    /// Whether a radio of this server may have that driver. One of one's own that is broken it may: the radio says
+    /// what is wrong, and starts once the file is mended.
+    pub fn drives(&self, id: &str) -> Result<(), String> {
+        let ids = self.ids();
+        if ids.iter().any(|known| known == id) {
+            return Ok(());
+        }
+        Err(match self.record(id) {
+            Ok(_) => format!("the driver {id} is for a device that is no radio of a server; for a radio there is {}", ids.join(", ")),
+            Err(_) if is_id(id) => format!("no driver {id}: there is {}", ids.join(", ")),
+            Err(why) => why,
+        })
     }
 
     /// The record of a driver, or why there is none.

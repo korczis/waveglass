@@ -128,6 +128,23 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
 }
 
 #[test]
+fn a_job_is_begun_by_the_server_that_started_the_radio_and_by_nobody_else() {
+    let mut w = worker(record("sim"), &[]);
+    assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).0, 200);
+    let job = json!({ "start": { "freq": 90_000_000 }, "tuning": { "rate": 4_000_000 } }).to_string();
+    let stranger = |r: ureq::RequestBuilder<ureq::typestate::WithBody>| r.config().http_status_as_error(false).build().send(job.as_str()).unwrap().status().as_u16();
+    assert_eq!(stranger(ureq::post(format!("{}/api/job", w.base))), 401);
+    assert_eq!(stranger(ureq::post(format!("{}/api/job", w.base)).header("X-Waveglass-Worker", "guess")), 401);
+    assert_eq!(w.get("/api/params").1["freq"], 98_500_000, "a stranger changed nothing");
+    let (status, mut now) = w.send("POST", "/api/job", &job);
+    let now: Value = serde_json::from_reader(now.as_reader()).unwrap();
+    assert_eq!((status, &now["freq"], &now["rate"]), (200, &json!(90_000_000), &json!(4_000_000)));
+    assert_eq!(w.send("POST", "/api/job", r#"{"start":{},"tuning":{"freq":1}}"#).0, 400);
+    assert_eq!(w.get("/api/params").1["listen"], 0, "whom the radio played before is not listened to any more");
+    assert_eq!(w.end(), Ok(()));
+}
+
+#[test]
 fn a_stream_with_nothing_to_say_says_that_and_iq_ends() {
     let (fan, now) = (Fan::default(), Duration::from_millis(1));
     /// Takes `left` writes, then the reader has left.

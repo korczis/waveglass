@@ -6,6 +6,7 @@
 //   WaveglassProfiles.of(list)                     lookups over what one radio offers
 //   WaveglassProfiles.offered(limits, shipped)     that list; a radio older than profiles names its modes
 //   WaveglassProfiles.missing(shipped, kinds)      the quick receivers it lacks: its program is older
+//   WaveglassProfiles.stand(offered, shipped, name) how a radio without that profile receives it, if it can
 //   await WaveglassProfiles.local({...})           this page's own registry, resolver and packages
 //   WaveglassProfiles.chosen(local)                what is received on one radio of this page
 //   WaveglassProfiles.controls(profile, ...)       the markup of a profile's parameters
@@ -70,6 +71,15 @@
 
   /** The quick receivers of the page's own list that a radio does not offer: it runs an older program. */
   const missing = (shipped, kinds) => of(shipped).quick.filter((p) => !kinds.has(p.id));
+
+  /** What to ask a radio for that lacks the shipped profile `name`: the older name of the one with the same
+   *  receiver, at the width `name` means, kept to what the radio takes. Null where it has none like it. */
+  function stand(kinds, shipped, name) {
+    const like = shipped.kin(name);
+    if (!like || !kinds.has(like)) return null;
+    const [wish, takes] = [shipped.get(name).parameters.width, kinds.get(like).parameters.width];
+    return { mode: like, width: Math.min(takes.max, Math.max(takes.min, wish.default)) };
+  }
 
   const wrong = ({ error, refusals = [] }) => Object.assign(new Error(typeof error === 'string' ? error : error.message),
     { refusals: refusals.length ? refusals : (error.refusals || []), line: error.line });
@@ -194,5 +204,5 @@
     }
   }
 
-  g.WaveglassProfiles = { of, span, dialFor, tuned, following, offered, missing, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
+  g.WaveglassProfiles = { of, span, dialFor, tuned, following, offered, missing, stand, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
 })(globalThis);

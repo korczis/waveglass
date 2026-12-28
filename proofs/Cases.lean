@@ -122,6 +122,56 @@ def main : IO Unit := do
     for k in List.range 90 do
       let db : Int := Int.ofNat k - 15
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
+  -- a radio's job after every run of two events from each place, and after long runs of any
+  let ats : List Jobs.At := [.off, .due, .stranded, .waiting, .tuning, .running, .paused, .elsewhere, .deaf, .refused]
+  let events : List Jobs.Event := [.save, .start, .stop, .up, .down, .lose, .free, .own, .other, .late, .broke, .refuse, .again, .take, .give]
+  for a in ats do
+    for e in events do
+      let to := Jobs.after a e
+      IO.println s!"[\"job\",\"{a.name}\",\"{e.name}\",\"{to.name}\",\"{to.word}\",{to.reads}]"
+  -- whether a job goes on to another band after a frame of its own, from each place
+  for a in ats do
+    for quiet in [false, true] do
+      for wants in [false, true] do
+        IO.println s!"[\"steps\",\"{a.name}\",{quiet},{wants},{Jobs.steps (Jobs.after a .own) quiet wants}]"
+  -- when a radio that was taken over goes back, with 60 and 3600 as the two bounds
+  for tuned in [0, 59, 60, 61, 3599, 3600, 9000] do
+    for quiet in ([none, some 0, some 59, some 60, some 3600] : List (Option Nat)) do
+      let q := match quiet with | some x => toString x | none => "null"
+      IO.println s!"[\"returns\",{tuned},{q},{Jobs.returns tuned quiet 60 3600}]"
+  -- what of a tuning moves a band at 100 with a rate of 20
+  let show_ := fun (x : Option Int) => match x with | some v => toString v | none => "null"
+  for freq in ([none, some 100, some 101] : List (Option Int)) do
+    for rate in ([none, some 20, some 21] : List (Option Int)) do
+      IO.println s!"[\"moves\",{show_ freq},{show_ rate},{Jobs.moves freq rate (some (100, 20))},{Jobs.moves freq rate none},{Jobs.takes freq rate (some 105) (some (100, 20)) true},{Jobs.takes freq rate (some 0) (some (100, 20)) true}]"
+  -- a tuning against the switches of a record: said off, on, something else, or not at all
+  for marked in [false, true] do
+    for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do
+      IO.println s!"[\"power\",{marked},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]}]"
+  -- how a job begins: a switch, whether the radio starts with it on, what the job says; refused or not, and then on or not
+  for marked in [false, true] do
+    for start in [false, true] do
+      for said in ([.unsaid, .off, .on] : List Jobs.Said) do
+        let on := (Jobs.begins [(⟨marked, said⟩, start)]).any (·.2)
+        IO.println s!"[\"begins\",{marked},{start},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]},{on}]"
+  for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
+    let best := match Jobs.strongest db with | some x => toString x | none => "null"
+    IO.println s!"[\"strongest\",{db},{best}]"
+  -- what a decode job keeps of the readings that came at these times, at 100
+  for came in [([] : List Nat), [100], [50, 60, 70, 80, 90, 100], [100, 90, 95, 95, 20], [10, 20]] do
+    for number in [1, 3, 100] do
+      for age in [10, 1000] do
+        let kept := Readings.keep number age 100 (came.foldl (fun all t => Readings.put t all) [])
+        IO.println s!"[\"keep\",{number},{age},100,{came},{kept}]"
+  -- where a window of a scan is tuned to, inside the range and past either end
+  for c in [(-3 : Int), 9, 10, 11, 19, 20, 21, 400] do
+    IO.println s!"[\"held\",{c},10,20,{Scan.held c 10 20}]"
+  -- a frame's levels as a row of at most so many values
+  for n in [0, 1, 3, 4, 5, 10, 37] do
+    for most in [1, 4, 64] do
+      let db : List Int := (List.range n).map fun k => -100 + Int.ofNat ((k * 31) % 47)
+      let told := (Jobs.row db most).map fun v => match v with | some x => toString x | none => "null"
+      IO.println s!"[\"row\",{db},{most},{told}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for n in [0, 1, 2, 5, 32] do

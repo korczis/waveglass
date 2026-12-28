@@ -1489,12 +1489,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'modulations', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'readings', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'modulations', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
+    if (simulated) {
+      // the demo's radio says so itself, a server's with a 404, which Chrome logs: this one is asked for
+      assert.match((await call('readings')).value, MODE === 'demo' ? /^this radio has no job/ : /^the radio ci has no job that keeps readings$/);
+      for (let i = 0; MODE === 'sim' && !consoleErrors.some((m) => /status of 404/.test(m)) && i < 50; i += 1) await page.waitForTimeout(100);
+      if (MODE === 'sim') consoleErrors.splice(consoleErrors.findIndex((m) => /status of 404/.test(m)), 1);
+    }
     const { value: air } = await call('module', { mhz: 121.5 });
     assert.deepEqual([air.module.id, air.module.mode, air.by, air.name], ['airband', 'am', 'channel', 'Emergency']);
     assert.deepEqual((await call('presets')).value, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'bands.json'), 'utf8')).bands.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })));
@@ -1516,7 +1522,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const noKind = await call('entity', { kind: 'planet' });
     assert.ok(noKind.error && /^unknown kind: planet \(one of guides, stations, bands/.test(noKind.value), noKind.value);
     const noId = await call('entity', { kind: 'mode', id: 'ssb' });
-    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am, usb, lsb, analysis-spectrum)', noId.value);
+    assert.ok(noId.error && noId.value === `no mode ssb (one of ${require('../server/entities.json').entities.filter((e) => e.kind === 'mode').map((e) => e.id).join(', ')})`, noId.value);
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;
@@ -2443,8 +2449,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const branches = await page.$$eval('#bands-list > li > details > summary', (l) => l.map((s) => s.children[1].textContent));
     assert.deepEqual(branches, [...branches].sort((x, y) => x.localeCompare(y, 'en')), 'the kinds go by the alphabet');
     assert.ok(branches.length > 5, branches.join());
+    const does = [...require('../server/profiles.json').registry.profiles.map((p) => p.short), 'data', 'view'];
     for (const r of rows) {
-      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, JSON.stringify(r));
+      assert.ok(does.some((d) => /\d $/.test(r.text.slice(0, -d.length)) && r.text.endsWith(d)), JSON.stringify(r));
       assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
       // the medium waves begin under the radio's first megahertz
       assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], JSON.stringify(r));
@@ -2542,9 +2549,51 @@ const audioProbe = async (page) => page.evaluate(async () => {
   await step('CB opens on channel 1 with its eighty channels, in the order of their numbers', async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'cb-radio');
-    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio' && window.__sdr.params.mode === 'nfm');
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio' && window.__sdr.params.mode === 'waveglass.profile.analog.fm.citizens-band');
     assert.equal(await page.evaluate(() => window.__sdr.params.listen), 26965000);
     assert.match(await page.textContent('#panel-channels'), /Calling[\s\S]*Emergencies[\s\S]*Traffic news/);
+  });
+
+  if (MODE === 'sim') await step('a radio older than the receiver of CB hears CB with its narrowband FM, as narrow and in the same steps, and says so', async () => {
+    const older = async (route) => {
+      const res = await route.fetch();
+      const said = await res.json();
+      said.limits.profiles = said.limits.profiles.filter((p) => !/citizens-band$/.test(p.id));
+      await route.fulfill({ response: res, json: said });
+    };
+    await page.route('**/api/status', older);
+    try {
+      await page.goto(`${URL}?f=26.985&listen=26.965`);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.listen === 26965000 && window.__sdr.params.mode === 'nfm');
+      assert.deepEqual(await page.evaluate(() => [window.__sdr.params.width, window.__sdr.step]), [8000, 10000]);
+      await page.waitForFunction(() => /This radio has no receiver CB FM: it goes on with NFM/.test(document.body.innerText));
+      // the dial goes there from another band: the same, and an agent that leaves the receiver to the band gets it too
+      for (const back of [{ freq_mhz: 26.985, listen_mhz: 26.965 }, { freq_mhz: 26.985, listen_mhz: 26.965, mode: 'auto' }]) {
+        await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 98, mode: 'auto' }));
+        await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+        await page.evaluate((x) => window.WaveglassApp.AGENT.tune(x), back);
+        assert.deepEqual(await page.evaluate(() => [window.__sdr.params.mode, window.__sdr.params.width]), ['nfm', 8000], JSON.stringify(back));
+      }
+    } finally { await page.unroute('**/api/status', older); }
+    await page.goto(`${URL}?f=26.985&listen=26.965`);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.mode === 'waveglass.profile.analog.fm.citizens-band');
+  });
+
+  await step('the receiver of CB comes with the dial and brings its own deviation; one picked by hand keeps the reader\'s', async () => {
+    const heard = () => page.evaluate(() => { const { mode, width, parameters } = window.__sdr.params; return [mode.split('.').pop(), width, (parameters || {}).deviation]; });
+    const go = (mhz, more) => page.evaluate((x) => window.WaveglassApp.AGENT.tune(x), { freq_mhz: mhz + 0.02, listen_mhz: mhz, ...more });
+    await go(446.05625, { mode: 'auto' });
+    assert.deepEqual(await heard(), ['nfm', 12000, 5000]);
+    await go(26.965);
+    assert.deepEqual(await heard(), ['citizens-band', 8000, 2500]);
+    await go(446.05625);
+    assert.deepEqual(await heard(), ['nfm', 12000, 5000], 'and it goes with the band');
+    await go(446.05625, { mode: 'nfm', width_khz: 14 });
+    await go(26.965);
+    assert.deepEqual([await heard(), await page.evaluate(() => window.__sdr.hand)], [['nfm', 14000, 5000], true], 'picked by hand');
+    await page.click('#btn-auto-receiver');
+    await page.waitForFunction(() => /citizens-band$/.test(window.__sdr.params.mode));
+    assert.deepEqual(await heard(), ['citizens-band', 8000, 2500]);
   });
 
   await step('the way from the frequency to the view is drawn, each step says why and does its one thing', async () => {
@@ -3948,7 +3997,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
         };
       });
       await page.waitForFunction((n) => { const d = window.__sdr.last.devices; return d.gaps === 1 && d.missing_s > 0 && d.devices[0].readings > n; }, readings, { timeout: 30000 });
-      await page.waitForFunction(() => /samples lost 1 times: a transmission cut there counts as two$/.test(document.querySelector('#panel-devices > p:last-of-type').textContent));
+      // the panel is painted after the frame that says it: on a slow computer the text of the frame before still stood
+      const lost = /samples lost 1 times: a transmission cut there counts as two$/;
+      await page.waitForFunction((re) => new RegExp(re).test(document.querySelector('#panel-devices > p:last-of-type').textContent), lost.source, { timeout: 10000 }).catch(() => {});
+      assert.match(await sum.textContent(), lost);
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });

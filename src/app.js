@@ -104,6 +104,7 @@
       status: (signal) => api('api/status', { signal }),
       tune: (u) => api('api/tune', { body: u }),
       plan: (u) => api('api/plan', { body: u }),
+      readings: (limit) => api(`api/readings?limit=${limit}`),
       connect(onFrame, onState) {
         const es = new EventSource(at(REDUCED ? 'api/stream' : 'api/stream?smooth=1'));
         es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
@@ -116,6 +117,33 @@
       audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : at('api/audio')),
     };
   }
+  // What is sent again after a question names no switch that puts a voltage on the antenna: its "on" may be an old one.
+  function harmless(update) {
+    const { switches, ...rest } = update;
+    const volts = ((state.limits && state.limits.switches) || []).filter((s) => s.powers_antenna).map((s) => s.id);
+    const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !volts.includes(id)));
+    return { ...without(rest), ...(switches && { switches: without(switches) }) };
+  }
+  // a radio at work for its job, and who took it over (src/taken.js)
+  const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u, hand = state.hand) => handed(hand, () => tune(u)),
+    async give() {
+      if (locked()) { askKey(); return; }
+      const { src } = state;
+      const params = await src.tune({ give: true }).catch((e) => { teller('tune-error')(heard(e.message), true); $('tune-error').classList.remove('hidden'); });
+      if (params && src === state.src) await refreshStatus();
+    } });
+  const works = () => window.WaveglassTaken.works(state.job);
+  /** Does `work` with the receiver counted as picked by hand, or not; where it fails, that is as it was. */
+  async function handed(hand, work) {
+    const before = state.hand;
+    state.hand = hand;
+    let ok = false;
+    try { ok = await work(); return ok; } finally {
+      if (!ok) state.hand = before;
+      paintModes();
+      writeUrl();
+    }
+  }
   const live = serverSource();
   const selectRadio = window.WaveglassRadioChoice();
   let sourceVersion = 0; // two different bridges can share the same live source object
@@ -126,7 +154,7 @@
     const answered = await take(live, { again: true });
     if (answered && picked) radios.close();
     return answered;
-  } });
+  }, onJob: (job) => scanView.show(state.src === live ? job : null) });
   const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), say, records: JSON.parse($('drivers').textContent), onSet: async (u) => { if (!(await tune(u))) fillForm(); } });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
@@ -293,14 +321,14 @@
     Object.assign(t, window.WaveglassCarrier.held(t, band, RADIOS, state.limits));
     t.entered = window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band || null; // a module named for another place brings none
     if (!t.mode) Object.assign(t, receiveIn(band));
-    const own = window.WaveglassAutoReceiver.next({ hand: url.hand, now: t.mode, band }, kinds);
-    if (own) { // the receiver of an old link was the radio's, picked by nobody: its width and step go with it
-      t.mode = own;
+    if (window.WaveglassAutoReceiver.next({ hand: url.hand, now: t.mode, band: heardAs(band) }, kinds)) {
+      // the receiver of an old link was the radio's, picked by nobody: its width and step go with it
       url.step = band.step;
       for (const k of ['width', 'parameters']) delete t[k];
+      Object.assign(t, receiveIn(band));
     }
     // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
-    if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
+    if (!t.mode || kinds.get(t.mode).id === kinds.get(heardAs(band).mode).id) url.step = url.step || band.step;
   }
   function writeUrl() {
     if (!began) return; // the link is still to be opened
@@ -422,7 +450,7 @@
     const own = !('mode' in update || 'profile' in update) && ('listen' in update || 'freq' in update) ? receiverAt(update) : null;
     if (own || 'mode' in given || 'profile' in given) update = window.WaveglassAutoReceiver.over(update, given);
     const asked = update; // without the receiver of the band: asked again, the place says anew which it is
-    if (own) update = { ...update, mode: own.mode };
+    if (own) update = { ...bring(own), ...update };
     const ticket = supersede();
     sending = ticket;
     const err = $('tune-error');
@@ -432,7 +460,8 @@
     try {
       const before = state.params;
       const { __retried, entered, ...body } = update;
-      if (entered !== undefined) withGain(body, entered);
+      // a band brings its gain to a radio at work only when the reader takes that over
+      if (entered !== undefined && (update.take || !works())) withGain(body, entered);
       if (body.listen && before) {
         const from = aim();
         const { freq = from.freq, rate = from.rate, listen } = body;
@@ -450,6 +479,10 @@
         sayLacking();
       } else if (state.notice) notice(state.notice);
       state.notice = state.lacking = '';
+      if (update.take) {
+        if (entered) { state.opened = entered; state.module = ''; writeUrl(); paintOpen(); }
+        await refreshStatus();
+      }
       return true;
     } catch (e) {
       if (ticket !== latest) return false;
@@ -463,8 +496,11 @@
         return tune({ ...asked, __retried: true });
       }
       state.refused = e.message;
-      err.textContent = heard(e.message);
-      err.classList.remove('hidden');
+      state.lacking = ''; // it came with this tune, and the next one may have nothing to do with it
+      if (!taken.refused(e.message, asked, state.hand)) {
+        err.textContent = heard(e.message);
+        err.classList.remove('hidden');
+      }
       if (state.params && !pending) { // show what is in force
         state.dial = state.params.listen || state.params.freq;
         renderDial();
@@ -516,7 +552,7 @@
     state.preview = null;
     showStep(s.params.mode !== before.mode ? profile(s.params.mode).presentation.step : state.step);
     // a receiver that is not the band's own was picked by somebody: theirs stays too, until Auto is pressed
-    const theirs = s.params.mode !== before.mode && !!receiverAt({}, { hand: false, params: s.params });
+    const theirs = s.params.mode !== before.mode && !works() && !!receiverAt({}, { hand: false, params: s.params });
     if (s.params.mode !== before.mode) state.hand = theirs;
     adopt(s.params, before);
     if (theirs) sayTheirs();
@@ -550,6 +586,8 @@
     if (pending) { delete pending.rate; delete pending.entered; } // of a place the dial has left before the radio went there
     const centre = (pending && pending.freq) || p.freq;
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
+    // a job at work keeps its centre: a channel it reaches is heard from there, on the radio's own spike too
+    if (works() && Math.abs(hz - centre) <= window.WaveglassPan.reach(p.rate)) return { listen: hz };
     const freq = window.WaveglassPan.centred({ listen: hz, freq: centre, rate: p.rate, guard: guard(), beside: RECENTRE, lo, hi });
     const at = freq === centre ? { listen: hz } : { freq, listen: hz };
     const { band } = window.WaveglassModules.resolve(VIEWS, { freq, listen: hz, rate: p.rate }, { opened: state.opened });
@@ -756,7 +794,16 @@
     return {};
   }
   // A band only looked at: a radio older than such a profile goes on with what it has, unsaid.
-  const receiveIn = (band) => (band.audible || kinds.has(band.mode) ? known(band.mode) : {});
+  // Where the band's own receiver is missing, one like it takes its place, and that is said.
+  const standIn = (band) => (kinds.has(band.mode) ? null : window.WaveglassProfiles.stand(kinds, presetKinds, band.mode));
+  /** The band as this radio receives it. */
+  const heardAs = (band) => (band ? { ...band, ...standIn(band) } : null);
+  function receiveIn(band) {
+    const like = standIn(band);
+    if (!like) return band.audible || kinds.has(band.mode) ? known(band.mode) : {};
+    state.lacking = presetKinds.get(band.mode).short;
+    return like;
+  }
   /** Tunes this radio to a module: its middle, its width and its receiver. */
   async function tuneTo(band) {
     const at = window.WaveglassBandList.opens(band, state.limits.freq);
@@ -773,15 +820,17 @@
       : say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', name, profile().short);
     err.classList.remove('hidden');
   }
-  /** The receiver of the band a tune goes to, when it is another one than runs now; null to stay. */
+  /** The receiver of the band a tune goes to, when it is another one than runs now; null to stay. With the width
+   *  where another one stands in for it. It only looks: `bring` is what a tune asks for, and says what is missing. */
   function receiverAt({ freq, listen, rate }, { hand, params: p } = { hand: state.hand, params: state.params }) {
     if (!p) return null;
     const to = { freq: freq ?? p.freq, rate: rate ?? p.rate };
     to.listen = listen ?? window.WaveglassPan.kept({ ...to, listen: p.listen });
     const { band } = window.WaveglassModules.resolve(VIEWS, to, { named: state.module, opened: state.opened });
-    const next = window.WaveglassAutoReceiver.next({ hand, now: p.mode, band }, kinds);
-    return next && { mode: next, step: band.step };
+    const next = window.WaveglassAutoReceiver.next({ hand, now: p.mode, band: heardAs(band) }, kinds);
+    return next && { mode: next, step: band.step, band };
   }
+  const bring = (own) => (own ? receiveIn(own.band) : {});
   const nothingToHear = () => window.WaveglassAutoReceiver.silent({ hand: state.hand, now: mode(), band: bandNow() }, kinds);
   /** The reader's own choice: it stays, wherever the dial goes, until Auto is pressed. */
   async function pickMode(m, step) {
@@ -795,12 +844,16 @@
     writeUrl();
     return ok;
   }
+  /** Takes the receiver of the band the radio is in, where it runs another one. */
+  async function takeOwn() {
+    const own = receiverAt({});
+    if (own && await tune(bring(own))) setStep(own.step);
+  }
   /** The receiver follows the frequency again, from here on. */
   async function autoReceiver() {
     if (locked()) return askKey();
     state.hand = false;
-    const own = receiverAt({});
-    if (own) await setMode(own.mode, own.step);
+    await takeOwn();
     paintModes();
     keepPlace();
     writeUrl();
@@ -824,7 +877,7 @@
   }
   /** The step of what is received: the band's own with the receiver it brings, else the receiver's. */
   const ownStep = () => {
-    const band = bandNow();
+    const band = heardAs(bandNow());
     return !state.hand && band && kinds.has(band.mode) && kinds.get(band.mode).id === profile().id ? band.step : profile().presentation.step;
   };
   function setStep(step) {
@@ -948,7 +1001,7 @@
   /** The way from the frequency to the view, as the steps under the band's name (src/band-path.js). */
   function paintPath() {
     const { band, by, name } = moduleNow();
-    const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode);
+    const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode) && profile().id !== profile(band.mode).id;
     path.paint({ hz: state.params.listen || state.dial || state.params.freq, by, name, band, receiver: profile().short, own: other ? profile(band.mode).short : '', hears: kinds.hears(mode()),
       decoders: band ? window.WaveglassModules.decoders(band, DEVICES.protocols).map((p) => p.label) : [],
       panels: bandView.band().panels.map((k) => window.WaveglassPanels[k].title(say)), open: window.WaveglassPanels[bandView.open()].title(say) });
@@ -1099,10 +1152,14 @@
     }
     if (locked()) { askKey(); return; }
     setStep(band.step);
+    const before = state.hand;
     state.hand = false; // a band is opened with what it is received with
     if (!band.audible) stopAudio(); // there is nothing to hear in it
     const to = placed(at, band);
-    tune({ ...to, ...receiveIn(band), ...(keep ? {} : { entered: band }) }).then((ok) => { if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); } });
+    tune({ ...to, ...receiveIn(band), ...(keep ? {} : { entered: band }) }).then((ok) => {
+      if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); }
+      else if (state.refused) { state.hand = before; paintModes(); } // it was not opened: what was picked stays
+    });
   }
   function buildForm(limits) {
     paintLimits(limits);
@@ -1739,6 +1796,7 @@
     bandView.show(band);
     if (state.words) paintPath();
     bandView.frame(frame, state.signals, state.dial, air.settled());
+    scanView.paint(state.dial);
     if (state.words) { paintNowPlaying(frame); paintHearing(band); }
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
@@ -1754,6 +1812,11 @@
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
+  // What a radio that scans has found, over its whole range; its server remembers it.
+  const scanView = window.WaveglassScan({ $, say, word, heard,
+    tools: { listen: (hz) => setDial(snap(hz, state.step), true),
+      bandPage: (label) => { const b = BANDS.find((x) => x.label === label); const e = b && entity('band', b.id); return e ? pageOf(e) : ''; } },
+    ask: async (q) => { const res = await fetch(bridges.path(q), { cache: 'no-store' }); if (!res.ok) throw new Error(res.statusText); return res.json(); } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
     start: () => ({ hz: state.dial || state.params.freq, mode: mode(), label: say('My module') }),
@@ -1994,8 +2057,7 @@
     }
     $('btn-play').disabled = true;
     // what only looks at the band gives nothing to hear: the band says what to hear it with
-    const own = receiverAt({}); // a radio left with another receiver than its band has
-    if (own && !locked()) await setMode(own.mode, own.step);
+    if (!locked()) await takeOwn(); // a radio left with another receiver than its band has
     if (nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
     try {
       state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
@@ -2402,6 +2464,8 @@
       const label = word(dev.label || dev.error || say('no device'));
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
+      state.job = s.job;
+      taken.show(s.job);
       state.station = word(s.station);
       if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
       $('token-form').classList.toggle('hidden', !s.tune_needs_token);
@@ -2412,7 +2476,8 @@
         ...(s.kernel ? [[say('Kernel'), s.kernel]] : []), [say('Served revision'), s.revision.slice(0, 7)],
         [say('Receiver'), `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
           state.demo || state.src.usb || (serverRadio() && state.rxWhere === 'browser') ? say('wasm in a Worker, in this browser') : state.src.remote ? say('native, on the radio\'s own computer') : say('native, on the server')}`],
-        [say('Radio'), `${s.radio.streaming ? say('streaming') : say('idle')} · ${say('{1} viewer(s)', s.radio.viewers)} · ${say('{1} listener(s)', s.radio.listeners)}${
+        [say('Radio'), `${s.radio.streaming ? say('streaming') : say('idle')} · ${say('{1} viewer(s)', s.radio.viewers - (s.radio.job_viewers || 0))}${
+          s.radio.job_viewers ? ` · ${say('{1} job(s)', s.radio.job_viewers)}` : ''} · ${say('{1} listener(s)', s.radio.listeners)}${
           s.radio.iq_listeners ? ` · ${say('{1} receiver(s) in a browser', s.radio.iq_listeners)}` : ''} · ${say('{1} overflow(s)', s.radio.overflows)}`],
         [say('Tuning'), state.src.remote ? (state.src.mayTune ? say('with the key kept here') : say('needs the key')) : s.tune_needs_token ? (state.src.token() ? say('with the access token kept here') : say('needs the access token')) : say('open to everyone who can reach this page')],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="min-w-0 break-words font-medium text-heading text-right">${esc(v)}</dd></div>`);
@@ -2545,6 +2610,11 @@
       return { ...await state.src.status(), page: { usb: !!browser.usb, serial: !!browser.serial, devices } };
     },
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
+    readings(a) {
+      onlyKnown('readings', a);
+      if (!state.src.readings) throw new Error('this radio has no job: a server gives one to a radio of its own');
+      return state.src.readings(Math.max(1, Math.min(1000, parseInt(a.limit || 100, 10))));
+    },
     presets: () => PRESETS,
     module: ({ mhz: asked }) => window.WaveglassModules.told(VIEWS, DEVICES.protocols, asked),
     dsp_chain: () => DSP_CHAIN,
@@ -2567,9 +2637,21 @@
       }
       onlyKnown('tune', a);
       for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
-      if (u.mode) state.hand = u.mode !== 'auto';
-      if (u.mode === 'auto') u.mode = (receiverAt(u) || { mode: mode() }).mode;
-      const now = await agentTune(u);
+      if ((a.give_back || a.take_over) && (state.demo || state.src.usb)) throw new Error('this radio has no job: a server gives one to a radio of its own');
+      if (a.give_back) {
+        if (Object.keys(a).length > 1) throw new Error('give_back stands alone: give the radio back first, then tune');
+        const back = await state.src.tune({ give: true });
+        await refreshStatus();
+        return back;
+      }
+      if (a.take_over) u.take = 'agent';
+      const now = await handed(u.mode ? u.mode !== 'auto' : state.hand, () => {
+        if (u.mode === 'auto') {
+          delete u.mode;
+          Object.assign(u, { mode: mode(), ...bring(receiverAt(u)), ...u }); // a width that is asked for stands
+        }
+        return agentTune(u);
+      });
       if (u.mode) setStep(ownStep());
       return now;
     },
@@ -2585,8 +2667,7 @@
     },
     async receiver_apply(a) {
       onlyKnown('receiver_apply', a);
-      if (a.profile) state.hand = true;
-      const now = await agentTune(a);
+      const now = await handed(!!a.profile || state.hand, () => agentTune(a));
       if (a.profile) setStep(profile().presentation.step);
       return now;
     },
@@ -2665,9 +2746,11 @@
     const stopped = stopAudio();
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
+    state.job = null;
     state.aimed = {}; // what was asked was the other radio's
     state.demo = src.simulated;
     if (survey) survey.begin();
+    if (old !== src || again) taken.leave();
     $('demo-banner').classList.toggle('hidden', !state.demo);
     await stopped;
     // chosen again meanwhile, the one before is the page's once more and stays open

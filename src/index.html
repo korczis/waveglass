@@ -658,7 +658,17 @@
           <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full lg:min-h-4 lg:line-clamp-1">–</p>
         </div>
       </section>
-      <section data-needs-radio id="band-view" aria-labelledby="band-title" class="order-5 lg:order-none flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:min-h-0 lg:py-2">
+      <section data-needs-radio id="band-view" aria-labelledby="band-title" class="order-5 lg:order-none flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:min-h-0 lg:py-2 data-scan:[&>:not(.scan-part)]:hidden">
+        <div id="scan-switch" role="group" aria-label="What this panel shows" class="scan-part hidden gap-1 mb-1">
+          <button type="button" data-view="scan" aria-pressed="true" class="min-h-11 px-3 text-xs font-medium text-body rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:text-fg-brand lg:min-h-8">Scanned range</button>
+          <button type="button" data-view="band" aria-pressed="false" class="min-h-11 px-3 text-xs font-medium text-body rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:text-fg-brand lg:min-h-8">This band</button>
+        </div>
+        <div id="scan-view" class="scan-part hidden flex-col min-h-0 flex-1">
+          <h2 id="scan-title" class="text-sm font-semibold text-heading"></h2>
+          <p id="scan-way" class="mt-1 text-xs tabular-nums text-body"></p>
+          <p id="scan-why" role="status" class="mt-1 mb-2 text-xs text-body"></p>
+          <div id="scan-found" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
+        </div>
         <div class="flex items-center gap-2">
           <h2 id="band-title" class="flex-1 min-w-0 wrap-anywhere lg:truncate text-sm font-semibold text-heading">Band</h2>
           <button id="btn-expand-panel" type="button" aria-controls="band-view" aria-pressed="false" title="Expand band panels" class="inline-flex shrink-0 h-11 w-11 items-center justify-center rounded-base hover:bg-neutral-tertiary-medium text-body hover:text-fg-brand lg:h-8 lg:w-8 aria-pressed:bg-brand-softer aria-pressed:text-fg-brand">
@@ -680,6 +690,11 @@
         <a id="clip-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" download></a>
         <a id="oscilla-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">OSCILLA ↗</a>
         <button id="clip-close" type="button" class="inline-flex h-11 w-11 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium lg:h-8 lg:w-8"><span class="sr-only">Close</span><svg class="w-3 h-3" fill="none" viewBox="0 0 14 14" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/></svg></button>
+      </div>
+      <div id="taken" class="hidden fixed inset-x-3 bottom-17 z-40 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium sm:left-auto sm:max-w-md lg:bottom-3">
+        <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
+        <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
+        <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
       </div>
       <p id="tune-error" class="hidden fixed right-3 bottom-17 z-40 max-w-sm p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle lg:bottom-3" role="alert"></p>
     </main>
@@ -744,7 +759,7 @@
     <div class="mx-auto max-w-screen-lg space-y-4 p-4 pb-16 lg:p-6">
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0"><h2 id="setup-title" class="text-2xl font-bold text-heading">Radios of this server</h2>
-          <p class="mt-1 text-sm text-body">Each radio runs as a process of its own, so changing one leaves the others playing. The server is one program. What you save here is there after a restart.</p></div>
+          <p class="mt-1 text-sm text-body">Each radio runs as a process of its own, so changing one leaves the others playing. The server is one program. What you save here is there after a restart. What a radio's job has found is not: a restart of the server forgets it.</p></div>
         <button id="setup-close" type="button" title="Close (Escape)" class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">
           <span class="sr-only">Back to the radio</span>
           <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -859,6 +874,7 @@
   <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./radios.js"></script>
   <script data-inline-src="./bridges.js"></script>
+  <script data-inline-src="./taken.js"></script>
   <script id="drivers" type="application/json" translate="no"><!--DRIVERS--></script>
   <script data-inline-src="./setup-demo.js"></script>
   <script data-inline-src="./watch.js"></script>
@@ -876,6 +892,7 @@
   <script data-inline-src="./bands.js"></script>
   <script data-inline-src="./profiles.js"></script>
   <script data-inline-src="./survey.js"></script>
+  <script data-inline-src="./scan-view.js"></script>
   <script data-inline-src="./band-list.js"></script>
   <script data-inline-src="./carrier.js"></script>
   <script data-inline-src="./band-gain.js"></script>
