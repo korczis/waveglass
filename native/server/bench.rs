@@ -287,7 +287,7 @@ fn main() {
         }
     }), 2000.0);
     let root = root_of();
-    let set = Settings { profiles: Arc::new(waveglass::profiles::Profiles::open(dir.join("profiles")).expect("a folder")), page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
+    let set = Settings { protocols: Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.join("protocols"))), profiles: Arc::new(waveglass::profiles::Profiles::open(dir.join("profiles")).expect("a folder")), page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
     let front = Front::new(set, registry, supervisor);
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (url, serving) = (format!("http://{}", server.addr()), server.clone());
@@ -297,6 +297,16 @@ fn main() {
         assert_eq!(desk.run(&["list"]).expect("it answers").lines().count(), 32);
     }), 100.0);
     server.stop();
+    let folder = dir.join("protocols/weather/cellar-meter");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    for name in ["protocol.rhai", "panel.rhai"] {
+        std::fs::copy(root_of().join("examples/protocols/weather/cellar-meter").join(name), folder.join(name)).expect("the example");
+    }
+    let protocols = waveglass::protocols::Protocols::new(root_of(), dir.join("protocols"));
+    figure("native/server/protocols.rs, with native/rhai/record.rs and native/rhai/panel.rs: one's own beside the shipped", fastest(5, || {
+        let all = protocols.read().expect("they are read");
+        assert!(all.left_out.is_empty() && all.records.len() > 30);
+    }), 2000.0);
     let own = Own::open("driver=sim", "attic", &Drivers::new(root_of().join("drivers"), dir.join("drivers")), &|_| String::new(), root_of()).expect("a simulated radio");
     let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new() });
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
@@ -307,7 +317,7 @@ fn main() {
     std::fs::remove_dir_all(&dir).expect("the bench's own folder");
     let record = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../drivers/sim.json")).expect("a record");
     figure("native/server/worker.rs: a radio's process starts, says its port and ends", fastest(5, || {
-        let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("WAVEGLASS_WORKER_SECRET", "s").env("WAVEGLASS_DRIVER_RECORD", &record)
+        let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("WAVEGLASS_ROOT", root_of()).env("WAVEGLASS_WORKER_SECRET", "s").env("WAVEGLASS_DRIVER_RECORD", &record)
             .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().expect("it starts");
         let mut byte = [0];
         p.stdout.take().expect("its output").read_exact(&mut byte).expect("it says its port");

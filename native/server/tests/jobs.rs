@@ -731,7 +731,7 @@ fn a_decode_job_names_what_it_cannot_hear_or_keep_before_it_is_saved() {
         (json!({ "protocols": "nexus-th" }), list),
         (json!({ "protocols": [] }), list),
         (json!({ "protocols": ["nexus-th", 5] }), list),
-        (json!({ "protocols": ["nexus-th", "keeloq"] }), "no protocol keeloq is known here; there are ev1527, ht12e, ht6p20, mode-s, nexus-th"),
+        (json!({ "protocols": ["nexus-th", "keeloq"] }), "no protocol keeloq is known here; GET /api/protocols names them all"),
         (json!({ "protocols": ["mode-s"] }), "mode-s sends at 1090 MHz, outside this band"),
         // its carrier is in the band, and still nothing would be read
         (json!({ "tuning": { "freq": 1_090_500_000, "rate": 2_000_000 }, "protocols": ["mode-s"] }), "what sends at 1090 MHz cannot be read from this middle: tune between 1090 and 1090 MHz"),
@@ -837,6 +837,20 @@ fn only_its_band_and_its_protocols_are_kept_and_what_is_dropped_never_returns() 
     kept.take(heard(30.0, vec![]));
     kept.take(heard(31.0, vec![device(2, 4.0, &[(30.5, json!({}))])]));
     assert_eq!(times(&*kept, 31.0), [(30.5, 3)]);
+}
+
+#[test]
+fn a_burst_nobody_read_is_never_kept_as_a_device_whatever_it_looks_like() {
+    let mut kept = keeper(json!({}));
+    let table = |t: f64, looks: Value| -> Frame {
+        let unread = json!([{ "burst": 1, "at": t, "hz": 433_920_000.0, "count": 9, "pulses": 36, "on_us": [500], "off_us": [1000, 2000], "keying": "distance", "looks_like": looks }]);
+        let unsure = json!([{ "at": t, "hz": 433_920_000.0, "protocols": ["nexus-th", "rubicson"] }]);
+        serde_json::from_value(json!({ "t": t, "freq": BAND.0, "rate": BAND.1, "devices": { "schema": "waveglass-devices/1", "bursts": 9, "read": 0, "devices": [], "unsure": unsure, "unread": unread } })).unwrap()
+    };
+    kept.take(table(5.0, json!([])));
+    kept.take(table(6.0, json!([{ "protocol": "nexus-th", "score": 0.99 }])));
+    let all = kept.all(6.0, usize::MAX).unwrap();
+    assert_eq!((&all["devices"], &all["readings"], &kept.last(6.0).unwrap()["devices"]), (&json!([]), &json!([]), &json!(0)));
 }
 
 #[test]

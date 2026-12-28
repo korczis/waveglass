@@ -2,16 +2,13 @@
 gap is damaged in a row, the bins of a spectrum and the filter for a rate. -/
 namespace Waveglass.Models
 
-/-- The runs of one row: a sync of two, and two a bit. -/
-def row (bits : Nat) : Nat := 2 * (bits + 1)
-
-/-- The first and the last edge of each field, from the edge `at` on, by the bits each is wide. -/
+/-- The first bit of each field and the one after its last, from the bit `start` on, by how many each is wide. -/
 def fields (start : Nat) : List Nat → List (Nat × Nat)
   | [] => []
-  | w :: rest => (start, start + 2 * w) :: fields (start + 2 * w) rest
+  | w :: rest => (start, start + w) :: fields (start + w) rest
 
-/-- Each field lies between the first bit and the last, whatever stands before it. -/
-theorem fields_inside (ws : List Nat) (start : Nat) : ∀ f ∈ fields start ws, start ≤ f.1 ∧ f.1 ≤ f.2 ∧ f.2 ≤ start + 2 * ws.sum := by
+/-- Each field lies between the first bit and the last, whatever stands before it, -/
+theorem fields_inside (ws : List Nat) (start : Nat) : ∀ f ∈ fields start ws, start ≤ f.1 ∧ f.1 ≤ f.2 ∧ f.2 ≤ start + ws.sum := by
   induction ws generalizing start with
   | nil => simp [fields]
   | cons w rest ih =>
@@ -20,25 +17,25 @@ theorem fields_inside (ws : List Nat) (start : Nat) : ∀ f ∈ fields start ws,
     · simp only [List.sum_cons]; omega
     · have := ih _ f h; simp only [List.sum_cons]; omega
 
-/-- A row has the edges they need: the fields fill its bits, and one or two runs of sync stand first. -/
-theorem fields_in_row (ws : List Nat) (lead bits : Nat) (h : lead ≤ 2) (sum : ws.sum = bits) :
-    ∀ f ∈ fields lead ws, f.2 ≤ row bits := by
-  intro f m; have := fields_inside ws lead f m; unfold row; omega
+/-- and no two share a bit: each ends before the next begins. -/
+theorem fields_apart (ws : List Nat) (start : Nat) : (fields start ws).Pairwise (fun a b => a.2 ≤ b.1) := by
+  induction ws generalizing start with
+  | nil => simp [fields]
+  | cons w rest ih => exact List.pairwise_cons.2 ⟨fun f h => (fields_inside rest (start + w) f h).1, ih _⟩
 
-/-- The run made too long in row `i`: a gap of it, another bit's in each row. -/
-def gap (bits i : Nat) : Nat := i * row bits + 3 + 2 * (i % bits)
+/-- The run made too long in the `i`th row: a gap of it, another bit's in each row. A row is `row` runs from
+`start` on, and its bits stand from its run `first` on. -/
+def gap (row first start i : Nat) : Nat := start + (first + (1 - first % 2)) + 2 * (i % ((row - first) / 2))
 
-/-- It lies in row `i` and in no other, so `n` of them damage `n` rows, -/
-theorem gap_in_row (bits i : Nat) (h : 0 < bits) : i * row bits < gap bits i ∧ gap bits i < (i + 1) * row bits := by
-  have := Nat.mod_lt i h
-  unfold gap; rw [show (i + 1) * row bits = i * row bits + row bits from Nat.succ_mul ..]
-  have : row bits = 2 * (bits + 1) := rfl
-  omega
+/-- It lies in its own row, behind what opens it, so `n` of them damage `n` rows, -/
+theorem gap_in_row (row first start i : Nat) (h : first + 2 ≤ row) :
+    start + first ≤ gap row first start i ∧ gap row first start i < start + row := by
+  have := Nat.mod_lt i (show 0 < (row - first) / 2 by omega)
+  unfold gap; omega
 
 /-- and it is a gap: a row begins with a pulse, so every other run is one. -/
-theorem gap_is_gap (bits i : Nat) : gap bits i % 2 = 1 := by
-  unfold gap row
-  rw [show i * (2 * (bits + 1)) = 2 * (i * (bits + 1)) from Nat.mul_left_comm ..]; omega
+theorem gap_is_gap (row first start i : Nat) (pulse : start % 2 = 0) : gap row first start i % 2 = 1 := by
+  unfold gap; omega
 
 /-- The frequency of bin `k` of `n`, in bins from the middle: the upper half is below it. -/
 def bin (n k : Int) : Int := (k + n / 2) % n - n / 2
@@ -97,13 +94,14 @@ theorem filter_widest (most : Nat) (all : List Nat) (up : all.Pairwise (· ≤ �
     · exact Nat.le_of_eq (by simpa using m)
 
 -- what the page's own code is held to as well (test/guards.mjs)
-#guard fields 2 [20, 4] = [(2, 42), (42, 50)]
-#guard fields 1 [8, 4] = [(1, 17), (17, 25)]
-#guard fields 2 [8, 2, 2, 12, 4, 8] = [(2, 18), (18, 22), (22, 26), (26, 50), (50, 58), (58, 74)]
-#guard gap 24 0 = 3
-#guard gap 24 3 = 159
-#guard gap 12 11 = 311
-#guard gap 2 3 = 23
+#guard fields 0 [20, 4] = [(0, 20), (20, 24)]
+#guard fields 0 [8, 2, 2, 12, 4, 8] = [(0, 8), (8, 10), (10, 12), (12, 24), (24, 28), (28, 36)]
+#guard gap 50 2 0 0 = 3
+#guard gap 50 2 150 3 = 159
+#guard gap 26 2 286 11 = 311
+#guard gap 6 2 18 3 = 23
+#guard gap 18 1 18 1 = 21
+#guard gap 81 15 0 0 = 15
 #guard bin 8 0 = 0
 #guard bin 8 3 = 3
 #guard bin 8 4 = -4

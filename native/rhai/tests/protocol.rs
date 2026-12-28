@@ -1,4 +1,4 @@
-//! The protocol decoder and encoder (native/rhai/protocol.rs) driven across the public JSON
+//! The protocol decoder and encoder (native/rhai/protocol/) driven across the public JSON
 //! boundary `waveglass_rhai::call`, the way the page and the serialiser reach it. The module keeps
 //! its own `#[cfg(test)]` suite as well; this is the gate's registered test (proofs/registry.json),
 //! and it runs every reading path from the outside: pulse-first and gap-first coding, the
@@ -151,5 +151,5 @@ fn nonsense_and_bad_values_are_refused() {
         assert!(encode(&t, v.clone())["error"]["message"].as_str().unwrap().contains(says), "{v}");
     }
     assert!(encode(&keyfob(), json!({ "address": "0F1F0F1", "data": "1F0F" }))["error"]["message"].as_str().unwrap().contains("does not fit"));
-    assert!(encode(&keyfob(), json!({ "address": "0F1F0FX0", "data": "1F0F" }))["error"]["message"].as_str().unwrap().contains("tri-state code"));
+    assert!(encode(&keyfob(), json!({ "address": "0F1F0FX0", "data": "1F0F" }))["error"]["message"].as_str().unwrap().contains("is not a code of 0, 1 and F"));
 }

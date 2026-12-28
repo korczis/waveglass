@@ -16,7 +16,7 @@
 //! assert_eq!(job.check(), Ok(()));
 //! ```
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -44,11 +44,19 @@ pub static KIND: Kind = Kind {
     keeper: |job| Box::new(Readings::new(job)),
 };
 
-/// The protocols the server knows: the records the radio's decoder is made from.
-static KNOWN: LazyLock<Vec<Value>> = LazyLock::new(|| {
+/// The protocols a job may name: the shipped records, until the server has read its own beside them ([`install`]).
+static KNOWN: LazyLock<RwLock<Arc<Vec<Value>>>> = LazyLock::new(|| {
     let all: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).expect("server/protocols.json is JSON");
-    all["protocols"].as_array().cloned().unwrap_or_default()
+    RwLock::new(Arc::new(all["protocols"].as_array().cloned().unwrap_or_default()))
 });
+/// What the radio's decoder is made from, one's own among them (protocols.rs). The server says it as it starts and
+/// again with each radio that starts, for that is when a radio reads its protocols.
+pub fn install(records: Vec<Value>) {
+    *KNOWN.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(records);
+}
+fn known() -> Arc<Vec<Value>> {
+    KNOWN.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
 fn id(record: &Value) -> &str {
     record["id"].as_str().unwrap_or_default()
 }
@@ -57,8 +65,8 @@ fn mhz(record: &Value) -> f64 {
 }
 /// The rates at which some protocol is read: twice what the narrowest of them needs beside its carrier, to what the
 /// decoder can afford.
-fn rates() -> (u64, u64) {
-    let least = KNOWN.iter().filter_map(|r| r["radio"]["within"].as_f64()).fold(f64::INFINITY, f64::min);
+fn rates(records: &[Value]) -> (u64, u64) {
+    let least = records.iter().filter_map(|r| r["radio"]["within"].as_f64()).fold(f64::INFINITY, f64::min);
     ((least * 2e6).round() as u64, u64::from(carrier::RATE_MAX))
 }
 
@@ -68,7 +76,7 @@ fn inside(hz: f64, freq: f64, rate: f64) -> bool {
 }
 /// Whether a device of some protocol would be heard in this band.
 pub fn receives(freq: u64, rate: u64) -> bool {
-    reads(&KNOWN, freq, rate)
+    reads(&known(), freq, rate)
 }
 fn reads(records: &[Value], freq: u64, rate: u64) -> bool {
     u32::try_from(rate).is_ok_and(|rate| records.iter().any(|r| carrier::reads(r, rate, freq as i64)))
@@ -86,7 +94,8 @@ fn missing(records: &[Value], freq: u64, rate: u64) -> Option<String> {
 fn check(job: &Job) -> Result<(), String> {
     band(job)?;
     let (freq, rate) = (job.tuning["freq"].as_u64().unwrap_or(0), job.tuning.get("rate").and_then(Value::as_u64).unwrap_or(0));
-    let (least, most) = rates();
+    let known = known();
+    let (least, most) = rates(&known);
     if !(least..=most).contains(&rate) {
         // without it nobody could say here whether the band holds a device
         return Err(format!("a job of the kind decode needs tuning.rate, the width of its band, from {least} to {most} Hz"));
@@ -94,21 +103,21 @@ fn check(job: &Job) -> Result<(), String> {
     if let Some(named) = job.more.get("protocols") {
         let ids: Option<Vec<&str>> = named.as_array().filter(|a| !a.is_empty()).and_then(|a| a.iter().map(Value::as_str).collect());
         for its in ids.ok_or("protocols takes a list of protocol ids; left out, every one that sends in the band is kept")? {
-            let Some(at) = KNOWN.iter().position(|r| id(r) == its) else {
+            let Some(at) = known.iter().position(|r| id(r) == its) else {
                 let name: String = its.chars().take(32).collect();
-                return Err(format!("no protocol {name} is known here; there are {}", KNOWN.iter().map(id).collect::<Vec<_>>().join(", ")));
+                return Err(format!("no protocol {name} is known here; GET /api/protocols names them all"));
             };
-            let one = &KNOWN[at..=at];
+            let one = &known[at..=at];
             if !reads(one, freq, rate) {
                 return Err(missing(one, freq, rate).unwrap_or_else(|| format!("{its} sends at {} MHz, outside this band", mhz(&one[0]))));
             }
         }
     }
-    if !receives(freq, rate) {
-        if let Some(why) = missing(&KNOWN, freq, rate) {
+    if !reads(&known, freq, rate) {
+        if let Some(why) = missing(&known, freq, rate) {
             return Err(why);
         }
-        let mut at: Vec<f64> = KNOWN.iter().map(mhz).collect();
+        let mut at: Vec<f64> = known.iter().map(mhz).collect();
         at.sort_by(f64::total_cmp);
         at.dedup();
         return Err(format!("no protocol known here sends in this band; they send at {} MHz", at.iter().map(f64::to_string).collect::<Vec<_>>().join(", ")));

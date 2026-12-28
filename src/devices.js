@@ -4,6 +4,8 @@
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
 //                                              { offer(i8, rate, freq), heard(rate, freq),
 //                                                needs(rate, freq), close() }
+//   WaveglassDevices.recorded(module, records, bytes, said)  what a file holds, read in a Worker of its own:
+//                                              said = { name, format?, rate?, centre? } → the answer of native/recording.rs
 //   WaveglassDevices.replay(wasm, archive, records)  what a saved cut says (native/replay.rs), with no radio
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
@@ -83,6 +85,34 @@
     };
   }
 
+  /** The Worker that reads one file and is done. */
+  // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
+  function reader() {
+    const read = async (data) => {
+      const x = (await WebAssembly.instantiate(data.module, {})).exports;
+      [data.bytes, new TextEncoder().encode(data.said)].forEach((part, what) => {
+        const at = x.wg_recording_input(what, part.length);
+        new Uint8Array(x.memory.buffer, at, part.length).set(part);
+      });
+      const n = x.wg_recording_read();
+      return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_recording_answer(), n)));
+    };
+    // what fails after a wait is no error of the Worker: unsaid, the page would wait for ever
+    onmessage = ({ data }) => read(data).then(postMessage, () => postMessage(null));
+  }
+  // untested-end
+  function recorded(module, records, bytes, said) {
+    const url = URL.createObjectURL(new Blob([`(${reader})()`], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    return new Promise((done, fail) => {
+      const failed = () => fail(new Error('the file could not be read'));
+      worker.onmessage = ({ data }) => (data ? done(data) : failed());
+      worker.onerror = (e) => { e.preventDefault(); failed(); };
+      worker.postMessage({ module, bytes, said: JSON.stringify({ ...said, records }) }, [bytes.buffer]);
+    }).finally(() => worker.terminate());
+  }
+
   /** What the devices said in a SigMF archive, its times in seconds from the first sample; throws why it cannot be heard. */
   function replay(x, archive, records) {
     const h = x.wg_devices_new(2000000); // the rate is the recording's own: this handle only holds the words
@@ -138,5 +168,5 @@
       return iq;
     };
   }
-  g.WaveglassDevices = { receiver, apart, replay, air };
+  g.WaveglassDevices = { receiver, apart, recorded, replay, air };
 })(globalThis);

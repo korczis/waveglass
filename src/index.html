@@ -675,7 +675,8 @@
         </div>
         <ol id="band-path" aria-label="From the frequency to the view" class="grid grid-cols-6 gap-1 mt-1 min-h-23 lg:min-h-20"></ol>
         <p id="band-about" class="mt-1 min-h-12 text-xs text-body lg:min-h-8 lg:line-clamp-2"></p>
-        <p id="band-devices" class="hidden flex-wrap items-center gap-x-3 text-xs text-body" title="The devices whose frames waveglass knows on this band. Those heard stand in the Devices tab; each page here builds a frame and reads it back."></p>
+        <!-- of a band with many it shows two rows and scrolls: the panel under it takes the height that is left -->
+        <p id="band-devices" class="hidden shrink-0 max-h-28 calm-scroll overflow-y-auto lg:max-h-14 flex-wrap items-center gap-x-3 text-xs text-body" title="The devices whose frames waveglass knows on this band. Those heard stand in the Devices tab; each page here builds a frame and reads it back."></p>
         <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex flex-wrap min-h-[37px] mt-1 mb-2 border-b border-default"></div>
         <div id="band-panels" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
@@ -858,6 +859,8 @@
   <script data-inline-src="./flipper/view.js"></script>
   <script data-inline-src="./webmcp.js"></script>
   <script data-inline-src="./panels/kit.js"></script>
+  <script data-inline-src="./device-panel.js"></script>
+  <script data-inline-src="./recording.js"></script>
   <script data-inline-src="./board.js"></script>
   <script data-inline-src="./order.js"></script>
   <script data-inline-src="./rail.js"></script>

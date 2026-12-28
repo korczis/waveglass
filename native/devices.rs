@@ -13,7 +13,7 @@ use spectrum_core::block::{Block, Join, Joint};
 
 use crate::carrier;
 
-#[path = "rhai/protocol.rs"]
+#[path = "rhai/protocol/mod.rs"]
 #[allow(dead_code)] // the encoder is the simulator's
 pub mod protocol;
 
@@ -23,6 +23,24 @@ pub const KEPT: usize = 64;
 pub const TREND: usize = 32;
 /// A repeat of the same reading within this many seconds is the same transmission.
 const SAME_S: f64 = 1.0;
+/// A device of `device` records says its parts in messages minutes apart: one older than this, in seconds, is no
+/// news, though the device stays in the list.
+const STALE_MESSAGES_S: f64 = 900.0;
+/// The most bursts kept that could not be given to one device.
+const UNSURE: usize = 8;
+/// The most kinds of burst kept that nobody read.
+const UNREAD: usize = 8;
+/// How near two carriers are, in hertz, for alike bursts to be one sender's.
+const NEAR_HZ: f64 = 15_000.0;
+/// The records an unread burst is said to look like: this many at most, each at least this near by its rank.
+const LIKE: usize = 3;
+const LIKELY: f64 = 0.5;
+/// Two senders without a number are told apart by their carrier, when it differs by this many hertz.
+const APART_HZ: f64 = 5_000.0;
+/// How long a frame waits for its next copy, in seconds: some devices pause between the rows of one message.
+const AGAIN_S: f64 = 2.0;
+/// The field that says which of a household's sensors it is: two with one number are two devices.
+const CHANNEL: &str = "channel";
 /// The oldest a half of a position may be when the other one comes, in seconds.
 const PAIRING_S: f64 = 10.0;
 /// The field that names a device, and is never given out.
@@ -31,8 +49,14 @@ const ID: &str = "id";
 struct Device {
     /// Its name here: a number given in the order devices were first heard.
     number: u64,
+    /// The device its records name, or its one record.
+    name: String,
+    /// The record that read it first.
     protocol: String,
     id: Value,
+    channel: Value,
+    /// What proved its last reading: a sum in the frame (passed), or equal rows alone (absent).
+    integrity: Value,
     values: Map<String, Value>,
     hz: f64,
     level_db: f32,
@@ -53,6 +77,49 @@ struct Heard {
     snr_db: Option<f32>,
     /// It says a part of what the device says, so it adds to what is known.
     part: bool,
+}
+
+/// What a reading is a reading of: the device its record names, or the record itself.
+fn name(reading: &Value) -> Option<&str> {
+    reading["device"].as_str().or_else(|| reading["protocol"].as_str())
+}
+
+/// A burst more than one record reads with the same strength of proof, or that contradicts what is known.
+/// It says which records and never what they read: neither reading is believed.
+struct Unsure {
+    at: f64,
+    hz: f64,
+    snr_db: f32,
+    protocols: Vec<Value>,
+}
+
+/// Bursts no record reads: when, where and what they look like. It never holds a bit of them, and what they look
+/// like is a guess from their lengths (protocol/rank.rs), never a device.
+struct Unread {
+    /// Its place in the order they were first heard, for who shows them as a list.
+    number: u64,
+    at: f64,
+    hz: f64,
+    level_db: f32,
+    snr_db: f32,
+    count: u64,
+    shape: Value,
+    like: Value,
+}
+
+/// A frame that lacks only equal rows to be a reading: how many of them were heard.
+struct Waiting {
+    at: f64,
+    protocol: Value,
+    raw: Value,
+    count: u64,
+}
+
+impl Unread {
+    /// Whether a burst of this shape at `hz` is one of these.
+    fn is(&self, hz: f64, shape: &Value) -> bool {
+        (self.hz - hz).abs() < NEAR_HZ && protocol::alike(&self.shape, shape)
+    }
 }
 
 /// What listens in a band: the aircraft where a record of theirs has its frequency there, and the
@@ -118,6 +185,14 @@ pub struct Devices {
     named: u64,
     bursts: u64,
     read: u64,
+    /// Bursts that were nearly a reading: too few equal rows, or a sum that does not hold.
+    partial: u64,
+    ambiguous: u64,
+    unsure: Vec<Unsure>,
+    unread: Vec<Unread>,
+    /// How many kinds of unread burst there were, kept or not.
+    kinds: u64,
+    waiting: Vec<Waiting>,
     joint: Joint,
     /// Breaks in the stream while the radio stood still, and the samples known to be missing.
     gaps: u64,
@@ -145,7 +220,7 @@ impl Devices {
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
-        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, partial: 0, ambiguous: 0, unsure: Vec::new(), unread: Vec::new(), kinds: 0, waiting: Vec::new(), joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
     }
 
     /// The receivers of the band around `centre`, by the records whose frequency it holds.
@@ -207,10 +282,37 @@ impl Devices {
             let hz = ears.centre + b.hz;
             let burst = json!({ "hz": hz, "runs": b.runs });
             // a burst too long for the decoder is nobody's
-            let readings = protocol::decode(&self.records, &burst).unwrap_or_default();
-            // two records that both read a burst cannot both be right, and nothing here says which is
-            if let [reading] = readings.as_array().map(Vec::as_slice).unwrap_or(&[]) {
-                heard.push(Heard { reading: reading.clone(), at: self.began + b.at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
+            let said = protocol::examine(&self.records, &burst).unwrap_or_default();
+            let at = self.began + b.at;
+            let unread = |shape: Value| Unread { number: 0, at, hz, level_db: b.level_db, snr_db: b.snr_db, count: 1, shape, like: Value::Null };
+            let shape = || protocol::shape(&b.runs.iter().map(|r| f64::from(*r)).collect::<Vec<_>>());
+            let valid = || said["candidates"].as_array().into_iter().flatten().filter(|c| c["status"] == "valid");
+            match said["status"].as_str() {
+                Some("valid") if !self.contradicts(&said["reading"], valid()) => {
+                    for reading in said["readings"].as_array().into_iter().flatten() {
+                        heard.push(Heard { reading: reading.clone(), at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: reading["device"].is_string() });
+                    }
+                }
+                Some("valid" | "ambiguous") => {
+                    self.ambiguous += 1;
+                    if self.unsure.len() == UNSURE {
+                        self.unsure.remove(0);
+                    }
+                    self.unsure.push(Unsure { at, hz, snr_db: b.snr_db, protocols: valid().map(|c| c["protocol"].clone()).collect() });
+                }
+                Some("partial") => match self.again(&said, at) {
+                    Some(reading) => {
+                        // the bursts before it held the same message, which is read now
+                        let shape = shape();
+                        self.unread.retain(|u| at - u.at >= AGAIN_S || !u.is(hz, &shape));
+                        heard.push(Heard { reading, at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
+                    }
+                    None => {
+                        self.partial += 1;
+                        self.unread(unread(shape()), &burst);
+                    }
+                },
+                _ => self.unread(unread(shape()), &burst),
             }
         }
         if let Some(sky) = ears.aircraft.as_mut() {
@@ -226,10 +328,62 @@ impl Devices {
                     continue;
                 }
                 values.insert(ID.to_owned(), json!(f.message.icao));
-                let reading = json!({ "protocol": sky.protocol, "values": values });
+                let reading = json!({ "protocol": sky.protocol, "values": values, "integrity": "passed" }); // the parity of Mode S
                 heard.push(Heard { reading, at, hz: sky.hz, level_db: f.level_db, snr_db: None, part: true });
             }
         }
+    }
+
+    /// A burst nobody read, put to those of its kind: one that comes again is counted, and moves to the end. What it
+    /// looks like is asked once, when its kind is new. A click or a hiss (protocol/shape.rs) stays in the count only.
+    fn unread(&mut self, mut new: Unread, burst: &Value) {
+        if !protocol::tells(&new.shape) {
+            return;
+        }
+        if let Some(place) = self.unread.iter().position(|u| u.is(new.hz, &new.shape)) {
+            let old = self.unread.remove(place);
+            (new.number, new.count, new.like) = (old.number, old.count + 1, old.like);
+        } else {
+            self.kinds += 1;
+            new.number = self.kinds;
+            let ranked = protocol::rank(&self.records, burst, LIKE);
+            new.like = ranked.as_array().into_iter().flatten().filter(|r| r["fit"].as_f64() >= Some(LIKELY)).cloned().collect();
+            if self.unread.len() == UNREAD {
+                self.unread.remove(0);
+            }
+        }
+        self.unread.push(new);
+    }
+
+    /// The reading of a frame whose equal rows came in more than one burst: only when a single record is
+    /// near one, since between two there is nothing more to weigh.
+    fn again(&mut self, said: &Value, at: f64) -> Option<Value> {
+        self.waiting.retain(|w| at - w.at < AGAIN_S);
+        let near: Vec<&Value> = said["candidates"].as_array()?.iter().filter(|c| c["short"].as_u64() > Some(0)).collect();
+        let [c] = near[..] else { return None };
+        let count = c["count"].as_u64()?;
+        let place = self.waiting.iter().position(|w| w.protocol == c["protocol"] && w.raw == c["raw"]);
+        let before = place.map_or(0, |i| self.waiting.swap_remove(i).count);
+        if before >= c["short"].as_u64()? {
+            let mut reading = c.clone();
+            (reading["status"], reading["why"], reading["count"]) = (json!("valid"), Value::Null, json!(before + count));
+            return Some(reading);
+        }
+        if self.waiting.len() == UNSURE {
+            self.waiting.remove(0);
+        }
+        self.waiting.push(Waiting { at, protocol: c["protocol"].clone(), raw: c["raw"].clone(), count: before + count });
+        None
+    }
+
+    fn known(&self, reading: &Value) -> bool {
+        let v = &reading["values"];
+        self.table.iter().any(|d| name(reading) == Some(d.name.as_str()) && d.id == v[ID] && d.channel == v[CHANNEL])
+    }
+    /// A sum of eight bits holds by chance once in 256 frames. So a reading that rests on one is not
+    /// believed when it would make a new device of a frame that a device known here sends.
+    fn contradicts<'a>(&self, reading: &Value, mut valid: impl Iterator<Item = &'a Value>) -> bool {
+        !self.known(reading) && valid.any(|c| name(c) != name(reading) && self.known(c))
     }
 
     fn keep(&mut self, heard: &Heard) -> bool {
@@ -239,7 +393,11 @@ impl Devices {
         let mut values = reading["values"].as_object().cloned().unwrap_or_default();
         let id = values.remove(ID).unwrap_or(Value::Null);
         let silent = silent_s(&self.records, protocol);
-        let place = self.table.iter().position(|d| d.protocol == protocol && d.id == id).unwrap_or_else(|| {
+        let channel = values.get(CHANNEL).cloned().unwrap_or(Value::Null);
+        // one that sends no number is known by its carrier only, and the report says so
+        let of = name(reading).unwrap_or(protocol);
+        let same = |d: &Device| d.name == of && d.id == id && d.channel == channel && (!id.is_null() || (d.hz - hz).abs() < APART_HZ);
+        let place = self.table.iter().position(same).unwrap_or_else(|| {
             if self.table.len() == KEPT {
                 let oldest = (0..KEPT).min_by(|&a, &b| self.table[a].last.total_cmp(&self.table[b].last)).expect("the table is full");
                 self.table.remove(oldest);
@@ -247,8 +405,11 @@ impl Devices {
             self.named += 1;
             self.table.push(Device {
                 number: self.named,
+                name: of.to_owned(),
                 protocol: protocol.to_owned(),
-                id,
+                id: id.clone(),
+                channel: channel.clone(),
+                integrity: Value::Null,
                 values: Map::new(),
                 hz,
                 level_db,
@@ -261,13 +422,15 @@ impl Devices {
             self.table.len() - 1
         });
         let d = &mut self.table[place];
-        if *part && at - d.last <= silent {
+        let news = if reading["device"].is_string() { silent.min(STALE_MESSAGES_S) } else { silent };
+        if *part && at - d.last <= news {
             let mut known = d.values.clone();
             known.append(&mut values);
             values = known;
         }
         let again = d.values == values && at - d.last < SAME_S;
         (d.hz, d.level_db, d.snr_db, d.last) = (hz, level_db, snr_db, at);
+        d.integrity = reading["integrity"].clone();
         if again {
             return false;
         }
@@ -293,13 +456,17 @@ impl Devices {
         devices.sort_by(|a, b| b.last.total_cmp(&a.last));
         let shown = |d: &&Device| {
             json!({
-                "device": d.number, "protocol": d.protocol, "values": d.values, "hz": (d.hz / 1e3).round() * 1e3,
+                "device": d.number, "protocol": d.protocol, "integrity": d.integrity, "numbered": !d.id.is_null(), "values": d.values, "hz": (d.hz / 1e3).round() * 1e3,
                 "level_db": tenth(f64::from(d.level_db)), "snr_db": d.snr_db.map(|x| tenth(f64::from(x))),
                 "first": tenth(d.first), "last": tenth(d.last), "readings": d.readings,
                 "trend": d.trend.iter().map(|(at, v)| json!({ "at": tenth(*at), "values": v })).collect::<Vec<_>>(),
             })
         };
         json!({ "schema": "waveglass-devices/1", "bursts": self.bursts, "read": self.read,
+            "partial": self.partial, "ambiguous": self.ambiguous,
+            "unsure": self.unsure.iter().rev().map(|u| json!({ "at": tenth(u.at), "hz": (u.hz / 1e3).round() * 1e3, "snr_db": tenth(f64::from(u.snr_db)), "protocols": u.protocols })).collect::<Vec<_>>(),
+            "unread": self.unread.iter().rev().map(|u| json!({ "burst": u.number, "at": tenth(u.at), "hz": (u.hz / 1e3).round() * 1e3, "level_db": tenth(f64::from(u.level_db)), "snr_db": tenth(f64::from(u.snr_db)), "count": u.count,
+                "pulses": u.shape["pulses"], "on_us": u.shape["on"], "off_us": u.shape["off"], "keying": u.shape["keying"], "looks_like": u.like })).collect::<Vec<_>>(),
             "gaps": self.gaps, "missing_s": (self.missing as f64 / f64::from(self.rate) * 1e3).round() / 1e3,
             "devices": devices.iter().map(shown).collect::<Vec<_>>() })
     }
@@ -338,24 +505,39 @@ mod tests {
         Block { source: 0, epoch: 0, first: first as u64, count: count as u32, rate, centre: centre as i64, format: Format::F32 }
     }
     fn listen(d: &mut Devices, iq: &[C32], from: f64) -> usize {
-        let n = 65_536;
-        iq.chunks(n).enumerate().map(|(k, b)| d.process(&block(RATE, CENTRE, k * n, b.len()), b, from + (k * n + b.len()) as f64 / f64::from(RATE))).sum()
+        let (n, start) = (65_536, (from * f64::from(RATE)).round() as usize); // what is heard later stands later
+        iq.chunks(n).enumerate().map(|(k, b)| d.process(&block(RATE, CENTRE, start + k * n, b.len()), b, from + (k * n + b.len()) as f64 / f64::from(RATE))).sum()
     }
 
     #[test]
     fn every_record_is_read_off_the_air_and_no_device_number_is_given_out() {
+        // the frames that records share to the last bit: said to be open, with every name, and no device
+        let shared = json!({
+            "wh5": ["wh2", "wh5"],
+            "pt2262": ["conrad-rsl366", "ev1527", "pt2262"],
+            "brennenstuhl-rcs-1000": ["brennenstuhl-rcs-1000", "ev1527", "pt2262"],
+            "conrad-rsl366": ["conrad-rsl366", "ev1527", "pt2262"],
+        });
         for r in records().into_iter().filter(|r| r["radio"]["kind"] == "ook") {
             let mut d = Devices::new(RATE, records()).unwrap();
             let values = r["example"]["values"].clone();
-            assert_eq!(listen(&mut d, &air(&[(r.clone(), values.clone())], 1.6, -50.0), 100.0), 1, "{}", r["id"]);
+            let read = listen(&mut d, &air(&[(r.clone(), values.clone())], 1.6, -50.0), 100.0);
             let report = d.report();
+            if let Some(names) = shared.get(r["id"].as_str().unwrap()) {
+                assert_eq!((read, &report["devices"], &report["unsure"][0]["protocols"]), (0, &json!([]), names));
+                // its own record alone reads it, so it is the others that keep it open and not the air
+                let mut alone = Devices::new(RATE, vec![r.clone()]).unwrap();
+                assert_eq!(listen(&mut alone, &air(&[(r.clone(), values)], 1.6, -50.0), 100.0), 1, "{}", r["id"]);
+                continue;
+            }
+            assert_eq!(read, 1, "{}: {report}", r["id"]);
             let one = &report["devices"][0];
             assert_eq!((&one["protocol"], &one["device"], &one["readings"]), (&r["id"], &json!(1), &json!(1)));
             for (k, v) in values.as_object().unwrap() {
                 if k == ID {
                     assert!(one["values"].get(k).is_none() && !report.to_string().contains(&v.to_string()), "{report}");
                 } else {
-                    assert_eq!(&one["values"][k], v);
+                    assert!(one["values"][k] == *v || one["values"][k].as_f64() == v.as_f64(), "{k}: {one}");
                 }
             }
             assert!((one["hz"].as_f64().unwrap() - 433_920_000.0).abs() <= 1_000.0 && (one["last"].as_f64().unwrap() - 100.05).abs() < 0.1, "{one}");
@@ -394,12 +576,144 @@ mod tests {
         let mut deaf = Devices::new(RATE, vec![]).unwrap();
         assert_eq!(listen(&mut deaf, &air(&[(r.clone(), r["example"]["values"].clone())], 1.2, -50.0), 0.0), 0);
         assert_eq!((&deaf.report()["bursts"], &deaf.report()["devices"]), (&json!(1), &json!([])));
-        // two records that both read it: neither is believed
+        // two records that both read it: neither is believed, and the report says that it happened
         let mut twin = r.clone();
         twin["id"] = json!("twin");
         let mut torn = Devices::new(RATE, vec![r.clone(), twin]).unwrap();
         assert_eq!(listen(&mut torn, &air(&[(r.clone(), r["example"]["values"].clone())], 1.2, -50.0), 0.0), 0);
+        let open = torn.report();
+        assert_eq!((&open["ambiguous"], &open["devices"], &open["unsure"][0]["protocols"]), (&json!(1), &json!([]), &json!(["ev1527", "twin"])), "{open}");
+        // the last few are kept, the newest first
+        for k in 1..=UNSURE {
+            listen(&mut torn, &air(&[(r.clone(), r["example"]["values"].clone())], 1.2, -50.0), 10.0 * k as f64);
+        }
+        let open = torn.report();
+        let at: Vec<f64> = open["unsure"].as_array().unwrap().iter().map(|u| u["at"].as_f64().unwrap()).collect();
+        assert_eq!((&open["ambiguous"], at.len()), (&json!(UNSURE + 1), UNSURE));
+        assert!(at[UNSURE - 1] >= 10.0 && at.windows(2).all(|two| two[0] > two[1]), "{at:?}");
         assert!(Devices::new(1_000, vec![]).is_none());
+    }
+
+    #[test]
+    fn a_burst_nobody_reads_is_shown_by_its_shape_and_a_guess() {
+        let r = record("nexus-th");
+        let v = r["example"]["values"].clone();
+        // a record of the same timing that never reads it: its frame begins with another constant
+        let mut like = r.clone();
+        (like["id"], like["fields"][0]) = (json!("sister"), json!({ "bits": 8, "fixed": v["id"].as_u64().unwrap() ^ 0xff }));
+        let mut d = Devices::new(RATE, vec![like]).unwrap();
+        let sky = air(&[(r.clone(), v.clone())], 1.2, -50.0);
+        for k in 0..3 {
+            assert_eq!(listen(&mut d, &sky, 1.2 * f64::from(k)), 0);
+        }
+        let report = d.report();
+        let one = &report["unread"][0];
+        assert_eq!((report["unread"].as_array().unwrap().len(), &one["count"], &one["burst"], &report["devices"]), (1, &json!(3), &json!(1), &json!([])), "{report}");
+        assert_eq!((&one["keying"], &one["looks_like"][0]["protocol"], one["on_us"].as_array().unwrap().len()), (&json!("distance"), &json!("sister"), 1), "{one}");
+        assert!(one["pulses"].as_u64() > Some(36) && one["at"].as_f64() > Some(2.3) && one["snr_db"].as_f64() > Some(10.0) && one["level_db"].is_number(), "{one}");
+        assert!((one["hz"].as_f64().unwrap() - 433_920_000.0).abs() <= 1_000.0);
+        // no bit of it is given out, and with no record there is nothing it looks like
+        assert!(!one.to_string().contains(r["example"]["raw"].as_str().unwrap()) && one.get("values").is_none());
+        let mut deaf = Devices::new(RATE, vec![]).unwrap();
+        listen(&mut deaf, &sky, 0.0);
+        assert_eq!(deaf.report()["unread"][0]["looks_like"], json!([]));
+        // the last few kinds are kept, the newest first; a click of a few pulses is none
+        let mut hear = |at: usize, pulses: usize, gap: f64| {
+            let mut runs = [500.0, gap].repeat(pulses);
+            runs.pop();
+            let new = Unread { number: 0, at: at as f64, hz: 4.34e8, level_db: -20.0, snr_db: 20.0, count: 1, shape: protocol::shape(&runs), like: Value::Null };
+            deaf.unread(new, &json!({ "runs": runs }));
+            deaf.report()
+        };
+        let mut told = Value::Null;
+        for k in 0..UNREAD + 2 {
+            told = hear(k, 20, 1000.0 * 1.5_f64.powi(k as i32));
+        }
+        assert_eq!((told["unread"].as_array().unwrap().len(), &told["unread"][0]["at"]), (UNREAD, &json!((UNREAD + 1) as f64)));
+        assert_eq!(hear(99, 7, 500.0)["unread"], told["unread"]);
+    }
+
+    #[test]
+    fn a_frame_two_kinds_of_device_send_is_weighed_by_its_check_and_by_who_is_known() {
+        // this check happens to be 88, which the record without a check reads as a humidity
+        let r = record("rubicson");
+        let mut v = r["example"]["values"].clone();
+        let shared = (0..4096).find(|t| {
+            v["temperature"] = json!(f64::from(*t) / 10.0 - 50.0);
+            let made = protocol::encode(&r, &v).unwrap();
+            protocol::decode(&[record("nexus-th")], &json!({ "runs": made["runs"] })).unwrap() != json!([])
+        });
+        assert!(shared.is_some());
+        let sky = air(&[(r.clone(), v.clone())], 1.6, -50.0);
+        let mut d = Devices::new(RATE, records()).unwrap();
+        assert_eq!((listen(&mut d, &sky, 0.0), &d.report()["devices"][0]["protocol"], &d.report()["devices"][0]["integrity"]), (1, &json!("rubicson"), &json!("passed")));
+        // the same frame where a Nexus of that number is known: its check may hold by chance
+        let mut other = record("nexus-th")["example"]["values"].clone();
+        (other["id"], other["channel"]) = (v["id"].clone(), v["channel"].clone());
+        let mut d = Devices::new(RATE, records()).unwrap();
+        assert_eq!(listen(&mut d, &air(&[(record("nexus-th"), other)], 1.6, -50.0), 0.0), 1);
+        assert_eq!(listen(&mut d, &sky, 10.0), 0);
+        let report = d.report();
+        assert_eq!((report["devices"].as_array().unwrap().len(), &report["ambiguous"]), (1, &json!(1)), "{report}");
+    }
+
+    #[test]
+    fn equal_rows_count_across_the_bursts_of_one_message() {
+        let r = record("paradox-magellan");
+        let mut one = r.clone();
+        one["frame"]["repeats"] = json!(1);
+        let v = r["example"]["values"].clone();
+        // one row at a time, a third of a second apart: the third makes it a reading
+        let row = air(&[(one.clone(), v.clone())], 0.35, -50.0);
+        let mut d = Devices::new(RATE, records()).unwrap();
+        let read: Vec<usize> = (0..4).map(|i| listen(&mut d, &row, 0.35 * f64::from(i))).collect();
+        assert_eq!(read.iter().sum::<usize>(), 1, "{read:?} {}", d.report());
+        assert_eq!((&d.report()["devices"][0]["values"]["alarm"], &d.report()["partial"]), (&json!(true), &json!(2 + 1)));
+        // the two before the reading are read with it, and the one after it stands alone
+        assert_eq!((d.report()["unread"].as_array().unwrap().len(), &d.report()["unread"][0]["count"]), (1, &json!(1)));
+        // three different frames are not three equal rows, and one waits two seconds at most
+        let said = |raw: &str| json!({ "candidates": [{ "protocol": "x", "raw": raw, "count": 1, "short": 2 }] });
+        let mut d = Devices::new(RATE, records()).unwrap();
+        assert!(["a", "b", "c", "a"].iter().all(|raw| d.again(&said(raw), 0.0).is_none()));
+        assert!(d.again(&said("a"), 3.0).is_none() && d.waiting.len() == 1);
+        for i in 0..20 {
+            assert!(d.again(&said(&i.to_string()), 3.0).is_none());
+        }
+        assert_eq!(d.waiting.len(), UNSURE);
+    }
+
+    #[test]
+    fn one_number_on_two_channels_is_two_devices_and_none_is_told_by_its_carrier() {
+        let mut d = Devices::new(RATE, records()).unwrap();
+        let said = |values: Value, hz: f64| Heard { reading: json!({ "protocol": "x", "values": values }), at: hz / 1e6, hz, level_db: -20.0, snr_db: None, part: false };
+        for (v, hz) in [(json!({ "id": 5, "channel": 1 }), 1e6), (json!({ "id": 5, "channel": 2 }), 2e6), (json!({ "temperature": 1 }), 3e6), (json!({ "temperature": 2 }), 4e6), (json!({ "temperature": 3 }), 4.001e6)] {
+            assert!(d.keep(&said(v, hz)));
+        }
+        assert_eq!(d.table.len(), 4);
+        assert_eq!(d.report()["devices"][0]["numbered"], false);
+    }
+
+    #[test]
+    fn a_device_that_says_its_parts_in_messages_is_one_device() {
+        let mut d = Devices::new(RATE, records()).unwrap();
+        let parts = [("lacrosse-tx3", json!({ "id": 90, "temperature": 23.1 })), ("lacrosse-tx3-humidity", json!({ "id": 90, "humidity": 60 }))].map(|(id, v)| (record(id), v));
+        assert_eq!(listen(&mut d, &air(&parts, 2.6, -50.0), 0.0), 2, "{}", d.report());
+        let report = d.report();
+        assert_eq!((report["devices"].as_array().unwrap().len(), &report["devices"][0]["values"]), (1, &json!({ "temperature": 23.1, "humidity": 60.0 })));
+        assert_eq!(report["devices"][0]["protocol"], "lacrosse-tx3");
+        // both messages in one burst, as its maker sends them
+        let runs = |k: usize| protocol::encode(&parts[k].0, &parts[k].1).unwrap()["runs"].as_array().unwrap().iter().map(|r| r.as_f64().unwrap() as f32).collect::<Vec<f32>>();
+        let mut band = Keyers::new(f64::from(RATE));
+        assert!(band.add(Keyer { hz: 120_000.0, level_db: -25.0, runs: [runs(0), vec![9000.0], runs(1)].concat(), first_s: 0.05, every_s: 0.0 }));
+        band.set_noise(-50.0, 7);
+        let mut iq = Vec::new();
+        band.process(RATE as usize / 2, &mut iq);
+        let mut d = Devices::new(RATE, records()).unwrap();
+        assert_eq!((listen(&mut d, &iq, 0.0), d.report()["devices"].as_array().unwrap().len()), (2, 1), "{}", d.report());
+        // a message long after the last does not keep the old part
+        let late = Heard { reading: json!({ "protocol": "lacrosse-tx3", "device": "lacrosse-tx3", "values": { "id": 90, "temperature": 1.0 } }), at: 2000.0, hz: 4.3392e8, level_db: -20.0, snr_db: None, part: true };
+        assert!(d.keep(&late));
+        assert_eq!(d.report()["devices"][0]["values"], json!({ "temperature": 1.0 }));
     }
 
     #[test]

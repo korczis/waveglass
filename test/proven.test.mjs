@@ -97,6 +97,13 @@ await check('an answer other than the proven one is named', async () => {
   console.log('ok   every unit test is run by a CI job');
 }
 {
+  // lake builds what proofs/Waveglass.lean imports: a proof it leaves out is checked by nobody
+  const all = readFileSync(new URL('../proofs/Waveglass.lean', import.meta.url), 'utf8').split('\n');
+  const alone = readdirSync(new URL('../proofs/Waveglass/', import.meta.url)).filter((f) => f.endsWith('.lean') && !all.includes(`import Waveglass.${f.slice(0, -5)}`));
+  assert.deepEqual(alone, [], 'no build checks these proofs');
+  console.log('ok   every proof is built');
+}
+{
   // a module two joined branches both registered: JSON alone would drop one entry in silence
   const entry = (f) => `"${f}": { "test": "test/a.test.mjs", "bench": "bench/a.mjs", "proof": "proofs/Waveglass/A.lean" }`;
   assert.deepEqual(twice(`{ ${entry('src/a.js')}, ${entry('native/b.rs')} }`), []);

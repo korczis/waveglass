@@ -54,10 +54,11 @@ test('kit: how long and since when, as proven', () => {
   assert.equal(kit.mhz(446006250), '446.006');
 });
 test('kit: what a device said has its unit, its words and its order', () => {
-  const { value, order } = kit.reader({ temperature: { type: 'number', unit: '°C', digits: 1, order: 2 }, id: { type: 'number', order: 9 }, battery: { type: 'boolean', order: 3 }, state: { type: 'string', words: { on: 'lit' }, order: 1 }, name: { type: 'string', order: 0 } }, say, word);
-  assert.deepEqual([value('temperature', 21), value('id', 7), value('battery', true), value('battery', false), value('state', 'on'), value('state', 'odd'), value('name', 'box')],
-    ['21.0 °C', '7', 'good', 'low', 'LIT', 'ODD', 'BOX']);
-  assert.deepEqual(order(['id', 'battery', 'state']), ['state', 'battery', 'id']);
+  const { value, order, kind } = kit.reader({ temperature: { type: 'number', unit: '°C', digits: 1, order: 2 }, id: { type: 'number', order: 9 }, battery_ok: { type: 'boolean', order: 3 }, open: { type: 'boolean', order: 5 }, state: { type: 'string', words: { on: 'lit' }, order: 1 }, name: { type: 'string', order: 0 } }, say, word);
+  assert.deepEqual([value('temperature', 21), value('id', 7), value('battery_ok', true), value('battery_ok', false), value('open', true), value('open', false), value('new', 3), value('new', 'odd'), value('state', 'on'), value('state', 'odd'), value('name', 'box')],
+    ['21.0 °C', '7', 'good', 'low', 'yes', 'no', '3', 'ODD', 'LIT', 'ODD', 'BOX']);
+  assert.deepEqual(order(['new', 'id', 'battery_ok', 'state']), ['state', 'battery_ok', 'id', 'new'], 'one the page was not told of comes last');
+  assert.equal(kind('id').order, 9);
 });
 test('kit: rows stand in the order asked for whatever stood there, and one that keeps its place is not touched', () => {
   const root = document.createElement('ul');

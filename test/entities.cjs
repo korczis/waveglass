@@ -619,7 +619,8 @@ async function step(name, fn) {
     };
     const keyed = list.items.filter((x) => x.bits); // the others are read by a standard's own receiver
     assert.ok(keyed.length >= 2);
-    for (const { id } of keyed) for (const lang of ['', 'cs/']) {
+    // every one in English; the Czech page differs in its words alone, which two of them show
+    for (const [id, lang] of [...keyed.map((x) => [x.id, '']), ...keyed.slice(0, 2).map((x) => [x.id, 'cs/'])]) {
       const fetched = [];
       const note = (q) => fetched.push(q.url());
       page.on('request', note);
@@ -634,16 +635,21 @@ async function step(name, fn) {
       assert.equal(first.rows, String(record.frame.repeats));
       assert.match(first.reading, /: .+ · /, 'the reading names its fields');
       const field = record.fields.find((f) => f.name && f.bits > 1).name;
-      await set(field, 5);
+      // 5, or the least its control goes to where that is not 5: a channel may end at 3
+      const to = await page.$eval(`#frame-frame [data-fig-control="${field}"]`, (c) => (Number(c.max) >= 5 && Number(c.min) <= 5 ? 5 : c.value === c.min ? Number(c.min) + Number(c.step) : Number(c.min)));
+      await set(field, to);
       const changed = await out();
       assert.notEqual(changed.raw, first.raw);
-      assert.match(changed.reading, /: 5\b/);
-      await set('lost', record.frame.repeats - 2);
-      assert.doesNotMatch((await out()).reading, / · /, 'two whole rows prove nothing');
-      assert.equal(new URLSearchParams(await L(() => location.hash.split('?')[1])).get('lost'), String(record.frame.repeats - 2));
+      assert.match(changed.reading, new RegExp(`: ${to}\\b`), id);
+      // one whole row fewer than the record asks for; one is enough where the frame carries a check
+      const need = (record.checks.find((c) => c.kind === 'agree') || { times: 1 }).times;
+      const lost = String(record.frame.repeats - need + 1);
+      await set('lost', lost);
+      assert.doesNotMatch((await out()).reading, / · /, `${id}: ${need - 1} whole rows prove nothing`);
+      assert.equal(new URLSearchParams(await L(() => location.hash.split('?')[1])).get('lost'), lost);
       await set('lost', 0);
-      await set('clock', 10);
-      assert.equal((await out()).reading, changed.reading, 'a clock 10 % slow is still read');
+      await set('clock', record.line.code ? 2 : 10);
+      assert.equal((await out()).reading, changed.reading, `${id}: a clock a little slow is still read`);
       const box = await L(() => [...document.querySelectorAll('[data-fig-control][type=checkbox]')].map((c) => c.dataset.figControl));
       for (const name of box) {
         const was = await out();
@@ -651,6 +657,44 @@ async function step(name, fn) {
         await page.waitForFunction((t) => document.querySelector('[data-fig-out="raw"]').textContent !== t, was.raw);
         assert.notEqual((await out()).reading, was.reading);
       }
+    }
+  });
+
+  await step('the figure of a frame draws a line of cells too: its rows are found, one is lost, a slow clock is read', async () => {
+    // no published record uses these codings yet, so a page is given one that does
+    const device = (await (await page.request.get(at('api/protocols.json'))).json()).items.find((x) => x.id === 'nexus-th');
+    const fields = [{ name: 'id', bits: 8 }, { name: 'temperature', bits: 16, signed: true, scale: 0.1 }, { bits: 8, check: true }];
+    const checks = [{ kind: 'xor', width: 8, over: [0, 24] }];
+    const lines = [{ line: { code: 'manchester', cell: 500, gap: 4000 }, after: [12, 1] }, { line: { code: 'manchester', first: 'gap', cell: 500, gap: 4000 }, after: [12, 1] },
+      { line: { code: 'nrz', cell: 100, gap: 5000 }, after: [16, 0xaa2d] }];
+    for (const { line, after } of lines) {
+      const url = at(`protocols/${device.id}/`);
+      await page.route(url, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.text()).replace(/(<script[^>]*id="frame-props"[^>]*>)([^<]*)/, (_, tag, text) => {
+          const props = JSON.parse(text);
+          const { label } = JSON.parse(props.record);
+          return tag + JSON.stringify({ ...props, record: JSON.stringify({ id: device.id, label, line, frame: { bits: 32, repeats: 3, after }, fields, checks }) });
+        });
+        await route.fulfill({ response: answer, body });
+      });
+      await page.goto('about:blank');
+      await page.goto(url);
+      await ready();
+      await page.locator('#frame').scrollIntoViewIfNeeded();
+      const out = (name) => page.$eval(`[data-fig-out="${name}"]`, (o) => o.textContent);
+      const drawn = (n) => page.waitForFunction((k) => Number(document.getElementById('frame').dataset.drawn || 0) > k, n, { timeout: 20000 });
+      await drawn(0);
+      const reading = await out('reading');
+      assert.match(reading, /: .+ · /, line.code);
+      assert.equal(await out('rows'), '3');
+      for (const [name, value, rows] of [['lost', 1, '2'], ['lost', 2, '1'], ['lost', 0, '3'], ['clock', 2, '3']]) {
+        const n = await L(() => Number(document.getElementById('frame').dataset.drawn));
+        await page.$eval(`#frame-frame [data-fig-control="${name}"]`, (c, v) => { c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
+        await drawn(n);
+        assert.deepEqual([await out('rows'), await out('reading')], [rows, reading], `${line.code}: ${name} ${value}`);
+      }
+      await page.unroute(url);
     }
   });
 

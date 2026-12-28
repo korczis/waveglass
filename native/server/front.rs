@@ -20,6 +20,7 @@ pub use crate::http::digest;
 
 use crate::drivers::{may_switch, powering, Drivers};
 use crate::profiles::{self, Own, Profiles};
+use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
@@ -116,6 +117,8 @@ pub struct Settings {
     pub drivers: Arc<Drivers>,
     /// What they can receive: the shipped profiles and one's own.
     pub profiles: Arc<Profiles>,
+    /// What they can read of a device: the shipped protocols and one's own.
+    pub protocols: Arc<Protocols>,
     /// Sites whose pages may read this server and tune it.
     pub origins: Vec<String>,
     /// The token a tuning needs; "" for none.
@@ -402,6 +405,7 @@ impl Front {
                 Ok((status, said)) => Ok(Answer::new(status, JSON, said)),
                 Err(_) => Ok(say(200, &self.set.profiles.read().0.shown())), // no radio runs: what the next one starts with
             },
+            ("GET", "/api/protocols") => self.set.protocols.shown().map(|all| say(200, &all)).map_err(|why| (500, why)),
             // a plan is only looked at: whoever may see the radio may ask what it would do
             ("POST", "/api/plan") => {
                 let sent = body(asked, TUNE_MAX)?;
@@ -989,6 +993,11 @@ impl Site {
             ways.push((addr.into(), Some(id.into())));
         }
         let servers = ways.into_iter().map(|(addr, only)| Server::bind(&addr).map(|s| (s, only)).map_err(|e| format!("{addr}: {e}"))).collect::<Result<_, _>>()?;
+        // first of all: a job of the file may name a protocol of one's own
+        let protocols = Arc::new(Protocols::new(root.clone(), state.join("protocols")));
+        let known = protocols.read()?;
+        known.left_out.iter().for_each(|why| crate::complain!("waveglass: a protocol is left out: {why}"));
+        jobs::decode::install(known.records);
         let radios = Registry::open(state.join("radios.json"));
         if let Err(why) = radios.radios() {
             crate::complain!("waveglass: {why}"); // it serves, and says so to who asks for a radio
@@ -999,8 +1008,8 @@ impl Site {
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
         let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
         profiles.read().1.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
-        let supervisor = supervised(Default::default(), root, program, drivers, profiles);
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let supervisor = supervised(Default::default(), root, program, drivers, profiles, protocols);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
     /// Each address it listens on, with the id of the one radio it is there, or the words "every radio".
@@ -1030,20 +1039,21 @@ pub fn find(program: PathBuf) -> Find {
 }
 
 /// The supervisor of radios that open what their drivers say.
-pub fn supervised(times: Times, root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>) -> Supervisor {
+pub fn supervised(times: Times, root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>, protocols: Arc<Protocols>) -> Supervisor {
     let of = drivers.clone();
-    Supervisor::with(times, move |r| of.hardware(&r.driver), worker(root, program, drivers, profiles))
+    Supervisor::with(times, move |r| of.hardware(&r.driver), worker(root, program, drivers, profiles, protocols))
 }
 
 /// A radio as a process: worker.rs, or another program that takes the same words. What the server was told
 /// for itself it is not told: it asks nobody for a token and announces itself to nobody.
-pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
+pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>, protocols: Arc<Protocols>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
     move |radio| {
         let record = drivers.record(&radio.driver)?;
+        jobs::decode::install(protocols.read()?.records); // the radio reads them as it starts
         let mut c = Command::new(&program);
         c.args(["worker", &radio.id, &Drivers::arguments(&record, radio)])
             .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string())
-            .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority());
+            .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority()).env(protocols::DIR_ENV, protocols.dir());
         for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
             c.env_remove(format!("WAVEGLASS_{own}"));
         }
