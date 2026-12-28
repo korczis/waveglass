@@ -59,8 +59,8 @@ test('at every setting a lab draws finite numbers and says nothing odd', () => {
       const own = settings(lab, s);
       const d = lab.run(own);
       const { series, tooltip } = lab.option(d, own, ui);
-      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M| kHz|°)?$/, id);
-      assert.ok(series.every((x) => x.data.length > 1 && x.data.every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
+      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M| Hz| kHz| MHz|°)?$/, id);
+      assert.ok(series.every((x) => x.data.length > 1 && x.data.map((one) => one.value ?? one).every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
       assert.doesNotMatch(Object.values(d.out).join(' '), /NaN|Infinity|undefined/, `${id} ${JSON.stringify(s)}`);
     }
   }
@@ -647,4 +647,92 @@ test('rhythm: a sender fills its column at its own period, half of it at half th
   assert.deepEqual(full, [6.44, 9.16], 'no other period does it'); assert.ok(at(6.44, 10, 80).share > 5 * at(6.44, 10, 80).chance, 'with one burst in five');
   const [state, tried] = [{ period: 6.44, length: 4, missed: 0 }, run('rhythm', { period: 6.44, length: 4, missed: 0 })];
   assert.equal(labs.rhythm.option(tried, state, ui).tooltip.formatter([{ data: [1.7, 0.25] }, { data: [3, 2] }]), '1.7 s · 0.3 min<br>3.0 s · 2.0 min', 'a dot says its place in the period and its minute');
+});
+/** What a lab writes on its axis pointer: each value a reader may hover over is given with its unit. */
+const hover = (id, value, s = {}) => labs[id].option(run(id, s), settings(labs[id], s), ui).tooltip.valueFormatter(value);
+test('sides: the two sums made sample by sample leave of a tone what the lab says, with 325 taps', () => {
+  const { num } = run('sides', { edge: 300, tone: 1000 });
+  assert.equal(num.taps, 325); near(num.late, 3.375, 1e-9, 'half the filter at 48 kS/s'); assert.ok(num.other < -66 && Math.abs(num.own) < 0.01);
+  for (const [tone, db] of [[300, -68], [250, -40], [200, -28], [100, -14]]) near(run('sides', { edge: 300, tone }).num.other, db, 1, `${tone} Hz`);
+  // the filter of the article, written out: a tone below the carrier, I minus the turned Q
+  const [beta, mid] = [0.1102 * (66 - 8.7), 162]; const h = (n) => (n % 2 ? (2 / (Math.PI * n)) * (kit.bessel(beta * Math.sqrt(1 - (n / mid) ** 2)) / kit.bessel(beta)) : 0);
+  for (const f of [100, 200, 900]) {
+    const w = (2 * Math.PI * f) / 48000; let [own, other] = [0, 0];
+    for (let n = 0; n < 480; n++) { let turned = 0; for (let k = -mid; k <= mid; k++) turned += h(k) * Math.sin(w * (n - k)); own += ((Math.cos(w * n) - turned) / 2) ** 2; other += ((Math.cos(w * n) + turned) / 2) ** 2; }
+    const at = run('sides', { edge: 300, tone: f }).num; const [low, high] = [own, other].map((p) => 10 * Math.log10(p / 240)).sort((a, b) => a - b);
+    near(at.other, low, 0.1, `other side, ${f} Hz`); near(at.own, high, 0.1, `own side, ${f} Hz`);
+  }
+  assert.equal(hover('sides', -12.4), '-12 dB');
+});
+test('held: the noise rises by 8.7 dB a second, and a voice fainter by so much waits so long', () => {
+  const at = (s) => run('held', { time: 0.5, pause: 1, noise: 30, faint: 15, ...s }).num;
+  const fall = (10 * Math.log10(Math.E)) / 0.5; near(fall, 8.7, 0.02, 'the article');
+  // what is remembered falls towards what is heard: p(t) = x + (1 - x) e^(-t/T)
+  const under = (x, t) => 10 * Math.log10(x / (x + (1 - x) * Math.exp(-t / 0.5)));
+  for (const [pause, db] of [[1, -21], [2, -13], [3, -5]]) { near(at({ pause }).hiss, under(0.001, pause), 0.2, `${pause} s`); near(at({ pause }).hiss, db, 0.5, 'the article'); }
+  near(at({ pause: 0, faint: 30 }).wait - at({ pause: 0, faint: 20 }).wait, 10 / fall, 0.05, 'ten decibels more take as long as they fall');
+  near(at({ pause: 5 }).hiss, 0, 0.3, 'the noise is held as a voice is');
+  near(at({ pause: 0, faint: 10 }).wait, 1.1, 0.05, 'ten fainter'); near(at({ pause: 0, faint: 20 }).wait, 2.3, 0.05, 'twenty'); assert.equal(at({ pause: 0, faint: 40, time: 3 }).wait, Infinity);
+  assert.equal(run('held', { pause: 0, faint: 40, time: 3 }).out.wait, '> 4 s'); assert.equal(hover('held', -6.2), '-6 dB');
+});
+test('watts: with the same peak single sideband stands about nine decibels higher, and silence costs it nothing', () => {
+  const at = (s) => run('watts', { carrier: 10, peak: 40, drive: 100, loss: 120, ...s }).num;
+  near(at({}).ssb - at({}).am, 10 * Math.log10(4 * (6000 / 2800)), 1e-9, 'a peak of four carriers');
+  near(at({}).am, 40 - 120 + 144 - 10 * Math.log10(6000), 1e-9, 'the equation'); near(at({ loss: 130 }).ssb, at({}).ssb - 10, 1e-9, 'the way');
+  near(at({ drive: 100 }).amUsed, 15, 1e-9, 'half a carrier more'); near(at({ drive: 10 }).ssbUsed, 0.4, 1e-9, 'a hundredth');
+  assert.equal(hover('watts', 3.14), '3.1 dB');
+});
+test('offset: every tone moves by the same number of hertz, so an octave is an octave only at the right dial', () => {
+  const at = (off, pitch = 120) => run('offset', { pitch, off }).num;
+  assert.equal(at(0).octave, 12); for (const [off, by] of [[20, 0.3], [50, 0.8], [100, 1.5], [200, 2.8]]) near(12 - at(off).octave, by, 0.3, `${off} Hz`);
+  assert.deepEqual([at(120).beside, at(-240).beside, at(60).beside, at(130).beside], [0, 0, 60, 10]);
+  assert.equal(at(-600, 100).lost, 4); // 300, 400, 500 and 600 Hz are at or under the carrier
+  assert.equal(run('offset', { pitch: 120, off: -500 }).out.octave, '—'); assert.equal(hover('offset', [420, 1]), '420 Hz');
+  const [, heard] = labs.offset.option(run('offset', { pitch: 100, off: -400 }), {}, ui).series; assert.deepEqual(heard.data.slice(0, 3).map((d) => d.itemStyle.opacity), [0.25, 0.25, 1]);
+});
+test('mirror: a tone sent below the carrier is heard at the difference from the dial, on the side the receiver takes', () => {
+  for (const side of ['usb', 'lsb']) for (const dial of [-3000, -1000, 0, 700]) {
+    const want = [500, 1500, 2500].map((f) => { const sent = -f; const at = side === 'usb' ? sent - dial : dial - sent; return at > 0 && at <= 2800 ? at : null; });
+    assert.deepEqual(run('mirror', { side, dial }).num.tones, want, `${side} at ${dial}`);
+  }
+  assert.deepEqual(run('mirror', { side: 'usb', dial: -3000 }).num.tones, [2500, 1500, 500], 'upside down'); assert.equal(hover('mirror', [500, 1]), '500 Hz');
+});
+test('skip: the wave drawn to the layer and back meets it at the angle the lab takes', () => {
+  const at = (top, mhz, km) => run('skip', { top, mhz, km }).num;
+  for (const km of [300, 1000, 3000]) { // the triangle of the middle of the earth, the sender and the turning point
+    const [turn, half] = [6671, km / 2 / 6371]; const [x, y] = [6371 * Math.sin(half), 6371 * Math.cos(half)]; const path = Math.hypot(x, turn - y);
+    near(at(6, '14.2', km).most, (6 * path) / (turn - y), 1e-6, `${km} km`);
+  }
+  assert.equal(at(6, '3.7', 500).skip, 0); assert.equal(at(10, '14.2', 650).skip, 650); assert.ok(at(8, '27.2', 500).skip === Infinity && at(8.5, '27.2', 500).skip < 3800);
+  assert.equal(run('skip', { top: 5, mhz: '27.2', km: 500 }).out.skip, '—'); assert.equal(hover('skip', 7.04), '7.0 MHz');
+});
+test('tenth: the power of the lines that pass is what the wave itself keeps behind the filter', () => {
+  const at = (s) => run('tenth', { swing: 2, scale: '2.5', width: 8, level: 0, ...s }).num;
+  near(at({}).loud, -1.94, 0.01, 'four fifths'); near(at({ scale: '5' }).loud, -7.96, 0.01, 'two fifths');
+  for (const [width, db] of [[10, -35], [8, -49], [6, -64]]) near(at({ width }).next, db, 1.5, `${width} kHz`);
+  near(at({ level: 40 }).next - at({}).next, 40, 1e-9, 'as strong as it is'); assert.ok(at({ width: 6 }).kept > 99 && at({ swing: 5 }).kept < 90);
+  const h = kit.lowpass(175, (4 + 1) / 80, 0.1102 * 61.3); const [N, mid] = [160, 87]; let [power, all] = [0, 0]; // two turns of the tone at 80 kS/s
+  const wave = Array.from({ length: N + 175 }, (_, i) => 5 * Math.sin((2 * Math.PI * i) / 80));
+  for (let n = 0; n < N; n++) { let [re, im] = [0, 0]; h.forEach((v, k) => { re += v * Math.cos(wave[n + k]); im += v * Math.sin(wave[n + k]); }); power += re * re + im * im; all += 1; }
+  assert.equal(h.length, 2 * mid + 1); near(at({ swing: 5, width: 8 }).kept, (100 * power) / all, 0.5, 'a swing of 5 kHz'); assert.equal(hover('tenth', -35.2), '-35 dB');
+});
+test('whip: a quarter of the wave has 40 ohms by its rule, and the reach goes with the fourth root', () => {
+  const at = (long, ground = 20) => run('whip', { long, ground }).num;
+  near(at(2.75).sent, 40, 0.6, 'the whole whip'); near(at(0.3).sent, 40 * (Math.PI * 0.3 * 27.2 / 299.792458) ** 2, 0.02, 'a short one');
+  near(at(2.75).part, 66, 2, 'two thirds'); assert.ok(at(0.3).part < 2); for (const m of [0.5, 1, 2]) { assert.ok(at(m, 5).part > at(m, 40).part); near(at(m).reach, 100 * (at(m).part / at(2.75).part) ** 0.25, 0.2, `${m} m`); }
+  assert.equal(hover('whip', 12.4), '12 %');
+});
+test('rounds: a sender that speaks at moments drawn is seen as often as the lab says', () => {
+  const at = (s) => run('rounds', { range: 40, rate: '2', look: 500, speaks: 1, every: 30, ...s }).num;
+  assert.deepEqual([at({}).pass, at({ range: 7 }).pass], [25.5, 5.5]); near(at({}).hour, 21, 1.5, 'one in five'); assert.ok(at({ speaks: 10, every: 5 }).hour > 99); assert.equal(at({ range: 1 }).hour, 100 * (1 - (1 - 1.5 / 1800) ** (7200 / 1.5)));
+  let seed = 11; const draw = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const [T, l, b, N] = [60, 0.5, 5, 2e5]; let seen = 0; for (let i = 0; i < N; i++) { const [one, two] = [draw() * T, draw() * T]; if ([one, two].some((from) => from < l || from + b > T)) seen++; } // the look is [0, l] of a time T
+  near(at({ speaks: b, every: 1 }).once, (100 * seen) / N, 0.6, 'drawn'); assert.equal(hover('rounds', 20.6), '21 %');
+});
+test('shelf: Little\'s law and the channel of Abramson, against messages drawn one by one', () => {
+  const at = (s) => run('shelf', { devices: 12, every: 60, long: 200, keep: '1000', age: 24, ...s }).num;
+  near(at({}).lost, 7, 0.4, 'the guide'); near(at({ devices: 1 }).back, 1000 / 60, 1e-9, 'one device'); assert.equal(at({ devices: 1, every: 600 }).back, 24); assert.equal(at({ devices: 1, every: 600 }).held, 144);
+  let seed = 5; const draw = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const [n, T, N] = [60, 60, 4e3]; let lost = 0; for (let i = 0; i < N; i++) { const mine = draw() * T; for (let k = 1; k < n; k++) { const d = Math.abs(mine - draw() * T); if (Math.min(d, T - d) < 0.2) { lost++; break; } } }
+  near(at({ devices: n }).lost, (100 * lost) / N, 2.5, 'drawn'); assert.equal(hover('shelf', 12.6), '13');
 });

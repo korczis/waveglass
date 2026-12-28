@@ -1,6 +1,6 @@
 {
-  "docs/guides": ["docs/guides/jobs.md"],
+  "docs/guides": [],
   "docs/stages": [],
-  "docs/modes": ["docs/modes/analog-fm-citizens-band.md"],
+  "docs/modes": [],
   "docs/protocols": []
 }
