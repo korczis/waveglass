@@ -13,6 +13,7 @@ import '../src/gear/params.js';
 import '../src/bands.js';
 import '../src/setup-model.js';
 import '../src/even-row.js';
+import '../src/job-model.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
@@ -86,4 +87,8 @@ await check('an answer other than the proven one is named', async () => {
   page.evenRow = globalThis.WaveglassEvenRow;
   assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
   assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
+  // a receiver the job names is not the saved one's: 8000 is what the radio is saved with
+  page.jobs = globalThis.WaveglassJobModel;
+  assert.equal(await differs(['["setting",true,null,8000,12000,12000]', '["setting",true,6000,8000,12000,6000]', '["setting",false,null,8000,12000,8000]', '["setting",false,null,null,12000,12000]'], page), '');
+  assert.match(await differs(['["setting",true,null,8000,12000,8000]'], page), /the page says 12000/);
 });

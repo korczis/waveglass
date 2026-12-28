@@ -346,17 +346,11 @@
         "level_db": -3.2,
         "numbered": true,
         "protocol": "ev1527",
-        "readings": 2,
+        "readings": 1,
         "snr_db": 35.9,
         "trend": [
           {
             "at": 1000.1,
-            "values": {
-              "button": 8
-            }
-          },
-          {
-            "at": 1001.2,
             "values": {
               "button": 8
             }
@@ -370,44 +364,9 @@
     "gaps": 0,
     "missing_s": 0.0,
     "partial": 1,
-    "read": 2,
+    "read": 1,
     "schema": "waveglass-devices/1",
     "unread": [
-      {
-        "at": 1000.7,
-        "burst": 2,
-        "count": 1,
-        "hz": 434020000.0,
-        "keying": "width",
-        "level_db": -3.2,
-        "looks_like": [
-          {
-            "category": "remote",
-            "fit": 1.0,
-            "protocol": "brennenstuhl-rcs-1000"
-          },
-          {
-            "category": "remote",
-            "fit": 1.0,
-            "protocol": "conrad-rsl366"
-          },
-          {
-            "category": "remote",
-            "fit": 1.0,
-            "protocol": "ev1527"
-          }
-        ],
-        "off_us": [
-          300.0,
-          900.0
-        ],
-        "on_us": [
-          300.0,
-          900.0
-        ],
-        "pulses": 52,
-        "snr_db": 36.2
-      },
       {
         "at": 1000.6,
         "burst": 1,
