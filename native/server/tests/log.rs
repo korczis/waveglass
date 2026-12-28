@@ -5,6 +5,7 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::json;
 use waveglass::front::digest;
@@ -15,6 +16,14 @@ use http::{ask, until};
 
 const SECRET: &str = "a-secret-of-a-radio-0123456789abcdef";
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+/// Held while a test tries a port or starts a program, so that never two do. macOS has no call that makes a socket or a
+/// pipe which is closed to children from the start: a program that another test starts in that moment inherits it. The
+/// port that was only tried is then in use for as long as that program runs, and a pipe's other end stays open.
+fn alone() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct Running(Child, &'static str);
 impl Running {
@@ -58,10 +67,12 @@ fn program(args: &[&str], env: &[(&str, &str)]) -> Command {
     c
 }
 fn start(what: &'static str, env: &[(&str, &str)]) -> Running {
+    let _alone = alone();
     Running(program(&[what], env).spawn().unwrap(), what)
 }
 /// The first of `ports` nobody holds. One in use is passed over; any other refusal is an error.
 fn free(ports: impl IntoIterator<Item = u16>) -> u16 {
+    let _alone = alone();
     ports.into_iter().find(|&port| match TcpListener::bind(("127.0.0.1", port)) {
         Ok(_) => true,
         Err(e) if e.kind() == ErrorKind::AddrInUse => false,
@@ -138,8 +149,11 @@ fn a_radio_behind_nat_is_reached_through_programs_nobody_reads() {
 
 #[test]
 fn an_answer_nobody_takes_is_an_error_and_no_panic() {
-    let (reader, writer) = pipe().unwrap();
-    let mut asked = program(&["driver", "list"], &[]).stderr(writer).spawn().unwrap();
+    let (mut asked, reader) = {
+        let _alone = alone();
+        let (reader, writer) = pipe().unwrap();
+        (program(&["driver", "list"], &[]).stderr(writer).spawn().unwrap(), reader)
+    };
     let said = std::io::read_to_string(reader).unwrap();
     assert_eq!(asked.wait().unwrap().code(), Some(1));
     assert!(said.starts_with("waveglass driver: the answer reached nobody: "), "{said}");
