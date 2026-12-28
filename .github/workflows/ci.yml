@@ -225,6 +225,7 @@ jobs:
       - name: Every module is covered whole, measured and proven in Lean 4 (rule project.proven-and-measured)
         run: |
           NODE_V8_COVERAGE=$NODECOV node test/proven.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/supply.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/proven.mjs
           NODE_V8_COVERAGE=$NODECOV node test/blocks.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/request.test.mjs

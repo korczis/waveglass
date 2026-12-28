@@ -4553,16 +4553,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (simulated) await step('an even row of bare lines looks like interference, in the list, the channels, the log and on the dial, and a transmitter beside it does not', async () => {
     const back = page.url();
-    const SPACING = 0.140625; // 72 bins of the display at 2 MS/s
-    // the same supply in two bands of channels, one of devices and one of stations
-    const row = [144.6068359, 445.6068359, 433.6068359, 97.6068359, 942.1068359].flatMap((from) => Array.from({ length: 8 }, (_, k) => ({ name: `Line ${k}`, kind: 'nfm', mhz: Math.round((from + k * SPACING) * 1e6) / 1e6, dbfs: -52, tone_hz: 0 })));
-    const real = { name: 'A carrier', kind: 'nfm', mhz: 145.7, dbfs: -45, tone_hz: 700 };
+    // the same supply in two bands of channels, one of devices and one of stations; test/supply.test.mjs judges it without a browser
+    const { stations } = require('./supply.cjs');
     const app = (u) => u.searchParams.has('lines');
     // the simulated air of the page, with a switching supply in it
     await page.route(app, async (route) => {
       if (route.request().resourceType() !== 'document') return route.fallback();
       const res = await route.fetch();
-      const html = (await res.text()).replace(/(<script id="stations"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, json, z) => a + JSON.stringify({ ...JSON.parse(json), stations: [...row, real] }) + z);
+      const html = (await res.text()).replace(/(<script id="stations"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, json, z) => a + JSON.stringify({ ...JSON.parse(json), stations }) + z);
       return route.fulfill({ response: res, body: html });
     });
     const open = async (q, at = 'f=145.100&m=nfm', app = URL) => {
@@ -4720,6 +4718,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
         assert.deepEqual(await inSight(), { inside: true, cut: false, onTop: true, apart: true, sideways: false }, `beside a card, ${width}`);
       }
       await other.waitFor({ state: 'hidden', timeout: 15000 });
+    } catch (e) {
+      // a wait that ran out says only that nothing matched: say what stood there, and how long the page had looked
+      const there = await page.evaluate(() => ({ note: document.getElementById('signals-lines').textContent, looks: window.__sdr.looks, link: location.search })).catch((x) => ({ gone: x.message.split('\n')[0] }));
+      e.message = `#signals-lines ${JSON.stringify(there)}: ${e.message}`;
+      throw e;
     } finally {
       await page.unroute(app);
       await page.goto(back);

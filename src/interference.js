@@ -18,6 +18,8 @@
 //                         transmission's (src/activity.js). A station louder than the line beside it is so still heard
 //   lines.split(things)   { air, lines }: those that may be somebody, and those that look like interference. Every
 //                         list, count, seek and scan asks here, leaves the second out and says how many they are
+//   lines.count()         how many lines look like interference: of stations 200 kHz wide a list folds several into one
+//   lines.looks()         how many looks it had at this tuning; a slow computer gives fewer in a second
 //   lines.judged()        whether it has looked long enough to say anything
 //   WaveglassInterference.why(row)   the evidence in English, as the server says it to a program
 //
@@ -82,7 +84,8 @@
     }
     const bare = ({ at }) => { const n = noteAt(at); return !!n && !n.coarse; };
     const split = (things) => ({ air: things.filter((x) => !bare(x)), lines: things.filter(bare) });
-    return { read, rows, judged, bare, split, at: noteAt };
+    const count = () => found.reduce((n, r) => n + (r.coarse ? 0 : r.at.length), 0);
+    return { read, rows, count, looks: () => looks, judged, bare, split, at: noteAt };
   }
   function why({ spacing, coarse, at, bin }) {
     const khz = (hz) => (Math.round(hz / 100) / 10).toFixed(1);

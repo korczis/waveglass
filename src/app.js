@@ -42,7 +42,7 @@
   const state = {
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
     view: null, zoom: [0, 100], wfRows: 0, yMin: -100, yMax: -20, scale: null, texted: 0, maximized: false, demo: false, player: null, audio: null,
-    fps: 0, signals: [], dial: 0, hand: false, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
+    fps: 0, signals: [], dial: 0, hand: false, looks: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
     aimed: {}, rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
   };
   window.__sdr = state; // read by the end-to-end test
@@ -1772,6 +1772,7 @@
     const { step, occupied } = profile().presentation;
     state.signals = air.signals(frame, { step: state.step, from: gridFrom(), occupied });
     lines.read(frame, { bands: RASTERS, step, occupied, named: (hz) => !!(air.at(hz) || {}).name });
+    state.looks = lines.looks();
     if (state.words) paintLines();
     settleView(frame);
     render(frame, false);
@@ -1887,10 +1888,9 @@
   const signalList = window.WaveglassSignals({ list: $('signals-list'), tally: (all) => tallyOf($('signals-count'), all), genre, name: (hz) => nameAt(hz), line: (s) => { const n = lineAt(s); return n && { words: lineWords(n), why: lineWhy(n) }; },
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
   function stepSignal(dir) {
-    const { air: on, lines: bare } = lines.split(state.signals);
-    const list = on.map((s) => s.hz);
+    const list = lines.split(state.signals).air.map((s) => s.hz);
     if (!list.length) {
-      if (bare.length) brief(say('Nothing else to go to: {1} lines here look like interference', bare.length));
+      if (lines.count()) brief(say('Nothing else to go to: {1} lines here look like interference', lines.count()));
       return;
     }
     const next = dir > 0 ? list.find((hz) => hz > state.dial) : [...list].reverse().find((hz) => hz < state.dial);

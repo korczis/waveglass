@@ -56,6 +56,15 @@ check('the owner\'s eight lines are one row 96 kHz apart, each within the tolera
   const signals = [...OWNERS, 152e6].map((at) => ({ at }));
   assert.deepEqual(lines.split(signals), { air: [{ at: 152e6 }], lines: signals.slice(0, 8) }, 'one counts, eight are named apart');
 });
+check('it says how many lines it found and in how many looks; what it cannot tell is not among them', () => {
+  const nobody = watch(() => row(150.1e6, 96e3, 8), { looks: READINGS - 1 });
+  assert.deepEqual([nobody.count(), nobody.looks()], [0, READINGS - 1]);
+  // of stations 200 kHz wide the list has one signal for several lines, and the count is of the lines
+  const lines = watch(() => row(97.6068359e6, 140625, 8), { freq: 98.1e6, rate: 2e6, view: WFM });
+  assert.deepEqual([lines.count(), lines.looks()], [8, 80]);
+  const coarse = watch(() => row(144.6068359e6, 140625, 8), { freq: 145.1e6, rate: 4e6, view: { ...NFM, occupied: 12500 } });
+  assert.deepEqual([coarse.rows()[0].coarse, coarse.count()], [true, 0]);
+});
 check('nothing is said before the lines have stood, and a retune starts over', () => {
   const lines = watch(() => row(150.1e6, 96e3, 8), { looks: READINGS - 1 });
   assert.deepEqual(lines.rows(), []);
