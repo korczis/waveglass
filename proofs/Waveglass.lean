@@ -1,3 +1,4 @@
+import Waveglass.Activity
 import Waveglass.Aside
 import Waveglass.Evidence
 import Waveglass.Plan
@@ -66,6 +67,7 @@ import Waveglass.Steady
 import Waveglass.Supervisor
 import Waveglass.Tuning
 import Waveglass.Turn
+import Waveglass.Typed
 import Waveglass.Watch
 import Waveglass.Ways
 import Waveglass.Web

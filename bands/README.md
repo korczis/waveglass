@@ -24,7 +24,7 @@ Everything left out follows a convention:
 | `step` | the tuning step, Hz | the mode's: 100 kHz, 12.5 kHz, 25 kHz |
 | `rate` | the span to open, Hz | 8 MHz |
 | `width` | how wide one signal is, Hz | what the profile says a signal occupies: 220 kHz, 12.5 kHz, 10 kHz |
-| `plan` | the band's channels, `[#{ name, mhz, about? }]` | none: what is heard makes its own |
+| `plan` | the band's channels, `[#{ name, mhz, about?, width? }]`, `width` in Hz where one differs from the band's | none: what is heard makes its own |
 | `parts` | named parts of the band, drawn over the spectrum | none |
 | `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log`; `found` joins them everywhere |
 | `audible` | whether there is anything to hear | `true`; `false` puts the band's pulse in place of the listening controls |
