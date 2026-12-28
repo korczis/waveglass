@@ -13,6 +13,8 @@ const { window } = new JSDOM('<html lang="en"><main></main></html>');
 Object.assign(globalThis, { window, document: window.document });
 window.WaveglassCarrier = globalThis.WaveglassCarrier;
 await import('../src/panels/kit.js');
+await import('../src/device-panel.js');
+await import('../src/recording.js');
 await import('../src/panels/devices.js');
 
 const json = (file) => JSON.parse(readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8'));
@@ -23,17 +25,19 @@ const says = (id) => protocols.find((p) => p.id === id).fields.map((f) => f.name
 const NOW = 1e12;
 const one = (more) => ({ device: 1, protocol: 'nexus-th', values: { temperature: 21.5, humidity: 40, battery_ok: true, channel: 2 }, hz: 433.92e6, level_db: -40.4, snr_db: 18.6, last: NOW / 1000 - 12, readings: 3, ...more });
 
-function panel() {
+function panel(recorded = async () => ({})) {
   const root = document.createElement('div');
   document.body.replaceChildren(root);
   const heard = [];
   let mended = 0;
   const record = protocols.find((r) => r.id === 'mode-s');
   const aircraft = { sent: (band) => band.id === 'ads-b', why: (frame) => globalThis.WaveglassAircraft.why(frame, record, { rates: [2.4e6], freq: [24e6, 1766e6] }), mend: () => { mended += 1; } };
-  const p = window.WaveglassPanels.devices.make({ root, say, word: (w) => w, listen: (hz) => heard.push(hz), kinds, protocol: (id) => ({ title: `the ${id}`, href: `https://example.org/${id}`, says: says(id) }), aircraft });
+  const p = window.WaveglassPanels.devices.make({ root, say, word: (w) => w, heard: (t) => t, listen: (hz) => heard.push(hz), kinds, recorded,
+    protocol: (id) => (id === 'mine' ? { title: 'my own', says: ['temperature'], panel: [], range: () => [0, 1] }
+      : { title: `the ${id}`, href: `https://example.org/${id}`, says: says(id), panel: [], range: () => [0, 1] }), aircraft });
   const paint = (devices, more = {}, band = { id: '' }) => p.paint({ now: NOW, band, frame: { devices, ...more } });
-  const [list, empty, sum] = root.children;
-  return { heard, paint, list, empty, sum, mended: () => mended, said: (el, kind) => el.querySelector(`dd[data-kind="${kind}"]`).textContent };
+  const [list, empty, open, missed, sum] = root.children;
+  return { heard, open, missed, paint, list, empty, sum, mended: () => mended, said: (el, kind) => el.querySelector(`dd[data-kind="${kind}"]`).textContent };
 }
 const report = (devices, more = {}) => ({ bursts: 9, read: 4, devices, ...more });
 
@@ -104,4 +108,38 @@ test('in a band of aircraft the list gives their reason, and a button where a tu
   assert.equal(empty.dataset.why, 'quiet');
   paint(report([one({ protocol: 'mode-s', values: {} })]), { freq: 1090e6, rate: 2.4e6 }, adsb);
   assert.ok(empty.classList.contains('hidden'), 'one is heard: the list speaks');
+});
+
+test('what nobody read is told by its shape and a guess, apart from the devices, and what fits two is named as open', () => {
+  const { paint, list, open, missed, sum, heard } = panel();
+  const burst = (more) => ({ burst: 1, at: NOW / 1000 - 3, hz: 433.9e6, snr_db: 12.4, count: 2, pulses: 36, on_us: [500], off_us: [1000, 2000], keying: 'distance', looks_like: [{ protocol: 'nexus-th' }, { protocol: 'mine' }], ...more });
+  paint(report([], { ambiguous: 1, lost: 4, unsure: [{ at: 1, hz: 433.92e6, protocols: ['nexus-th', 'rubicson'] }],
+    unread: [burst(), burst({ burst: 2, on_us: [], keying: null, looks_like: [] })] }));
+  assert.equal(list.children.length, 0, 'a guess is no device');
+  assert.match(open.textContent, /the nexus-th \/ the rubicson\. All of them match/);
+  const [guessed, unlike] = missed.querySelectorAll('[role="listitem"]');
+  assert.match(guessed.textContent, /36 pulses of 500 µs, gaps of 1000, 2000 µs · a bit is told by the gap/);
+  assert.match(guessed.textContent, /A guess, looks like: the nexus-th, my own/);
+  assert.deepEqual([...guessed.querySelectorAll('a')].map((a) => a.href), ['https://example.org/nexus-th'], "one's own has no page");
+  assert.match(unlike.textContent, /pulses of – µs.*It looks like no protocol known here/);
+  guessed.querySelector('button').click();
+  assert.deepEqual(heard, [433.9e6]);
+  assert.match(sum.textContent, /open: 1.*blocks lost: 4/);
+  paint(report([])); // an older server says nothing of them
+  assert.deepEqual([missed.classList.contains('hidden'), open.children.length], [true, 0]);
+  // a protocol of one's own has no page to lead to
+  paint(report([one({ protocol: 'mine', integrity: 'passed' })]));
+  assert.equal(list.querySelector('a').hasAttribute('href'), false);
+  assert.match(list.textContent, /check holds/);
+});
+
+test('a recording from a file is read under the list, with its values named as the devices are', async () => {
+  const { missed } = panel(async () => ({ status: 'valid', layers: ['iq'], report: { unsure: [], devices: [{ protocol: 'mine', values: { humidity: 40, temperature: 21.5, blip: 3 } }] } }));
+  const file = missed.parentElement.querySelector('[name="file"]');
+  Object.defineProperty(file, 'files', { value: [{ size: 3, name: 'x.cu8', arrayBuffer: async () => new ArrayBuffer(3) }] });
+  file.dispatchEvent(new window.Event('change', { bubbles: true }));
+  for (let i = 0; i < 4; i += 1) await new Promise((ok) => { setImmediate(ok); });
+  const reading = missed.parentElement.querySelector('[data-reading]');
+  assert.equal(reading.querySelector('a').hasAttribute('href'), false, "one's own protocol has no page");
+  assert.deepEqual([...reading.querySelectorAll('dt')].map((e) => e.textContent), [kinds.temperature.label, kinds.humidity.label, 'blip']);
 });

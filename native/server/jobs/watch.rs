@@ -2,7 +2,7 @@
 //! but the newest look.
 use serde_json::{json, Value};
 
-use super::{band, Frame, Keep, Kind, Peak};
+use super::{as_said, band, Frame, Keep, Kind, Peak};
 
 /// How many values a row has at most: enough for a card, and one poll draws every card.
 pub const ROW: usize = 64;
@@ -10,10 +10,9 @@ pub const ROW: usize = 64;
 /// The kind `watch`.
 pub static KIND: Kind = Kind {
     id: "watch",
-    about: "stands on a band: when it last received, the noise floor, the strongest signal and a coarse row of the band",
-    tuning: &["freq", "rate", "fft", "gains", "switches"],
-    fields: &[],
+    station: false,
     check: band,
+    tunes: as_said,
     keeper: |_| Box::new(Newest(None)),
 };
 
@@ -48,7 +47,10 @@ impl Keep for Newest {
     }
 }
 
+/// The ends of a frame's band, in Hz.
+pub fn edges(f: &Frame) -> [i64; 2] {
+    [-0.5, 0.5].map(|half| (f.freq + half * f.rate).round() as i64)
+}
 fn result(f: &Frame) -> Value {
-    let edge = |half: f64| (f.freq + half * f.rate).round() as i64;
-    json!({ "hz": [edge(-0.5), edge(0.5)], "row": row(&f.db, ROW), "at": f.t, "floor_dbfs": f.floor, "strongest": strongest(&f.peaks).map(|p| json!({ "hz": p.hz.round() as i64, "dbfs": p.db })) })
+    json!({ "hz": edges(f), "row": row(&f.db, ROW), "at": f.t, "floor_dbfs": f.floor, "strongest": strongest(&f.peaks).map(|p| json!({ "hz": p.hz.round() as i64, "dbfs": p.db })) })
 }

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as path } from 'node:path';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
 import { join, judge } from '../scripts/ui-tested.mjs';
 
 const whole = (control) => ({ page: { home: true }, address: { 'home q': true }, control });
@@ -28,6 +29,16 @@ test('a reason that is empty, stale or for nothing is refused', () => {
   assert.match(of(false, { 'control home button #go': ' ' }), /untried without a reason/);
   assert.match(of(true, { 'control home button #go': 'was hard' }), /is tried now/);
   assert.match(of(true, { 'control home button #gone': 'was hard' }), /no page has it/);
+});
+test('a field of a form is one control, whichever radio it is for and wherever the form stands', () => {
+  const { window } = new JSDOM(`<div data-radio="loft"><input id="job-loft-tuning-freq" type="text"><details id="job-loft-advanced"><summary>More</summary></details></div>
+    <div data-radio="attic-2"><input id="job-attic-2-tuning-freq" type="text"><details id="job-attic-2-advanced"><summary>More</summary></details></div>
+    <div data-of="here"><input id="job-here-tuning-freq" type="text"><details id="job-here-advanced"><summary>More</summary></details></div>
+    <input id="job-loft-tuning-freq-of-no-row" type="text">`, { url: 'http://localhost/', runScripts: 'outside-only' });
+  const rules = { rows: /rows: (\[.*\])/.exec(readFileSync('ui/tested.rhai', 'utf8'))[1], kinds: [{ kind: 'button', selector: 'summary', proof: [] }, { kind: 'field', selector: 'input', proof: [] }] };
+  window.eval(`(${readFileSync('test/ui-probe.js', 'utf8').replace(/^(\/\/.*\n)+/, '')})(${JSON.stringify({ ...rules, rows: JSON.parse(rules.rows), each: [], lists: [], build: '' })})`);
+  assert.deepEqual([...new Set(window.__uiControls().map((c) => c.key))],
+    ['other field #job-*-tuning-freq', 'other button #job-*-advanced summary', 'other field #job-loft-tuning-freq-of-no-row']);
 });
 test('readings that saw nothing are not whole', () => {
   assert.equal(judge(join([]), {}).findings.length, 3);

@@ -154,6 +154,8 @@ fn a_wide_signal_lifts_the_floor_where_it_is_and_nowhere_else() {
             assert!(l.peaks.iter().all(|p| p.bin == THERE || (edge - 128..edge + 8).contains(&p.bin) || p.bin.abs_diff(THERE) <= 1), "{:?}", l.peaks);
         }
         assert_eq!(l.floor_at(BINS), l.floor_at(BINS - 1), "past the last one");
+        assert_eq!(l.under().len(), l.db.len(), "a floor under every level");
+        assert_eq!(l.under()[THERE], l.floor_at(THERE));
     }
 }
 #[test]

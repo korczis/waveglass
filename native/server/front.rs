@@ -20,6 +20,7 @@ pub use crate::http::digest;
 
 use crate::drivers::{may_switch, powering, Drivers};
 use crate::profiles::{self, Own, Profiles};
+use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
@@ -55,9 +56,10 @@ const QUIET: Duration = Duration::from_secs(5);
 const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
-const DOCUMENTS: [(&str, &str); 7] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+const DOCUMENTS: [(&str, &str); 8] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
     ("/api/algoglyph-modulations", "modulations.json"),
-    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json")];
+    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json"),
+    ("/api/jobs", "jobs.json")];
 
 /// What a radio streams.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -116,6 +118,8 @@ pub struct Settings {
     pub drivers: Arc<Drivers>,
     /// What they can receive: the shipped profiles and one's own.
     pub profiles: Arc<Profiles>,
+    /// What they can read of a device: the shipped protocols and one's own.
+    pub protocols: Arc<Protocols>,
     /// Sites whose pages may read this server and tune it.
     pub origins: Vec<String>,
     /// The token a tuning needs; "" for none.
@@ -150,6 +154,12 @@ pub struct Front {
     agent: ureq::Agent,
 }
 
+/// Whether who reads at this address uses the radio: with `holds=0` they take only what it receives anyway, and no job
+/// waits for them.
+fn holds(whole: &str) -> bool {
+    query(whole, "holds") != "0"
+}
+
 /// The streams of every radio, and what a job needs to run on one.
 struct Streams {
     supervisor: Arc<Supervisor>,
@@ -172,8 +182,11 @@ impl Streams {
     }
     /// The readers of these streams of a radio.
     fn readers(&self, id: &str, kinds: &[Kind]) -> usize {
+        self.count(id, kinds, Hub::readers)
+    }
+    fn count(&self, id: &str, kinds: &[Kind], of: fn(&Hub) -> usize) -> usize {
         let hubs = lock(&self.hubs);
-        kinds.iter().filter_map(|kind| hubs.get(&(id.to_owned(), *kind))).map(Hub::readers).sum()
+        kinds.iter().filter_map(|kind| hubs.get(&(id.to_owned(), *kind))).map(of).sum()
     }
 }
 impl Reach for Streams {
@@ -184,7 +197,7 @@ impl Reach for Streams {
         self.drivers.record(&radio.driver).map_err(|why| unreadable(radio, &why))
     }
     fn readers(&self, id: &str) -> usize {
-        self.readers(id, &Kind::ALL)
+        self.count(id, &Kind::ALL, Hub::holders)
     }
     fn listeners(&self, id: &str) -> usize {
         self.readers(id, &[Kind::Audio, Kind::Iq])
@@ -215,7 +228,7 @@ impl Streams {
 /// What the answer of a radio's process to the tuning of its job means: its status and what it said, if anything.
 pub fn began(said: Option<(u16, Value)>) -> Tuned {
     match said {
-        Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0)),
+        Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0), now),
         Some((409, _)) => Tuned::Since,
         Some((400, no)) => Tuned::Refused(no["error"].as_str().unwrap_or("its radio refuses the tuning").to_owned()),
         // another version of the program, replaced while the server ran: never tuned without the reset instead
@@ -291,7 +304,7 @@ pub(crate) fn body(asked: &mut Asked, most: usize) -> Result<Vec<u8>, No> {
 fn refused(why: Refused) -> No {
     let status = match why {
         Refused::Stale(_) => 409,
-        Refused::Invalid(_) => 400,
+        Refused::Invalid(_) | Refused::Field(..) => 400,
         Refused::Unknown(_) => 404,
         Refused::Storage(_) => 500,
     };
@@ -402,6 +415,7 @@ impl Front {
                 Ok((status, said)) => Ok(Answer::new(status, JSON, said)),
                 Err(_) => Ok(say(200, &self.set.profiles.read().0.shown())), // no radio runs: what the next one starts with
             },
+            ("GET", "/api/protocols") => self.set.protocols.shown().map(|all| say(200, &all)).map_err(|why| (500, why)),
             // a plan is only looked at: whoever may see the radio may ask what it would do
             ("POST", "/api/plan") => {
                 let sent = body(asked, TUNE_MAX)?;
@@ -410,15 +424,15 @@ impl Front {
             }
             ("GET", "/api/params" | "/api/plan" | "/api/spectrum" | "/readyz") => {
                 let radio = self.radio(&bridge, only)?;
-                if path == "/api/spectrum" {
+                if path == "/api/spectrum" && holds(&whole) {
                     self.jobs.read(&radio.id);
                 }
                 let (status, said) = self.ask(&radio, path, None)?;
                 Ok(Answer::new(status, JSON, said))
             }
-            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
-            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
-            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
+            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, holds(&whole)),
+            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio, true),
+            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq, true),
             ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
             ("GET", _) => document(&self.set.root, &whole).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
@@ -553,7 +567,7 @@ impl Front {
             }
             b
         }).collect();
-        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp"], "bridges": all })))
+        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp"], "now": runner::unix(), "bridges": all })))
     }
 
     /// The radio's own status with this server's readers: the radio sees one of each kind.
@@ -569,6 +583,7 @@ impl Front {
             if let Some(job) = self.jobs.shown(radio) {
                 said["job"] = job;
             }
+            said["now"] = json!(runner::unix());
             said["tune_needs_token"] = json!(!self.set.token.is_empty());
         } // untested: a radio that runs refuses its status to nobody
         Ok(say(status, &said))
@@ -624,8 +639,11 @@ impl Front {
     /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
     fn may(&self, radio: &Radio) -> Result<(), Refused> {
         let Some(job) = &radio.job else { return Ok(()) };
-        let holds = self.streams.record(radio).and_then(|record| jobs::guard(job, &record));
-        holds.map_err(|why| Refused::Invalid(format!("radio {}: {why}", radio.id)))
+        let holds = self.streams.record(radio).map_err(jobs::Wrong::from).and_then(|record| {
+            jobs::guard(job, &record)?;
+            jobs::fits(job, &radio.start, &record, &self.set.profiles.read().0)
+        });
+        holds.map_err(|jobs::Wrong { field, why }| Refused::Field(field, format!("radio {}: {why}", radio.id)))
     }
 
     /// Whether this server has a driver for a radio that is new or is given another one: `was` is the one it had. One
@@ -654,8 +672,8 @@ impl Front {
 
     // ---- streams ----------------------------------------------------------------------------------
 
-    fn stream(&self, radio: &Result<Radio, No>, kind: Kind) -> Result<Answer, No> {
-        match radio.clone().and_then(|r| self.join(&r, kind)) {
+    fn stream(&self, radio: &Result<Radio, No>, kind: Kind, holds: bool) -> Result<Answer, No> {
+        match radio.clone().and_then(|r| self.join(&r, kind, holds)) {
             Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, QUIET, out)).with("X-Accel-Buffering", "no")),
             // an EventSource gives up on any other answer than a stream: told in one, it asks again
             Err((_, why)) if kind.tells() => Ok(Answer::new(200, kind.media(), said(&why))),
@@ -674,7 +692,7 @@ impl Front {
             let kind = Kind::ALL.into_iter().find(|k| k.name() == stream).ok_or_else(|| format!("no stream {stream:?}: frames, smooth, audio or iq"))?;
             let front = me.upgrade().ok_or("the server ends")?;
             let radio = front.radio(bridge, only.as_deref()).map_err(|(_, why)| why)?;
-            let reader = front.join(&radio, kind).map_err(|(_, why)| why)?;
+            let reader = front.join(&radio, kind, true).map_err(|(_, why)| why)?;
             Ok(Opened { reader, bridge: radio.id, rate: kind.rate() })
         };
         let answer = Answer::talk("websocket", move |stream, rest| speak(stream, rest, &open, QUIET)).with("Sec-WebSocket-Accept", &accept(key));
@@ -701,10 +719,12 @@ impl Front {
         Ok(mcp::handle(&api, &msg).map_or_else(|| Answer::empty(202), |said| say(200, &said)))
     }
 
-    /// A reader of a radio's stream.
-    fn join(&self, radio: &Radio, kind: Kind) -> Result<Reader, No> {
+    /// A reader of a radio's stream, who uses the radio or takes only what it receives anyway.
+    fn join(&self, radio: &Radio, kind: Kind, holds: bool) -> Result<Reader, No> {
         self.way(radio)?;
-        self.streams.hub(&radio.id, kind).join().ok_or_else(|| (503, format!("{} has as many readers as it takes", radio.name)))
+        let hub = self.streams.hub(&radio.id, kind);
+        let reader = if holds { hub.join() } else { hub.join_passing() };
+        reader.ok_or_else(|| (503, format!("{} has as many readers as it takes", radio.name)))
     }
 
     // ---- management -------------------------------------------------------------------------------
@@ -795,7 +815,12 @@ impl Front {
                 self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) })
             }
             _ => return Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into())),
-        }.map_err(refused)?;
+        };
+        let now = match now {
+            // which field of a job is wrong, for a form to say it there
+            Err(Refused::Field(field, why)) => return Ok(say(400, &json!({ "error": why, "field": field }))),
+            other => other.map_err(refused)?,
+        };
         self.supervisor.apply(&now.radios);
         self.jobs.apply(&now.radios, started.then_some(id.as_str()));
         lock(&self.abouts).clear();
@@ -989,6 +1014,11 @@ impl Site {
             ways.push((addr.into(), Some(id.into())));
         }
         let servers = ways.into_iter().map(|(addr, only)| Server::bind(&addr).map(|s| (s, only)).map_err(|e| format!("{addr}: {e}"))).collect::<Result<_, _>>()?;
+        // first of all: a job of the file may name a protocol of one's own
+        let protocols = Arc::new(Protocols::new(root.clone(), state.join("protocols")));
+        let known = protocols.read()?;
+        known.left_out.iter().for_each(|why| crate::complain!("waveglass: a protocol is left out: {why}"));
+        jobs::decode::install(known.records);
         let radios = Registry::open(state.join("radios.json"));
         if let Err(why) = radios.radios() {
             crate::complain!("waveglass: {why}"); // it serves, and says so to who asks for a radio
@@ -999,8 +1029,8 @@ impl Site {
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
         let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
         profiles.read().1.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
-        let supervisor = supervised(Default::default(), root, program, drivers, profiles);
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let supervisor = supervised(Default::default(), root, program, drivers, profiles, protocols);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
     /// Each address it listens on, with the id of the one radio it is there, or the words "every radio".
@@ -1030,20 +1060,21 @@ pub fn find(program: PathBuf) -> Find {
 }
 
 /// The supervisor of radios that open what their drivers say.
-pub fn supervised(times: Times, root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>) -> Supervisor {
+pub fn supervised(times: Times, root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>, protocols: Arc<Protocols>) -> Supervisor {
     let of = drivers.clone();
-    Supervisor::with(times, move |r| of.hardware(&r.driver), worker(root, program, drivers, profiles))
+    Supervisor::with(times, move |r| of.hardware(&r.driver), worker(root, program, drivers, profiles, protocols))
 }
 
 /// A radio as a process: worker.rs, or another program that takes the same words. What the server was told
 /// for itself it is not told: it asks nobody for a token and announces itself to nobody.
-pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
+pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>, protocols: Arc<Protocols>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
     move |radio| {
         let record = drivers.record(&radio.driver)?;
+        jobs::decode::install(protocols.read()?.records); // the radio reads them as it starts
         let mut c = Command::new(&program);
         c.args(["worker", &radio.id, &Drivers::arguments(&record, radio)])
             .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string())
-            .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority());
+            .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority()).env(protocols::DIR_ENV, protocols.dir());
         for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
             c.env_remove(format!("WAVEGLASS_{own}"));
         }

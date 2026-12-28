@@ -4,9 +4,11 @@
 //   const act = WaveglassActivity.create({ now })
 //   act.read(frame, band, signals)   once a frame: the band's planned channels in the span, and a
 //                                    channel for every other signal or strong peak heard
-//   act.channels()   [{ hz, name, about, planned, snr, open, since, last, duty }] by frequency
+//   act.channels()   [{ hz, at, name, about, planned, snr, open, last, duty }] by frequency; at: where its
+//                    strongest bin stands, Hz, which is what opened it and may be beside its middle
 //   act.pulse()      the share of the span in use, the most of each of the last 120 seconds, oldest first
-//   act.log()        [{ hz, name, from, to, snr }] newest first; to: null while it lasts
+//   act.log()        [{ hz, at, name, from, to, snr }] newest first; to: null while it lasts
+//   WaveglassActivity.strongest(frame, hz, width)   { at, db } of the strongest bin of a channel
 //
 // It sees what the frames show: ten looks a second. A burst between two looks is not in it, and a
 // duration is as exact as the looks are.
@@ -22,6 +24,18 @@
   const ECHOES = [-1, -3, 5];
   const ECHO_DB = 18;       // how far below the carrier they stand at least
 
+  /** The strongest bin inside the channel, without the radio's own spike at the centre. */
+  function strongest(frame, hz, width) {
+    const bin = frame.rate / frame.bins;
+    const lo = frame.freq - frame.rate / 2;
+    const at = (f) => (f - lo) / bin - 0.5;
+    const a = Math.max(0, Math.min(Math.round(at(hz)), Math.ceil(at(hz - width / 2))));
+    const b = Math.min(frame.bins - 1, Math.max(Math.round(at(hz)), Math.floor(at(hz + width / 2))));
+    let top = { at: hz, db: -200 };
+    for (let i = a; i <= b; i++) if (Math.abs(i - frame.bins / 2) > 1 && frame.db[i] > top.db) top = { at: lo + (i + 0.5) * bin, db: frame.db[i] };
+    return top;
+  }
+
   function create({ now = () => Date.now() } = {}) {
     let place = '';
     let began = 0;
@@ -30,16 +44,6 @@
     let pulse = [];
     let second = 0;
 
-    /** The strongest bin inside the channel, without the radio's own spike at the centre. */
-    function level(frame, hz, width) {
-      const bin = frame.rate / frame.bins;
-      const at = (f) => (f - (frame.freq - frame.rate / 2)) / bin - 0.5;
-      const a = Math.max(0, Math.min(Math.round(at(hz)), Math.ceil(at(hz - width / 2))));
-      const b = Math.min(frame.bins - 1, Math.max(Math.round(at(hz)), Math.floor(at(hz + width / 2))));
-      let top = -200;
-      for (let i = a; i <= b; i++) if (Math.abs(i - frame.bins / 2) > 1) top = Math.max(top, frame.db[i]);
-      return top;
-    }
     /** Whether a peak is only the receiver's echo of a far stronger one. */
     function echo(frame, s) {
       return frame.peaks.some((p) => p.db - s.db >= ECHO_DB && ECHOES.some((k) => {
@@ -48,7 +52,7 @@
       }));
     }
     function add(hz, name, about, planned) {
-      channels.set(hz, { hz, name, about, planned, snr: 0, open: null, below: 0, last: null, met: now() });
+      channels.set(hz, { hz, at: hz, name, about, planned, snr: 0, open: null, below: 0, last: null, met: now() });
     }
     function read(frame, band, signals) {
       const t = now();
@@ -76,7 +80,8 @@
         const taken = [...channels.values()].some((c) => Math.abs(c.hz - s.hz) < Math.max(band.width, band.step));
         if (!taken && channels.size < KEPT + band.plan.length && !echo(frame, s)) add(s.hz, '', '', false);
       }
-      const levels = new Map([...channels.values()].map((c) => [c.hz, Math.max(0, level(frame, c.hz, band.width) - g.WaveglassFloor.at(frame, c.hz))]));
+      const tops = new Map([...channels.values()].map((c) => [c.hz, strongest(frame, c.hz, band.width)]));
+      const levels = new Map([...tops].map(([hz, { db }]) => [hz, Math.max(0, db - g.WaveglassFloor.at(frame, hz))]));
       // a carrier's skirt reaches the channels beside it: only the strongest of neighbours opens
       const reach = Math.max(band.step, (3 * frame.rate) / frame.bins) * 1.01;
       const top = (hz, snr) => ![...levels].some(([x, up]) => up > snr && Math.abs(x - hz) <= reach);
@@ -84,15 +89,20 @@
         const snr = levels.get(c.hz);
         c.snr += (snr - c.snr) * (snr > c.snr ? 1 : SMOOTH); // up at once, down slowly: a burst is seen
         if (snr >= CLOSE_DB) c.below = 0; else c.below = c.below || t;
+        // in a pause, and under the skirt of a louder neighbour, it is still who opened it
+        if (!c.open || (!c.below && top(c.hz, snr))) c.at = tops.get(c.hz).at;
         if (!c.open && snr >= OPEN_DB && top(c.hz, snr)) {
-          c.open = { hz: c.hz, name: c.name, from: t, to: null, snr };
+          c.open = { hz: c.hz, at: c.at, name: c.name, from: t, to: null, snr };
           log.unshift(c.open);
           log.length = Math.min(log.length, KEPT);
         } else if (c.open && c.below && t - c.below >= HANG_MS) {
           c.open.to = c.below;
           c.open = null;
         }
-        if (c.open) { c.open.snr = Math.max(c.open.snr, snr); c.last = t; }
+        if (c.open) {
+          if (snr > c.open.snr) [c.open.snr, c.open.at] = [snr, c.at];
+          c.last = t;
+        }
       }
     }
     /** The share of the last two minutes, or of the time since the band was opened, a channel was open. */
@@ -106,7 +116,7 @@
       channels() {
         const t = now();
         return [...channels.values()].sort((a, b) => a.hz - b.hz)
-          .map((c) => ({ hz: c.hz, name: c.name, about: c.about, planned: c.planned, snr: c.snr, open: !!c.open, last: c.last, duty: duty(c.hz, t) }));
+          .map((c) => ({ hz: c.hz, at: c.at, name: c.name, about: c.about, planned: c.planned, snr: c.snr, open: !!c.open, last: c.last, duty: duty(c.hz, t) }));
       },
       log: () => log,
       pulse: () => pulse,
@@ -136,5 +146,5 @@
       share: (i) => cells[i] * (1 - fade),
     };
   }
-  g.WaveglassActivity = { create, density, OPEN_DB, HANG_MS, WINDOW_MS, KEPT };
+  g.WaveglassActivity = { create, density, strongest, OPEN_DB, HANG_MS, WINDOW_MS, KEPT };
 })(globalThis);

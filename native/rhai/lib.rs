@@ -11,15 +11,28 @@
 //!   base("coding/pairs")                             another level's record, by its path; a base may be JSON
 //!   compose([a, b, ...])                             merged: maps key by key, a later value wins
 //!   field(name, bits) / field(name, bits, #{ ... })  the next bits of a frame
+//!     digits: [0, 1, 2]                              pins of three states, two bits each: low, high, open
+//!     of: [a, b]                                     which one of these the bits are
+//!     high: [from, bits]                             bits elsewhere in the frame that stand above its own
 //!   fixed(bits, value)                               bits that never change
 //!   agree(times)                                     a check: so many rows are the same
+//!   crc(width, poly, init, #{ over: [from, bits] })  a check: the remainder of these bits (pad, fold, xor)
+//!   sum(width, unit, #{ over: [from, bits] })        a check: these bits added up (add, minus, lsb, pad, wrap)
+//!   xor(width, #{ over })  parity(#{ over })         checks: the exclusive or of these bits; one bit (odd)
+//!   lfsr(width, gen, key, #{ over })                 a check: a digest by a shift register (last, xor)
+//!   check(bits)                                      where in the frame that remainder or sum stands
+//!   spare(bits)                                      bits nobody here knows the meaning of
+//!   one_of(bits, [a, b])                             bits that are one of these numbers
+//!
+//! and the panel of a device is a list of value(name), gauge(name), trend(name), lamp(name), compass(name) (panel.rs).
 #![deny(missing_docs)]
 
 pub mod contract;
 pub mod driver;
+pub mod panel;
+pub mod record;
 pub mod profile;
 pub mod rules;
-#[allow(missing_docs)] // another branch replaces this file by a folder
 mod protocol;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};
@@ -90,6 +103,13 @@ fn compose(levels: Array) -> Answer<Map> {
     }
     Ok(out)
 }
+/// A check in the frame: its kind, its numbers and what else it states.
+fn rule(kind: &str, numbers: &[(&str, i64)], more: Map) -> Map {
+    let mut out = Map::from([("kind".into(), kind.into())]);
+    out.extend(numbers.iter().map(|(k, v)| ((*k).into(), (*v).into())));
+    out.extend(more);
+    out
+}
 fn field(name: &str, bits: i64, more: Map) -> Answer<Map> {
     if let Some(k) = ["name", "bits", "fixed"].iter().find(|k| more.contains_key(**k)) {
         return Err(format!("field {name} states its {k} twice").into());
@@ -126,6 +146,15 @@ fn engine(bases: Rc<Value>, path: Vec<String>, used: Rc<Cell<u64>>, stood: Rc<Re
     e.register_fn("field", field);
     e.register_fn("fixed", |bits: i64, value: i64| Map::from([("bits".into(), bits.into()), ("fixed".into(), value.into())]));
     e.register_fn("agree", |times: i64| Map::from([("kind".into(), "agree".into()), ("times".into(), times.into())]));
+    e.register_fn("spare", |bits: i64| Map::from([("bits".into(), bits.into()), ("spare".into(), true.into())]));
+    e.register_fn("one_of", |bits: i64, values: rhai::Array| Map::from([("bits".into(), bits.into()), ("of".into(), values.into())]));
+    e.register_fn("sum", |width: i64, unit: i64, more: Map| rule("sum", &[("width", width), ("unit", unit)], more));
+    e.register_fn("xor", |width: i64, more: Map| rule("xor", &[("width", width)], more));
+    e.register_fn("parity", |more: Map| rule("parity", &[("width", 1)], more));
+    e.register_fn("lfsr", |width: i64, gen: i64, key: i64, more: Map| rule("lfsr", &[("width", width), ("gen", gen), ("key", key)], more));
+    e.register_fn("check", |bits: i64| Map::from([("bits".into(), bits.into()), ("check".into(), true.into())]));
+    e.register_fn("crc", |width: i64, poly: i64, init: i64, more: Map| rule("crc", &[("width", width), ("poly", poly), ("init", init)], more));
+    panel::register(&mut e);
     e.register_fn("base", move |name: &str| -> Answer<Dynamic> {
         let Some(source) = bases[name].as_str() else { return Err(format!("no base {name}").into()) };
         if path.iter().any(|p| p == name) {
@@ -181,7 +210,15 @@ fn evaluated(script: &str, bases: Value) -> (Value, Vec<Value>) {
 ///   { op: "record", source, bases: { path: source } }   a protocol's record, or a radio driver's
 ///   { op: "driver", file, source, shipped, own }        a radio driver's record, held to its contract (driver.rs)
 ///   { op: "decode", records, burst: { runs, hz? } }     the readings of a burst
+///   { op: "examine", records, burst }                   what it is, and what each record made of it
+///   { op: "rank", records, burst, most? }                the records it looks like, the likeliest first (protocol/rank.rs)
+///   { op: "shape", burst }                              its pulses, their lengths and the likely keying (protocol/shape.rs)
 ///   { op: "encode", record, values }                    the runs of a frame
+///   { op: "wrong", record, kinds }                      what is wrong with a protocol's record (record.rs)
+///   { op: "proven", record }                            what its example says against it
+///   { op: "admit", id, record, kinds }                  both, and the record made whole
+///   { op: "collides", records }                         [id, why] of each example another record reads
+///   { op: "usual", panel, fields, kinds }               the parts of a category's panel that a device can fill
 ///   { op: "registry", authority, shipped, own }         the receive profiles installed (profile.rs)
 ///   { op: "package", file, source }                     one receive profile's record
 ///   { op: "resolve", ...the same, request }              the plan a request comes to
@@ -195,7 +232,18 @@ pub fn call(request: &str) -> Value {
         Some("record") => return eval_on(q["source"].as_str().unwrap_or_default(), q["bases"].clone()),
         Some("driver") => return driver::answer(&q),
         Some("decode") => protocol::decode(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"]),
+        Some("examine") => protocol::examine(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"]),
+        Some("rank") => Ok(protocol::rank(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"], q["most"].as_u64().unwrap_or(5) as usize)),
+        Some("shape") => {
+            let runs: Vec<f64> = q["burst"]["runs"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
+            Ok(protocol::shape(&runs))
+        }
         Some("encode") => protocol::encode(&q["record"], &q["values"]),
+        Some("wrong") => Ok(json!(record::wrong(&q["record"], &q["kinds"]))),
+        Some("proven") => Ok(json!(record::proven(&q["record"]))),
+        Some("admit") => Ok(record::admit(&q)),
+        Some("collides") => Ok(json!(record::collides(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[])))),
+        Some("usual") => Ok(panel::usual(&q["panel"], q["fields"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["kinds"])),
         Some("rule") => rules::answer(&q),
         Some("package" | "registry" | "resolve") => return profile::answer(&q),
         _ => Err(format!("no operation {}", q["op"])),
@@ -263,10 +311,18 @@ mod tests {
     }
 
     #[test]
+    fn a_check_is_its_kind_and_its_numbers() {
+        let v = eval("[sum(8, 4, #{ over: [0, 8] }), xor(8, #{ over: [0, 8] }), parity(#{ odd: true }), lfsr(8, 152, 241, #{ last: true }), crc(8, 7, 0, #{ reflect: true })]");
+        assert_eq!(v["ok"], json!([{ "kind": "sum", "width": 8, "unit": 4, "over": [0, 8] }, { "kind": "xor", "width": 8, "over": [0, 8] }, { "kind": "parity", "width": 1, "odd": true },
+            { "kind": "lfsr", "width": 8, "gen": 152, "key": 241, "last": true }, { "kind": "crc", "width": 8, "poly": 7, "init": 0, "reflect": true }]), "{v}");
+    }
+    #[test]
     fn a_request_is_answered_or_refused() {
         let ask = |q: Value| call(&q.to_string());
         assert!(call("{")["error"]["message"].is_string());
         assert_eq!(ask(json!({ "op": "sing" }))["error"]["message"], "no operation \"sing\"");
+        assert_eq!(ask(json!({ "op": "rank", "burst": { "runs": [500] } })), json!({ "ok": [] }));
+        assert_eq!(ask(json!({ "op": "shape", "burst": { "runs": [500, 1000, 500] } }))["ok"]["pulses"], 2);
         assert_eq!(ask(json!({ "op": "decode", "records": [], "burst": { "runs": [500] } })), json!({ "ok": [] }));
         assert!(ask(json!({ "op": "encode", "record": { "fields": [{ "name": "a", "bits": 4 }] }, "values": {} }))["error"]["message"].is_string());
     }

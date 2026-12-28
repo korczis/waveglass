@@ -30,7 +30,7 @@ to copy: most of those functions differ only in numbers.
 
 - **A record, not a function.** `protocols/<id>.rhai` answers what a device's burst looks like: how a
   zero, a one and the start of a row are keyed, which bits hold what, and what proves a reading. One
-  decoder in Rust (`native/rhai/protocol.rs`) reads every record, and one encoder writes it back.
+  decoder in Rust (`native/rhai/protocol/`) reads every record, and one encoder writes it back.
 - **A symbol is a pulse and the gap after it.** That one shape covers bits told by the gap (PPM) and
   by the pulse (PWM). Another coding is added when the first protocol that needs it is.
 - **Levels.** A record is composed: `base("modulation/…")` states the radio part, `base("coding/…")`

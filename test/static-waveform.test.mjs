@@ -48,7 +48,8 @@ await check('the On-the-air facts name each symbol in the order the chip keys it
   // a gap-first record states a pair as [gap, pulse]; the facts panel must read it in that order,
   // not as the pulse-first "pulse X, gap Y" (the bug a browser caught: ht6p20 read "pulse 1 T, gap 2 T").
   let sawGapFirst = false;
-  for (const p of ook) {
+  // a record of cells (Manchester, one level a bit) has no pair of pulse and gap to name
+  for (const p of ook.filter((x) => x.line.zero)) {
     const u = p.line.unit ? 'T' : 'µs';
     const [a, b] = p.line.zero;
     const want = p.line.first === 'gap' ? `gap ${a} ${u}, pulse ${b} ${u}` : `pulse ${a} ${u}, gap ${b} ${u}`;
@@ -108,7 +109,7 @@ try {
     assert.ok(reading.length > 0 && reading !== 'move a control to try it', `the decoder read the frame back: ${reading}`);
   });
 
-  const gap = ook.find((p) => p.line.first === 'gap');
+  const gap = ook.find((p) => p.line.first === 'gap' && p.line.zero); // of pairs: a row of cells opens with its preamble
   await check('a gap-first live figure lays each field on its bit boundaries, not one gap late', async () => {
     assert.ok(gap, 'a gap-first protocol is in the build, so the gap-first overlay is exercised');
     await page.goto(`${origin}/protocols/${gap.id}/`, { waitUntil: 'load' });

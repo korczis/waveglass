@@ -14,7 +14,7 @@
     let picked = false; // and whether its receiver was picked by hand
     let kind = ''; // the job somebody took the radio from
     let timer = 0;
-    const JOB = { watch: say('watch'), decode: say('decode'), scan: say('scan') };
+    const JOB = { watch: say('watch'), decode: say('decode'), scan: say('scan'), listen: say('listening') };
     const named = (its) => JOB[its] || word(its); // a server may have a kind this page does not know
     const WHO = { page: say('Somebody at a page of this server'), agent: say('An agent'), remote: say('Somebody far away'), program: say('A program') };
 
@@ -45,8 +45,9 @@
     function look() {
       timer = setTimeout(() => { look(); ask(); }, EVERY_MS);
     }
-    /** How the shown radio's job fares, as its status says it; undefined for a radio without one. */
-    function show(job) {
+    /** How the shown radio's job fares, as its status says it; undefined for a radio without one. `now` is the time at its
+     *  server, for the clock here may be another one; a server that does not say it is taken to have the same. */
+    function show(job, now = Date.now() / 1000) {
       clearTimeout(timer);
       const held = job && job.state === 'paused' && job.held;
       if (!held) {
@@ -60,7 +61,7 @@
       kind = job.kind;
       look();
       if (wish) return; // the question stands until it is answered
-      const left = minutes(held.until, Date.now() / 1000);
+      const left = minutes(held.until, now);
       paint(say('{1} has this radio; its job {2} waits. It goes back in {3} min, or when nobody listens.', WHO[held.by] || held.by, named(job.kind), left),
         { yes: say('Keep it'), no: say('Give back'), soon: left <= SOON_MIN });
     }

@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, APART } = require('./panes.cjs');
+const { chooseBand, pane, forget, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -130,39 +130,45 @@ async function serve() {
     for (const k of own) assert.equal(await page.locator(`#receiver-settings #in-${k}`).count(), 1, k);
     const usual = await set('afc');
     const squelch = await set('squelch');
-    const afc = usual === 1500 ? 1000 : 1500;
-    await page.fill('#receiver-settings [data-parameter="afc"]', String(afc));
-    await page.press('#receiver-settings [data-parameter="afc"]', 'Enter');
-    await until('afc', afc);
-    await page.waitForFunction((v) => new URL(location).searchParams.get('p.afc') === v, String(afc)); // a link says it too
-    await agent('tune', { parameters: { squelch: 7 } });
-    await until('squelch', 7);
-    await page.click('#btn-settings-keep');
-    assert.match(await page.textContent('#settings-kept'), /MHz/);
-    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'nfm'));
-    assert.deepEqual([kept.parameters.squelch, kept.parameters.afc], [7, afc]);
-    await page.click('#btn-settings-reset');
-    await until('squelch', squelch);
-    await until('afc', usual);
-    await page.keyboard.press('Escape');
-    assert.deepEqual([await page.isVisible('#receiver-settings'), await page.evaluate(() => document.activeElement.id), await page.locator('#receiver-settings #profile-options').count()], [false, 'btn-settings', 0]);
-    await pane(page, 'memories');
-    await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="nfm"]`);
-    await until('squelch', 7);
-    await until('afc', afc);
-    await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="nfm"]`);
-    await page.click('#btn-settings');
-    await page.click('#btn-settings-reset');
-    await until('squelch', squelch);
-    await page.click('#btn-settings-close');
-    assert.equal(await set('afc'), usual);
     const was = page.viewportSize();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.click('#btn-settings');
-    const seen = await page.evaluate(() => ({ button: document.getElementById('btn-settings').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, right: document.getElementById('receiver-settings').getBoundingClientRect().right }));
-    assert.ok(seen.button >= 44 && seen.over <= 0 && seen.right <= 390, JSON.stringify(seen));
-    await page.click('#btn-settings-close');
-    await page.setViewportSize(was);
+    const afc = usual === 1500 ? 1000 : 1500;
+    try {
+      await page.fill('#receiver-settings [data-parameter="afc"]', String(afc));
+      await page.press('#receiver-settings [data-parameter="afc"]', 'Enter');
+      await until('afc', afc);
+      await page.waitForFunction((v) => new URL(location).searchParams.get('p.afc') === v, String(afc)); // a link says it too
+      await agent('tune', { parameters: { squelch: 7 } });
+      await until('squelch', 7);
+      await page.click('#btn-settings-keep');
+      assert.match(await page.textContent('#settings-kept'), /MHz/);
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'nfm'));
+      assert.deepEqual([kept.parameters.squelch, kept.parameters.afc], [7, afc]);
+      await page.click('#btn-settings-reset');
+      await until('squelch', squelch);
+      await until('afc', usual);
+      await page.keyboard.press('Escape');
+      assert.deepEqual([await page.isVisible('#receiver-settings'), await page.evaluate(() => document.activeElement.id), await page.locator('#receiver-settings #profile-options').count()], [false, 'btn-settings', 0]);
+      await pane(page, 'memories');
+      await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="nfm"]`);
+      await until('squelch', 7);
+      await until('afc', afc);
+      await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="nfm"]`);
+      await page.click('#btn-settings');
+      await page.click('#btn-settings-reset');
+      await until('squelch', squelch);
+      await page.click('#btn-settings-close');
+      assert.equal(await set('afc'), usual);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.click('#btn-settings');
+      const seen = await page.evaluate(() => ({ button: document.getElementById('btn-settings').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, right: document.getElementById('receiver-settings').getBoundingClientRect().right }));
+      assert.ok(seen.button >= 44 && seen.over <= 0 && seen.right <= 390, JSON.stringify(seen));
+      await page.click('#btn-settings-close');
+    } finally {
+      await page.setViewportSize(was);
+      await forget(page, await page.evaluate(() => window.__sdr.dial));
+      await page.evaluate(() => { if (!document.getElementById('receiver-settings').classList.contains('hidden')) document.getElementById('btn-settings').click(); });
+      await agent('tune', { parameters: { squelch, afc: usual } });
+    }
   });
 
   await step('a package that does not hold is refused in words, and nothing of it is published', async () => {

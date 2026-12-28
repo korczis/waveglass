@@ -23,14 +23,15 @@ for (let t = 1; t < 5; t += 1) memory.see({ t, freq: 98e6, rate: 8e6, floor: -90
 
 const job = (more = {}, last = {}) => ({ kind: 'scan', state: 'running', tuning: { rate: 8e6 }, last: { hz: [87.5e6, 108e6], window: 3, windows: 7, on_mhz: 98, passes: 2, pass_s: 4, ...last }, ...more });
 
-function page() {
+function page(has = () => false) {
   const markup = /<section [^>]*id="band-view"[\s\S]*?<\/section>/.exec(read('src/index.html'))[0]; // the page's own
   document.body.innerHTML = markup;
-  const [heard, asked] = [[], []];
+  const [heard, asked, jobs] = [[], [], []];
   const scan = window.WaveglassScan({ $, say, word: (w) => w.toUpperCase(), heard: (w) => `(${w})`,
+    jobs: { has, show: (now, open) => jobs.push([now && now.kind, open]) },
     tools: { listen: (hz) => heard.push(hz), bandPage: (label) => (label === 'FM broadcast' ? '/bands/fm/' : '') },
     ask: async (q) => { asked.push(q); const [, question, args] = /^api\/(\w+)\?(.*)$/.exec(q); return memory.ask(question, Object.fromEntries(new URLSearchParams(args))); } });
-  return { scan, heard, asked, seen: (id) => !$(id).classList.contains('hidden'), press: (view) => $('scan-switch').querySelector(`[data-view="${view}"]`).click() };
+  return { scan, heard, asked, jobs, seen: (id) => !$(id).classList.contains('hidden'), press: (view) => $('scan-switch').querySelector(`[data-view="${view}"]`).click() };
 }
 
 test('only a scan that has looked at something opens the view, and its end closes it', () => {
@@ -88,9 +89,29 @@ test('the reader chooses between the range and the band, and keeps the choice', 
   scan.paint(0, 1e6);
   scan.show(job());
   assert.equal(seen('scan-view'), false);
-  assert.deepEqual([...$('scan-switch').children].map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.deepEqual([...$('scan-switch').children].map((b) => b.getAttribute('aria-pressed')), ['false', 'false', 'true']);
   press('scan');
   assert.equal(seen('scan-view'), true);
+});
+
+test('the job is one of the views: first for a decoder, and open only when it is chosen', () => {
+  let any = true;
+  const { scan, seen, press, jobs } = page(() => any);
+  const views = () => [...$('scan-switch').children].filter((b) => !b.classList.contains('hidden')).map((b) => `${b.dataset.view}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' ');
+  scan.show({ kind: 'watch', state: 'running' });
+  assert.deepEqual([views(), seen('job-view'), $('band-view').hasAttribute('data-scan'), jobs.at(-1)], ['job band*', false, false, ['watch', false]]);
+  scan.show({ kind: 'decode', state: 'running' });
+  assert.deepEqual([views(), seen('job-view'), $('band-view').hasAttribute('data-scan'), jobs.at(-1)], ['job* band', true, true, ['decode', true]]);
+  scan.show(job());
+  assert.equal(views(), 'scan* job band');
+  press('job');
+  scan.show(null);
+  assert.deepEqual([views(), jobs.at(-1)], ['job* band', [null, true]], 'whoever holds the key may give it one');
+  any = false;
+  scan.show(null);
+  assert.deepEqual([seen('scan-switch'), seen('job-view'), $('band-view').hasAttribute('data-scan')], [false, false, false]);
+  scan.show({ kind: 'decode', state: 'running' });
+  assert.equal(seen('job-view'), false, 'a radio of no server of this page');
 });
 
 test('a server that is away leaves what is known, and another question is another answer', async () => {

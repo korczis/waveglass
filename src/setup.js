@@ -6,9 +6,12 @@
 // A form is a draft until it is saved: how a radio fares is read every two seconds beside it and never
 // into it. A radio somebody else changed meanwhile is shown both ways, and the operator chooses.
 //
-//   setup = WaveglassSetup({ $, say, word, heard, covered, server, onToggle, openRadio })
+//   setup = WaveglassSetup({ $, say, word, heard, covered, server, onToggle, openRadio, jobs })
 //     setup.open(), setup.close(), setup.isOpen(), setup.keyed(), setup.install(driver, { name, serial, key }, start)
 //     server() gives { ask(method, path, body), params(id), demo } in place of this page's server, or null
+//     openRadio(id, sound) opens a radio, with its sound when its job is to listen
+//     jobs is { spec, sources } of src/job-form.js: what a radio does by itself is set in its card
+//     setup.server is this page's server, { ask, params }: src/job-view.js sets the job of one radio there
 (function () {
   const EVERY_MS = 2000;
   const KEY = 'waveglass.admin';
@@ -25,7 +28,7 @@
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const { own, same, changed, idOf, standing, plan } = window.WaveglassSetupModel;
 
-  window.WaveglassSetup = ({ $, say, word, heard, covered, server, onToggle, openRadio }) => {
+  window.WaveglassSetup = ({ $, say, word, heard, covered, server, onToggle, openRadio, jobs }) => {
     const view = $('setup');
     const list = $('setup-list');
     const side = $('setup-side');
@@ -40,7 +43,7 @@
         const res = await fetch(`api/radios${path}`, { method, cache: 'no-store', body: body && JSON.stringify(body),
           headers: { Authorization: `Bearer ${sessionStorage.getItem(KEY) || ''}`, ...(body && { 'Content-Type': 'application/json' }) } });
         const said = await res.json().catch(() => ({}));
-        if (!res.ok) throw Object.assign(new Error(said.error || res.statusText), { status: res.status });
+        if (!res.ok) throw Object.assign(new Error(said.error || res.statusText), { status: res.status, field: said.field });
         return said;
       },
       async params(id) {
@@ -53,7 +56,7 @@
     let to = here;
 
     const isOpen = () => !view.classList.contains('hidden');
-    const drafts = () => [...cards.values()].filter((c) => c.li.querySelector('form') && !same(read(c), own(c.base)));
+    const drafts = () => [...cards.values()].filter((c) => (c.li.querySelector('[data-settings]') && !same(read(c), own(c.base))) || (c.job && c.job.draft()));
     function notice(text, kind = 'bad') {
       const p = $('setup-state');
       p.classList.remove(...NOTICE.bad, ...NOTICE.good);
@@ -75,7 +78,7 @@
         `<input id="${n}-gain-${g.id}" data-gain="${esc(g.id)}" type="range" min="${g.min}" max="${g.max}" step="${g.step}" value="${at(r.start, 'gains', g)}" class="block h-11 w-full cursor-pointer accent-brand">`)).join('');
       const switches = d.switches.map((x) => `<label class="flex min-h-11 items-center gap-3 text-sm text-heading"><input data-switch="${esc(x.id)}" type="checkbox" class="${CHECK}"${at(r.start, 'switches', x) ? ' checked' : ''}>
           <span>${esc(word(x.label))}${x.powers_antenna ? `<span class="block text-xs text-fg-danger-strong">${say('It puts a voltage on the antenna: only with an antenna or amplifier made for it.')}</span>` : ''}</span></label>`).join('');
-      return `<form class="mt-4 space-y-6 border-t border-default pt-4" novalidate>
+      return `<form data-settings class="mt-4 space-y-6 border-t border-default pt-4" novalidate>
         <div data-theirs class="hidden rounded-base border border-warning-subtle bg-warning-soft p-4 text-sm text-fg-warning"></div>
         <div class="grid gap-4 sm:grid-cols-2">
           ${field('name', say('Name'), `<input id="${n}-name" data-name maxlength="64" value="${esc(r.name)}" class="${INPUT}">`)}
@@ -102,7 +105,7 @@
     /** The radio as the form has it; what the form does not show stays as it is. */
     function read(card) {
       const { li, base } = card;
-      const f = li.querySelector('form');
+      const f = li.querySelector('[data-settings]');
       const d = driver(base.driver);
       const start = structuredClone(card.taken || base.start);
       const was = structuredClone(start);
@@ -146,20 +149,45 @@
       const why = s.error ? heard(s.error) : '';
       q('[data-why]').textContent = why;
       q('[data-why]').classList.toggle('hidden', !why);
+      const works = r.job || (s.job && s.job.why);
+      q('[data-job-now]').textContent = works ? say('Its job: {1}', window.WaveglassJobForm.line(r.job, s.job, { say, word, spec: jobs.spec })) : '';
+      q('[data-job-now]').classList.toggle('hidden', !works);
+      if (card.job) card.job.paint(r, all.drivers[r.driver]);
       q('[data-on]').checked = r.enabled;
       q('[data-do="open"]').hidden = s.process !== 'up' || !!to.demo;
     }
 
     function unfold(card, on) {
-      const old = card.li.querySelector('form');
+      const old = card.li.querySelector('[data-settings]');
       if (old) old.remove();
       card.taken = null;
       card.li.querySelector('[data-do="edit"]').setAttribute('aria-expanded', String(on));
       if (on) card.li.insertAdjacentHTML('beforeend', form(card.base));
     }
 
-    const LABELS = () => ({ name: say('Name'), driver: say('Kind'), device: say('Device'), start: say('It starts with'), enabled: say('On') });
-    const VALUES = { name: String, driver: (id) => word(driver(id).label), device: summary, start: summary, enabled: (on) => (on ? say('yes') : say('no')) };
+    /** The radio's job, set in its card. */
+    function work(card, on) {
+      const box = card.li.querySelector('[data-job]');
+      card.li.querySelector('[data-do="job"]').setAttribute('aria-expanded', String(on));
+      box.classList.toggle('hidden', !on);
+      box.textContent = '';
+      card.job = null;
+      if (!on) return;
+      const { id } = card.base;
+      card.job = window.WaveglassJobForm({ root: box, prefix: `job-${id}`, say, word, heard, esc, ...jobs, note: (text) => notice(text, 'good'),
+        async send(body) {
+          try { paint(await to.ask('PATCH', `/${id}`, body)); } catch (e) {
+            if (e.status === 401 || e.status === 403) failed(e);
+            if (e.status === 409) await refresh();
+            throw e;
+          }
+        } });
+      card.job.paint(all.radios.find((r) => r.id === id), all.drivers[card.base.driver]);
+    }
+
+    const LABELS = () => ({ name: say('Name'), driver: say('Kind'), device: say('Device'), start: say('It starts with'), enabled: say('On'), job: say('Job') });
+    const VALUES = { name: String, driver: (id) => word(driver(id).label), device: summary, start: summary, enabled: (on) => (on ? say('yes') : say('no')),
+      job: (job) => window.WaveglassJobForm.line(job, null, { say, word, spec: jobs.spec }) };
     /** The fields `keys` as a radio has them, in words. */
     const fields = (keys, r) => keys.map((k) => `${LABELS()[k]}: ${VALUES[k](own(r)[k])}`);
     /** A tuning in a line: whatever is in it. */
@@ -204,18 +232,20 @@
           li.dataset.radio = r.id;
           li.innerHTML = `<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
               <span data-dot aria-hidden="true"></span>
-              <div class="min-w-0 flex-1 basis-48"><h3 data-title class="truncate text-lg font-semibold text-heading"></h3><p data-about class="text-sm text-body"></p></div>
+              <div class="min-w-0 flex-1 basis-48"><h3 data-title class="truncate text-lg font-semibold text-heading"></h3><p data-about class="text-sm text-body"></p><p data-job-now class="hidden text-sm text-body"></p></div>
               <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input data-on type="checkbox" role="switch" class="sr-only peer">
                 <span class="relative h-6 w-11 rounded-full border border-default-medium bg-neutral-quaternary peer-checked:bg-brand peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium after:absolute after:start-0.5 after:top-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:bg-white after:transition-transform motion-reduce:after:transition-none peer-checked:after:translate-x-5" aria-hidden="true"></span>${say('On')}</label>
               <button type="button" data-do="open" class="${SECOND}">${say('Listen')}</button>
+              <button type="button" data-do="job" aria-expanded="false" class="${SECOND}">${say('Job')}</button>
               <button type="button" data-do="edit" aria-expanded="false" class="${SECOND}">${say('Settings')}</button>
-            </div><p data-why class="hidden mt-2 text-sm text-fg-danger-strong [overflow-wrap:anywhere]"></p>${ways(r.id)}`;
+            </div><p data-why class="hidden mt-2 text-sm text-fg-danger-strong [overflow-wrap:anywhere]"></p><div data-job class="hidden mt-4 border-t border-default pt-4"></div>${ways(r.id)}`;
           list.append(li);
           card = { li, base: r };
           cards.set(r.id, card);
         } else {
-          const open = !!card.li.querySelector('form');
+          const open = !!card.li.querySelector('[data-settings]');
           const now = standing(open && read(card), card.base, r);
+          if (now === 'keep') card.base = r;
           if (now === 'clash') clash(card, r);
           if (now === 'renew') {
             card.base = r;
@@ -367,18 +397,19 @@
       }
     }
     const DO = {
-      edit: (card) => { unfold(card, !card.li.querySelector('form')); const n = card.li.querySelector('[data-name]'); if (n) n.focus(); },
+      edit: (card) => { unfold(card, !card.li.querySelector('[data-settings]')); const n = card.li.querySelector('[data-name]'); if (n) n.focus(); },
       undo: (card) => { if (card.theirs) card.base = card.theirs; card.theirs = null; unfold(card, false); card.li.querySelector('[data-do="edit"]').focus(); },
       theirs: (card) => { card.base = card.theirs; card.theirs = null; unfold(card, true); },
       mine: (card) => save(card, card.theirs.revision),
-      open: (card) => openRadio(card.base.id),
+      job: (card) => { work(card, !card.job); if (card.job) card.li.querySelector('[data-job] select').focus(); },
+      open: (card) => openRadio(card.base.id, (card.base.job || {}).kind === 'listen'),
       async take(card) {
         try {
           const now = await to.params(card.base.id);
           const draft = read(card);
           const shown = { ...card.base, name: draft.name, device: draft.device, start: now };
           unfold(card, true);
-          card.li.querySelector('form').outerHTML = form(shown);
+          card.li.querySelector('[data-settings]').outerHTML = form(shown);
           card.taken = now;
         } catch (e) { failed(e); }
       },
@@ -451,7 +482,10 @@
       }
       delete view.dataset.sure;
       clearInterval(timer);
-      for (const card of cards.values()) if (card.li.querySelector('form')) unfold(card, false);
+      for (const card of cards.values()) {
+        if (card.li.querySelector('[data-settings]')) unfold(card, false);
+        if (card.job) work(card, false);
+      }
       view.classList.add('hidden');
       notice('');
       aside('');
@@ -459,7 +493,7 @@
       onToggle();
       if (from && from.isConnected && from.offsetParent) from.focus(); else $('btn-radio').focus();
     }
-    return { open, close, isOpen, keyed: () => !!sessionStorage.getItem(KEY),
+    return { open, close, isOpen, server: here, keyed: () => !!sessionStorage.getItem(KEY),
       /** A radio of this page's server, set elsewhere in the page: added, switched on, and its id returned. */
       async install(driver, { name, serial, key }, start) {
         if (key) sessionStorage.setItem(KEY, key);

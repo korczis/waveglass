@@ -8,13 +8,21 @@
   "properties": {
     "label": { "type": "string", "minLength": 1, "maxLength": 40 },
     "about": { "type": "string", "minLength": 20, "maxLength": 400 },
-    "category": { "enum": ["weather", "remote", "aircraft"] },
+    "models": { "type": "array", "minItems": 1, "maxItems": 40, "uniqueItems": true, "items": { "type": "string", "minLength": 2, "maxLength": 60 } },
+    "device": { "type": "string", "minLength": 2, "maxLength": 40 },
+    "rivals": { "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "minLength": 2, "maxLength": 40 } },
+    "category": { "enum": ["weather", "remote", "security", "aircraft"] },
     "radio": { "type": "object", "required": ["kind", "mhz", "within"], "additionalProperties": false, "properties": {
       "kind": { "enum": ["ook", "mode-s"] },
       "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
       "within": { "type": "number", "minimum": 0.001, "maximum": 5 }
     } },
-    "line": { "type": "object", "required": ["zero", "one", "mark", "tolerance"], "additionalProperties": false, "properties": {
+    "line": { "type": "object", "required": ["tolerance"], "additionalProperties": false, "properties": {
+      "code": { "enum": ["manchester", "nrz"] },
+      "complement": { "enum": [true] },
+      "cell": { "type": "number", "minimum": 50, "maximum": 5000 },
+      "gap": { "type": "number", "minimum": 150, "maximum": 100000 },
+      "open": { "enum": [1, 2] },
       "unit": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 10, "maximum": 5000 } },
       "first": { "enum": ["pulse", "gap"] },
       "zero": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 50000 } },
@@ -23,13 +31,34 @@
       "tolerance": { "type": "number", "minimum": 0.05, "maximum": 0.45 }
     } },
     "frame": { "type": "object", "required": ["bits", "repeats"], "additionalProperties": false, "properties": {
+      "after": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 4294967295 } },
       "bits": { "type": "integer", "minimum": 8, "maximum": 512 },
-      "repeats": { "type": "integer", "minimum": 1, "maximum": 50 }
+      "repeats": { "type": "integer", "minimum": 1, "maximum": 50 },
+      "tail": { "type": "integer", "minimum": 1, "maximum": 32 },
+      "lead": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 64 } }
     } },
-    "checks": { "type": "array", "minItems": 1, "maxItems": 4, "items": {
-      "type": "object", "required": ["kind", "times"], "additionalProperties": false, "properties": {
-        "kind": { "enum": ["agree"] },
-        "times": { "type": "integer", "minimum": 3, "maximum": 50 }
+    "checks": { "type": "array", "minItems": 1, "maxItems": 8, "items": {
+      "type": "object", "required": ["kind"], "additionalProperties": false, "properties": {
+        "kind": { "enum": ["agree", "crc", "sum", "xor", "lfsr", "parity"] },
+        "gen": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "key": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "reflect": { "type": "boolean" },
+        "little": { "type": "boolean" },
+        "last": { "type": "boolean" },
+        "odd": { "type": "boolean" },
+        "times": { "type": "integer", "minimum": 2, "maximum": 50 },
+        "width": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "poly": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "init": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "xor": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "over": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 512 } },
+        "unit": { "enum": [4, 8] },
+        "add": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "minus": { "type": "boolean" },
+        "lsb": { "type": "boolean" },
+        "pad": { "type": "integer", "minimum": 0, "maximum": 16 },
+        "fold": { "type": "integer", "minimum": 4, "maximum": 16 },
+        "wrap": { "type": "boolean" }
       } } },
     "fields": { "type": "array", "minItems": 1, "maxItems": 40, "items": {
       "type": "object", "required": [], "additionalProperties": false, "properties": {
@@ -37,9 +66,23 @@
         "bits": { "type": "integer", "minimum": 1, "maximum": 32 },
         "fixed": { "type": "integer", "minimum": 0 },
         "signed": { "type": "boolean" },
+        "magnitude": { "type": "boolean" },
+        "absent": { "type": "integer", "minimum": 0 },
+        "min": { "type": "number" },
+        "check": { "enum": [true] },
+        "spare": { "enum": [true] },
+        "of": { "type": "array", "minItems": 2, "maxItems": 16, "uniqueItems": true, "items": { "type": "integer", "minimum": 0 } },
+        "only": { "type": "array", "minItems": 2, "maxItems": 16, "uniqueItems": true, "items": { "type": "integer", "minimum": 0 } },
+        "lsb": { "type": "boolean" },
+        "little": { "type": "boolean" },
+        "bcd": { "type": "boolean" },
+        "fahrenheit": { "type": "boolean" },
+        "flip": { "type": "boolean" },
         "scale": { "type": "number", "minimum": 0.000001, "maximum": 1000 },
         "add": { "type": "integer", "minimum": -100000, "maximum": 100000 },
-        "tristate": { "type": "boolean" }
+        "high": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 511 } },
+        "tristate": { "type": "boolean" },
+        "digits": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": -1, "maximum": 2 } }
       } } },
     "silent_s": { "type": "integer", "minimum": 1, "maximum": 86400, "$comment": "Unheard for longer, a device leaves the list; without it, it stays until its place is needed" },
     "example": { "type": "object", "required": ["values"], "additionalProperties": false, "properties": {
@@ -47,6 +90,10 @@
       "raw": { "type": "string", "minLength": 2, "maxLength": 128 },
       "values": { "type": "object", "additionalProperties": true }
     } },
+    "panel": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "object", "required": ["show", "of"], "additionalProperties": false, "properties": {
+      "show": { "enum": ["value", "gauge", "trend", "lamp", "compass"] },
+      "of": { "type": "string", "minLength": 1, "maxLength": 24 }
+    } } },
     "sources": { "type": "array", "minItems": 1, "maxItems": 6, "uniqueItems": true, "items": { "type": "string", "minLength": 12, "maxLength": 200 } }
   }
 }

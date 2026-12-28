@@ -7,14 +7,13 @@ pub use algoglyph_kernels::dsp::C32;
 /// Where a protocol's receiver works: the server asks it too, without a radio (native/profile/carrier.rs).
 pub use waveglass_profile::carrier;
 
-#[allow(missing_docs)] // another branch is changing it: this comes off when that has landed
 pub mod abi;
 pub mod aside;
-#[allow(missing_docs)] // the same
 pub mod devices;
 pub mod look;
 pub mod rds_code;
 pub mod receiver;
+pub mod recording;
 mod voice;
 pub mod replay;
 pub mod sim;

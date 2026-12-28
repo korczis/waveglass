@@ -155,3 +155,42 @@ test('a device of one\'s own: a choice, words, an action that asks first, one th
   assert.deepEqual([asks.contains('hidden'), document.activeElement.id, asked.map(([, key]) => key)], [true, 'in-wipe', ['mode', 'beep', 'wipe']]);
   assert.equal(box.querySelectorAll('fieldset').length, own.length);
 });
+test('why a value is not taken stands under its setting, which is unfolded and has the focus, until it is taken back', () => {
+  const { f } = made();
+  const options = ['a', 'b'].map((value) => ({ value, name: value }));
+  f.show([{ key: 'plain', name: 'Plain', kind: 'text' }, { key: 'far', name: 'Far', kind: 'text', advanced: true }, { key: 'some', name: 'Some', kind: 'many', options }]);
+  const wrong = (key) => { const p = at(`${key}-wrong`); return [p.textContent, p.classList.contains('hidden')]; };
+  f.refuse('far', 'no such place');
+  assert.deepEqual(wrong('far'), ['no such place', false]);
+  assert.deepEqual([at('far').getAttribute('aria-describedby'), at('far').hasAttribute('aria-invalid')], ['in-far-wrong', true]);
+  assert.deepEqual([at('advanced').open, document.activeElement], [true, at('far')]);
+  f.refuse('some', 'one of them');
+  assert.equal(document.activeElement, at('some').querySelector('input'), 'of many boxes the first has the focus');
+  f.refuse('plain', 'too long');
+  f.refuse('far', '');
+  assert.deepEqual(wrong('far'), ['', true]);
+  assert.deepEqual([at('far').getAttribute('aria-describedby'), at('far').hasAttribute('aria-invalid')], [null, false]);
+  assert.equal(document.activeElement, at('plain'), 'what is taken back moves no one');
+});
+test('a number is written in its own unit, of many any are chosen, and what cannot work now may be out of sight', () => {
+  const { box, asked } = made();
+  const options = ['a', 'b'].map((value) => ({ value, name: value }));
+  const f = window.WaveglassFrontEnd({ box, esc, say, word: (t) => t, onSet: (update, d) => asked.push([update, d.key]), unmet: 'hidden' });
+  f.show([{ key: 'on', name: 'On', kind: 'switch', help: 'what it does' }, { key: 'hz', name: 'Middle', kind: 'number', scale: 1e6, unit: 'MHz', needed: true },
+    { key: 'count', name: 'Count', kind: 'number' }, { key: 'some', name: 'Some', kind: 'many', options, needs: { key: 'on', is: [true] } }]);
+  assert.deepEqual([box.querySelector('label[for=in-hz]').textContent, at('hz').required, at('count').required], ['Middle (MHz)', true, false]);
+  assert.equal(at('on').getAttribute('aria-describedby'), 'in-on-help');
+  f.fill({});
+  const field = at('some').closest('fieldset');
+  assert.deepEqual([field.classList.contains('hidden'), [...f.working()].includes('some')], [true, false]);
+  does(at('hz'), 'change', '433.92');
+  assert.deepEqual([asked.at(-1)[1], JSON.stringify(asked.at(-1)[0]).includes('433920000')], ['hz', true]);
+  at('on').checked = true;
+  does(at('on'), 'change');
+  assert.deepEqual([field.classList.contains('hidden'), [...f.working()].includes('some')], [false, true]);
+  f.fill({ on: true, hz: 100e6, count: 3, some: ['b'] });
+  assert.deepEqual([at('hz').value, at('count').value, [...at('some').querySelectorAll('input')].map((b) => b.checked)], ['100', '3', [false, true]]);
+  assert.match(JSON.stringify(f.read()), /"some":\["b"\]/);
+  f.fill({ on: true });
+  assert.deepEqual([...at('some').querySelectorAll('input')].map((b) => b.checked), [false, false], 'none is chosen');
+});

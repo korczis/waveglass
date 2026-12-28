@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod log;
 pub mod manage;
 pub mod profiles;
+pub mod protocols;
 pub mod mcp;
 pub mod modules;
 pub mod registry;

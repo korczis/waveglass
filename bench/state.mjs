@@ -49,7 +49,7 @@ const density = globalThis.WaveglassActivity.density();
 const scan = globalThis.WaveglassScanner.create();
 scan.start(fm);
 const VIEW = { channels: [], signals: SIGNALS, dial: SIGNALS[0].hz, freq: 98e6, rate: 8e6, settled: true };
-const signals = window.WaveglassSignals({ list: document.createElement('ul'), count: document.createElement('span'), empty: '', reading: '', page: () => '', genre: String, name: () => '' });
+const signals = window.WaveglassSignals({ list: document.createElement('ul'), tally: nothing, line: () => null, empty: '', reading: '', page: () => '', genre: String, name: () => '' });
 const tuner = window.WaveglassTuner({ $, say, word: String, esc: String, kept: () => [], tune: nothing, retune: nothing, recall: nothing, seek: nothing, hear: nothing, onScan: nothing });
 localStorage.setItem('waveglass.memories', JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ hz: 88e6 + i * 1e5, mode: 'wfm', name: `Radio ${i}` }))));
 const memories = window.WaveglassMemories({ $, say, esc: String, label: String, name: () => '', page: () => '', onChange: nothing, onRecall: nothing });

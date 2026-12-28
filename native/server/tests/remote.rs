@@ -70,7 +70,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
     let said = match path.as_str() {
         "/api/bridges" => json!({ "bridges": [{ "id": "b1", "name": "Bench", "driver": "sim", "device": "Simulated radio", "simulated": true,
             "frame": "frame/1", "tune_needs_token": false }] }),
-        "/api/status" => json!({ "name": "waveglass", "driver": "sim", "job": { "kind": "watch", "state": "running" }, "host": "private-host", "kernel": "k", "params": { "freq": 98_000_000, "switches": { "amp": false, "volts": false, "mast": true } },
+        "/api/status" => json!({ "name": "waveglass", "driver": "sim", "job": { "kind": "watch", "state": "running" }, "now": 1_766_700_000.5, "host": "private-host", "kernel": "k", "params": { "freq": 98_000_000, "switches": { "amp": false, "volts": false, "mast": true } },
             "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "switches": [{ "id": "amp", "label": "Amplifier", "powers_antenna": false },
                 { "id": "volts", "label": "Bias tee", "powers_antenna": true }, { "id": "mast", "label": "Mast supply", "powers_antenna": true },
@@ -247,7 +247,7 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     for private in ["private-host", "kernel", "serial", "0001", "iq_rate", "active"] {
         assert!(!status.to_string().contains(private), "{private} stays at home");
     }
-    assert_eq!(status["job"]["state"], "running", "whoever sees the radio sees what it is for");
+    assert_eq!((&status["job"]["state"], &status["now"]), (&json!("running"), &json!(1_766_700_000.5)), "whoever sees the radio sees what it is for, and by which clock");
     assert_eq!((&status["devices"][0]["label"], &status["station"]), (&json!("Simulated radio"), &json!("Simulated radio")));
     assert_eq!(page.ask("tuning", Value::Null)["ok"]["freq"], 98_000_000);
     assert_eq!(page.ask("tune", json!({ "freq": 1 })), json!({ "n": 4, "error": "tuning this radio needs its key", "code": 401 }));
@@ -318,6 +318,44 @@ fn nobody_who_never_comes_is_waited_for() {
     let bad = json!({ "sdp": "v=0\r\na=fingerprint:sha-256 AA:BB\r\nm=nothing\r\n" });
     assert_eq!(at.call(&bad).0, 429, "the place is taken while it may still come");
     assert_eq!(once_there_is_room(&at, &bad)["error"], "that offer cannot be answered");
+}
+
+/// A rendezvous that has a caller for every question and takes no answer; it keeps what it was told.
+fn deaf(offer: &str) -> (String, Arc<Mutex<Vec<Value>>>) {
+    let (door, told) = (TcpListener::bind("127.0.0.1:0").unwrap(), Arc::new(Mutex::new(Vec::new())));
+    let (base, keeps) = (format!("http://{}", door.local_addr().unwrap()), told.clone());
+    let call = json!({ "call": "c", "sdp": offer }).to_string();
+    spawn(move || for to in door.incoming() {
+        let mut to = BufReader::new(to.unwrap());
+        let (mut first, mut long) = (String::new(), 0);
+        to.read_line(&mut first).unwrap();
+        for line in to.by_ref().lines().map_while(Result::ok).take_while(|l| !l.is_empty()) {
+            if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                long = n.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; long];
+        to.read_exact(&mut body).unwrap();
+        let answer = first.contains("/answer ");
+        if answer {
+            keeps.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
+        } else {
+            sleep(MS(50));
+        }
+        let (status, said) = if answer { (502, "") } else { (200, call.as_str()) };
+        write!(to.get_mut(), "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}", said.len()).unwrap();
+    });
+    (base, told)
+}
+#[test]
+fn an_answer_the_rendezvous_does_not_take_gives_the_place_back_at_once() {
+    let (radio, at) = (Radio::new(), place());
+    let (base, told) = deaf(&Page::new().offer);
+    let s = Settings { callers: "1".into(), rendezvous: base, ..settings(&radio, &at) };
+    // nobody can come on an answer that reached nobody, so the hour in which one might is not waited for
+    let reception = Reception::new(&s, Times { connect: MS(3_600_000), ..quick() }).unwrap();
+    spawn(move || reception.run());
+    until("two callers in turn had the one place", || told.lock().unwrap().iter().filter(|t| t["sdp"].is_string()).count() > 1);
 }
 
 #[test]
