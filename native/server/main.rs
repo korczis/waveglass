@@ -160,6 +160,9 @@ struct Bridge {
     /// A page to serve at /, such as dist/app/index.html; without one it is a bridge alone
     #[arg(long, env = "WAVEGLASS_PAGE")]
     page: Option<PathBuf>,
+    /// Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected
+    #[arg(long, env = "WAVEGLASS_ANTENNA_POWER", value_parser = clap::builder::FalseyValueParser::new())]
+    antenna_power: bool,
     /// Announce this radio to the web servers of the network
     #[arg(long, env = "WAVEGLASS_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
     discover: bool,
@@ -328,7 +331,7 @@ fn serve(set: &Serve) -> Result<(), String> {
 
 fn bridge(set: &Bridge) -> Result<(), String> {
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
-    let own = Own::open(&set.device, &set.id, &set.state.drivers(), &env, root())?;
+    let own = Own::open(&set.device, &set.id, &set.state.drivers(), &env, root())?.antenna_power(set.antenna_power);
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
     let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());
     let _says = if set.discover { web::announce(&about, &at, Beacons { port: set.discovery_port, to: set.discovery_addr })? } else { Vec::new() };
