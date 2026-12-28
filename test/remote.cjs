@@ -35,8 +35,14 @@ const KEY = 'correct horse battery';
 let failures = 0;
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+  catch (e) {
+    failures += 1;
+    console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`);
+    for (const line of (await heard().catch(() => [])).concat(radioSaid.slice(-12))) console.log(`     ${line}`);
+  }
 }
+let heard = async () => []; // what the page's connections went through, once there is a page
+const radioSaid = []; // what the radios' sides said of their callers
 const children = new Set();
 /** A program and what `ready` finds in what it prints. */
 function run(program, args, env, ready) {
@@ -45,7 +51,11 @@ function run(program, args, env, ready) {
   children.add(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => { children.delete(child); reject(new Error(`${path.basename(program)} ${args.join(' ')} ended (${code})`)); });
-    child.stdout.on('data', (d) => { const m = ready.exec(String(d)); if (m) resolve({ child, url: m[0] }); });
+    child.stdout.on('data', (d) => {
+      radioSaid.push(...String(d).split('\n').filter((l) => /^remote: /.test(l)).map((l) => `${env.WAVEGLASS_REMOTE_ID} at ${new Date().toISOString().slice(11, 23)}: ${l}`));
+      const m = ready.exec(String(d));
+      if (m) resolve({ child, url: m[0] });
+    });
   });
 }
 const stop = ({ child }) => new Promise((resolve) => { child.on('exit', resolve); child.kill(); });
@@ -125,6 +135,7 @@ const pages = () => new Promise((resolve) => {
   let cellar;
   /** What became of the page's connections, from the `from`th on. */
   const became = (from = 1) => page.evaluate((n) => window.__pcLog.filter((e) => e.n >= n), from);
+  heard = async () => [`the page: ${connections.told(await became())}`];
   /** Runs `fn`; if it fails, its message says what became of every connection of the page. */
   const watched = (fn) => async () => {
     try { await fn(); } catch (e) {
