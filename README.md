@@ -113,7 +113,7 @@ bar says what each part is.
   you inspect individual spectra from up to 24 seconds in the same span.
 - **Moves smoothly.** The page asks for `/api/stream?smooth=1`: about 30 spectra a second, two of
   three only to draw. A row of the waterfall is 1/30 s at any pace, so its 24 seconds never drift
-  ([proven](proofs/Waveglass/Rows.lean)). A browser that draws slower than that passes spectra over and
+  ([proven](proofs/Waveglass/Rows.lean)). A browser that cannot draw them all passes spectra over and
   stays with the radio ([proven](proofs/Waveglass/KeepUp.lean)). A reader who prefers reduced
   motion gets ten. The radio on this computer's own USB, and one behind NAT, still draw ten.
 - **Plays through a network that pauses.** The player keeps 0.6 s of audio in hand, more than the

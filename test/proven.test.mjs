@@ -77,8 +77,8 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
   assert.equal(await differs(['["pause",0,999,1001]'], page), '');
   assert.match(await differs(['["pause",9,0,16000]'], page), /the page says 15000/);
-  assert.equal(await differs(['["rest",40,40]', '["stands",[1,2,3],2]'], page), '');
-  assert.match(await differs(['["stands",[1,2,3],3]'], page), /the page says 2/);
+  assert.equal(await differs(['["rest",0,40,33,7,7]', '["waits",[1,2,3,5],[2,5]]'], page), '');
+  assert.match(await differs(['["waits",[1,2,3],[3]]'], page), /the page says 2/);
   Object.assign(page, { gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams });
   assert.equal(await differs(['["snap",0,40,8,13,16]', '["gear",[["seen",1],["open",1],["show",1],["unseen",1],["tick",0]],"- opening74 - 1"]', '["gear",[["seen",2],["open",2],["show",2]],"- - opening75 -"]'], page), '');
   assert.match(await differs(['["snap",0,40,8,13,8]'], page), /the page says 16/);
