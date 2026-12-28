@@ -7,7 +7,7 @@ use waveglass_profile::choice::{chooses, Choice, Place};
 use waveglass_profile::{Plan, Profile, Registry};
 
 /// The transform sizes a request may ask for, in samples.
-const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
+pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 /// Tunings a second: a knob turned by hand; the page puts them together to about 8.
 pub const TUNES_PER_SECOND: usize = 20;
 /// The request fields older than `gains` and `switches`: a radio with a stage or a switch of that name
@@ -235,27 +235,28 @@ impl Record {
         let mut t = now.clone();
         t.choice = all.choose(&now.choice, update)?;
         for (key, value) in update {
+            let about = |why: String| Wrong::from(why).at(key.as_str());
             match key.as_str() {
                 its if chooses(its) => {}
                 "freq" => {
-                    t.freq = whole(key, value)?;
+                    t.freq = whole(key, value).map_err(about)?;
                     if !(self.freq.min..=self.freq.max).contains(&t.freq) {
-                        return Err(format!("freq must be within {}..{} Hz", self.freq.min, self.freq.max).into());
+                        return Err(about(format!("freq must be within {}..{} Hz", self.freq.min, self.freq.max)));
                     }
                 }
-                "rate" => t.rate = one_of(key, whole(key, value)?, &self.rates)?,
-                "fft" => t.fft = one_of(key, whole(key, value)?, &FFTS)?,
-                "listen" => t.listen = whole(key, value)?,
-                "gains" | "switches" => for (id, value) in value.as_object().ok_or_else(|| format!("{key} must be an object"))? {
-                    self.front(&mut t, id, value, Some(key == "gains"))?;
+                "rate" => t.rate = whole(key, value).and_then(|n| one_of(key, n, &self.rates)).map_err(about)?,
+                "fft" => t.fft = whole(key, value).and_then(|n| one_of(key, n, &FFTS)).map_err(about)?,
+                "listen" => t.listen = whole(key, value).map_err(about)?,
+                "gains" | "switches" => for (id, value) in value.as_object().ok_or_else(|| about(format!("{key} must be an object")))? {
+                    self.front(&mut t, id, value, Some(key == "gains")).map_err(|why| Wrong::from(why).at(format!("{key}.{id}")))?;
                 },
-                flat if FLAT.contains(&flat) => self.front(&mut t, flat, value, None)?,
-                _ => return Err(format!("unknown parameter: {key}").into()),
+                flat if FLAT.contains(&flat) => self.front(&mut t, flat, value, None).map_err(about)?,
+                _ => return Err(about(format!("unknown parameter: {key}"))),
             }
         }
         if t.listen != 0 && !inside(t.listen, t.freq, t.rate) {
             if update.contains_key("listen") {
-                return Err("listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)".into());
+                return Err(Wrong::from("listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)").at("listen"));
             }
             t.listen = 0; // a retune left the channel behind
         }

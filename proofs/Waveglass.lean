@@ -41,6 +41,7 @@ import Waveglass.Guests
 import Waveglass.Hearing
 import Waveglass.Hub
 import Waveglass.Hush
+import Waveglass.JobForm
 import Waveglass.Jobs
 import Waveglass.Kit
 import Waveglass.Knowledge

@@ -1,0 +1,61 @@
+{
+ "schema": "waveglass-jobs/1",
+ "about": "What a radio's job takes, for each kind (ADR 0028): the page draws its form from this, the server refuses a name that is not here (native/server/jobs.rs), and src/job-model.js puts it together with the driver's record. A field stands at a place in the job, `at`; `of` says which list of the radio, or of the server, gives its bounds or its options. A value is written in its own unit, `scale` of the job's: MHz for Hz, hours for seconds. `needed`: there is no such job without it. No field transmits, and a switch that puts a voltage on the antenna is no field at all.",
+ "tuning": {
+  "listen": { "name": "Station", "kind": "number", "of": "freq", "scale": 1000000, "unit": "MHz" },
+  "profile": { "name": "Receiver", "kind": "choice", "of": "profiles" },
+  "parameters": { "of": "parameters" },
+  "freq": { "name": "Middle of the band", "kind": "number", "of": "freq", "scale": 1000000, "unit": "MHz" },
+  "rate": { "name": "Bandwidth", "kind": "choice", "of": "rates" },
+  "gains": { "of": "gains" },
+  "switches": { "of": "switches" },
+  "fft": { "name": "Points of the spectrum", "kind": "choice", "options": [1024, 2048, 4096, 8192, 16384], "default": 4096, "advanced": true }
+ },
+ "kinds": [
+  {
+   "id": "listen",
+   "label": "Listen to a station",
+   "about": "The radio stays on one station with its receiver, and whoever opens it hears it at once.",
+   "tuning": ["listen", "profile", "parameters", "rate", "gains", "switches", "freq", "fft"],
+   "needed": ["listen"],
+   "advanced": ["freq"],
+   "hints": { "freq": "Left out, it is beside the station, clear of the radio's own spike." },
+   "fields": []
+  },
+  {
+   "id": "watch",
+   "label": "Watch a band",
+   "about": "The radio stands on a band and says how it is there: the noise, and the strongest signal.",
+   "tuning": ["freq", "rate", "gains", "switches", "fft"],
+   "needed": ["freq"],
+   "fields": []
+  },
+  {
+   "id": "decode",
+   "label": "Decode devices",
+   "about": "The radio stands on a band and keeps what its devices said: thermometers, contacts, remotes, aircraft.",
+   "tuning": ["freq", "rate", "gains", "switches", "fft"],
+   "needed": ["freq", "rate"],
+   "within": { "rate": [300000, 10000000] },
+   "hints": { "freq": "Beside the frequency of the devices, not on it: 434 for those near 433.92." },
+   "fields": [
+    { "at": "protocols", "name": "Devices", "kind": "many", "of": "protocols", "hint": "None chosen: every one that sends in the band." },
+    { "at": "keep.readings", "name": "Readings kept, at most", "kind": "number", "min": 1, "max": 4000, "default": 1000 },
+    { "at": "keep.age_s", "name": "Each kept for, at most", "kind": "number", "min": 1, "max": 604800, "default": 86400, "scale": 3600, "unit": "h" }
+   ]
+  },
+  {
+   "id": "scan",
+   "label": "Scan a range",
+   "about": "The radio goes through a range wider than it sees at once, and remembers what it found there.",
+   "tuning": ["rate", "gains", "switches", "fft"],
+   "needed": ["rate"],
+   "within": { "rate": [250000, 20000000] },
+   "fields": [
+    { "at": "from", "name": "From", "kind": "number", "of": "freq", "scale": 1000000, "unit": "MHz", "needed": true, "first": true },
+    { "at": "to", "name": "To", "kind": "number", "of": "freq", "scale": 1000000, "unit": "MHz", "needed": true, "first": true },
+    { "at": "look_ms", "name": "Look at one window for", "kind": "number", "min": 200, "max": 60000, "default": 500, "unit": "ms" }
+   ]
+  }
+ ]
+}

@@ -9,6 +9,7 @@ const USAGE: &str = "waveglass radio list
        waveglass radio on|off|remove <id>
        waveglass radio keep <id>    starts with the tuning it has now
        waveglass radio job <id>     what it is for, and how that fares
+       waveglass radio job <id> listen listen=<Hz> [profile=<id>] [parameters.width=<Hz>] ...
        waveglass radio job <id> watch freq=<Hz> [rate=<Hz>] [gains.<name>=<dB>] ...
        waveglass radio job <id> decode freq=<Hz> rate=<Hz> [protocols=<id>,<id>] [keep.readings=<n>] [keep.age_s=<s>] ...
        waveglass radio job <id> <file>.json     as examples/jobs/ has them
@@ -108,7 +109,7 @@ impl Server {
 /// A job of a kind from `freq=433920000 protocols=nexus-th,ev1527 keep.readings=500`: what is no field of the kind's
 /// own is its tuning, and a field's words are a list.
 fn of_kind(kind: &str, pairs: &[&str]) -> Result<Value, String> {
-    let fields = KINDS.iter().find(|k| k.id == kind).map_or(&[][..], |k| k.fields);
+    let fields = KINDS.iter().find(|k| k.id == kind).map_or_else(Vec::new, |k| k.fields());
     let (own, band): (Vec<&str>, Vec<&str>) = pairs.iter().copied().partition(|p| fields.iter().any(|f| p.split(['=', '.']).next() == Some(*f)));
     let mut job = tuning(&own)?;
     for value in job.as_object_mut().into_iter().flat_map(Map::values_mut) {
@@ -142,7 +143,8 @@ fn job(r: &Value) -> String {
         return "no job".into();
     }
     let mhz = |v: &Value| format!("{:.4} MHz", v.as_f64().unwrap_or(0.0) / 1e6);
-    let place = if job["from"].is_null() { mhz(&job["tuning"]["freq"]) } else { format!("{} to {}", mhz(&job["from"]), mhz(&job["to"])) };
+    let tuned = &job["tuning"];
+    let place = if job["from"].is_null() { mhz(if tuned["listen"].is_null() { &tuned["freq"] } else { &tuned["listen"] }) } else { format!("{} to {}", mhz(&job["from"]), mhz(&job["to"])) };
     let mut line = format!("{} {place}: {}", job["kind"].as_str().unwrap_or_default(), fares["state"].as_str().unwrap_or_default());
     if let Some(why) = fares["why"].as_str() {
         line += &format!(" ({why})");
@@ -150,6 +152,9 @@ fn job(r: &Value) -> String {
     let last = &fares["last"];
     if let Some(floor) = last["floor_dbfs"].as_f64() {
         line += &format!(", noise {floor} dBFS");
+    }
+    if let Some(level) = last["station"]["dbfs"].as_f64() {
+        line += &format!(", its station {level} dBFS");
     }
     if let Some(level) = last["strongest"]["dbfs"].as_f64() {
         line += &format!(", strongest {level} dBFS at {}", mhz(&last["strongest"]["hz"]));

@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
+use waveglass_profile::choice::chooses;
 
 use crate::hub::{Next, Reader};
 use crate::jobs::{guard, returns, At, Event, Frame, Job, Keep, Reason};
@@ -42,8 +43,8 @@ impl Default for Times {
 /// What a radio said to a job's tuning.
 #[derive(Debug, PartialEq)]
 pub enum Tuned {
-    /// The band it is on now: its middle and its width in Hz.
-    Band(f64, f64),
+    /// The band it is on now, its middle and its width in Hz, and all that it is tuned to.
+    Band(f64, f64, Value),
     /// It does not take the tuning, and says why.
     Refused(String),
     /// Somebody tuned it since the frame this tuning was decided on.
@@ -85,6 +86,8 @@ struct Seen {
     band: Option<(f64, f64)>,
     /// Whether its kind goes on to another band by itself.
     wanders: bool,
+    /// For a job that holds a station: what the radio is tuned to there, Null before it tuned it.
+    station: Option<Value>,
     /// Who took the radio over, and until when at most, in seconds since 1970.
     held: Option<(&'static str, f64)>,
 }
@@ -105,6 +108,11 @@ fn unix() -> f64 {
 /// What keeps the results of a radio's job.
 fn keeper(radio: &Radio) -> Option<Box<dyn Keep>> {
     radio.job.as_ref().and_then(|job| Some((job.kind().ok()?.keeper)(job)))
+}
+
+/// Whether a radio's job holds a station; which one is known when the radio took it.
+fn station(radio: &Radio) -> Option<Value> {
+    radio.job.as_ref()?.kind().ok()?.station.then_some(Value::Null)
 }
 
 /// What of a radio its job's results belong to: another device or another job begins with none.
@@ -139,9 +147,9 @@ impl Shift {
     /// `last` is the job this radio had before, if it is not through yet: a radio never has two.
     fn new(radio: &Radio, reach: Arc<dyn Reach>, times: Times, last: Option<JoinHandle<()>>) -> Self {
         let (tell, orders) = channel();
-        let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, kept: keeper(radio), band: None, wanders: false, held: None }));
+        let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, kept: keeper(radio), band: None, wanders: false, station: station(radio), held: None }));
         let (reads, taken) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(false)));
-        let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, reads: reads.clone(), taken: taken.clone(), used: Instant::now(), quiet: None, band: (0.0, 0.0), left: None, asked: None, unsaid: None, listened: None, configuration: None, heard: Instant::now(), other: false };
+        let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, reads: reads.clone(), taken: taken.clone(), used: Instant::now(), quiet: None, band: (0.0, 0.0), channel: None, left: None, asked: None, unsaid: None, listened: None, configuration: None, heard: Instant::now(), other: false };
         let thread = std::thread::spawn(move || {
             let _ = last.map(JoinHandle::join);
             work.run(&orders);
@@ -152,7 +160,7 @@ impl Shift {
         let mut seen = lock(&self.seen);
         if !same_work(&self.radio, radio) {
             // what is there is another job's; until its thread has tuned, no frame is this one's either
-            (seen.kept, seen.band) = (keeper(radio), None);
+            (seen.kept, seen.band, seen.station) = (keeper(radio), None, station(radio));
         }
         self.radio = radio.clone();
         if let Some(event) = event {
@@ -201,6 +209,22 @@ pub fn moves(update: &Value, band: Option<(f64, f64)>, wanders: bool) -> bool {
     goes("freq", band.map(|b| b.0)) || goes("rate", band.map(|b| b.1)) || wanders && update.get("listen").is_some_and(|hz| hz.as_f64() != Some(0.0))
 }
 
+/// Whether a tuning takes the radio off `station`, all that the radio is tuned to there: it names another channel or
+/// another receiver. The same one again, by its name or by its older one, takes nothing.
+pub fn leaves(update: &Value, station: &Value) -> bool {
+    fn same(said: &Value, now: &Value) -> bool {
+        match said {
+            Value::Object(its) => its.iter().all(|(name, v)| same(v, &now[name])),
+            _ => said == now || said.as_f64().is_some_and(|n| Some(n) == now.as_f64()),
+        }
+    }
+    update.as_object().into_iter().flatten().any(|(name, v)| match name.as_str() {
+        "mode" | "profile" => v.is_null() || ![&station["mode"], &station["profile"]].contains(&v),
+        "listen" => !same(v, &station["listen"]),
+        its => chooses(its) && !same(v, &station[its]),
+    })
+}
+
 impl Runner {
     /// One that has no job yet, over what it needs of the server.
     pub fn new(reach: Arc<dyn Reach>, times: Times) -> Self {
@@ -247,9 +271,9 @@ impl Runner {
         let shift = lock(&self.shifts).get(id).map(|s| (s.tell.clone(), s.taken.clone(), s.seen.clone(), s.radio.job.as_ref().map_or_else(String::new, |j| j.kind.clone())));
         let Some((tell, taken, seen, kind)) = shift else { return Ok(send().1) };
         let mut taken = lock(&taken);
-        let (at, band, wanders) = { let seen = lock(&seen); (seen.at, seen.band, seen.wanders) };
+        let (at, band, wanders, station) = { let seen = lock(&seen); (seen.at, seen.band, seen.wanders, seen.station.clone()) };
         let works = at == At::Due || at.reads();
-        if by.is_none() && works && (powers || moves(update, band, wanders)) {
+        if by.is_none() && works && (powers || moves(update, band, wanders) || station.is_some_and(|its| leaves(update, &its))) {
             return Err(kind);
         }
         let (took, said) = send();
@@ -358,6 +382,8 @@ struct Work {
     /// Since when nobody reads the radio.
     quiet: Option<Instant>,
     band: (f64, f64),
+    /// The channel it holds, for a job that holds one.
+    channel: Option<f64>,
     /// The band it has just gone on from: the radio's buffers still hold frames of it.
     left: Option<(f64, f64)>,
     /// The middle its kind asked for when it last tuned.
@@ -527,7 +553,7 @@ impl Work {
         let Some(mut job) = self.radio.job.clone() else { return }; // a radio without a job has no thread
         // looked at again: its driver may say something else now than when the job was saved
         let allowed = self.reach.record(&self.radio).map_err(|why| (Reason::NoDriver, why))
-            .and_then(|record| guard(&job, &record).map_err(|why| (Reason::NotAllowed, why)));
+            .and_then(|record| guard(&job, &record).map_err(|no| (Reason::NotAllowed, no.why)));
         match allowed {
             // a file that is being written is read whole a moment later
             Err((Reason::NoDriver, why)) if self.at == At::Running => return self.say(Reason::NoDriver, why),
@@ -540,6 +566,7 @@ impl Work {
             let seen = self.configuration.map(|n| ("expect".to_owned(), json!(n)));
             Value::Object([("freq".to_owned(), json!(hz))].into_iter().chain(seen).collect())
         });
+        job.tuning = job.tunes();
         if let Some(hz) = centre {
             job.tuning.insert("freq".into(), json!(hz));
         }
@@ -549,13 +576,17 @@ impl Work {
             return; // the order that says so is on its way
         }
         let said = if let Some(step) = step { self.reach.step(&self.radio, &step) } else { self.reach.tune(&self.radio, &Value::Object(job.tuning)) };
-        if let Tuned::Band(freq, rate) = said {
+        if let Tuned::Band(freq, rate, now) = &said {
             let mut seen = lock(&self.seen);
-            (seen.band, seen.wanders) = (Some((freq, rate)), centre.is_some());
+            (seen.band, seen.wanders) = (Some((*freq, *rate)), centre.is_some());
+            self.channel = seen.station.as_mut().and_then(|station| {
+                *station = now.clone();
+                now["listen"].as_f64()
+            });
         }
         drop(taken);
         match said {
-            Tuned::Band(freq, rate) => {
+            Tuned::Band(freq, rate, _) => {
                 (self.band, self.asked, self.unsaid, self.heard, self.other) = ((freq, rate), centre, None, Instant::now(), false);
                 if self.reader.is_none() {
                     self.reader = self.reach.read(&self.radio.id);
@@ -578,13 +609,18 @@ impl Work {
         true
     }
 
+    /// Whether a frame is of the channel it holds; any is where it holds none, or the radio does not say.
+    fn hears(&self, frame: &Frame) -> bool {
+        self.channel.is_none_or(|hz| frame.listen.is_none_or(|at| at == hz))
+    }
+
     /// The next frame of its radio, or how long there was none.
     fn look(&mut self) {
         match self.reader.as_ref().map(|r| r.next(self.times.look)) {
             Some(Next::Item { item, .. }) => match Frame::read(&item) {
                 Ok(Frame { error: Some(why), .. }) => self.go(Event::Break, Some((Reason::Device, why))),
                 Err(why) => self.go(Event::Break, Some((Reason::Unreadable, why))),
-                Ok(mut frame) if (frame.freq, frame.rate) == self.band || self.took(&frame) => {
+                Ok(mut frame) if ((frame.freq, frame.rate) == self.band && self.hears(&frame)) || self.took(&frame) => {
                     self.heard = Instant::now();
                     // a step nobody answered is remembered still: this may be a late frame of the band before it
                     (self.left, self.configuration) = (None, frame.configuration);

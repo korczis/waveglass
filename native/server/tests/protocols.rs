@@ -64,12 +64,12 @@ fn a_job_may_name_a_protocol_of_ones_own_once_a_radio_has_read_it() {
     let (p, dir) = protocols("job", &[(AT, &example("protocol.rhai")), ("weather/cellar-meter/panel.rhai", &example("panel.rhai"))]);
     let job = json!({ "kind": "decode", "tuning": { "freq": 433_500_000, "rate": 2_000_000 }, "protocols": ["cellar-meter"] });
     let check = || serde_json::from_value::<Job>(job.clone()).unwrap().check();
-    assert!(check().unwrap_err().starts_with("no protocol cellar-meter is known here; GET /api/protocols names them all"), "{:?}", check());
+    assert!(check().unwrap_err().why.starts_with("no protocol cellar-meter is known here; GET /api/protocols names them all"), "{:?}", check());
     let file = dir.0.join("radios.json");
     let radio = json!({ "id": "a", "name": "a", "driver": "sim", "enabled": true, "job": job });
     std::fs::write(&file, json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": [radio] }).to_string()).unwrap();
     let kept = || Registry::open(&file).radios().unwrap().radios.remove(0);
-    assert_eq!(kept().lost.map(|l| l.why), check().err(), "the file keeps the job, and the radio runs without it");
+    assert_eq!(kept().lost.map(|l| l.why), check().err().map(|w| w.why), "the file keeps the job, and the radio runs without it");
     let radio: Radio = serde_json::from_value(radio).unwrap();
     let start = waveglass::front::worker(root(), "true".into(), Drivers::new(root().join("drivers"), dir.0.join("drivers")).into(), Profiles::open(dir.0.join("profiles")).unwrap().into(), p.into());
     start(&radio).unwrap();

@@ -235,6 +235,12 @@ fn main() {
         watched.take(frame);
         assert_eq!(watched.last(0.0).expect("a look")["strongest"]["dbfs"], -20.0);
     }), 5.0);
+    let listen: waveglass::jobs::Job = serde_json::from_value(json!({ "kind": "listen", "tuning": { "listen": 433_920_000, "parameters": { "width": 200_000 } } })).expect("a job");
+    let mut heard = (waveglass::jobs::listen::KIND.keeper)(&listen);
+    figure("native/server/jobs/listen.rs: how the station is in a frame of 16384 bins", fastest(200, || {
+        heard.take(waveglass::jobs::Frame::read(event.as_bytes()).expect("a frame"));
+        assert_eq!(heard.last(0.0).expect("a look")["station"]["dbfs"], -81.2);
+    }), 5.0);
     decoding(&mut figure);
     // a scan reads as many, each of another window, and answers the list of radios from all it found
     let scan: waveglass::jobs::Job = serde_json::from_value(json!({ "kind": "scan", "tuning": { "rate": 2_000_000 }, "from": 400_000_000, "to": 480_000_000, "look_ms": 200 })).expect("a job");

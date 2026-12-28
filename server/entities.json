@@ -118,7 +118,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 23,
+   "count": 24,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 37,
+   "count": 38,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -358,8 +358,8 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 8,
-    "cites": 20
+    "sections": 9,
+    "cites": 22
    },
    "relations": {
     "band": [
@@ -374,6 +374,7 @@
      "patch-api-radios-id",
      "get-api-bridges",
      "get-api-status",
+     "get-api-jobs",
      "get-api-readings",
      "get-api-survey",
      "get-api-emissions",
@@ -383,6 +384,7 @@
     ],
     "tool": [
      "bridges",
+     "jobs",
      "readings",
      "survey",
      "emissions",
@@ -9123,6 +9125,7 @@
    },
    "relations": {
     "tool": [
+     "jobs",
      "bridges",
      "readings"
     ],
@@ -9130,7 +9133,8 @@
      "get-api-radios",
      "post-api-radios",
      "put-api-radios",
-     "get-api-readings"
+     "get-api-readings",
+     "get-api-jobs"
     ],
     "guide": [
      "jobs"
@@ -9474,6 +9478,26 @@
    "relations": {
     "feature": [
      "device-protocols"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "jobs",
+   "title": "jobs",
+   "summary": "What the radios of this server do by themselves, with nobody at them: each radio with a job, what the job is, how it fares and the last it saw; and the kinds of job there are, with what each takes.",
+   "page": "https://korczis.github.io/waveglass/tools/jobs/",
+   "api": "https://korczis.github.io/waveglass/api/tools/jobs.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "guide": [
+     "jobs"
     ]
    }
   },
@@ -10309,6 +10333,28 @@
    },
    "relations": {
     "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-jobs",
+   "title": "GET /api/jobs",
+   "summary": "The kinds of job a radio can have, and what each takes: every field with its place in the job, its bounds or its options and its unit (server/jobs.json). A form is drawn from it",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-jobs/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-jobs.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/jobs",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "guide": [
+     "jobs"
+    ]
    }
   },
   {
