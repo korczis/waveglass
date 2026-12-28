@@ -704,6 +704,43 @@ fn a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why() {
     assert!(get("/api/radios")["radios"][0]["start"].as_object().is_none_or(|m| m.is_empty()));
 }
 
+/// A radio gets a driver that this server can open it with, or the answer says which there are.
+#[test]
+fn a_radio_is_kept_only_with_a_driver_of_a_radio() {
+    let s = site("driven", json!([{ "id": "old", "name": "Old", "driver": "gone" }, { "id": "a", "name": "Attic", "driver": "sim" }]), "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("typo.rhai"), "#{ label: }").unwrap();
+    let radio = |id: &str, driver: &str| json!({ "id": id, "name": "N", "driver": driver });
+    let there = "there is hackrf, rtlsdr, sim, typo";
+    for (driver, why) in [
+        ("flipper", format!("the driver flipper is for a device that is no radio of a server; for a radio {there}")),
+        ("none", format!("no driver none: {there}")),
+        ("../x", "\"../x\" is no driver's name".to_owned()),
+    ] {
+        let revision = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+        for (method, path, body, id) in [
+            ("POST", "", radio("n", driver), "n"),
+            ("PUT", "", json!({ "revision": revision, "radios": [radio("n", driver)] }), "n"),
+            ("PUT", "", json!({ "revision": revision, "radios": [radio("a", driver)] }), "a"),
+            ("PATCH", "/a", json!({ "revision": 0, "driver": driver }), "a"),
+        ] {
+            let (status, said) = manage(&s, method, path, body);
+            assert_eq!((status, &said["error"]), (400, &json!(format!("radio {id}: {why}"))), "{method}{path}");
+        }
+        assert_eq!(manage(&s, "GET", "", Value::Null).1["revision"], revision, "nothing was kept");
+    }
+    // one whose driver went away stays as it is, and is renamed or gets a driver there is
+    let (status, now) = manage(&s, "PATCH", "/old", json!({ "revision": 0, "name": "Older" }));
+    assert_eq!(status, 200, "{now}");
+    assert_eq!(manage(&s, "PUT", "", json!({ "revision": now["revision"], "radios": [radio("old", "gone"), radio("a", "sim")] })).0, 200);
+    let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    assert_eq!(manage(&s, "PATCH", "/old", json!({ "revision": at, "driver": "sim" })).0, 200);
+    // a file of one's own that does not read yet is a driver: its radio says what is wrong
+    let (status, now) = manage(&s, "POST", "", radio("n", "typo"));
+    assert_eq!(status, 200, "{now}");
+}
+
 /// Which types of radio there are is told to everybody, what is wrong with a file only to who runs the server.
 #[test]
 fn the_types_are_told_to_all_and_a_broken_file_to_the_admin_alone() {
@@ -1041,7 +1078,14 @@ fn a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what
     let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }, { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "job": decode }]);
     let s = site("decode", radios, "", &digest(KEY));
     let mut now = Value::Null;
-    until("both devices are heard", || { now = job_of(&s.base, "b"); now["last"]["devices"] == 2 && now["last"]["readings"].as_u64() > Some(2) });
+    // they send every 5 and 7 s, so three readings are 10 s of the air at least, and a host that runs every test at
+    // once loses a burst or two: the bound is long, and what the job said last stands in the failure
+    let end = Instant::now() + Duration::from_secs(90);
+    while !(now["last"]["devices"] == 2 && now["last"]["readings"].as_u64() > Some(2)) {
+        assert!(Instant::now() < end, "both devices are heard: {now}");
+        std::thread::sleep(Duration::from_millis(20));
+        now = job_of(&s.base, "b");
+    }
     let last = &now["last"];
     assert!(last["newest"]["at"].as_f64().unwrap() > 1.7e9 && last["newest"]["values"].get("id").is_none() && last.get("row").is_none(), "{now}");
     let read = |base: &str, more: &str| get(&format!("{base}/api/readings?bridge=b{more}"));

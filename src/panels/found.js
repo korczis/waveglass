@@ -32,15 +32,15 @@
       for (const x of head.querySelectorAll('[data-state]')) x.setAttribute('aria-pressed', String(x === b));
     });
     const paintRows = keyed(list, (s) => {
-      // the frequency is never cut: on a phone the words wrap, and the band's name is the one that gives way
+      // the frequency is never cut: on a phone the words wrap, and the band's name has the line under it
       const li = node(`<li class="flex flex-wrap items-center"><button type="button" class="flex flex-1 min-h-11 items-center gap-2 px-2 text-xs ${BUTTON}">
         <span data-dot class="h-2 w-2 shrink-0 rounded-full"></span><span data-name class="flex-1 min-w-16 text-left font-semibold text-heading"></span>
         <span data-when class="text-right tabular-nums text-body"></span><span data-level class="shrink-0 min-w-12 whitespace-nowrap text-right tabular-nums text-body"></span></button>
         <button type="button" data-ask aria-expanded="false" class="shrink-0 min-h-11 min-w-11 px-2 text-xs font-medium text-fg-brand rounded-base hover:underline"></button>
-        <dl data-why class="hidden w-full grid-cols-[auto_1fr] gap-x-2 px-2 pb-2 text-xs"></dl></li>`);
+        <dl data-why class="hidden w-full max-lg:order-1 grid-cols-[auto_1fr] gap-x-2 px-2 pb-2 text-xs"></dl></li>`);
       const page = s.band && bandPage ? bandPage(s.band) : '';
       if (page) {
-        const a = node('<a data-band class="flex flex-1 min-w-14 max-w-fit min-h-11 items-center px-1 text-xs font-medium text-fg-brand hover:underline"><span class="truncate"></span></a>');
+        const a = node('<a data-band class="flex min-w-0 min-h-11 items-center px-1 max-lg:order-1 max-lg:w-full max-lg:px-2 lg:flex-1 lg:min-w-14 lg:max-w-fit text-xs font-medium text-fg-brand hover:underline"><span class="truncate"></span></a>');
         a.href = page;
         set(a.firstChild, word(s.band));
         a.title = word(s.band);

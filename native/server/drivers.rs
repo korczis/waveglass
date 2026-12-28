@@ -89,6 +89,20 @@ impl Drivers {
         self.all().into_iter().filter(|id| self.record(id).map_or(true, |r| r["match"].is_object())).collect()
     }
 
+    /// Whether a radio of this server may have that driver. One of one's own that is broken it may: the radio says
+    /// what is wrong, and starts once the file is mended.
+    pub fn drives(&self, id: &str) -> Result<(), String> {
+        let ids = self.ids();
+        if ids.iter().any(|known| known == id) {
+            return Ok(());
+        }
+        Err(match self.record(id) {
+            Ok(_) => format!("the driver {id} is for a device that is no radio of a server; for a radio there is {}", ids.join(", ")),
+            Err(_) if is_id(id) => format!("no driver {id}: there is {}", ids.join(", ")),
+            Err(why) => why,
+        })
+    }
+
     /// The record of a driver, or why there is none.
     pub fn record(&self, id: &str) -> Result<Value, String> {
         if !is_id(id) {
