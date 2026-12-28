@@ -1733,12 +1733,36 @@
   window.WaveglassSurvey({ wasm: Uint8Array.from(atob($('survey-wasm').textContent), (c) => c.charCodeAt(0)), bands: BANDS }).then((s) => { survey = s; });
 
   // ---- the view of the band ---------------------------------------------------------------------------
+  /** The records of the device that `id` reads a message of: itself alone, or all that name the same device. */
+  const messagesOf = (id) => { const one = DEVICES.protocols.find((p) => p.id === id); return !one ? [] : one.device ? DEVICES.protocols.filter((p) => p.device === one.device) : [one]; };
+  // A server may read protocols this page was not built with (one's own, native/server/protocols.rs): it is asked for
+  // them once for each name the page does not know. Until it answers, such a device is shown by its name alone.
+  const askedFor = new Set();
+  async function learn(id) {
+    if (askedFor.has(id) || state.src !== live) return;
+    askedFor.add(id);
+    const said = await fetch('api/protocols').then((r) => r.json()).catch(() => ({}));
+    if (!said.kinds) return;
+    Object.assign(DEVICES.kinds, said.kinds);
+    DEVICES.protocols.push(...said.protocols.filter((p) => !DEVICES.protocols.some((q) => q.id === p.id)));
+  }
+  /** What the page knows of a protocol: its name and page, what it says, and the panel that draws it. */
+  function protocolOf(id) {
+    const [records, e] = [messagesOf(id), entity('protocol', id)];
+    if (!records.length) learn(id);
+    const fields = records.flatMap((p) => p.fields).filter((f) => f.name && !DEVICES.kinds[f.name].personal);
+    const parts = records.flatMap((p) => p.panel || []);
+    const range = (name) => { const f = fields.find((x) => x.name === name); return [f.min, f.max]; };
+    return { known: records.length > 0, title: e ? e.title : records.length ? records[0].label : id, href: e ? pageOf(e) : '',
+      says: [...new Set(fields.map((f) => f.name))], panel: parts.filter((p, i) => parts.findIndex((q) => q.show === p.show && q.of === p.of) === i), range };
+  }
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
-    kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
+    heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
+    kinds: DEVICES.kinds, protocol: protocolOf } });
   // What a radio that scans has found, over its whole range; its server remembers it.
   const scanView = window.WaveglassScan({ $, say, word, heard,
     tools: { listen: (hz) => setDial(snap(hz, state.step), true),

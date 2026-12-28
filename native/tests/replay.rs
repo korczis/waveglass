@@ -19,7 +19,7 @@ fn records() -> Vec<Value> {
 }
 /// A second of a band where a device sends twice.
 fn air() -> Vec<C32> {
-    let record = &records()[0];
+    let record = &records().into_iter().find(|r| r["id"] == "ev1527").unwrap();
     let runs = protocol::encode(record, &record["example"]["values"]).unwrap()["runs"].as_array().unwrap().iter().map(|r| r.as_f64().unwrap() as f32).collect();
     let mut band = Keyers::new(f64::from(RATE));
     assert!(band.add(Keyer { hz: (LISTEN - CENTRE) as f64, level_db: -10.0, runs, first_s: 0.05, every_s: 0.5 }));

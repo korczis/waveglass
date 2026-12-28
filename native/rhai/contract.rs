@@ -9,8 +9,8 @@ use regex_lite::Regex;
 use serde_json::Value;
 
 const KNOWN: &[&str] = &[
-    "$schema", "title", "description", "type", "const", "enum", "pattern", "minimum", "maximum", "multipleOf",
-    "minItems", "items", "required", "properties", "additionalProperties", "oneOf",
+    "$schema", "$id", "$comment", "title", "description", "type", "const", "enum", "pattern", "minimum", "maximum", "multipleOf",
+    "minLength", "maxLength", "minItems", "maxItems", "uniqueItems", "items", "required", "properties", "additionalProperties", "oneOf",
 ];
 
 /// Whether `text` holds the pattern. The patterns are the schemas' own, so each is compiled once and kept.
@@ -60,6 +60,15 @@ pub fn check(value: &Value, rule: &Value, at: &str) -> Result<(), String> {
     if let (Some(pattern), Some(text)) = (rule["pattern"].as_str(), value.as_str()) {
         need(holds(pattern, text)?, format!("must match {pattern}"))?;
     }
+    if let Some(text) = value.as_str() {
+        let long = text.chars().count() as u64;
+        if let Some(least) = rule["minLength"].as_u64() {
+            need(long >= least, format!("must have at least {least} character(s)"))?;
+        }
+        if let Some(most) = rule["maxLength"].as_u64() {
+            need(long <= most, format!("must have at most {most} character(s)"))?;
+        }
+    }
     if let Some(n) = value.as_f64() {
         if let Some(least) = rule["minimum"].as_f64() {
             need(n >= least, format!("must be at least {}", rule["minimum"]))?;
@@ -74,6 +83,12 @@ pub fn check(value: &Value, rule: &Value, at: &str) -> Result<(), String> {
     if let Some(items) = value.as_array() {
         if let Some(least) = rule["minItems"].as_u64() {
             need(items.len() as u64 >= least, format!("must hold at least {least} item(s)"))?;
+        }
+        if let Some(most) = rule["maxItems"].as_u64() {
+            need(items.len() as u64 <= most, format!("must hold at most {most} item(s)"))?;
+        }
+        if rule["uniqueItems"] == true {
+            need(items.iter().enumerate().all(|(i, a)| items[..i].iter().all(|b| !same(a, b))), "must hold no item twice".into())?;
         }
         if let Some(each) = rule.get("items") {
             for (i, item) in items.iter().enumerate() {
@@ -120,7 +135,11 @@ mod tests {
             (json!({ "minimum": 2 }), json!(2), json!(1.9), "x must be at least 2"),
             (json!({ "maximum": 2 }), json!(2), json!(2.1), "x must be at most 2"),
             (json!({ "multipleOf": 0.5 }), json!(1.5), json!(1.7), "x must be a multiple of 0.5"),
+            (json!({ "minLength": 2 }), json!("ab"), json!("č"), "x must have at least 2 character(s)"),
+            (json!({ "maxLength": 1 }), json!("č"), json!("ab"), "x must have at most 1 character(s)"),
             (json!({ "minItems": 1 }), json!([0]), json!([]), "x must hold at least 1 item(s)"),
+            (json!({ "maxItems": 1 }), json!([0]), json!([0, 1]), "x must hold at most 1 item(s)"),
+            (json!({ "uniqueItems": true }), json!([1, 2]), json!([1, 1.0]), "x must hold no item twice"),
             (json!({ "items": { "type": "string" } }), json!(["a"]), json!(["a", 1]), "x[1] must be of type string"),
             (json!({ "required": ["a"] }), json!({ "a": 1 }), json!({ "b": 1 }), "x must have a"),
             (json!({ "properties": { "a": { "minimum": 1 } } }), json!({ "a": 1, "b": 0 }), json!({ "a": 0 }), "x.a must be at least 1"),
@@ -137,7 +156,7 @@ mod tests {
     #[test]
     fn a_schema_it_cannot_read_passes_nothing() {
         for (rule, why) in [
-            (json!({ "maxLength": 3 }), "x: a schema keyword nothing checks: maxLength"),
+            (json!({ "format": "date" }), "x: a schema keyword nothing checks: format"),
             (json!({ "type": "text" }), "x must be of type text"),
             (json!({ "pattern": "(" }), "a pattern nothing reads: ("),
             (json!([]), "x: a schema is an object"),
