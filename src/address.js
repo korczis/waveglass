@@ -32,8 +32,8 @@
   }
   const remote = (url) => location.protocol === 'https:' && /^http:/.test(url);
 
-  /** `at(url)` makes the source of a radio, whose first answer goes to `join(source, status)` (true when the page shows it then), so one question is
-   *  enough; `select()` is the choice this is (src/radios.js), `tell(text, bad)` says how it goes, and
+  /** `at(url)` makes the source of a radio, whose first answer goes to `join(source, status, asked)` (true when the page shows it then; `asked` when its
+   *  reader chose it, and not the page that comes back to the last one), so one question is enough; `select()` is the choice this is (src/radios.js), `tell(text, bad)` says how it goes, and
    *  `calling(url)` and `failed(url, why)` say how a kept one fares. */
   window.WaveglassAddresses = ({ board, say, heard, tell, at, select, join, calling, failed }) => {
     const host = (url) => url.replace(/^https?:\/\//, '');
@@ -58,7 +58,7 @@
     }
     /** Shows the radio at `url`; false, with the reason said, when it cannot, and the page keeps what it had.
      *  True says that the page shows this radio now, so what is set next reaches it and no other. */
-    async function choose(url) {
+    async function choose(url, asked = true) {
       const choice = select();
       calling(url);
       choice.addEventListener('abort', () => { tell(''); failed(url, ''); }, { once: true });
@@ -80,7 +80,7 @@
       if (choice.aborted) return false;
       const name = String(status.station || '').slice(0, 80);
       board.set('radios', [...board.get('radios').filter((r) => r.url !== url), { url, name }].slice(-20));
-      const shown = await join(source, status);
+      const shown = await join(source, status, asked);
       if (choice.aborted) return false; // another was chosen meanwhile: the page is that one's
       tell('');
       return shown;
