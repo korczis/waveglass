@@ -159,8 +159,8 @@
       const p = state.params;
       return { url: state.src.iq(), rate: state.limits.iq_rate, block: IQ_BLOCK,
         listen: p.listen, how: kinds.how(p) };
-    }, (q, perf) => { state.local = q; state.localBlocks += 1; state.perf = perf; paintReceiverCost(); },
-    (note, perf) => { state.perf = perf; $('radio-state').textContent = heard(note); paintReceiverCost(); });
+    }, (q, perf) => { sounds(); state.local = q; state.localBlocks += 1; state.perf = perf; paintReceiverCost(); },
+    (note, perf) => { state.perf = perf; silent(heard(note)); paintReceiverCost(); });
   }
   // Where the receiver runs, and in this browser what it costs: its share of real time (above
   // 100 % the machine cannot keep up) and the network's IQ rate.
@@ -280,9 +280,26 @@
   /** Said beside the dial now, and still after the tune a link brings. */
   function notice(text) {
     state.notice = text;
+    shown(text);
+  }
+  /** A sentence over the page, whole, whatever the receiver gives and in every view: the place beside the volume
+   *  is a word wide, and a band of devices has no volume. It stands until the next tune, or until `gone` says so. */
+  function shown(text) {
     $('tune-error').textContent = text;
     $('tune-error').classList.remove('hidden');
   }
+  const gone = (text) => { if ($('tune-error').textContent === text) $('tune-error').classList.add('hidden'); };
+  const PASSING_MS = 10000; // an answer to one press, and the next press asks again
+  let passing = 0;
+  function brief(text) {
+    clearTimeout(passing);
+    shown(text);
+    passing = setTimeout(() => gone(text), PASSING_MS);
+  }
+  let unheard = '';
+  /** Why there is no sound, or another than was asked for: until there is. */
+  function silent(text) { unheard = text; shown(text); }
+  function sounds() { if (unheard) gone(unheard); unheard = ''; }
   const sayLacking = () => notice(say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short));
   const beyond = (band) => say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
   let began = false; // a radio has answered
@@ -1867,7 +1884,7 @@
     const { air: on, lines: bare } = lines.split(state.signals);
     const list = on.map((s) => s.hz);
     if (!list.length) {
-      if (bare.length) $('radio-state').textContent = say('Nothing else to go to: {1} lines here look like interference', bare.length);
+      if (bare.length) brief(say('Nothing else to go to: {1} lines here look like interference', bare.length));
       return;
     }
     const next = dir > 0 ? list.find((hz) => hz > state.dial) : [...list].reverse().find((hz) => hz < state.dial);
@@ -2024,7 +2041,7 @@
   async function fallBack(why) {
     state.fellBack = why;
     await setRxWhere('server', true);
-    $('radio-state').textContent = say('back on the server\'s receiver: {1}', heard(why));
+    silent(say('back on the server\'s receiver: {1}', heard(why)));
   }
   /** What Listen tunes while nothing is chosen: on a radio far away its strongest signal, else the dial. */
   function firstStation() {
@@ -2034,15 +2051,12 @@
   async function togglePlay() {
     if (state.player) return stopAudio();
     if (!state.params) return undefined; // no radio has answered yet
-    if (!state.params.listen && !(await setDial(firstStation(), true))) {
-      $('radio-state').textContent = heard(state.refused);
-      return undefined;
-    }
+    if (!state.params.listen && !(await setDial(firstStation(), true))) return undefined; // the refused tune said why
     return startAudio();
   }
   async function startAudio() {
     if (locked() && nothingToHear()) { // to hear anything here the radio must be tuned, and Play is no request for that
-      $('radio-state').textContent = heard('tuning this radio needs its key');
+      brief(heard('tuning this radio needs its key'));
       return;
     }
     $('btn-play').disabled = true;
@@ -2054,17 +2068,18 @@
         state.audio = s;
         $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
         $('audio-underruns').textContent = String(s.underruns || 0);
-        if (s.error) $('radio-state').textContent = say('audio stopped: {1}', heard(s.error));
+        if (s.error) { $('radio-state').textContent = say('stopped'); silent(say('audio stopped: {1}', heard(s.error))); }
         // the browser's receiver lost the server's channel for good: back to the server's
         if (s.error && !s.running && state.rxWhere === 'browser' && serverRadio() && state.player) fallBack(s.error);
       });
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
       applyVolume();
       $('radio-state').textContent = say('playing {1}', profile().short);
+      sounds();
       drawScope();
     } catch (e) {
       state.player = null;
-      $('radio-state').textContent = say('audio failed: {1}', heard(e.message));
+      silent(say('audio failed: {1}', heard(e.message)));
     } finally {
       $('btn-play').disabled = false;
       paintPlay();

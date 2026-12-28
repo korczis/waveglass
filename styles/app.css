@@ -48,6 +48,10 @@
   --color-body-subtle: var(--color-gray-400);
 }
 
+/* What the page says over itself never lies on a card that asks something: it goes to the other corner. */
+:is(#taken, #clip-toast):not(.hidden) ~ #tune-error { top: 5rem; bottom: auto; }
+#main-content:has(.viz-max) > #tune-error { z-index: 60; } /* over a chart that fills the screen too */
+
 /* Mobile first: under sm a phone reads no text under 16 px. The radio's dense small steps (xs, sm)
    start at sm; below it they are the base size, so a page never asks a phone to zoom. */
 @media (width < 40rem) {
