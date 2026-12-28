@@ -160,6 +160,11 @@ measures in each burst. `tolerance` says how far off a time may be: 0.25 of it w
 `base("coding/pairs")`, from 0.05 to 0.45. Two bits, or a bit and the start of a row, whose times could be mistaken for
 each other at that tolerance are refused.
 
+A pulse or a gap shorter than any the record states, at its fastest clock and less its tolerance, is a splinter of
+noise: it is joined to the times around it before the burst is read. A burst in which more than a quarter of the times
+would go that way is another device's and stays as it is. So do not state a `unit` shorter than the chip
+can be, or splinters pass for pulses. The unit itself is the shortest length that three pulses share.
+
 Some chips send the gap before the pulse. `first: "gap"` in `line` says so, and `zero`, `one` and `mark` are then
 `[gap, pulse]` ([`ht12e.rhai`](ht12e.rhai), [`ht6p20.rhai`](ht6p20.rhai)). Left out, the pulse comes first.
 
