@@ -94,7 +94,8 @@ pub struct View {
     pub way: Option<Way>,
 }
 impl View {
-    fn off() -> Self {
+    /// A radio that is switched off, or one this supervisor has not been given yet.
+    pub(crate) fn off() -> Self {
         Self { process: Process::Off, device: Device::Unknown, error: None, starts: 0, way: None }
     }
 }
