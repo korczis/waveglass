@@ -36,7 +36,7 @@
     for (const e of view.edges) {
       const k = `${e.from}>${e.to}`;
       const was = lines.get(k);
-      lines.set(k, was ? { ...was, label: `${was.label} · ${e.label}`, says: `${was.says}; ${e.says}` } : e);
+      lines.set(k, was ? { ...was, label: [was.label, e.label].filter(Boolean).join(' · '), says: `${was.says}; ${e.says}` } : e);
     }
     return { ...view, edges: [...lines.values()] };
   }

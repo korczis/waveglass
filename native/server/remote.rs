@@ -37,13 +37,14 @@ use tokio::sync::{watch, Semaphore};
 use tokio::task::spawn_blocking;
 use tokio::time::{sleep, timeout};
 use ureq::Agent;
+use waveglass_rhai::contract::check;
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::peer_connection::{
     PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCConfigurationBuilder, RTCIceGatheringState, RTCIceServer,
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
-use crate::contract::check;
+use crate::drivers::{may_switch, powering};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 
@@ -103,6 +104,15 @@ pub fn without_names(sdp: &str) -> String {
 pub fn enough(sdp: &str, stun: bool, relay: bool, past: Duration, times: &Times) -> bool {
     let has = |kind| sdp.lines().any(|l| l.starts_with("a=candidate:") && l.contains(kind));
     (!stun || has(" typ srflx") || past >= times.stun) && (!relay || has(" typ relay") || past >= times.gather)
+}
+
+/// A tuning as this door passes it on: whoever takes the radio over through it is somebody far away.
+fn by_remote(update: &Value) -> Value {
+    let mut update = update.clone();
+    if update.get("take").is_some_and(|t| *t != json!(false)) {
+        update["take"] = json!("remote");
+    }
+    update
 }
 
 /// What identifies one end of a connection: the hashes of its certificate.
@@ -211,7 +221,7 @@ impl Relay {
             Some(RTCIceServer { urls, username: s["username"].as_str()?.into(), credential: s["credential"].as_str()?.into() })
         }).collect();
         if servers.is_empty() {
-            println!("remote: no relay for this caller: {}", given.err().unwrap_or("the service named none".into()));
+            crate::say!("remote: no relay for this caller: {}", given.err().unwrap_or("the service named none".into()));
         }
         servers
     }
@@ -287,13 +297,21 @@ impl Host {
             keys.iter().filter_map(|k| Some(((*k).to_owned(), of.get(k)?.clone()))).collect()
         }
         let said = self.bridge.status()?;
-        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits"]);
+        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits", "job"]);
         if let Some(limits) = out.get_mut("limits").and_then(Value::as_object_mut) {
             limits.remove("iq_rate");
         }
         let devices: Vec<_> = said["devices"].as_array().into_iter().flatten().map(|d| kept(d, &["driver", "label", "error"])).collect();
         out.extend([("devices".into(), json!(devices)), ("services".into(), json!({})), ("station".into(), self.about["name"].clone()), ("tune_needs_token".into(), json!(true))]);
         Ok(Value::Object(out))
+    }
+
+    /// A tuning as it may go on to the radio; most hold no switch, and then the radio need not be asked what it has.
+    fn allowed(&self, update: &Value) -> Result<Value, Refused> {
+        if !may_switch(update) {
+            return Ok(update.clone());
+        }
+        unpowered(&self.bridge.status()?, update)
     }
 
     /// The answer to one question on the channel `api`.
@@ -305,10 +323,12 @@ impl Host {
             // what runs, or what a request would come to: nothing changes, so anybody may ask
             Some("plan") if ask["update"].is_object() => self.bridge.plan(&ask["update"]),
             Some("plan") => self.bridge.read("/api/plan"),
+            // the newest only: the answer is one message
+            Some("readings") => self.bridge.read("/api/readings?limit=100"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
-            Some("tune") => self.bridge.tune(&ask["update"], &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
-            _ => Err(Refused::new(400, "ask for hello, status, tuning, plan or tune")),
+            Some("tune") => self.bridge.tune(&by_remote(&self.allowed(&ask["update"])?), &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
+            _ => Err(Refused::new(400, "ask for hello, status, tuning, plan, readings or tune")),
         }
     }
 
@@ -403,6 +423,30 @@ fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, o
     let _ = on.block_on(channel.close());
 }
 
+/// A tuning without the voltage on the antenna, for a radio that says `said` of itself: a key to a radio over the
+/// internet is made to be passed on in a link, so that switch is turned on at the radio itself. Who may tune turns it
+/// off, and where it is on already (a page sends all it shows) it stays out of what is asked, so nobody turns it on
+/// again behind who turned it off.
+pub fn unpowered(said: &Value, update: &Value) -> Result<Value, Refused> {
+    kept_off(said, update, |label| format!("{label}: only at the radio itself, it can damage what is connected"))
+}
+/// The same, refused in the words of `why`, which is told the switch.
+pub fn kept_off(said: &Value, update: &Value, why: impl Fn(&str) -> String) -> Result<Value, Refused> {
+    let mut out = update.clone();
+    for s in powering(said, update).map_err(|unknown| Refused::new(403, unknown))? {
+        let (id, label) = (s["id"].as_str().unwrap_or_default(), s["label"].as_str().unwrap_or("this switch"));
+        if said["params"]["switches"][id] != true {
+            return Err(Refused::new(403, why(label)));
+        }
+        for at in ["", "/switches"] {
+            if let Some(part) = out.pointer_mut(at).and_then(Value::as_object_mut) {
+                part.remove(id);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Answers every caller the rendezvous brings.
 pub struct Reception {
     host: Arc<Host>,
@@ -431,12 +475,12 @@ impl Reception {
         let status = loop {
             match bridge.status() {
                 Ok(status) => break status,
-                Err(no) => println!("remote: {}; asking again", no.error),
+                Err(no) => crate::say!("remote: {}; asking again", no.error),
             }
             thread::sleep(times.retry.0);
         };
         let about = describe(s, &bridge.about()?, &status["limits"])?;
-        println!("remote: {} waits for callers at {} (listen: {})", about["name"].as_str().unwrap_or(""), s.rendezvous, s.listen);
+        crate::say!("remote: {} waits for callers at {} (listen: {})", about["name"].as_str().unwrap_or(""), s.rendezvous, s.listen);
         let agent = |within, plain| Agent::config_builder().user_agent("waveglass/1").timeout_global(Some(within)).http_status_as_error(plain).build().into();
         Ok(Self {
             host: Arc::new(Host { bridge, about, key: s.key.clone(), guests: Guests::new(&s.guests), token: s.token.clone() }),
@@ -538,7 +582,7 @@ impl Reception {
         let pc = match self.open(line, relay).await {
             Ok(pc) => pc,
             Err(why) => {
-                println!("remote: no connection could be opened: {why}");
+                crate::say!("remote: no connection could be opened: {why}");
                 tell(json!({ "error": "the radio's side cannot open a connection now", "code": 503 })).await;
                 return;
             }

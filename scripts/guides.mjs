@@ -126,17 +126,18 @@ export function facts(root) {
   const listen = constant(root, 'native/profile/lib.rs', 'USABLE') / 100;
   const pilot = constant(root, 'native/sim.rs', 'PILOT');
   const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
-  const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
+  const inBrowser = hackrf.browser.find((b) => b.api === 'usb');
+  const usbRates = inBrowser.rates;
   const filters = pick(usb, /const FILTERS = \[([\d,\s]+)\]/, 'the MAX2837 filters')[1].split(',').map(Number);
   const usbShare = Number(pick(usb, /filterFor\(hz \* ([\d.]+)\)/, 'the WebUSB filter\'s share of the rate')[1]);
-  const vid = pick(usb, /const VENDOR_ID = 0x([0-9a-f]+)/, 'VENDOR_ID')[1];
-  const pid = pick(usb, /const PRODUCT_ID = 0x([0-9a-f]+)/, 'PRODUCT_ID')[1];
+  const [vid, pid] = [inBrowser.ids[0].vendor, inBrowser.ids[0].product].map((n) => n.toString(16).padStart(4, '0'));
   const queue = Number(pick(usb, /const QUEUE = (\d+)/, 'the receiver queue')[1]);
   const stations = JSON.parse(read(root, 'sim/stations.json')).stations;
   const test = stations.find((s) => s.pilot && s.rds && 'right_tone_hz' in s);
   const algoglyph = pick(read(root, 'native/Cargo.toml'), /rev = "([0-9a-f]{40})"/, 'the algoglyph revision')[1];
   const deemphs = JSON.parse(read(root, 'server/openapi.json')).components.schemas.Params.properties.deemph.enum;
   const jobs = stages(read(root, '.github/workflows/ci.yml'));
+  const kept = (name) => constant(root, 'native/server/jobs/decode.rs', name);
   const v = {
     server_rates: list(rates.map(mega)), usb_rates: list(usbRates.map(mega)), fft_sizes: list(ffts),
     freq_min_mhz: mega(hackrf.freq.min), freq_max_ghz: String(hackrf.freq.max / 1e9),
@@ -147,11 +148,17 @@ export function facts(root) {
     display_bins: String(constant(root, 'native/spectrum.rs', 'BINS')),
     frame_hz: String(Math.round(1 / time('frame'))),
     idle_release_s: String(time('idle')),
+    job_left_s: find(root, 'native/server/runner.rs', /\bleft: Duration::from_secs\((\d+)\)/, 'how long nobody reads a radio before its job starts')[1],
+    job_gone_s: find(root, 'native/server/runner.rs', /\bgone: Duration::from_secs\((\d+)\)/, 'how long who took a radio over may be away')[1],
+    job_hold_min: String(find(root, 'native/server/runner.rs', /\bhold: Duration::from_secs\((\d+)\)/, 'how long a take-over lasts at most')[1] / 60),
+    job_row: String(constant(root, 'native/server/jobs/watch.rs', 'ROW')),
+    job_look_ms: String(constant(root, 'native/server/jobs/scan.rs', 'LOOK_MS')), job_windows: String(constant(root, 'native/server/jobs/scan.rs', 'WINDOWS_MAX')),
+    job_readings: String(kept('READINGS')), job_readings_max: String(kept('READINGS_MAX')), job_age_h: String(kept('AGE_S') / 3600), job_age_max_d: String(kept('AGE_MAX_S') / 86400),
     port: find(root, 'native/server/main.rs', /"WAVEGLASS_PORT", default_value_t = (\d+)/, 'the default port')[1],
     discovery_port: discovery('PORT'),
     beacon_every_s: discovery('EVERY'),
     beacon_expire_s: discovery('EXPIRE'),
-    drivers: list(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).sort().map((n) => `\`${n.slice(0, -5)}\``)),
+    drivers: list(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json') && JSON.parse(read(root, `drivers/${n}`)).match).sort().map((n) => `\`${n.slice(0, -5)}\``)),
     dsp_rate_ks: String(dspRate / 1000), iq_mbps: String((dspRate * 4) / 1e6),
     audio_rate_khz: String(Number(pick(demo, /audio_rate: (\d+)/, 'the audio rate')[1]) / 1000),
     pilot_khz: String(pilot / 1000), stereo_khz: String((2 * pilot) / 1000), rds_khz: String((3 * pilot) / 1000),
@@ -213,6 +220,22 @@ export function panels(root) {
     const text = read(root, `src/panels/${id}.js`);
     return { id, label: pick(text, /title: \(say\) => say\('([^']+)'\)/, `the title of src/panels/${id}.js`)[1], says: headline(text) };
   });
+}
+
+/**
+ * How a radio's job goes from state to state: every case of the Lean proof
+ * (native/server/tests/data/proven-jobs.jsonl) whose state has another name afterwards. The first
+ * state of all is Off, and an event is named as native/server/jobs.rs names it.
+ */
+export function jobSteps(root) {
+  const cases = read(root, 'native/server/tests/data/proven-jobs.jsonl').trim().split('\n').map((l) => JSON.parse(l)).filter(([kind]) => kind === 'job');
+  const word = new Map([['Off', 'off'], ...cases.map(([, , , to, name]) => [to, name])]);
+  const steps = new Map();
+  for (const [, from, event, to] of cases) {
+    const [a, b] = [word.get(from), word.get(to)];
+    if (a !== b) steps.set(`${a}-${b}-${event}`, { from: a, to: b, event });
+  }
+  return { states: [...new Set(word.values())], steps: [...steps.values()] };
 }
 
 /** The bands as their scripts say (server/bands.json). */

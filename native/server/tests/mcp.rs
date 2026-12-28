@@ -1,5 +1,6 @@
 //! The MCP server as an agent drives it: the program itself over stdio, against the simulated
 //! radio's server, and against a stand-in for the answers a healthy radio never gives.
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -199,6 +200,27 @@ fn an_agent_drives_the_simulated_radio() {
         .find(|d| !d["devices"].as_array().unwrap().is_empty()).expect("a device within 90 s");
     assert!(["nexus-th", "ev1527"].contains(&told["devices"][0]["protocol"].as_str().unwrap()), "{told}");
     assert!(told["devices"][0]["values"].get("id").is_none());
+    // aircraft in view and out of the receiver's reach: where to tune, and there they are
+    a.tool("tune", json!({ "freq_mhz": 1090.5, "span_mhz": 2 })).unwrap();
+    assert_eq!(a.until(20, "devices", |r| r.as_ref().is_err_and(|e| e.contains("in view"))).unwrap_err(),
+        "A device that sends on 1090 MHz is in view and cannot be read from this centre: tune between 1090 and 1090 MHz.");
+    a.tool("tune", json!({ "span_mhz": 20 })).unwrap();
+    assert!(a.until(20, "devices", |r| r.as_ref().is_err_and(|e| e.contains("rate"))).unwrap_err().ends_with("at this sample rate: choose one from 2 to 10 MS/s."));
+    a.tool("tune", json!({ "freq_mhz": 1090, "span_mhz": 2 })).unwrap();
+    // A busy machine loses blocks (`lost`), and a pause of three seconds between two questions empties the list.
+    // So they are gathered over the questions, by flight: a device's number is only its place in one list.
+    let (mut flights, mut heard) = (BTreeSet::new(), String::new());
+    for k in 1..=6 {
+        let told = a.tool("devices", json!({ "seconds": 10 })).unwrap();
+        // the devices of 433 MHz may still stand in it: the table outlives a retune
+        let devices: Vec<&Value> = told["devices"].as_array().unwrap().iter().filter(|d| d["protocol"] == "mode-s").collect();
+        flights.extend(devices.iter().filter_map(|d| d["values"]["callsign"].as_str()).map(str::to_owned));
+        heard += &format!("\nquestion {k}: {} devices, bursts {}, read {}, lost {}", devices.len(), told["bursts"], told["read"], told["lost"]);
+        if flights.len() == 3 {
+            break;
+        }
+    }
+    assert_eq!(flights.iter().map(String::as_str).collect::<Vec<_>>(), ["SIM101", "SIM202", "SIM303"], "{heard}");
     a.end();
 }
 
@@ -211,7 +233,11 @@ fn what_the_page_is_built_from_is_answered_without_a_radio() {
         assert_eq!((&p["label"], &p["mhz"], &p["mode"], &p["step"]), (&b["label"], &b["mhz"], &b["mode"], &b["step"]));
     }
     assert_eq!(presets.as_array().unwrap().len(), bands["bands"].as_array().unwrap().len());
+    let air = a.tool("module", json!({ "mhz": 121.5 })).unwrap();
+    assert_eq!((&air["module"]["id"], &air["module"]["mode"], &air["name"]), (&json!("airband"), &json!("am"), &json!("Emergency")));
+    assert_eq!(a.tool("module", json!({})).unwrap_err(), "mhz must be a number from 0.001 to 10000");
     assert_eq!(a.tool("dsp_chain", json!({})).unwrap(), read("algoglyph-plates.json"));
+    assert_eq!(a.tool("modulations", json!({})).unwrap(), read("modulations.json"));
 
     // the kinds, one kind by either name, one entity; an unknown one names what there is
     let index = read("entities.json");
@@ -223,7 +249,7 @@ fn what_the_page_is_built_from_is_answered_without_a_radio() {
     assert!(index["entities"].as_array().unwrap().contains(&one));
     assert_eq!(one["facts"]["frequency_mhz"], 99.1);
     assert!(a.tool("entity", json!({ "kind": "planet" })).unwrap_err().starts_with("unknown kind: planet (one of guides, stations, bands"));
-    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am, analysis-spectrum)");
+    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am, analog-fm-citizens-band, analysis-spectrum)");
 
     // what is no request, no tool, no method, no radio
     a.say("\nnot json");
@@ -274,6 +300,13 @@ fn a_radio_that_answers_badly_is_named_never_believed() {
     let broken = Fake::new(false, |_| (200, b"data: {\"error\": \"the device is gone\"}\n\n".into()));
     assert_eq!(Api::new(&broken.url, "", "").watch(1.0, |_| ()), Err("the device is gone".into()));
     assert!(Api::new("http://127.0.0.1:9", "", "").audio(0.5).unwrap_err().starts_with("the radio does not answer"));
+    // a question the radio's scan answers is not worked out here; one with odd words is refused here and never sent
+    let radio = Fake::new(false, |_| ok(json!({ "emissions": [] })));
+    let ask = |v: Value| Api::new(&radio.url, "", "").ask("emissions", v.as_object().unwrap());
+    assert_eq!(ask(json!({ "state": "gone", "limit": 2 })), Ok(json!({ "emissions": [] })));
+    assert!(radio.last().starts_with("GET /api/emissions?state=gone&limit=2 "), "{}", radio.last());
+    assert!(ask(json!({ "state": "gone&limit=9" })).unwrap_err().contains("state"));
+    assert_eq!(radio.got.lock().unwrap().len(), 1);
     // audio that breaks off is described as far as it came: here not far enough
     let radio = Fake::new(true, |path| if path == "/api/audio" { (200, vec![0; 401]) } else { ok(json!({ "listen": 1 })) });
     assert_eq!(Api::new(&radio.url, "", "").audio(0.5).unwrap().len(), 100);

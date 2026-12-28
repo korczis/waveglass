@@ -13,9 +13,10 @@ use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
 use waveglass_profile::Registry;
-use waveglass_radio::tuning::{Record, Wrong};
+use waveglass_radio::tuning::{inside, Record, Wrong};
 
 use crate::http::{Answer, Asked, Server};
+use crate::modules::automatic;
 use crate::profiles::{self, told as refusals, Own, Profiles};
 use crate::supervisor::{SECRET_ENV, SECRET_HEADER};
 
@@ -120,7 +121,7 @@ fn installed(env: &dyn Fn(&str) -> String) -> Registry {
         return Registry::shipped();
     }
     let (all, out) = Profiles::at(Path::new(&dir), if authority.is_empty() { "local" } else { &authority }).read();
-    out.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+    out.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
     all
 }
 
@@ -167,18 +168,15 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
             said.as_object_mut().into_iter().for_each(|s| s.extend(host.about(record, simulated)));
             json(200, &said)
         }
+        // for the server's look at a tuning: the status runs other programs, and a busy machine keeps those waiting
+        ("GET", "/api/switches") => json(200, &radio.switches()),
         ("GET", "/api/params") => json(200, &radio.tuning()),
         ("GET", "/api/plan") => json(200, &radio.plan()),
         ("GET", "/api/profiles") => json(200, &radio.profiles().shown()),
         ("POST", "/api/profiles") => install(radio, asked),
         ("GET", "/api/spectrum") => snapshot(radio, SNAPSHOT),
-        ("POST", "/api/tune") => {
-            match wish(asked).and_then(|u| radio.tune(&u)) {
-                Ok(now) => json(200, &now),
-                Err(no) => refused(no),
-            }
-        }
-        ("POST", "/api/plan") => match wish(asked).and_then(|u| radio.preview(&u)) {
+        ("POST", "/api/tune") => wish(asked, BODY).map_or_else(refused, |u| tune(radio, u)),
+        ("POST", "/api/plan") => match wish(asked, BODY).and_then(|u| radio.preview(&u)) {
             Ok(plan) => json(200, &plan),
             Err(no) => refused(no),
         },
@@ -189,12 +187,18 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
         _ => error(404, "not found"),
     }
 }
-/// What a tuning or a plan asks for.
-fn wish(asked: &mut Asked) -> Result<Value, No> {
-    let sent = asked.body(4096).map_err(|_| "the body did not come, or is over 4096 bytes".to_owned());
+/// Tunes the radio; the mode `auto` is the receiver of the frequency it goes to.
+pub fn tune(radio: &Radio, update: Value) -> Answer {
+    radio.tune(&automatic(update, &radio.tuning(), inside)).map_or_else(refused, |now| json(200, &now))
+}
+/// The longest tuning; a job's holds two, and the words around them.
+pub const BODY: usize = 4096;
+/// What a tuning or a plan asks for, in at most `most` bytes.
+pub fn wish(asked: &mut Asked, most: usize) -> Result<Value, No> {
+    let sent = asked.body(most).map_err(|_| format!("the body did not come, or is over {most} bytes"));
     sent.and_then(|b| if b.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&b).map_err(|e| e.to_string()) }).map_err(|why| No::Wrong(Wrong::from(why)))
 }
-fn refused(no: No) -> Answer {
+pub fn refused(no: No) -> Answer {
     match no {
         No::Wrong(no) if no.refusals.is_empty() => error(400, &no.why),
         No::Wrong(no) => json(400, &json!({ "error": no.why, "refusals": no.refusals })),
@@ -280,6 +284,14 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
     server.serve(&[], move |asked| {
         if !crate::front::same(asked.header(&SECRET_HEADER.to_lowercase()), &secret) {
             return error(401, "this radio answers its own server only");
+        }
+        // here and not in `answer`, which `waveglass bridge` gives to everybody: only the server that keeps the
+        // radio begins its job
+        if (asked.method.as_str(), asked.path.as_str()) == ("POST", "/api/job") {
+            return match wish(asked, 4 * BODY).and_then(|u| radio.begin(&u["start"], &u["tuning"])) {
+                Ok(now) => json(200, &now),
+                Err(no) => refused(no),
+            };
         }
         answer(&radio, &record, &host, asked)
     });

@@ -11,7 +11,7 @@
   const FLAT = 3; // so many levels make a flat part to compare with
   const TOP_DBFS = -10; // room for a station that fades up
   const WAIT_MS = 4000; // a slow frame rate or a far radio
-  const SETTLE_MS = 700; // samples of the gain before are still on their way: a HackRF's buffers hold half a second at 2 MS/s
+  const SETTLE_MS = 700; // samples of the gain before are still on their way: a radio's buffers can hold half a second at 2 MS/s
   const FRAMES = 3; // that many frames of a gain are read before it is judged
 
   /** Every stage at the same share of its range, from none to all, on the steps it has. */

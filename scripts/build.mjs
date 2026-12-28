@@ -37,10 +37,12 @@ import { entitiesJson, href, inLanguage, link, load, routes } from './routes.mjs
 import { RADIO, THEME_TOGGLE, radioFooter, radioLinks, radioHead, radioSwitch, siteModel } from './shell.mjs';
 import { records, version } from './release.mjs';
 import { renderSite } from './zola.mjs';
+import { alone } from './one-build.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
 const dist = join(root, 'dist');
+alone(join(root, '.build.lock')); // the checkout's own: many worktrees share one node_modules
 
 /** The radio's template with every part of a folder of src/ where it says <!--SCRIPTS:<folder>-->: a
  *  panel or a card is one file, and being in its folder is what puts it in the page. A file the
@@ -135,10 +137,10 @@ const ctx = { ...inLang(langs[0]), langs };
 // the page's own scripts, as src/index.html loads them: each file's texts are translated
 const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => readdirSync(join(root, 'src', dir)));
 const radioScripts = [...radioTemplate.matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
-const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs',
-  'native/profile/lib.rs', 'native/profile/choice.rs', 'native/rhai/profile.rs', 'native/server/profiles.rs', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
+const answers = raised(root, ['native/rhai/driver.rs', 'src/gear/own.js', 'src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/jobs.rs', ...readdirSync(join(root, 'native/server/jobs')).map((f) => `native/server/jobs/${f}`), 'native/server/runner.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs',
+  'native/profile/lib.rs', 'native/profile/choice.rs', 'native/rhai/profile.rs', 'native/server/profiles.rs', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/drivers.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
 const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
-  .flatMap((d) => [d.label, ...d.gains.map((g) => g.label), ...d.switches.map((x) => x.label)]);
+  .flatMap((d) => [d.label, d.about, d.note, ...(d.gains || []).map((g) => g.label), ...(d.switches || []).map((x) => x.label)].filter(Boolean));
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
 // the words of the bands: their names, descriptions, channels and parts
 const bandData = JSON.parse(readFileSync(join(root, 'server/bands.json'), 'utf8')).bands;
@@ -147,6 +149,7 @@ const bandTexts = [...new Set(bandData.flatMap((b) => [b.label, b.about, ...b.pl
 const receivers = JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry;
 const receiverTexts = receivers.profiles.flatMap((p) => [p.label, p.about, ...Object.values(p.parameters).flatMap((x) => [x.label, x.help])]);
 // the national frequency plan, as far as a radio tunes (server/band.schema.json)
+const modulations = JSON.parse(readFileSync(join(root, 'server/modulations.json'), 'utf8')); // algoglyph's list
 const plan = globalThis.WaveglassAllocations.trim(JSON.parse(readFileSync(join(root, 'server/allocations/cz.json'), 'utf8')), 6e9);
 plan.known = onTheAir(loadKnowledge(root)); // and the signals of the knowledge base, by where they are on the air
 // the device protocols and what their fields mean
@@ -155,7 +158,7 @@ const deviceData = { protocols: fromServer('protocols.json').protocols, kinds: f
 const scriptOf = (id) => readFileSync(join(root, 'bands', `${id}.rhai`), 'utf8');
 const inPage = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
 const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...receiverTexts, ...plates.stages.map((s) => s.name),
-  ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title),
+  ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...new Set(modulations.modulations.map((m) => m.family_name)), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title),
   ...Object.values(deviceData.kinds).filter((k) => !k.personal).map((k) => k.label)];
 function radio(tr) {
   const { r: own, t } = inLang(tr);
@@ -178,6 +181,7 @@ function radio(tr) {
     .replace('<!--SURVEY_WASM-->', () => surveyWasm)
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
+    .replace('<!--MODULATIONS-->', () => inPage(modulations))
     .replace('<!--BANDS-->', () => inPage(bandData))
     .replace('<!--PROFILES-->', () => inPage(receivers))
     .replace('<!--PROFILE_EXAMPLE-->', () => readFileSync(join(root, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8').replace(/<\//g, '<\\/'))
@@ -252,16 +256,17 @@ langs.forEach(({ lang }, i) => {
   copyFileSync(join(root, 'server/openapi.json'), join(dir, 'openapi.json'));
   writeFileSync(join(dir, 'api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
 });
-// The landing's card and the radio's.
-writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
-  ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))],
-{ dir: join(dist, 'og'), site: r.site, ext });
+// What the landing's card and the radio's say.
+const own = [...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
+  ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))];
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
-const routed = writeSite(ctx, { dist, css: siteCss, nm });
+const { urls: routed, cards } = writeSite(ctx, { dist, css: siteCss, nm });
 for (const tr of langs) {
   if (process.env.WAVEGLASS_I18N_MISSING) writeFileSync(process.env.WAVEGLASS_I18N_MISSING, JSON.stringify([...tr.missing], null, 1));
   else complete(tr);
 }
+// The cards last: drawing them takes longest, and by now nothing else can refuse the build.
+await writeCards([...own, ...cards], { dir: join(dist, 'og'), site: r.site, ext, only: !!process.env.CI }); // CI keeps the cache between runs: only what is used
 console.log(`dist/app/index.html ${(app.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, `
   + `dsp ${(wasm.length / 1024).toFixed(0)} KiB), dist/index.html ${(page.length / 1024).toFixed(0)} KiB `
   + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} addresses in the sitemap `

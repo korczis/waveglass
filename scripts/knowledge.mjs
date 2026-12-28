@@ -31,7 +31,9 @@ const bibliographic = (s) => `${s.publisher}${s.year ? `, ${s.year}` : ''}: ${s.
 /** The signals by where they are on the air, for the page of the radio: { places: [[from, to, id]], names: { id: { en, cs } } }. */
 export function onTheAir(k) {
   const some = k.records.filter((r) => r.kind === 'signal' && r.frequencies);
-  return { places: some.flatMap((r) => r.frequencies.map((f) => [f.from, f.to, r.id])), names: Object.fromEntries(some.map((r) => [r.id, r.name])) };
+  return { places: some.flatMap((r) => r.frequencies.map((f) => [f.from, f.to, r.id])), names: Object.fromEntries(some.map((r) => [r.id, r.name])),
+    uses: Object.fromEntries(some.map((r) => [r.id, r.modulation || []])), // the modulations of each signal, and their short names
+    modulations: Object.fromEntries(k.records.filter((r) => r.kind === 'modulation' && r.short && some.some((s) => (s.modulation || []).includes(r.id))).map((r) => [r.id, r.short])) };
 }
 
 /** What scripts/i18n.mjs is given: each text by its translation, and a source by itself, since a reference reads the same everywhere. */
@@ -137,7 +139,7 @@ const WIDTH = { symbols: 'the width that holds 99 % of the power, in symbol rate
 
 /** What each page says, as component specs; `kit` is what scripts/pages.mjs builds its own with. */
 export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }) {
-  const mark = (refs, c, at) => `<a class="${LINK}" href="#ref-${refs.indexOf(c.source) + 1}">[${refs.indexOf(c.source) + 1}]</a>${at ? `, <span translate="no">${esc(c.at)}</span>` : ''}`;
+  const mark = (refs, c, at, look = LINK) => `<a class="${look}" href="#ref-${refs.indexOf(c.source) + 1}">[${refs.indexOf(c.source) + 1}]</a>${at ? `, <span translate="no">${esc(c.at)}</span>` : ''}`;
   const list = (items) => `<ul class="space-y-2">${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
 
   const measured = (v, unit) => (typeof v === 'boolean' ? quantity(v) : `<span class="tabular-nums" translate="no">${esc(quantity(v, unit))}</span>`);
@@ -214,7 +216,7 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
           return [cell(from === null ? '' : varies ? `${from}–` : f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from ?? ''), cell(varies ? f.bits.join('–') : String(f.bits)), cell(esc(f.name.en)), cell(mark(refs, f.cite, true))];
         }) });
     }
-    if (r.recognise) specs.push({ type: 'prose', id: 'recognise', title: 'How to tell it on the screen', html: `<p>${esc(r.recognise.en)}</p>${r.recognise.source ? `<p>${mark(refs, r.recognise)}</p>` : ''}` });
+    if (r.recognise) specs.push({ type: 'prose', id: 'recognise', title: 'How to tell it on the screen', html: `<p>${esc(r.recognise.en)}</p>${r.recognise.source ? `<p>${mark(refs, r.recognise, false, CELL_LINK)}</p>` : ''}` });
     if (r.gaps) specs.push({ type: 'prose', id: 'gaps', title: 'What is not settled here', html: list(r.gaps.map((g) => esc(g.en))) });
     if (refs.length) specs.push({ type: 'prose', id: 'references', wide: true, title: 'References', html: `<ol class="list-decimal space-y-3 ps-5">${refs.map((id, i) => {
       const s = knowledge.sources[id];

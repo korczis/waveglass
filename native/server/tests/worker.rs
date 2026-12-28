@@ -85,10 +85,14 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
 
     assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).1["listen"], 99_100_000);
     assert_eq!(w.tune("").0, 200);
+    assert_eq!(w.tune(r#"{"mode":"auto"}"#).1["mode"], "wfm");
     assert_eq!(w.tune("{").0, 400);
     assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
     assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));
     assert_eq!(w.get("/api/params").1["freq"], 98_500_000);
+    let (short, all) = (w.get("/api/switches").1, w.get("/api/status").1);
+    assert_eq!((&short["driver"]["id"], &short["limits"]["switches"]), (&all["driver"]["id"], &all["limits"]["switches"]));
+    assert!(short["limits"]["switches"].as_array().is_some_and(|s| !s.is_empty()), "{short}");
     assert_eq!((w.get("/api/nothing").0, w.send("POST", "/api/params", "").0), (404, 404));
 
     let f = w.get("/api/spectrum").1;
@@ -108,6 +112,23 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
     assert_eq!((&cut.meta["global"]["core:recorder"], cut.runs.last().unwrap().0.centre), (&json!("waveglass"), w.get("/api/params").1["listen"].as_i64().unwrap()));
     for seconds in ["0", "-1", "x", "NaN", ""] { assert_eq!(w.get(&format!("/api/recording?seconds={seconds}")).0, 400, "{seconds}"); }
     assert_eq!((0..30).map(|_| w.tune("{}").0).max(), Some(429));
+    assert_eq!(w.end(), Ok(()));
+}
+
+#[test]
+fn a_job_is_begun_by_the_server_that_started_the_radio_and_by_nobody_else() {
+    let mut w = worker(record("sim"), &[]);
+    assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).0, 200);
+    let job = json!({ "start": { "freq": 90_000_000 }, "tuning": { "rate": 4_000_000 } }).to_string();
+    let stranger = |r: ureq::RequestBuilder<ureq::typestate::WithBody>| r.config().http_status_as_error(false).build().send(job.as_str()).unwrap().status().as_u16();
+    assert_eq!(stranger(ureq::post(format!("{}/api/job", w.base))), 401);
+    assert_eq!(stranger(ureq::post(format!("{}/api/job", w.base)).header("X-Waveglass-Worker", "guess")), 401);
+    assert_eq!(w.get("/api/params").1["freq"], 98_500_000, "a stranger changed nothing");
+    let (status, mut now) = w.send("POST", "/api/job", &job);
+    let now: Value = serde_json::from_reader(now.as_reader()).unwrap();
+    assert_eq!((status, &now["freq"], &now["rate"]), (200, &json!(90_000_000), &json!(4_000_000)));
+    assert_eq!(w.send("POST", "/api/job", r#"{"start":{},"tuning":{"freq":1}}"#).0, 400);
+    assert_eq!(w.get("/api/params").1["listen"], 0, "whom the radio played before is not listened to any more");
     assert_eq!(w.end(), Ok(()));
 }
 
@@ -216,6 +237,32 @@ fn the_program_is_a_worker_and_ends_with_its_input() {
     assert!(p.wait().unwrap().success());
 }
 
+/// The server asks for the switches before a tuning: a program started for that would hold the tuning up.
+#[test]
+fn what_the_switches_do_is_said_without_starting_a_program() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("waveglass-switches-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // the only program there is to find writes down that it ran
+    std::fs::write(dir.join("uname"), "#!/bin/sh\necho ran >> \"$0.log\"\necho kernel\n").unwrap();
+    std::fs::set_permissions(dir.join("uname"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let ran = || std::fs::read_to_string(dir.join("uname.log")).unwrap_or_default().lines().count();
+    let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("PATH", &dir)
+        .env("WAVEGLASS_WORKER_SECRET", "s3cret").env("WAVEGLASS_STATION", "Attic").env(RECORD_ENV, record("sim").to_string()).env("WAVEGLASS_ROOT", root())
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let (mut line, mut out) = (String::new(), BufReader::new(p.stdout.take().unwrap()));
+    out.read_line(&mut line).unwrap();
+    let port = serde_json::from_str::<Value>(&line).unwrap()["port"].clone();
+    let w = Worker { base: format!("http://127.0.0.1:{port}"), input: None, done: None };
+    let before = ran();
+    assert_eq!(w.get("/api/switches").1["limits"]["switches"][0]["id"], record("sim")["switches"][0]["id"]);
+    assert_eq!(ran(), before);
+    assert_eq!((w.get("/api/status").1["kernel"].as_str(), ran()), (Some("kernel"), before + 1), "the look at it works");
+    drop(p.stdin.take());
+    assert!(p.wait().unwrap().success());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn a_radio_told_to_keep_nothing_says_so() {
     let mut w = worker(record("sim"), &[("WAVEGLASS_KEEP_S", "0")]);
@@ -231,5 +278,5 @@ fn packages_come_whole_or_are_refused() {
     for body in ["", "{", "{}", r#"{"own":[]}"#, r#"{"own":{"a":1}}"#] {
         assert_eq!(w.send("POST", "/api/profiles", body).0, 400, "{body}");
     }
-    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), 4);
+    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), waveglass_profile::shipped().len());
 }

@@ -1,12 +1,13 @@
 // The aircraft heard, as a map around them: where each is, where it heads, and the way it came.
 (function () {
-  const { node } = window.WaveglassPanelKit;
+  const { node, because } = window.WaveglassPanelKit;
   const KM = 111.2; // a degree of latitude
-  window.WaveglassPanels.sky = { title: (say) => say('Sky'), make({ root, say, esc, tokens, chart }) {
+  window.WaveglassPanels.sky = { title: (say) => say('Sky'), make({ root, say, esc, tokens, chart, aircraft }) {
     const box = node('<div class="w-full h-64 lg:h-[calc(100%-2.5rem)] lg:min-h-28" role="img"></div>');
     box.setAttribute('aria-label', say('The aircraft heard, by place: north is up, each arrow points along its course'));
     const note = node('<p class="mt-1 text-xs text-body"></p>');
-    root.append(box, note);
+    const none = because(say, aircraft.mend);
+    root.append(none.root, box, note);
     const axis = (name) => ({ type: 'value', name, nameLocation: 'end', nameTextStyle: { color: tokens().muted }, axisLabel: { color: tokens().muted, showMinLabel: false, showMaxLabel: false },
       axisLine: { show: false }, splitLine: { lineStyle: { color: tokens().grid } } });
     const said = ({ callsign, altitude, speed }, n) => [callsign || say('device {1}', n), altitude === undefined ? '' : `${altitude.toLocaleString(document.documentElement.lang)} ft`,
@@ -18,12 +19,12 @@
         tooltip: { trigger: 'item', formatter: (p) => said(p.data.values, p.data.device).map(esc).join('<br>') }, xAxis: axis('km'), yAxis: axis('km') };
     });
     return { paint({ frame }) {
+      none.set(aircraft.why(frame));
       const placed = (frame.devices ? frame.devices.devices : []).filter((d) => 'latitude' in d.values).sort((a, b) => a.device - b.device);
       const key = JSON.stringify(placed.map((d) => [d.device, d.values]));
       if (key === drawn) return;
       drawn = key;
-      const text = placed.length ? say('Aircraft with a known place: {1}. The middle of the map is the middle of them, not this radio.', placed.length)
-        : say('No aircraft has said its place yet. It takes two of its messages, sent within ten seconds.');
+      const text = placed.length ? say('Aircraft with a known place: {1}. The middle of the map is the middle of them, not this radio.', placed.length) : '';
       if (note.textContent !== text) note.textContent = text;
       const mean = (k) => placed.reduce((n, d) => n + d.values[k], 0) / Math.max(1, placed.length);
       const [lat, lon] = [mean('latitude'), mean('longitude')];

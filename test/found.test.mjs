@@ -89,6 +89,20 @@ test('a line of an even row is there, but nobody is on the air: what it cannot t
   assert.deepEqual(rows().map((li) => [li.querySelector('[data-when]').textContent, li.querySelector('[data-when]').title]),
     [['on air', ''], ['looks like interference', 'one of 8'], ['on air', ''], ['on air', '']]);
 });
+test('of a scan it shows the whole range, each find with the page of its band, once the server answered', () => {
+  let answered = false;
+  const far = { ask: (...q) => (answered ? memory.ask(...q) : null) };
+  const { root, paint, again, rows } = panel(() => far, { lineAt: undefined, range: { from_mhz: 80, to_mhz: 120 }, bandPage: (label) => (label === 'FM broadcast' ? 'bands/fm-broadcast/' : '') });
+  for (let t = 1; t < 9; t += 1) see(t, t < 5 ? 98 : 118, [[t < 5 ? 99.2 : 118.3, -40]]);
+  paint({ band: undefined, frame: undefined });
+  assert.equal(rows().length, 0, 'it was asked, and nothing came yet');
+  answered = true;
+  again();
+  const pages = rows().map((li) => { const a = li.querySelector('[data-band]'); return a && [a.getAttribute('href'), a.textContent, a.nextSibling.hasAttribute('data-ask')]; });
+  assert.deepEqual(pages, [['bands/fm-broadcast/', 'FM BROADCAST', true], null], 'a band with no page has no link');
+  assert.match(root.querySelector('[data-seen]').textContent, /^\d\d % of the range looked at; the hatched rest is unknown, not empty\.$/);
+  assert.match(root.querySelector('[data-strip]').getAttribute('aria-label'), /^\d\d % of the range looked at$/);
+});
 test('without its engine it waits', () => {
   const { paint, says } = panel(() => null);
   paint();

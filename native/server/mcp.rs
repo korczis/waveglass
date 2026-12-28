@@ -29,8 +29,9 @@ const WATCH_S: (f64, f64) = (1.0, 30.0);
 fn file(text: &str) -> Value {
     serde_json::from_str(text).expect("a file of server/ is JSON")
 }
-static BANDS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/bands.json")));
+pub(crate) static BANDS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/bands.json")));
 static SPEC: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/mcp.json")));
+static MODULATIONS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/modulations.json")));
 static PLATES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/algoglyph-plates.json")));
 static ENTITIES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/entities.json")));
 static PRESETS: LazyLock<Value> = LazyLock::new(|| {
@@ -140,8 +141,17 @@ impl Api {
         if any { Ok(()) } else { Err("the radio sent no spectrum".into()) }
     }
 
-    /// Answers a question of native/survey, from this radio's memory and what it shows meanwhile.
+    /// Answers a question of native/survey: from what the radio's scan remembers where it has one, else from what this
+    /// radio showed us and what it shows meanwhile. To watch a radio that scans would only stop it.
     pub fn ask(&self, question: &str, args: &Map<String, Value>) -> Told {
+        let plain = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+        let pairs: Vec<String> = args.iter().map(|(name, v)| format!("{name}={}", plain(v))).collect();
+        // anything but numbers and words is refused below, by name
+        if pairs.iter().all(|p| p.bytes().all(|b| b.is_ascii_alphanumeric() || b"_=.-".contains(&b))) {
+            if let Ok(told) = self.get(&format!("/api/{question}?{}", pairs.join("&"))) {
+                return Ok(told);
+            }
+        }
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.watch(seconds, |f| each(f.clone())))
     }
@@ -152,8 +162,8 @@ impl Api {
         let mut raw = Vec::with_capacity(need);
         // a stream that breaks off is described as far as it came
         let _ = self.open("/api/audio", seconds)?.take(need as u64).read_to_end(&mut raw);
-        let sample = |b: &[u8]| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0;
-        Ok(raw.chunks_exact(FRAME_BYTES).map(|f| [sample(&f[..2]), sample(&f[2..])]).collect())
+        let sample = |low, high| f32::from(i16::from_le_bytes([low, high])) / 32_768.0;
+        Ok(raw.as_chunks::<FRAME_BYTES>().0.iter().map(|[a, b, c, d]| [sample(*a, *b), sample(*c, *d)]).collect())
     }
 }
 
@@ -249,6 +259,14 @@ pub fn tuning(args: &Value) -> Told {
             "span_mhz" => ("rate", 1e6),
             "listen_mhz" => ("listen", 1e6),
             "width_khz" => ("width", 1e3),
+            "take_over" => {
+                body.insert("take".into(), if *v == json!(true) { json!("agent") } else { v.clone() });
+                continue;
+            }
+            "give_back" => {
+                body.insert("give".into(), v.clone());
+                continue;
+            }
             _ => {
                 body.insert(key.clone(), v.clone());
                 continue;
@@ -288,13 +306,30 @@ fn with(mut told: Value, more: &Value) -> Option<Value> {
     Some(told)
 }
 
+/// Why the devices in view are not read, as src/carrier.js says it on the page; None where nothing lacks.
+fn lacking(need: &Value) -> Option<String> {
+    let mhz = |v: &Value| num(v) / 1e6;
+    let (hz, centre, rates) = (need["hz"].as_i64()? as f64 / 1e6, &need["centre"], &need["rates"]);
+    Some(if centre.is_array() {
+        format!("A device that sends on {hz} MHz is in view and cannot be read from this centre: tune between {} and {} MHz.", mhz(&centre[0]), mhz(&centre[1]))
+    } else {
+        format!("A device that sends on {hz} MHz is in view and cannot be read at this sample rate: choose one from {} to {} MS/s.", mhz(&rates[0]), mhz(&rates[1]))
+    })
+}
+
 pub fn call(api: &Api, name: &str, args: &Value) -> Told {
     let frame = || fresh_frame(|path| api.get(path), Duration::from_secs(5));
     match name {
         "status" => api.get("/api/status"),
         "bridges" => api.get("/api/bridges"),
+        "readings" => {
+            known(name, args.as_object().unwrap_or(&Map::new()))?;
+            api.get(&format!("/api/readings?limit={}", args["limit"].as_u64().unwrap_or(100).clamp(1, 1000)))
+        }
         "presets" => Ok(PRESETS.clone()),
+        "module" => crate::modules::told(args["mhz"].as_f64().unwrap_or(f64::NAN)),
         "dsp_chain" => Ok(PLATES.clone()),
+        "modulations" => Ok(MODULATIONS.clone()),
         "entity" => entity(args),
         "tune" => api.post("/api/tune", &tuning(args)?),
         "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
@@ -316,6 +351,9 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
         }
         "devices" => {
             let mut f = frame()?;
+            if let Some(why) = lacking(&f["devices_need"]) {
+                return Err(why);
+            }
             if f["devices"].is_object() {
                 api.watch(args["seconds"].as_f64().unwrap_or(10.0).clamp(DEVICES_S.0, DEVICES_S.1), |next| f = next.clone())?;
             }

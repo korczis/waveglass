@@ -27,7 +27,7 @@ fn it_answers_as_the_proven_definitions_do() {
             let cut: Vec<u32> = ring.last(n(3) as u64).iter().map(|p| p.block.count).collect();
             assert_eq!((ring.samples(), Value::from(cut)), (n(4) as u64, c[5].clone()), "{line}");
             seen.3 += 1;
-        } else if c[0] == "server-row" {
+        } else if c[0] == "server-even" {
             let xs: Vec<i64> = c[4].as_array().expect("lines").iter().map(|x| x.as_i64().expect("a line")).collect();
             assert_eq!(Value::from(is_row(n(1), n(2), &[n(3)], &xs, n(5) as usize)), c[6], "{line}");
             seen.4 += 1;

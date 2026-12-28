@@ -41,16 +41,16 @@
       const keep = band && next.panels.includes(open) && band.id === next.id;
       band = next;
       $('band-title').textContent = word(band.label);
-      $('band-about').textContent = band.about ? word(band.about) : '';
       if (!card || card.kind !== band.card) {
         $('now-playing').textContent = '';
         card = { kind: band.card, panel: window.WaveglassCards[band.card].make({ root: $('now-playing'), say, word, ...tools }) };
       }
-      $('btn-band-edit').hidden = !band.id;
+      $('btn-band-edit').textContent = band.id ? say('Edit this view') : say('Write a module');
+      for (const { panel } of made.values()) if (panel.destroy) panel.destroy();
       body.textContent = '';
       made = new Map();
       tabs.innerHTML = band.panels.map((k) => `<button type="button" role="tab" id="tab-${k}" data-panel="${k}" aria-controls="panel-${k}"
-        class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-body border-b-2 border-transparent whitespace-nowrap hover:text-heading aria-selected:text-fg-brand aria-selected:border-brand lg:min-h-9">${window.WaveglassPanels[k].title(say)}</button>`).join('');
+        class="inline-flex min-h-11 items-center px-2 text-sm font-medium text-body border-b-2 border-transparent whitespace-nowrap hover:text-heading aria-selected:text-fg-brand aria-selected:border-brand lg:min-h-9">${window.WaveglassPanels[k].title(say)}</button>`).join('');
       const kept = board.get('panels')[band.id];
       pick(keep ? open : band.panels.includes(kept) ? kept : band.panels[0]);
     }
@@ -63,6 +63,8 @@
       const i = band.panels.indexOf(open) + step;
       pick(band.panels[(i + band.panels.length) % band.panels.length], true);
     });
+    /** Opens a panel of the band, or the next one. */
+    const go = (kind) => pick(band.panels.includes(kind) ? kind : band.panels[(band.panels.indexOf(open) + 1) % band.panels.length]);
     /** Once a frame. */
     function frame(f, signals, dial, settled) {
       act.read(f, band, signals);
@@ -74,6 +76,6 @@
     }
     /** The card, at the pace the page's words change; `more` is what the receiver says. */
     const dialCard = (more) => card.panel.paint({ band, channels: act.channels(), log: act.log(), pulse: act.pulse(), now: Date.now(), ...more });
-    return { show, frame, dialCard, band: () => band, open: () => open, activity: act };
+    return { show, go, frame, dialCard, band: () => band, open: () => open, activity: act };
   };
 })();
