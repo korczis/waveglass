@@ -175,13 +175,13 @@ test('the demo\'s air: its stations are sent, received and paced ahead of the cl
   assert.deepEqual(w.said.at(-1), { error: 'this receiver gives nothing to hear' });
   assert.equal(w.later.length, 0, 'it ends there');
 });
-test('a module of another ABI is said, and a message without one starts nothing', async () => {
+test('a module that cannot be loaded is said, and a message without one starts nothing', async () => {
   const w = worker();
   await w.tell({ plan: { ...NFM, feed: true } });
   assert.deepEqual([w.said.length, w.later.length], [0, 0]);
-  mock.method(WebAssembly, 'instantiate', async () => { throw 'no memory'; }); // eslint-disable-line no-throw-literal
+  mock.method(WebAssembly, 'instantiate', async () => { throw new Error('no memory'); });
   await w.tell({ module, plan: { ...NFM, feed: true } });
-  assert.deepEqual(w.said, [{ error: 'no memory' }]);
+  assert.deepEqual(w.said, [{ error: 'the receiver could not be loaded: no memory' }]);
 });
 test('the page\'s radio: blocks from before the module was there are received in their order', async () => {
   const tx = Dsp.transmitter(x, 'nfm', RATE, 20000, -6, 1000, 2500);

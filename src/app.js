@@ -2108,14 +2108,7 @@
       const its = works() && state.job.kind === 'listen';
       if (!its && !locked()) await takeOwn(); // a radio left with another receiver than its band has
       if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
-      state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
-        state.audio = s;
-        $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
-        $('audio-underruns').textContent = String(s.underruns || 0);
-        if (s.error) { $('radio-state').textContent = say('stopped'); silent(say('audio stopped: {1}', heard(s.error))); }
-        // the browser's receiver lost the server's channel for good: back to the server's
-        if (s.error && !s.running && state.rxWhere === 'browser' && serverRadio() && state.player) fallBack(s.error);
-      });
+      state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid);
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
       applyVolume();
       $('radio-state').textContent = say('playing {1}', profile().short);
@@ -2129,6 +2122,18 @@
       paintPlay();
       clip.paint();
     }
+    if (state.player) playerSaid(state.player.stats); // its source may have failed while the player was still made
+  }
+  /** What the player says of itself. One whose source failed plays no more, so it goes: the next press makes another. */
+  function playerSaid(s) {
+    state.audio = s;
+    $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
+    $('audio-underruns').textContent = String(s.underruns || 0);
+    if (!s.error || state.player?.stats !== s) return;
+    // the browser's receiver lost the server's channel for good: back to the server's
+    if (state.rxWhere === 'browser' && serverRadio()) { fallBack(s.error); return; }
+    stopAudio();
+    silent(say('audio stopped: {1}', heard(s.error)));
   }
   async function stopAudio() {
     if (!state.player) return;
