@@ -335,7 +335,7 @@ jobs:
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
   demo:
-    name: Browser (static demo, bridges, many radios)
+    name: Browser (static demo, devices)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -349,6 +349,23 @@ jobs:
         run: node test/static-waveform.test.mjs
       - name: Browser test, devices nobody has heard of, drawn from what they say of themselves
         run: WG_COVERAGE=test/.out/cov-devices.json node test/devices.cjs
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-demo
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  # apart from the static demo since 2026-12-28: together they took 20 to 28 of their 30 minutes, and on a slow machine more
+  radios:
+    name: Browser (bridges, many radios, aircraft)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/built
+      - uses: ./.github/actions/servers
       - name: Browser test, a web server and two radio bridges (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs
       - name: Browser test, one server with many radios (it starts them itself)
@@ -358,7 +375,7 @@ jobs:
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
-          name: readings-demo
+          name: readings-radios
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
@@ -422,7 +439,7 @@ jobs:
   # Reads what every job ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
   coverage:
     name: Changed lines ran under tests
-    needs: [rust, build, test, sim, demo, entities, pages]
+    needs: [rust, build, test, sim, demo, radios, entities, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -464,7 +481,7 @@ jobs:
 
   deploy:
     name: Deploy Pages
-    needs: [rust, build, test, sim, demo, entities, pages, coverage]
+    needs: [rust, build, test, sim, demo, radios, entities, pages, coverage]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
