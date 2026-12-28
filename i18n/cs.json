@@ -1262,11 +1262,7 @@
    "few": "Není kam jinam jít: {1} čáry tu vypadají jako rušení",
    "other": "Není kam jinam jít: {1} čar tu vypadá jako rušení"
   },
-  "Grey and not counted: {1} that look like interference.": {
-   "one": "Šedě a nezapočítáno: {1}, který vypadá jako rušení.",
-   "few": "Šedě a nezapočítáno: {1}, které vypadají jako rušení.",
-   "other": "Šedě a nezapočítáno: {1}, které vypadají jako rušení."
-  },
+  "Grey and not counted: the channels of {1} lines that look like interference.": "Šedě a nezapočítáno: kanály {1} čar, které vypadají jako rušení.",
   "Activity": "Provoz",
   "2 min ago": "před 2 min",
   "now": "teď",

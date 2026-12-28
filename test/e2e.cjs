@@ -4881,16 +4881,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (simulated) await step('an even row of bare lines looks like interference, in the list, the channels, the log and on the dial, and a transmitter beside it does not', async () => {
     const back = page.url();
-    const SPACING = 0.140625; // 72 bins of the display at 2 MS/s
-    // the same supply in two bands of channels, one of devices and one of stations
-    const row = [144.6068359, 445.6068359, 433.6068359, 97.6068359, 942.1068359].flatMap((from) => Array.from({ length: 8 }, (_, k) => ({ name: `Line ${k}`, kind: 'nfm', mhz: Math.round((from + k * SPACING) * 1e6) / 1e6, dbfs: -52, tone_hz: 0 })));
-    const real = { name: 'A carrier', kind: 'nfm', mhz: 145.7, dbfs: -45, tone_hz: 700 };
+    // the same supply in two bands of channels, one of devices and one of stations; test/supply.test.mjs judges it without a browser
+    const { stations } = require('./supply.cjs');
     const app = (u) => u.searchParams.has('lines');
     // the simulated air of the page, with a switching supply in it
     await page.route(app, async (route) => {
       if (route.request().resourceType() !== 'document') return route.fallback();
       const res = await route.fetch();
-      const html = (await res.text()).replace(/(<script id="stations"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, json, z) => a + JSON.stringify({ ...JSON.parse(json), stations: [...row, real] }) + z);
+      const html = (await res.text()).replace(/(<script id="stations"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, json, z) => a + JSON.stringify({ ...JSON.parse(json), stations }) + z);
       return route.fulfill({ response: res, body: html });
     });
     const open = async (q, at = 'f=145.100&m=nfm', app = URL) => {
@@ -4916,6 +4914,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
     };
     const button = (text) => page.locator('#signals-list button', { hasText: text });
+    // the list of stations folds these lines into fewer entries, and every number beside it is of the lines, as the note says
+    const eightEverywhere = async () => {
+      await page.click('#tab-stations');
+      const title = 'Signals in view: 0. Not counted: 8 lines that look like interference';
+      const [band, said] = [page.locator('#bands-list [data-band="fm-broadcast"] [data-heard]'), page.locator('#signals-count')];
+      const branch = page.locator('#bands-list details:has([data-band="fm-broadcast"]) > summary [data-heard-in]').first();
+      const board = page.locator('#panel-stations .station-grid .text-fg-brand').first();
+      for (const el of [band, said, board]) {
+        await el.filter({ hasText: /^0 \+8 interference\?$/ }).waitFor();
+        assert.equal(await el.getAttribute('title'), title);
+      }
+      assert.match(await branch.textContent(), /^\s*0\+8\+8 interference\?$/);
+      assert.equal(await branch.getAttribute('title'), title);
+      const told = await page.evaluate(() => window.WaveglassApp.AGENT.peaks());
+      assert.deepEqual(told.interference.map((r) => r.at.length), [8]);
+    };
     try {
       await open('&sr=2&listen=145.0300');
       const note = page.locator('#signals-lines');
@@ -4993,12 +5007,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.match(await page.textContent('#rf-age'), /^\s*0\+8/);
       // the shares of time draw them grey and leave them out of the sum
       await open('&sr=2', 'f=942.600&m=waveglass.profile.analysis.spectrum');
-      await page.locator('#panel-occupancy p', { hasText: /^0 of \d+ channels in this span .* Grey and not counted: \d+ that look like interference\.$/ }).waitFor({ timeout: 30000 });
+      await page.locator('#panel-occupancy p', { hasText: /^0 of \d+ channels in this span .* Grey and not counted: the channels of 8 lines that look like interference\.$/ }).waitFor({ timeout: 30000 });
       await open('&sr=2&listen=97.6', 'f=98.100&m=wfm');
       await page.waitForFunction(() => /^Looks like interference: one of 8 steady lines/.test(document.getElementById('rds-rt').textContent), null, { timeout: 30000 });
+      await eightEverywhere();
       // and at the span the page opens with, where a bin is wider than the usual rasters: the band's own is 100 kHz
       await open('&sr=8&listen=97.6', 'f=98.100&m=wfm');
       await note.filter({ hasText: /^8 lines look like interference: steady, 14\d(\.\d)? kHz apart, without modulation\. No count, scan or step to the next signal takes them in\.$/ }).waitFor({ timeout: 30000 });
+      await eightEverywhere();
       // in Czech
       const czech = (q) => (MODE === 'demo' ? open(q, undefined, URL.replace(/app\/$/, 'cs/app/')) : open(`${q}&lang=cs`));
       await czech('&sr=4&listen=145.0300');
@@ -5048,6 +5064,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
         assert.deepEqual(await inSight(), { inside: true, cut: false, onTop: true, apart: true, sideways: false }, `beside a card, ${width}`);
       }
       await other.waitFor({ state: 'hidden', timeout: 15000 });
+    } catch (e) {
+      // a wait that ran out says only that nothing matched: say what stood there, and how long the page had looked
+      const there = await page.evaluate(() => ({ note: document.getElementById('signals-lines').textContent, looks: window.__sdr.looks, link: location.search })).catch((x) => ({ gone: x.message.split('\n')[0] }));
+      e.message = `#signals-lines ${JSON.stringify(there)}: ${e.message}`;
+      throw e;
     } finally {
       await page.unroute(app);
       await page.goto(back);

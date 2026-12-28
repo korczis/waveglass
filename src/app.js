@@ -42,7 +42,7 @@
   const state = {
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
     view: null, zoom: [0, 100], wfRows: 0, yMin: -100, yMax: -20, scale: null, texted: 0, maximized: false, demo: false, player: null, audio: null,
-    fps: 0, signals: [], dial: 0, hand: false, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
+    fps: 0, signals: [], dial: 0, hand: false, looks: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
     aimed: {}, rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
   };
   window.__sdr = state; // read by the end-to-end test
@@ -1119,11 +1119,12 @@
       : ` <span class="whitespace-nowrap font-normal text-fg-warning">${words}</span>`}`;
     el.title = [say('Signals in view: {1}', n), k ? say('Not counted: {1} lines that look like interference', k) : ''].filter(Boolean).join('. ');
   }
-  /** The same count of a list of signals. */
-  function tallyOf(el, signals, sign) { const { air: on, lines: bare } = lines.split(signals); tally(el, on.length, bare.length, sign); }
+  /** The same count of a list of signals, and of all the lines there are: the list folds them, and the note names them all. */
+  function tallyOf(el, signals, sign, k = lines.count()) { tally(el, lines.split(signals).air.length, k, sign); }
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {
-    const { air: on, lines: bare } = lines.split(state.signals);
+    const on = lines.split(state.signals).air;
+    const bare = lines.marks();
     for (const el of $('pane-tune').querySelectorAll('[data-heard]')) {
       const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), on, frame) || 0;
       const k = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), bare, frame) || 0;
@@ -1846,6 +1847,7 @@
     const grid = Math.max(state.step, 1000); // the peak of a voice wanders by more than a finer step
     state.signals = air.signals(frame, { step: grid, from: gridFrom(grid), occupied });
     lines.read(frame, { bands: RASTERS, step, occupied, named: (hz) => !!(air.at(hz) || {}).name });
+    state.looks = lines.looks();
     if (state.words) paintLines();
     settleView(frame);
     render(frame, false);
@@ -1891,7 +1893,7 @@
   }
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, tally: tallyOf, listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
     heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
@@ -1961,8 +1963,8 @@
   const signalList = window.WaveglassSignals({ list: $('signals-list'), tally: (all) => tallyOf($('signals-count'), all), genre, name: (hz) => nameAt(hz), line: (s) => { const n = lineAt(s); return n && { words: lineWords(n), why: lineWhy(n) }; },
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
   function stepSignal(dir) {
-    const { air: on, lines: bare } = lines.split(state.signals);
-    if (!on.length && bare.length) brief(say('Nothing else to go to: {1} lines here look like interference', bare.length));
+    const on = lines.split(state.signals).air;
+    if (!on.length && lines.count()) brief(say('Nothing else to go to: {1} lines here look like interference', lines.count()));
     const next = window.WaveglassProfiles.following(profile(), on, state.dial, dir);
     if (next !== null) toSignal(next);
   }

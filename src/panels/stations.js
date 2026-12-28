@@ -82,7 +82,7 @@
           .join(' ').toLowerCase().includes(query);
       });
       const rows = order.arrange(matches, choice.value);
-      tally(count, rows);
+      tally(count, rows, rows.length === signals.length);
       empty.classList.toggle('hidden', rows.length > 0);
       if (signals.length && !rows.length) set(empty, say('No matching stations.'));
       paintRows(rows, (s) => s.hz, (li, s) => {
