@@ -153,6 +153,10 @@ def main : IO Unit := do
   for freq in ([none, some 100, some 101] : List (Option Int)) do
     for rate in ([none, some 20, some 21] : List (Option Int)) do
       IO.println s!"[\"moves\",{show_ freq},{show_ rate},{Jobs.moves freq rate (some (100, 20))},{Jobs.moves freq rate none},{Jobs.takes freq rate (some 105) (some (100, 20)) true},{Jobs.takes freq rate (some 0) (some (100, 20)) true}]"
+  -- a tuning beside a job that listens at 105 with the receiver 1
+  for listen in ([none, some 105, some 106] : List (Option Int)) do
+    for receiver in ([none, some 1, some 2] : List (Option Int)) do
+      IO.println s!"[\"leaves\",{show_ listen},{show_ receiver},{Jobs.leaves listen receiver (105, 1)}]"
   -- a tuning against the switches of a record: said off, on, something else, or not at all
   for marked in [false, true] do
     for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do
@@ -242,6 +246,12 @@ def main : IO Unit := do
     for k in List.range 60 do
       let v := lo - 20 + (k : Int) * 7
       IO.println s!"[\"snap\",{lo},{lo + width},{step},{v},{Params.snap lo width step v}]"
+  -- the form of a job: the switches it offers, and a number written in a unit of its own and read again
+  for l in ([[], [true], [false], [true, false], [false, true, false], [true, true]] : List (List Bool)) do
+    IO.println s!"[\"offered\",{l},{JobForm.offered l}]"
+  for scale in [1, 3600, 1000000] do
+    for v in [0, 1, 7, 1000, 86400, 99100000, 433920000, 1090000001, 5999999999] do
+      IO.println s!"[\"form\",{scale},{v},{JobForm.written scale v}]"
   -- settings that need others: the place of the needed one, and whether it holds a value that is needed
   for seed in List.range 200 do
     let mut x := seed * 6151 + 1

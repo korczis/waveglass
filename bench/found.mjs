@@ -27,8 +27,8 @@ const BOUND = 150;
 if (root.querySelectorAll('li').length < 80) throw new Error('the signals were not drawn');
 console.log(`src/panels/found.js: a full band painted: ${best.toFixed(2)} ms of ${BOUND}${best <= BOUND ? '' : '  <- past its bound'}`);
 // the list of radios comes every five seconds, and each time the view says how far the scan is
-document.body.innerHTML = '<section id="band-view"><div id="scan-switch"><button data-view="scan"></button></div><div id="scan-view"><h2 id="scan-title"></h2><p id="scan-way"></p><p id="scan-why"></p><div id="scan-found"></div></div></section>';
-const scan = window.WaveglassScan({ $: (id) => document.getElementById(id), say: String, word: String, heard: String, tools: { listen() {} }, ask: async () => null });
+document.body.innerHTML = '<section id="band-view"><div id="scan-switch"><button data-view="scan"></button></div><div id="job-view"></div><div id="scan-view"><h2 id="scan-title"></h2><p id="scan-way"></p><p id="scan-why"></p><div id="scan-found"></div></div></section>';
+const scan = window.WaveglassScan({ $: (id) => document.getElementById(id), say: String, word: String, heard: String, tools: { listen() {} }, ask: async () => null, jobs: { has: () => true, show() {} } });
 let told = Infinity;
 for (let i = 1; i <= 50; i += 1) {
   const t = performance.now();

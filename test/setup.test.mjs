@@ -13,6 +13,11 @@ for (const k of ['window', 'document', 'sessionStorage']) globalThis[k] = k === 
 await import('../src/setup-model.js');
 window.WaveglassSetupModel = globalThis.WaveglassSetupModel;
 await import('../src/setup-demo.js');
+await import('../src/gear/params.js');
+await import('../src/job-model.js');
+Object.assign(window, { WaveglassParams: globalThis.WaveglassParams, WaveglassJobModel: globalThis.WaveglassJobModel });
+await import('../src/front-end.js');
+await import('../src/job-form.js');
 await import('../src/setup.js');
 
 const $ = (id) => document.getElementById(id);
@@ -43,13 +48,14 @@ let toggled;
 globalThis.fetch = async (url, { method = 'GET', body, headers = {} } = {}) => {
   asked.push([method, url, headers.Authorization]);
   const answer = (status, value) => ({ ok: status === 200, status, statusText: 'its status', json: async () => { if (value === undefined) throw new Error('no JSON'); return value; } });
-  if (fails && (!fails.of || fails.of.test(`${method} ${url}`))) return answer(fails.status, fails.error && { error: fails.error });
+  if (fails && (!fails.of || fails.of.test(`${method} ${url}`))) return answer(fails.status, fails.error && { error: fails.error, field: fails.field });
   if (url.startsWith('api/params')) return answer(200, await radio.params(url.split('=')[1]));
   return answer(200, await radio.ask(method, url.slice('api/radios'.length), body && JSON.parse(body)));
 };
 let example = false;
 const setup = window.WaveglassSetup({ $, say, word: String, heard: String, covered: () => [$('main-content')], server: () => (example ? window.WaveglassSetupDemo.create(drivers) : null),
-  onToggle: () => { toggled += 1; }, openRadio: (id) => opened.push(id) });
+  onToggle: () => { toggled += 1; }, openRadio: (id, sound) => opened.push(sound ? `${id}, with its sound` : id),
+  jobs: { spec: JSON.parse(readFileSync(at('server/jobs.json'), 'utf8')), sources: () => ({ profiles: JSON.parse(readFileSync(at('server/profiles.json'), 'utf8')).registry.profiles, protocols: [] }) } });
 
 beforeEach(async () => {
   for (let i = 0; i < 2 && setup.isOpen(); i += 1) setup.close(); // the second time it drops a draft
@@ -69,7 +75,9 @@ test('it opens over the page, reads the radios again and again, and gives the pa
   await later();
   assert.equal(asked.length, 2);
   await hand('attic', 'open');
-  assert.deepEqual(opened, ['attic']);
+  assert.deepEqual(opened, ['attic, with its sound'], 'its job is to listen');
+  await hand('garden', 'open');
+  assert.equal(opened[1], 'garden');
   await click($('setup-close'));
   setup.close(); // it is closed
   assert.deepEqual([setup.isOpen(), $('main-content').inert, document.activeElement.id], [false, false, 'btn-radio']);
@@ -343,7 +351,7 @@ test('an export is what an import takes back, told before it is done', async () 
   await click($('setup-export'));
   mock.restoreAll();
   const out = JSON.parse(await blob.text());
-  assert.deepEqual([names, out.radios.map(Object.keys)[0]], [['waveglass-radios.json'], ['id', 'name', 'driver', 'device', 'enabled', 'start']]);
+  assert.deepEqual([names, out.radios.map(Object.keys)[0]], [['waveglass-radios.json'], ['id', 'name', 'driver', 'device', 'enabled', 'start', 'job']]);
   let picked = 0;
   $('setup-file').click = () => { picked += 1; };
   await click($('setup-import'));
@@ -363,6 +371,73 @@ test('an export is what an import takes back, told before it is done', async () 
   assert.deepEqual((await radio.ask('GET', '')).radios.map((r) => [r.id, r.enabled]), [['attic', true], ['n', false]]);
   await file('r', JSON.stringify({ ...out, radios: [(await radio.ask('GET', '')).radios[0]] }));
   assert.match($('setup-side').textContent, /Attic stays as it is/);
+  await file('r', JSON.stringify({ ...out, radios: [{ ...(await radio.ask('GET', '')).radios[0], job: { kind: 'watch', tuning: { freq: 1e8 } } }] }));
+  assert.match($('setup-side').textContent, /Attic changes: Job: Watch a band · 100 MHz/);
+});
+
+test('a radio is given its job in its card, started, stopped and asked again, and the settings know nothing of it', async () => {
+  const line = (id) => of(id, '[data-job-now]').textContent;
+  assert.deepEqual([line('attic'), line('garden'), of('garden', '[data-job-now]').classList.contains('hidden')], ['Its job: Listen to a station · 98.1 MHz · runs', '', true]);
+  await hand('garden', 'job');
+  assert.deepEqual([document.activeElement.id, of('garden', '[data-do="job"]').getAttribute('aria-expanded')], ['job-garden-kind', 'true']);
+  const form = () => of('garden', '[data-job] form');
+  const pick = (el, v) => { el.value = v; el.dispatchEvent(new window.Event('change', { bubbles: true })); };
+  pick(document.activeElement, 'watch');
+  assert.equal(setup.isOpen(), true);
+  await later();
+  assert.equal($('job-garden-kind').value, 'watch', 'a draft stays while the radios are read again');
+  $('setup-close').click();
+  assert.match(said(), /not saved/);
+  await hand('garden', 'edit');
+  fill(of('garden', '[data-name]'), 'Cellar');
+  await send(form());
+  assert.equal(said(), 'The job of Garden is saved and starts.');
+  assert.match(line('garden'), /^Its job: Watch a band · 433\.92 MHz · stopped$/);
+  assert.equal(of('garden', '[data-name]').value, 'Cellar', 'another job takes no draft of the settings away');
+  await send(of('garden', '[data-settings]'));
+  assert.equal(said(), 'Cellar is saved.');
+  assert.match(line('garden'), /Watch a band/, 'and the settings leave the job as it is');
+  fails = { of: /PATCH/, status: 400, error: 'radio garden: it has no job' };
+  await send(form());
+  assert.equal(of('garden', '[data-job-error]').textContent, 'it has no job');
+  fails = { of: /PATCH/, status: 409, error: 'changed since' };
+  asked = [];
+  await send(form());
+  assert.deepEqual(asked.map(([m]) => m), ['PATCH', 'GET']);
+  fails = { of: /PATCH/, status: 403, error: 'the key' };
+  await send(form());
+  assert.equal($('setup-key').classList.contains('hidden'), false, 'without the key nothing is set');
+  fails = null;
+  sessionStorage.setItem('waveglass.admin', 'key');
+  await send($('setup-key'));
+  await hand('garden', 'job');
+  assert.deepEqual([form(), of('garden', '[data-do="job"]').getAttribute('aria-expanded')], [null, 'false']);
+  await hand('garden', 'job');
+  pick($('job-garden-kind'), '');
+  await send(form());
+  assert.deepEqual([said(), line('garden')], ['Cellar has no job any more.', '']);
+  setup.close();
+  await setup.open();
+  await tick();
+  assert.equal(form(), null, 'closed with the view');
+});
+
+test('in the example a stopped job stays stopped through another change', async () => {
+  await radio.ask('PATCH', '/attic', { work: 'stop' });
+  const [attic] = (await radio.ask('PATCH', '/attic', { name: 'Loft' })).radios;
+  assert.deepEqual([attic.job.on, attic.state.job.state], [false, 'off']);
+});
+
+test('a job this server cannot take is said on its card', async () => {
+  const ask = radio.ask;
+  radio.ask = async (...a) => { const all = await ask(...a); all.radios[1].state.job = { state: 'failed', why: 'made by a newer one' }; return all; };
+  await later();
+  assert.equal(of('garden', '[data-job-now]').textContent, 'Its job: It has a job that this server does not understand.');
+});
+
+test('the server\'s own words on a job reach whoever asks, with the field', async () => {
+  fails = { status: 400, error: 'no', field: 'tuning.freq' };
+  await assert.rejects(setup.server.ask('GET', ''), { status: 400, message: 'no', field: 'tuning.freq' });
 });
 
 test('without a server the example answers, and says that it is one', async () => {

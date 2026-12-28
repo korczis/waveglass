@@ -1823,10 +1823,16 @@
     heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
     kinds: DEVICES.kinds, protocol: protocolOf } });
   // What a radio that scans has found, over its whole range; its server remembers it.
+  const protocolPage = (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e) }; };
+  // What a radio's job may be, and what this page knows of the receivers and devices a job names.
+  const JOBS = { spec: JSON.parse($('jobs-data').textContent), sources: () => ({ profiles: SHIPPED, protocols: DEVICES.protocols.map(({ id }) => ({ id, title: protocolPage(id).title })) }) };
+  const askLive = async (q) => { const res = await fetch(bridges.path(q), { cache: 'no-store' }); if (!res.ok) throw new Error(res.statusText); return res.json(); };
   const scanView = window.WaveglassScan({ $, say, word, heard,
     tools: { listen: (hz) => setDial(snap(hz, state.step), true),
       bandPage: (label) => { const b = BANDS.find((x) => x.label === label); const e = b && entity('band', b.id); return e ? pageOf(e) : ''; } },
-    ask: async (q) => { const res = await fetch(bridges.path(q), { cache: 'no-store' }); if (!res.ok) throw new Error(res.statusText); return res.json(); } });
+    ask: askLive,
+    jobs: window.WaveglassJobView({ $, say, word, heard, esc, ...JOBS, kinds: DEVICES.kinds, protocol: protocolPage, ask: askLive,
+      server: () => setup.server, keyed: () => setup.keyed(), id: () => (state.src === live ? bridges.chosen() : ''), onKey: () => setup.open() }) });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
     start: () => ({ hz: state.dial || state.params.freq, mode: mode(), label: say('My module') }),
@@ -2061,8 +2067,10 @@
     }
     $('btn-play').disabled = true;
     // what only looks at the band gives nothing to hear: the band says what to hear it with
-    if (!locked()) await takeOwn(); // a radio left with another receiver than its band has
-    if (nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
+    // a radio whose job is a station has that station's receiver: to hear it changes nothing
+    const its = works() && state.job.kind === 'listen';
+    if (!its && !locked()) await takeOwn(); // a radio left with another receiver than its band has
+    if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
     try {
       state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
         state.audio = s;
@@ -2620,6 +2628,11 @@
       return { ...await state.src.status(), page: { usb: !!browser.usb, serial: !!browser.serial, devices } };
     },
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
+    async jobs(a) {
+      onlyKnown('jobs', a);
+      const there = state.src === live ? (await bridges.known()).bridges : [];
+      return { radios: there.filter((b) => b.job).map((b) => ({ bridge: b.id, name: b.name, job: b.job })), ...JOBS.spec };
+    },
     readings(a) {
       onlyKnown('readings', a);
       if (!state.src.readings) throw new Error('this radio has no job: a server gives one to a radio of its own');
@@ -2920,7 +2933,11 @@
   const setup = window.WaveglassSetup({ $, say, word, heard, covered: () => [$('sidebar'), $('rail'), $('main-content'), $('explain')],
     // the public page has no server: an example answers there
     server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(RECORDS) : null),
-    onToggle: () => writeUrl(), openRadio(id) { setup.close(); bridges.choose(id); } });
+    jobs: JOBS, onToggle: () => writeUrl(), async openRadio(id, sound) {
+      setup.close();
+      await bridges.choose(id);
+      if (sound && !state.player) await startAudio(); // its job is to listen: whoever comes hears it at once
+    } });
   $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
   const homeRows = window.WaveglassRadioRows({ attr: 'home', title: say('Built in'), async onChoose(id) {
     if (id === 'server') return goHome();

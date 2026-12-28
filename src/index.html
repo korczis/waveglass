@@ -658,6 +658,7 @@
       <section data-needs-radio id="band-view" aria-labelledby="band-title" class="order-5 lg:order-none flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:min-h-0 lg:py-2 data-scan:[&>:not(.scan-part)]:hidden">
         <div id="scan-switch" role="group" aria-label="What this panel shows" class="scan-part hidden gap-1 mb-1">
           <button type="button" data-view="scan" aria-pressed="true" class="min-h-11 px-3 text-xs font-medium text-body rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:text-fg-brand lg:min-h-8">Scanned range</button>
+          <button type="button" data-view="job" aria-pressed="false" class="min-h-11 px-3 text-xs font-medium text-body rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:text-fg-brand lg:min-h-8">Its job</button>
           <button type="button" data-view="band" aria-pressed="false" class="min-h-11 px-3 text-xs font-medium text-body rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:text-fg-brand lg:min-h-8">This band</button>
         </div>
         <div id="scan-view" class="scan-part hidden flex-col min-h-0 flex-1">
@@ -665,6 +666,17 @@
           <p id="scan-way" class="mt-1 text-xs tabular-nums text-body"></p>
           <p id="scan-why" role="status" class="mt-1 mb-2 text-xs text-body"></p>
           <div id="scan-found" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
+        </div>
+        <div id="job-view" class="scan-part hidden flex-col gap-3 lg:calm-scroll lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <div><h2 class="text-sm font-semibold text-heading">What this radio does by itself</h2>
+            <p id="job-line" class="mt-1 text-sm text-body"></p>
+            <p id="job-why" class="text-sm text-fg-danger-strong wrap-anywhere"></p></div>
+          <div data-readings role="region" class="hidden" aria-labelledby="job-readings-title"><h3 id="job-readings-title" class="text-sm font-semibold text-heading">What it has read, the newest first</h3>
+            <p id="job-readings-about" class="mt-1 text-xs text-body"></p>
+            <ul id="job-readings" class="mt-2 space-y-1"></ul></div>
+          <button id="job-key" type="button" class="hidden self-start min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Set it with the admin key</button>
+          <p id="job-said" role="status" class="text-sm text-fg-success-strong"></p>
+          <div id="job-set" data-of="here" class="hidden"></div>
         </div>
         <div class="flex items-center gap-2">
           <h2 id="band-title" class="flex-1 min-w-0 wrap-anywhere lg:truncate text-sm font-semibold text-heading">Band</h2>
@@ -875,6 +887,9 @@
   <script data-inline-src="./radios.js"></script>
   <script data-inline-src="./bridges.js"></script>
   <script data-inline-src="./taken.js"></script>
+  <script data-inline-src="./job-model.js"></script>
+  <script data-inline-src="./job-form.js"></script>
+  <script id="jobs-data" type="application/json" translate="no"><!--JOBS--></script>
   <script id="drivers" type="application/json" translate="no"><!--DRIVERS--></script>
   <script data-inline-src="./setup-demo.js"></script>
   <script data-inline-src="./watch.js"></script>
@@ -910,6 +925,7 @@
   <script data-inline-src="./tuner.js"></script>
   <script data-inline-src="./pulse.js"></script>
   <!--SCRIPTS:panels-->
+  <script data-inline-src="./job-view.js"></script>
   <script data-inline-src="./band-view.js"></script>
   <script data-inline-src="./band-editor.js"></script>
   <script data-inline-src="./profile-editor.js"></script>
