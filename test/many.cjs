@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { radios, kind, chooseBand, APART, arrives } = require('./panes.cjs');
+const { radios, kind, chooseBand, APART, arrives, pane } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -511,6 +511,42 @@ function site() {
       await later.close();
       radio('remove', 'cellar');
       assert.deepEqual(await job(), {});
+    });
+
+    await step('a kept station of a radio at work comes with the take-over, its settings and what is left to the hand with it', async () => {
+      fs.writeFileSync(path.join(state, 'drivers', 'mast.rhai'), 'let r = base("sim");\nr.label = "Mast receiver";\nr.switches[0].powers_antenna = true;\nr');
+      radio('add', 'mast', 'mast', 'name=Mast');
+      radio('on', 'mast');
+      radio('job', 'mast', 'watch', 'freq=433920000', 'rate=2000000');
+      const page = await counted('?bridge=mast');
+      const stands = (mhz) => page.waitForFunction((f) => window.__sdr && window.__sdr.last && window.__sdr.last.freq === f, mhz * 1e6, { timeout: 25000 });
+      await stands(433.92);
+      // kept while the switch was on; nothing here has turned it on
+      const [powers, volts] = await page.evaluate(() => [window.__sdr.limits.switches.filter((x) => x.powers_antenna).map((x) => x.id), window.__sdr.params.switches]);
+      assert.deepEqual([powers, volts], [['amp'], { amp: false }]);
+      await page.evaluate((ids) => localStorage.setItem('waveglass.memories', JSON.stringify([
+        { hz: 446006250, mode: 'nfm', step: 6250, name: '', hand: true, parameters: { squelch: 9, hang: 400 }, powers: ids }])), powers);
+      await page.reload();
+      await stands(433.92);
+      await pane(page, 'memories');
+      await page.click('#memories-list [data-recall="446006250"]');
+      await page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      const note = () => page.textContent('#tune-error');
+      assert.doesNotMatch(await note(), /was on when this station was kept/, 'nothing was recalled yet');
+      await stands(433.92);
+      await page.click('#taken-yes');
+      await page.waitForFunction(() => window.__sdr.params.listen === 446006250 && window.__sdr.params.mode === 'nfm', null, { timeout: 25000 });
+      await page.waitForFunction(() => /was on when this station was kept, and is off now/.test(document.getElementById('tune-error').textContent), null, { timeout: 25000 });
+      await page.waitForFunction(() => document.getElementById('taken-no').textContent === 'Give back' && !document.getElementById('taken').classList.contains('hidden'), null, { timeout: 25000 });
+      for (const size of [{ width: 1600, height: 1000 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size);
+        const [said, card] = [await page.locator('#tune-error').boundingBox(), await page.locator('#taken').boundingBox()];
+        assert.ok(said.y >= card.y + card.height && said.x >= 0 && said.x + said.width <= size.width && said.y + said.height <= size.height, JSON.stringify([size, said, card]));
+      }
+      const { params } = await (await fetch(`${url}/api/status?bridge=mast`)).json();
+      assert.deepEqual([params.parameters.squelch, params.parameters.hang, params.switches.amp], [9, 400, false], 'its settings came along, and no voltage');
+      await page.close();
+      radio('remove', 'mast');
     });
 
     await step('a radio scans a range with no page open; the page shows its finds, and one leads to its sound and to its band', async () => {
