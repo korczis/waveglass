@@ -423,6 +423,11 @@ await check('one that was unplugged has no power for it', async () => {
   await source.close();
   assert.equal(source.amp, false);
 });
+await check('a radio opened after one whose amplifier was unknown begins with it off', async () => {
+  const source = await open({ amp: null });
+  assert.deepEqual([(await source.status()).params.amp, fake.radio.amp], [false, 0]);
+  await source.close();
+});
 await check('after it was closed the driver says what is left to do: nothing, or to unplug it', async () => {
   const all = await globalThis.WaveglassProfiles.local({ wasm: async () => wasm('profile'), rhai: async () => wasm('rhai'), storage: { getItem: () => null, setItem() {} } });
   const driver = globalThis.WaveglassDrivers[0].make({ say: (s) => s, heard: (s) => s, tuning: async () => ({}), records: [], profiles: async () => all });
