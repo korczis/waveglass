@@ -6,9 +6,9 @@
    "kind": "guide",
    "plural": "guides",
    "title": "Guides",
-   "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware and the bands.",
+   "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware, the bands and a radio's job.",
    "source": "docs/guides",
-   "count": 5,
+   "count": 6,
    "page": "https://korczis.github.io/waveglass/guides/",
    "api": "https://korczis.github.io/waveglass/api/guides.json"
   },
@@ -88,7 +88,7 @@
    "title": "Modes",
    "about": "What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.",
    "source": "profiles/receive",
-   "count": 6,
+   "count": 7,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"
   },
@@ -118,7 +118,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 22,
+   "count": 23,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 32,
+   "count": 37,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -345,6 +345,50 @@
     ],
     "guide": [
      "architecture"
+    ]
+   }
+  },
+  {
+   "kind": "guide",
+   "id": "jobs",
+   "title": "A radio with a job: at work with no page open",
+   "summary": "How to give a radio something to do of its own, what its states mean, who comes first when somebody else wants the radio, and what a job never does.",
+   "page": "https://korczis.github.io/waveglass/guides/jobs/",
+   "api": "https://korczis.github.io/waveglass/api/guides/jobs.json",
+   "app": null,
+   "facts": {
+    "audience": "connect, integrate",
+    "sections": 8,
+    "cites": 20
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism",
+     "fm-broadcast"
+    ],
+    "feature": [
+     "device-protocols",
+     "many-radios"
+    ],
+    "operation": [
+     "patch-api-radios-id",
+     "get-api-bridges",
+     "get-api-status",
+     "get-api-readings",
+     "get-api-survey",
+     "get-api-emissions",
+     "get-api-changes",
+     "get-api-explain",
+     "post-api-tune"
+    ],
+    "tool": [
+     "bridges",
+     "readings",
+     "survey",
+     "emissions",
+     "changes",
+     "explain",
+     "tune"
     ]
    }
   },
@@ -719,13 +763,13 @@
    "kind": "band",
    "id": "cb-radio",
    "title": "CB radio",
-   "summary": "CB radio: centred on 26.985 MHz, demodulated as NFM, tuned in steps of 10 kHz.",
+   "summary": "CB radio: centred on 26.985 MHz, demodulated as CB FM, tuned in steps of 10 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/cb-radio/",
    "api": "https://korczis.github.io/waveglass/api/bands/cb-radio.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=nfm&step=10000",
+   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=waveglass.profile.analog.fm.citizens-band&step=10000",
    "facts": {
     "centre_mhz": 26.985,
-    "mode": "nfm",
+    "mode": "waveglass.profile.analog.fm.citizens-band",
     "step_hz": 10000,
     "span_mhz": 2,
     "channels": 80,
@@ -733,7 +777,7 @@
    },
    "relations": {
     "mode": [
-     "nfm"
+     "analog-fm-citizens-band"
     ],
     "station": [],
     "protocol": []
@@ -768,7 +812,8 @@
     "protocol": [],
     "guide": [
      "hardware",
-     "bands"
+     "bands",
+     "jobs"
     ]
    }
   },
@@ -892,7 +937,8 @@
      "nexus-th"
     ],
     "guide": [
-     "bands"
+     "bands",
+     "jobs"
     ]
    }
   },
@@ -3563,7 +3609,7 @@
    "summary": "Public radio on 27 MHz, used mainly by truck drivers and hobbyists. It needs no exam.",
    "page": "https://korczis.github.io/waveglass/signals/cb-radio/",
    "api": "https://korczis.github.io/waveglass/api/signals/cb-radio.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=27.185&m=nfm",
+   "app": "https://korczis.github.io/waveglass/app/?f=27.185&m=waveglass.profile.analog.fm.citizens-band",
    "facts": {
     "family": "everybody",
     "facts": 3,
@@ -6841,7 +6887,6 @@
      "446-05625-mhz"
     ],
     "band": [
-     "cb-radio",
      "2-m-amateur",
      "marine-vhf",
      "pmr446"
@@ -6956,6 +7001,40 @@
   },
   {
    "kind": "mode",
+   "id": "analog-fm-citizens-band",
+   "title": "CB FM",
+   "summary": "Narrowband FM (CB radio): a channel filter of 4 kHz to 10 kHz in steps of 0.5 kHz, 8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/analog-fm-citizens-band/",
+   "api": "https://korczis.github.io/waveglass/api/modes/analog-fm-citizens-band.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=waveglass.profile.analog.fm.citizens-band&step=10000",
+   "facts": {
+    "profile": "waveglass.profile.analog.fm.citizens-band",
+    "version": "1.0.0",
+    "gives": "audio, level",
+    "default_hz": 8000,
+    "min_hz": 4000,
+    "max_hz": 10000,
+    "step_hz": 500
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "fm-discriminator",
+     "resampler"
+    ],
+    "station": [],
+    "band": [
+     "cb-radio"
+    ]
+   }
+  },
+  {
+   "kind": "mode",
    "id": "analysis-spectrum",
    "title": "Look",
    "summary": "Spectrum only: Who sends, where and how much, for bands whose signals Waveglass does not demodulate. It gives no audio.",
@@ -7010,6 +7089,7 @@
      "am",
      "usb",
      "lsb",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7037,6 +7117,7 @@
      "am",
      "usb",
      "lsb",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7064,6 +7145,7 @@
      "am",
      "usb",
      "lsb",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7091,6 +7173,7 @@
      "am",
      "usb",
      "lsb",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7118,6 +7201,7 @@
      "am",
      "usb",
      "lsb",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7145,6 +7229,7 @@
      "am",
      "usb",
      "lsb",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7171,7 +7256,8 @@
    "relations": {
     "mode": [
      "wfm",
-     "nfm"
+     "nfm",
+     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -7341,6 +7427,7 @@
      "am",
      "usb",
      "lsb",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7401,12 +7488,16 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98&m=wfm",
    "facts": {
     "status": "stable",
-    "holds": 7,
-    "not_applicable": 1
+    "holds": 8,
+    "not_applicable": 0
    },
    "relations": {
-    "tool": [],
-    "operation": [],
+    "tool": [
+     "survey"
+    ],
+    "operation": [
+     "get-api-survey"
+    ],
     "guide": [
      "architecture"
     ]
@@ -7664,7 +7755,8 @@
     ],
     "guide": [
      "architecture",
-     "bands"
+     "bands",
+     "jobs"
     ]
    }
   },
@@ -8110,12 +8202,17 @@
    },
    "relations": {
     "tool": [
-     "bridges"
+     "bridges",
+     "readings"
     ],
     "operation": [
      "get-api-radios",
      "post-api-radios",
-     "put-api-radios"
+     "put-api-radios",
+     "get-api-readings"
+    ],
+    "guide": [
+     "jobs"
     ]
    }
   },
@@ -8367,7 +8464,7 @@
    "kind": "tool",
    "id": "bridges",
    "title": "bridges",
-   "summary": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask.",
+   "summary": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask, and `job` says what a radio is for while nobody asks it for anything else and how that fares.",
    "page": "https://korczis.github.io/waveglass/tools/bridges/",
    "api": "https://korczis.github.io/waveglass/api/tools/bridges.json",
    "app": null,
@@ -8381,7 +8478,8 @@
      "radio-selector"
     ],
     "guide": [
-     "topology"
+     "topology",
+     "jobs"
     ]
    }
   },
@@ -8394,12 +8492,15 @@
    "api": "https://korczis.github.io/waveglass/api/tools/tune.json",
    "app": null,
    "facts": {
-    "arguments": 14
+    "arguments": 16
    },
    "relations": {
     "feature": [
      "channel-width",
      "tuning"
+    ],
+    "guide": [
+     "jobs"
     ]
    }
   },
@@ -8452,6 +8553,26 @@
    "relations": {
     "feature": [
      "device-protocols"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "readings",
+   "title": "readings",
+   "summary": "What the radio's decode job kept while nobody watched: the devices of known protocols and what each said, with times, the newest first.",
+   "page": "https://korczis.github.io/waveglass/tools/readings/",
+   "api": "https://korczis.github.io/waveglass/api/tools/readings.json",
+   "app": null,
+   "facts": {
+    "arguments": 1
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "guide": [
+     "jobs"
     ]
    }
   },
@@ -8689,7 +8810,12 @@
     "arguments": 4
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "survey"
+    ],
+    "guide": [
+     "jobs"
+    ]
    }
   },
   {
@@ -8704,7 +8830,10 @@
     "arguments": 5
    },
    "relations": {
-    "feature": []
+    "feature": [],
+    "guide": [
+     "jobs"
+    ]
    }
   },
   {
@@ -8719,7 +8848,10 @@
     "arguments": 3
    },
    "relations": {
-    "feature": []
+    "feature": [],
+    "guide": [
+     "jobs"
+    ]
    }
   },
   {
@@ -8734,7 +8866,10 @@
     "arguments": 2
    },
    "relations": {
-    "feature": []
+    "feature": [],
+    "guide": [
+     "jobs"
+    ]
    }
   },
   {
@@ -8790,7 +8925,8 @@
      "radio-selector"
     ],
     "guide": [
-     "topology"
+     "topology",
+     "jobs"
     ]
    }
   },
@@ -8855,7 +8991,7 @@
    "kind": "operation",
    "id": "put-api-radios",
    "title": "PUT /api/radios",
-   "summary": "Import the radios in place of all: a new one starts switched off, and no switch that powers an antenna is taken over (admin key)",
+   "summary": "Import the radios in place of all: a new one starts switched off, a job it did not have is kept stopped, and no switch that powers an antenna is taken over (admin key)",
    "page": "https://korczis.github.io/waveglass/operations/put-api-radios/",
    "api": "https://korczis.github.io/waveglass/api/operations/put-api-radios.json",
    "app": null,
@@ -8891,7 +9027,7 @@
    "kind": "operation",
    "id": "patch-api-radios-id",
    "title": "PATCH /api/radios/{id}",
-   "summary": "Change what is named of a radio: its name, driver, device, whether it is on, and the tuning it starts with (admin key)",
+   "summary": "Change what is named of a radio: its name, driver, device, whether it is on, the tuning it starts with, and its job, which work starts and stops (admin key)",
    "page": "https://korczis.github.io/waveglass/operations/patch-api-radios-id/",
    "api": "https://korczis.github.io/waveglass/api/operations/patch-api-radios-id.json",
    "app": null,
@@ -8901,7 +9037,10 @@
     "responses": "200 400 401 403 404 409"
    },
    "relations": {
-    "feature": []
+    "feature": [],
+    "guide": [
+     "jobs"
+    ]
    }
   },
   {
@@ -8937,6 +9076,113 @@
    "relations": {
     "feature": [
      "shared-server"
+    ],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-readings",
+   "title": "GET /api/readings",
+   "summary": "What a radio's decode job kept: its devices and their readings, the newest first",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-readings/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-readings.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/readings",
+    "responses": "200 400 404 503"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-survey",
+   "title": "GET /api/survey",
+   "summary": "How much of its range a scanning radio looked at, and what it found, in stretches",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-survey/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-survey.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/survey",
+    "responses": "200 400 404 503"
+   },
+   "relations": {
+    "feature": [
+     "survey"
+    ],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-emissions",
+   "title": "GET /api/emissions",
+   "summary": "The signals a scanning radio found, the strongest first",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-emissions/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-emissions.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/emissions",
+    "responses": "200 400 404 503"
+   },
+   "relations": {
+    "feature": [],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-changes",
+   "title": "GET /api/changes",
+   "summary": "What a scanning radio found new, and what is gone, since a time",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-changes/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-changes.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/changes",
+    "responses": "200 400 404 503"
+   },
+   "relations": {
+    "feature": [],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-explain",
+   "title": "GET /api/explain",
+   "summary": "What a scanning radio knows of one frequency, and on what grounds",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-explain/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-explain.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/explain",
+    "responses": "200 400 404 503"
+   },
+   "relations": {
+    "feature": [],
+    "guide": [
+     "jobs"
     ]
    }
   },
@@ -9218,7 +9464,8 @@
     ],
     "guide": [
      "topology",
-     "hardware"
+     "hardware",
+     "jobs"
     ]
    }
   },

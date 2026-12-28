@@ -70,13 +70,14 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
     let said = match path.as_str() {
         "/api/bridges" => json!({ "bridges": [{ "id": "b1", "name": "Bench", "driver": "sim", "device": "Simulated radio", "simulated": true,
             "frame": "frame/1", "tune_needs_token": false }] }),
-        "/api/status" => json!({ "name": "waveglass", "driver": "sim", "host": "private-host", "kernel": "k", "params": { "freq": 98_000_000, "switches": { "amp": false, "volts": false, "mast": true } },
+        "/api/status" => json!({ "name": "waveglass", "driver": "sim", "job": { "kind": "watch", "state": "running" }, "host": "private-host", "kernel": "k", "params": { "freq": 98_000_000, "switches": { "amp": false, "volts": false, "mast": true } },
             "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "switches": [{ "id": "amp", "label": "Amplifier", "powers_antenna": false },
                 { "id": "volts", "label": "Bias tee", "powers_antenna": true }, { "id": "mast", "label": "Mast supply", "powers_antenna": true },
                 { "id": "lna", "label": "Mast preamplifier", "powers_antenna": true }], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
         "/api/params" => json!({ "freq": 98_000_000 }),
         "/api/plan" => json!({ "configuration": 7 }),
+        "/api/readings?limit=100" => json!({ "schema": "waveglass-readings/1", "readings": [] }),
         "/api/tune" => json!({ "listen": 99_100_000 }),
         _ => {
             let mut n = 0_u8;
@@ -246,9 +247,11 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     for private in ["private-host", "kernel", "serial", "0001", "iq_rate", "active"] {
         assert!(!status.to_string().contains(private), "{private} stays at home");
     }
+    assert_eq!(status["job"]["state"], "running", "whoever sees the radio sees what it is for");
     assert_eq!((&status["devices"][0]["label"], &status["station"]), (&json!("Simulated radio"), &json!("Simulated radio")));
     assert_eq!(page.ask("tuning", Value::Null)["ok"]["freq"], 98_000_000);
     assert_eq!(page.ask("tune", json!({ "freq": 1 })), json!({ "n": 4, "error": "tuning this radio needs its key", "code": 401 }));
+    assert_eq!(page.ask("readings", Value::Null)["ok"]["schema"], "waveglass-readings/1", "a guest without a key reads them");
     let frames = page.opens("frames");
     let (text, frame) = page.hears(&*frames, 3).remove(2);
     assert!(text && serde_json::from_slice::<Value>(&frame).unwrap()["schema"] == "frame/1");
@@ -260,6 +263,9 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     assert!(sdp.contains("typ host") && said["proof"] == proof(KEY, "radio", sdp), "the radio proves the key too");
     assert_eq!(owner.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
     assert!(radio.asked().to_lowercase().contains("/api/tune authorization: bearer hush {\"listen\":99100000}"));
+    // whoever takes a radio over from far away is said to be far away, whatever they say of themselves
+    owner.ask("tune", json!({ "listen": 99_100_000, "take": "page" }));
+    assert!(radio.asked().contains("\"take\":\"remote\"") && !radio.asked().contains("\"take\":\"page\""), "{}", radio.asked());
     assert_eq!(owner.ask("plan", Value::Null)["ok"]["configuration"], 7, "what runs, and what would");
     assert_eq!(owner.ask("tune", json!(3))["error"], "a tune carries what to change");
     assert_eq!(owner.ask("dance", Value::Null)["code"], 400);
@@ -348,7 +354,7 @@ fn it_waits_for_its_radio_and_for_the_rendezvous_and_ends_when_that_refuses_it()
     let away = Settings { rendezvous: format!("http://{}", gone.local_addr().unwrap()), ..s };
     spawn(move || for said in ["", "HTTP/1.1 502 X\r\n\r\n", "HTTP/1.1 200 X\r\n\r\n<html>", "HTTP/1.1 200 X\r\n\r\n[]", "HTTP/1.1 401 X\r\n\r\nno"] {
         let mut to = gone.accept().unwrap().0;
-        to.read(&mut [0; 4096]).unwrap();
+        assert!(to.read(&mut [0; 4096]).unwrap() > 0);
         to.write_all(said.as_bytes()).unwrap();
     });
     assert_eq!(Reception::new(&away, quick()).unwrap().run(), "the rendezvous refuses this radio: it does not say why");
@@ -521,7 +527,9 @@ fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
     // the voltage on an antenna is turned on at the radio alone, with the owner's key too; off is for who may tune
     let (mut owner, _) = Page::at(&at, KEY);
     for who in [&mut page, &mut owner] {
-        for update in [json!({ "switches": { "volts": true } }), json!({ "volts": true }), json!({ "volts": 1 }), json!({ "switches": { "volts": "on" } }), json!({ "freq": 98_000_000, "switches": { "amp": true, "volts": true } })] {
+        for update in [json!({ "switches": { "volts": true } }), json!({ "volts": true }), json!({ "volts": 1 }), json!({ "switches": { "volts": "on" } }),
+            // nor does a take-over carry it past the look
+            json!({ "take": true, "volts": true }), json!({ "take": "page", "freq": 98_000_000, "switches": { "volts": true } }), json!({ "give": true, "volts": true }), json!({ "freq": 98_000_000, "switches": { "amp": true, "volts": true } })] {
             let no = who.ask("tune", update);
             assert_eq!((&no["code"], &no["error"]), (&json!(403), &json!("Bias tee: only at the radio itself, it can damage what is connected")));
         }

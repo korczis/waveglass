@@ -166,12 +166,13 @@
       const seen = findPeaks(db, params.freq, params.rate);
       const { floor } = seen;
       const { rules } = pick.how;
-      const by = window.WaveglassRules.floors(asks(rules), seen);
+      const ask = asks(rules);
+      const by = window.WaveglassRules.floors(ask, seen);
       const floors = by && by.value;
       const { peaks } = floors ? findPeaks(db, params.freq, params.rate, undefined, undefined, undefined, window.WaveglassFloor.bins({ bins: 1024, floor, floors })) : seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: AVERAGES, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, ...(floors && { floors }), noise: [HEARD_DBFS - 10 * Math.log10(params.rate)], peaks, db, rules: window.WaveglassRules.said(rules, by), devices: ear(params, ears, Date.now() / 1000),
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, ...(floors && { floors }), noise: [HEARD_DBFS - 10 * Math.log10(params.rate)], peaks, db, rules: window.WaveglassRules.said(rules, by, ask), devices: ear(params, ears, Date.now() / 1000),
         channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop

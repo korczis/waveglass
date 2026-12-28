@@ -141,6 +141,8 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
         "/api/params" => asked_of(bridge.and_then(|b| b.tuning())),
         "/api/plan" if asked.method == "POST" => asked_of(serde_json::from_slice(sent).map_err(|e| Refused::new(400, e.to_string())).and_then(|u| bridge?.plan(&u))),
         "/api/profiles" | "/api/plan" => asked_of(bridge.and_then(|b| b.read(path))),
+        // only a number goes on: this server asks for nothing in somebody else's words
+        "/api/readings" => asked_of(bridge.and_then(|b| b.read(&query(&asked.path, "limit").parse::<u32>().map_or(path.to_owned(), |n| format!("{path}?limit={n}"))))),
         "/api/spectrum" => asked_of(bridge.and_then(|b| b.snapshot())),
         "/readyz" => match bridge.and_then(|b| b.ready()) {
             Ok((ok, why)) => say(if ok { 200 } else { 503 }, &why),

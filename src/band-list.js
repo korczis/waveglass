@@ -65,7 +65,7 @@
         <span class="block flex-1 min-w-0 text-start leading-4"><span${at === 'no' ? ' class="text-body"' : ''}>${
           named ? esc(word(b.label)) : `<span class="tabular-nums">${range(b)}</span>`}</span><span data-heard class="ms-1.5 text-xs font-medium leading-none tabular-nums text-fg-brand" hidden></span>${
           named ? `<span class="float-end ms-1 whitespace-nowrap text-xs font-normal leading-4 tabular-nums text-body">${brief(b)}</span>` : ''}</span>
-        <span class="flex shrink-0 w-8.5 justify-end text-xs font-normal text-body${link ? ' lg:group-hover:invisible lg:group-focus-within:invisible' : ''}">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
+        <span class="flex shrink-0 w-8.5 justify-end whitespace-nowrap text-xs font-normal text-body${link ? ' lg:group-hover:invisible lg:group-focus-within:invisible' : ''}">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
         ${link && `<span class="absolute end-0 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">${link}</span>`}</li>`;
     }).join('');
   }

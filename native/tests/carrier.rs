@@ -3,7 +3,7 @@
 use algoglyph_kernels::dsp::mode_s::ModeSReceiver;
 use algoglyph_kernels::dsp::synth::{Aircraft, Squitters};
 use algoglyph_kernels::dsp::C32;
-use serde_json::{json, Value};
+use serde_json::Value;
 use spectrum_core::block::{Block, Format};
 use waveglass_dsp::carrier::{needs, reads, RATE_MAX};
 use waveglass_dsp::devices::Devices;
@@ -35,18 +35,6 @@ fn the_rule_says_what_the_receiver_of_aircraft_takes() {
         }
     }
     assert!(taken > 20 && refused > 20, "{taken} {refused}");
-}
-
-#[test]
-fn what_is_missing_is_said_only_where_a_device_is_in_view_and_not_read() {
-    let r = records();
-    assert_eq!(needs(&r, 2_400_000, 1_091_010_000), json!({ "hz": HZ, "rates": [2_000_000, 10_000_000], "centre": [1_089_800_000, 1_090_200_000] }));
-    assert_eq!(needs(&r, 1_600_000, HZ)["centre"], Value::Null, "no centre helps a span this narrow");
-    assert_eq!(needs(&r, 20_000_000, HZ)["centre"], Value::Null, "nor one this wide");
-    for (rate, freq) in [(2_400_000, 1_090_200_000), (8_000_000, 1_092_000_000), (2_400_000, 98_000_000), (2_000_000, 434_000_000)] {
-        assert_eq!(needs(&r, rate, freq), Value::Null, "{rate} {freq}");
-    }
-    assert_eq!((needs(&[json!({})], 2_000_000, HZ), reads(&json!({}), 2_000_000, HZ)), (Value::Null, false), "a record without a radio");
 }
 
 /// What a receiver of aircraft makes of `iq`, whose centre is `freq`.

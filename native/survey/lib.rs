@@ -45,7 +45,8 @@ pub struct Arg {
     /// What it takes.
     pub takes: Takes,
 }
-type Answer = Result<Value, String>;
+/// What a question comes to, or why it has no answer.
+pub type Answer = Result<Value, String>;
 /// Something that can be asked, and how it is answered.
 pub struct Question {
     /// Its name: the tool's and the command's.
@@ -131,6 +132,35 @@ struct Band {
     reach: i64,
 }
 
+/// One spectrum of the radio, as far as the memory needs it. Times in seconds, the levels from the lowest frequency up.
+pub struct Seen {
+    /// When it was seen.
+    pub t: f64,
+    /// The middle of its band, Hz.
+    pub freq: f64,
+    /// How wide the band is, Hz.
+    pub rate: f64,
+    /// The level of the noise, dBFS.
+    pub floor: f64,
+    /// It only draws, and its peaks are left out.
+    pub between: bool,
+    /// The level of each bin, dBFS.
+    pub db: Vec<f32>,
+    /// What stands above the noise.
+    pub peaks: Vec<Peak>,
+}
+/// A signal in a spectrum.
+pub struct Peak {
+    /// Where it stands, Hz.
+    pub hz: f64,
+    /// Its level, dBFS.
+    pub db: f64,
+    /// How far it stands above the noise around it, dB. Without it, above the floor of the whole band.
+    pub above: Option<f64>,
+    /// What its transmission calls it.
+    pub name: Option<String>,
+}
+
 /// One radio's memory.
 pub struct Survey {
     watch: Watch,
@@ -179,17 +209,31 @@ impl Survey {
     /// hold a last look at the old frequency, named as the new one. `here` is when it came, by our clock in seconds.
     pub fn see(&mut self, f: &Value, here: f64) {
         let (Some(t), Some(freq), Some(rate), Some(floor)) = (f["t"].as_f64(), f["freq"].as_f64(), f["rate"].as_f64(), f["floor"].as_f64()) else { return };
-        self.heard = Some((t, here));
-        let retuned = self.tuned.replace((freq, rate)).is_some_and(|t| t != (freq, rate));
-        if retuned || f["between"] == true {
+        let db = f["db"].as_array().into_iter().flatten().filter_map(|v| v.as_f64().map(|x| x as f32)).collect();
+        let peaks = f["peaks"].as_array().into_iter().flatten().filter_map(|p| Some(Peak { hz: p["hz"].as_f64()?, db: p["db"].as_f64()?, above: p["above"].as_f64(), name: p["name"].as_str().map(str::to_owned) })).collect();
+        self.look(Seen { t, freq, rate, floor, between: f["between"] == true, db, peaks }, here);
+    }
+
+    /// The same of a frame that was already read.
+    pub fn look(&mut self, f: Seen, here: f64) {
+        self.heard = Some((f.t, here));
+        let retuned = self.tuned.replace((f.freq, f.rate)).is_some_and(|t| t != (f.freq, f.rate));
+        if retuned || f.between {
             return;
         }
-        let db: Vec<f32> = f["db"].as_array().into_iter().flatten().filter_map(|v| v.as_f64().map(|x| x as f32)).collect();
-        let hits: Vec<Hit> = f["peaks"].as_array().into_iter().flatten().filter_map(|p| {
-            let level = p["db"].as_f64()?;
-            Some(Hit { hz: p["hz"].as_f64()?.round() as i64, db: level as f32, snr: p["above"].as_f64().unwrap_or(level - floor) as f32, name: p["name"].as_str().map(str::to_owned) })
-        }).collect();
-        self.watch.see(&Frame { at: (t * 1e3) as i64, freq: freq as i64, rate: rate as i64, db: &db, hits: &hits });
+        let hits: Vec<Hit> = f.peaks.into_iter().map(|p| Hit { hz: p.hz.round() as i64, db: p.db as f32, snr: p.above.unwrap_or(p.db - f.floor) as f32, name: p.name }).collect();
+        self.watch.see(&Frame { at: (f.t * 1e3) as i64, freq: f.freq as i64, rate: f.rate as i64, db: &f.db, hits: &hits });
+    }
+
+    /// Ends the look that is open: before a question whose answer must hold everything seen so far.
+    pub fn close(&mut self) {
+        self.watch.close();
+    }
+
+    /// Answers a question from what is remembered up to the last look that ended, at `now` in seconds.
+    pub fn tell(&self, name: &str, asked: &Map<String, Value>, now: f64) -> Answer {
+        let q = question(name)?;
+        (q.run)(self, &Given::read(q, asked)?, (now * 1e3) as i64)
     }
 
     /// Answers a question. `watch` is given the seconds to watch the radio, once the arguments are

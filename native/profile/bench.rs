@@ -40,6 +40,10 @@ fn main() {
         let c = many.choose(&first, update.as_object().expect("a map")).expect("it is there");
         black_box(many.told(&c, &many.plan(&c, here).expect("it runs")));
     });
+    // asked of every block and of every frame
+    let all: Value = serde_json::from_str(include_str!("../../server/protocols.json")).expect("the protocols are JSON");
+    let record = &all["protocols"][0];
+    figure("native/profile/carrier.rs: one record asked", 100_000, 5.0, &mut || { black_box(waveglass_profile::carrier::reads(black_box(record), 2_400_000, 1_090_000_000)); });
     if check && past > 0 {
         eprintln!("{past} past their bounds");
         std::process::exit(1);

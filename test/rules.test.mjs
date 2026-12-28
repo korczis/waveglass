@@ -52,9 +52,13 @@ test('the interpreter is loaded with the first rules, and after a failure with t
   assert.deepEqual([late(rules), late(rules), loads.length], [null, null, 1]);
   await new Promise(setImmediate);
   fails = false;
-  assert.deepEqual([late(rules), loads.length, late({ ...rules }), loads.length], [null, 1, null, 2]);
+  // why it did not come is said of every decision, which stands as it is, until it is there
+  const lost = late(rules);
+  assert.deepEqual([lost.wrong, lost('floor', { usual: 7 }), lost('squelch', { usual: 1 }), loads.length], ['no line', { value: 7, wrong: 'no line' }, null, 1]);
+  assert.equal(said({ squelch: 'usual' }, null, lost).wrong, 'no line', 'where the frame asks no rule of its own too');
+  assert.deepEqual([late({ ...rules }).wrong, late(undefined), loads.length], ['no line', null, 2]);
   await new Promise(setImmediate);
-  assert.deepEqual(late(rules)('floor', CASES.floor).value, [-80, -80, -80]);
+  assert.deepEqual([late(rules)('floor', CASES.floor).value, said(rules, late(rules)).wrong], [[-80, -80, -80], null]);
 });
 test('what a frame says of the rules', () => {
   assert.equal(said(undefined), null);

@@ -9,17 +9,17 @@ summary: One server runs every radio you configure, each as a process of its own
 status: stable
 weight: 136
 rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
-docs: [README.md, .ai/repo/adrs/0015-one-server-many-radios.md]
+docs: [README.md, .ai/repo/adrs/0015-one-server-many-radios.md, .ai/repo/adrs/0028-a-radio-has-a-job.md]
 tags: [server, ui]
 ---
 
 ## What it does
 
-The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A driver of your own is a script in Rhai that may stand on a shipped one; `waveglass driver check` says what is wrong with it, with line and column. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios.
+The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A driver of your own is a script in Rhai that may stand on a shipped one; `waveglass driver check` says what is wrong with it, with line and column. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios. A radio can have a job, which it does with no page open. With `watch` it stands on a band and the server says when it last received, the noise floor and the strongest signal. With `decode` the server keeps what the thermometers, contacts, remotes or aircraft of the band said, within a bound of number and age. With `scan` it goes through a range wider than it sees at once, and the page lists what it found, each with its sound, its band and the grounds for its name. The job is set from the command line or the API.
 
 ## What it does not do
 
-It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
+It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded or found is forgotten when the server restarts, and the page shows a scan's finds but not yet what was decoded. An agent reads jobs and their results and changes none. Who took a radio over is told by a word, not by a name. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
 
 ## Evidence
 
@@ -36,9 +36,22 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna
 - test: a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why
 - test: what_would_do_damage_or_is_no_record_is_refused_with_its_reason
+- test: a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over
+- test: a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what_it_kept
+- test: a_job_that_powers_an_antenna_or_says_what_it_may_not_is_never_saved
+- test: no_voltage_stays_on_an_antenna_through_a_job
+- test: a_radio_at_work_is_tuned_elsewhere_only_by_who_takes_it_over
+- test: a_radio_that_was_taken_goes_back_when_they_are_gone_or_had_it_long_enough
+- test: a_job_nobody_here_understands_costs_its_radio_the_job_and_nothing_else
+- test: a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one
+- test: a radio does its job with no page open, waits for a page that listens, and is taken over and given back
+- ui: taken
+- doc: **Give a radio a job.**
 - doc: **Or set them up in the page.**
 - explained: Each radio runs as a process of its own, so changing one leaves the others playing.
 - ui: btn-setup
 - api: /api/radios
+- api: /api/readings
 - mcp: bridges
+- mcp: readings
 - opens: ?setup=1

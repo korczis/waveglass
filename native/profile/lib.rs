@@ -2,6 +2,7 @@
 //! installed, and the plan a request comes to. The server, the radio and the page ask this one place.
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod carrier;
 pub mod choice;
 
 use serde::{Deserialize, Serialize};

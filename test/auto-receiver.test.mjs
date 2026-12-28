@@ -43,6 +43,8 @@ test('a receiver that is not the band\'s own stays while somebody else is on the
   assert.equal(theirs({ radio: { viewers: 1, listeners: 0 }, now: 'nfm', band: fm }, kinds), true, 'another one looks');
   assert.equal(theirs({ radio: { viewers: 0, listeners: 1 }, now: 'nfm', band: fm }, kinds), true, 'another one listens');
   assert.equal(theirs({ radio: { viewers: 0, listeners: 0 }, now: 'nfm', band: fm }, kinds), false, 'alone');
+  assert.equal(theirs({ radio: { viewers: 1, listeners: 0, job_viewers: 1 }, now: 'nfm', band: fm }, kinds), false, 'alone with its job');
+  assert.equal(theirs({ radio: { viewers: 2, listeners: 0, job_viewers: 1 }, now: 'nfm', band: fm }, kinds), true, 'another one looks beside its job');
   for (const radio of [undefined, {}]) assert.equal(theirs({ radio, now: 'nfm', band: fm }, kinds), false, 'an older program says no number');
   assert.equal(theirs({ radio: { viewers: 2, listeners: 1 }, now: 'wfm', band: fm }, kinds), false, 'the band\'s own was picked by nobody');
   assert.equal(theirs({ radio: { viewers: 1 }, now: 'nfm', band: undefined }, kinds), false, 'outside every band none is the own');
