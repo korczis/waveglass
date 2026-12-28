@@ -3,6 +3,7 @@
 //! src/even-row.js, with the reason for each number (test/even-row-cases.json, read by the tests of both); its place
 //! is algoglyph (https://github.com/korczis/algoglyph/issues/204). Proof: proofs/Waveglass/EvenRow.lean.
 
+/// Lines a row has at least.
 pub const LINES: usize = 5;
 const CROWD: usize = 6;
 const FAR: i64 = 20;
@@ -104,11 +105,15 @@ pub fn find(xs: &[i64], tol: i64, rasters: &[i64]) -> Option<(i64, Vec<i64>)> {
 /// One look at the spectrum around `freq`.
 #[derive(Clone, Copy)]
 pub struct Spectrum<'a> {
+    /// The middle of what is received, Hz.
     pub freq: i64,
+    /// How much of the band is received, Hz.
     pub rate: i64,
     /// Bins of the transform; `db` shows the most of several.
     pub fft: usize,
+    /// The levels of the display, dBFS, lowest frequency first.
     pub db: &'a [f32],
+    /// The noise floor, dBFS.
     pub floor: f32,
 }
 impl Spectrum<'_> {
@@ -159,7 +164,9 @@ impl Track {
 /// A row of steady lines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
+    /// How far apart its lines stand, Hz.
     pub spacing: i64,
+    /// The lines themselves, Hz, lowest first.
     pub at: Vec<i64>,
     /// The rasters too fine for this display to tell on which it may stand; whether channels are there is not known here.
     pub fine: Vec<i64>,
