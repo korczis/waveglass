@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
-const { own } = createRequire(import.meta.url)('./own-page.cjs');
+const { own, shared } = createRequire(import.meta.url)('./own-page.cjs');
 const SOURCE = readFileSync(new URL('../src/keep-up.js', import.meta.url), 'utf8');
 
 function fakeBrowser(more = {}) {
@@ -53,4 +53,63 @@ test('a page that answers nothing any more holds nobody up, and lost lines are a
   const lost = fakeBrowser({ coverage: { startJSCoverage() {}, stopJSCoverage: never } });
   await assert.rejects(own(lost.browser, with_({ readings: [] }), async () => {}), /^Error: the lines the page ran did not come within/);
   assert.equal(lost.log.at(-1), 'close');
+});
+
+// a context whose pages remember where they are; `more` is of the first page alone
+function fakeContext(more = {}) {
+  const log = [];
+  const context = { exposeBinding() {}, addInitScript() {}, newCDPSession: async () => Object.assign(new EventEmitter(), { send: async () => {} }), browser: () => browser };
+  const browser = { newContext() {}, newPage() {} };
+  let n = 0;
+  context.newPage = async () => {
+    const id = n += 1;
+    let [address, size] = ['about:blank', { width: 1600, height: 1000 }];
+    return Object.assign(new EventEmitter(), {
+      id, context: () => context, url: () => address, viewportSize: () => size,
+      async setViewportSize(s) { size = s; },
+      coverage: { startJSCoverage() {}, stopJSCoverage: async () => [{ source: SOURCE, functions: [{ ranges: [{ startOffset: 0, endOffset: SOURCE.length, count: 1 }] }] }] },
+      async goto(url) { address = url; log.push(`${id} goto ${url}`); this.emit('domcontentloaded'); }, reload() {}, async close() { log.push(`${id} close`); }, ...(id === 1 && more),
+    });
+  };
+  return { context, log };
+}
+test('the page of a suite goes on in a new one at its address, with its size, and the lines of both count', async () => {
+  const { context, log } = fakeContext();
+  const readings = [];
+  const suite = shared(context, { most: 2, readings, prepare: async (p) => { log.push(`${p.id} prepare`); } });
+  const first = await suite.open();
+  await first.goto('a');
+  await first.goto('b');
+  await first.setViewportSize({ width: 390, height: 844 });
+  await suite.keep();
+  const { page, fault } = await suite.afresh();
+  assert.deepEqual([page.id, page.url(), page.viewportSize(), fault], [2, 'b', { width: 390, height: 844 }, null]);
+  assert.deepEqual(log, ['1 prepare', '1 goto a', '1 goto b', '1 close', '2 prepare', '2 goto b']);
+  await suite.read();
+  await suite.read(); // once is enough
+  assert.deepEqual([suite.loads, readings.length, readings.every((r) => r['src/keep-up.js'].covered.length > 5)], [[2, 1], 2, true]);
+  suite.bounded();
+  await page.goto('c');
+  await page.goto('d');
+  assert.throws(() => suite.bounded(), /^Error: a page of the suite was loaded 3 times and 2 is the most \(2, 3\): open it afresh between two steps$/);
+});
+test('a page without memory is left all the same, and its fault is told', { timeout: 10000 }, async () => {
+  const { context } = fakeContext({ viewportSize: () => null, close: () => new Promise(() => {}) });
+  const uncounted = shared(context, { most: 1, patience: 50 });
+  await uncounted.open();
+  await uncounted.keep();
+  const { page, fault } = await uncounted.afresh();
+  assert.deepEqual([page.id, fault.message], [2, 'the end of the page did not come within 0.05 s']);
+  const lost = fakeContext({ url: () => 'chrome-error://' });
+  const { newPage } = lost.context;
+  lost.context.newPage = async () => Object.assign(await newPage(), { goto: async () => { throw new Error('no such address'); } });
+  const off = shared(lost.context, { most: 1 });
+  await off.open();
+  const next = await off.afresh();
+  assert.deepEqual([next.page.id, next.fault.message], [2, 'no such address']);
+  const dumb = fakeContext({ coverage: { startJSCoverage() {}, stopJSCoverage: () => new Promise(() => {}) } });
+  const suite = shared(dumb.context, { most: 1, readings: [], patience: 50 });
+  await suite.open();
+  assert.match((await suite.afresh()).fault.message, /^the lines the page ran did not come/);
+  await suite.read();
 });

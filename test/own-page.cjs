@@ -38,4 +38,50 @@ async function own(browser, { viewport, errors, readings = null, prepare = async
   if (fault) throw fault;
 }
 
-module.exports = { own, join };
+/** The page most steps of a suite share, and never the same one for long. While its lines are counted V8 lets no memory
+ *  of an earlier load go, so a page that is loaded again and again has none left in the end. `afresh()` closes it and
+ *  opens another at its address, with its size, in the same context: what the browser keeps is there again, and what
+ *  a tab keeps is not, as after a link opened in a new tab. Call it between two steps.
+ *    most       loads one page may have; `bounded()` refuses more
+ *    readings   where the lines each page ran are put; null counts none
+ *    prepare    async (page) => {}, before the first load of each page */
+function shared(context, { most, readings = null, prepare = async () => {}, patience = PATIENCE }) {
+  const loads = []; // of each page so far
+  let page = null;
+  let reader = null;
+  const open = async () => {
+    page = await context.newPage();
+    const n = loads.push(0) - 1;
+    page.on('domcontentloaded', () => { loads[n] += 1; });
+    await prepare(page);
+    reader = readings && await record(page);
+    return page;
+  };
+  /** Puts the lines of the page of now with the others. */
+  const read = async () => {
+    const of = reader;
+    reader = null;
+    if (of) readings.push(await within(of.stop(), 'the lines the page ran', patience));
+  };
+  return {
+    loads, open, read,
+    /** Before a click that leaves the page: what it ran until now counts. */
+    keep: async () => { if (reader) await reader.keep(); },
+    async afresh() {
+      const [address, size] = [page.url(), page.viewportSize()];
+      let fault = null;
+      await read().catch((e) => { fault = e; });
+      await within(page.close(), 'the end of the page', patience).catch((e) => { fault ??= e; });
+      await open();
+      if (size) await page.setViewportSize(size);
+      await page.goto(address).catch((e) => { fault ??= e; }); // the new page is the suite's in any case
+      return { page, fault };
+    },
+    bounded() {
+      const over = loads.filter((n) => n > most);
+      if (over.length) throw new Error(`a page of the suite was loaded ${Math.max(...over)} times and ${most} is the most (${loads.join(', ')}): open it afresh between two steps`);
+    },
+  };
+}
+
+module.exports = { own, shared, join };
