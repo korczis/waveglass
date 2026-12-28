@@ -278,7 +278,7 @@ const pages = () => new Promise((resolve) => {
     const data = { freq: 202e6, rate: 8e6, listen: 204.6e6, mode: 'waveglass.profile.analysis.spectrum' };
     await goes(data);
     await page.click('#btn-play');
-    assert.match(await page.textContent('#radio-state'), /needs its key/);
+    await page.locator('#tune-error', { hasText: 'needs its key' }).waitFor(); // in sight, where there is no volume to stand beside
     assert.deepEqual(await page.evaluate(() => [!!window.__sdr.player, document.getElementById('btn-play').disabled]), [false, false]);
     assert.equal(await page.isVisible('#in-remote-key'), false);
     assert.deepEqual(await stands(), data, 'a guest changes nothing');
