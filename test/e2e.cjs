@@ -2786,6 +2786,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const known = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.filter((p) => p.radio.mhz > 433 && p.radio.mhz < 435).map((p) => `protocol:${p.id}`));
     assert.deepEqual(links.map((l) => l[0]).sort(), known.sort());
     for (const [key, href] of links) assert.ok(href.endsWith(`/protocols/${key.split(':')[1]}/`), href);
+    assert.match(await page.textContent('#band-devices > span'), new RegExp(`, ${known.length}:$`));
+    // however many there are, the panel under them is seen
+    const before = page.viewportSize();
+    for (const [size, most] of [[{ width: 390, height: 844 }, 112], [{ width: 1280, height: 800 }, 56], [{ width: 1512, height: 844 }, 56]]) {
+      await page.setViewportSize(size);
+      const box = await page.evaluate(() => ['band-devices', 'band-panels'].map((id) => document.getElementById(id).getBoundingClientRect().height));
+      assert.ok(box[0] > 0 && box[0] <= most + 1, `${size.width}: the list is ${box[0]} px high`);
+      assert.ok(box[1] >= 40, `${size.width}: the panel is ${box[1]} px high`);
+    }
+    await page.setViewportSize(before);
     await arrives(page, page.locator('#band-devices a').first());
     await chooseBand(page, 'pmr446');
     await page.waitForFunction(() => document.getElementById('band-devices').classList.contains('hidden'));
@@ -2861,22 +2871,128 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#tab-devices');
     await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 2, null, { timeout: 30000 });
     const records = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols);
-    const rows = await page.$$eval('#panel-devices li', (l) => l.map((li) => ({ text: li.innerText, href: li.querySelector('a').href, values: Object.fromEntries([...li.querySelectorAll('dd')].map((d) => [d.dataset.kind, d.textContent])) })));
+    const rows = await page.$$eval('#panel-devices li', (l) => l.map((li) => ({ text: li.innerText, href: li.querySelector('a').href, parts: [...li.querySelectorAll('[data-show]')].map((x) => x.dataset.show), values: Object.fromEntries([...li.querySelectorAll('dd[data-kind]')].map((d) => [d.dataset.kind, d.textContent])) })));
     const thermometer = rows.find((x) => x.href.endsWith('/protocols/nexus-th/'));
     assert.deepEqual(thermometer.values, { channel: '2', temperature: '-1.2 °C', humidity: '63 %', battery_ok: 'good' });
     assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
     await cardsWhole();
+    assert.deepEqual([thermometer.parts, rows.find((x) => x.href.endsWith('/protocols/ev1527/')).parts], [['gauge', 'gauge', 'trend', 'lamp'], ['value']], 'each is drawn by the panel of its kind');
+    await page.waitForFunction(() => (document.querySelector('#panel-devices [data-line]').getAttribute('points') || '').includes(' '), null, { timeout: 30000 });
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     assert.equal(told.devices.length, 2);
-    for (const r of records.filter((x) => x.radio.kind === 'ook')) {
-      const own = String(r.example.values.id);
-      assert.ok(!JSON.stringify(told.devices.map((d) => d.values)).includes(`"id"`) && (own.length < 4 || !JSON.stringify(told).includes(own)), `${r.id} keeps its number`);
+    // a number is looked for whole and not among the times: 4660 stands in the second 1798274660 by chance
+    const numbers = (x) => (typeof x === 'number' ? [x] : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => (['at', 'first', 'last'].includes(k) ? [] : numbers(v))) : []);
+    assert.ok(!JSON.stringify(told).includes('"id"'), 'no value is called a device number');
+    for (const d of told.devices) {
+      const own = records.find((x) => x.id === d.protocol).example.values.id;
+      if (own > 999) assert.ok(!numbers(told).includes(own), `${d.protocol} keeps its number`);
+    }
+    // what more than one record reads is named with every name, under the devices and not among them
+    const open = await page.evaluate(() => {
+      const root = document.createElement('div');
+      const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
+      window.WaveglassPanels.devices.make({ root, say, word: (t) => t, heard: (t) => t, kinds: {}, aircraft: { sent: () => false }, protocol: (id) => ({ title: id }), listen() {}, recorded() {} })
+        .paint({ frame: { devices: { devices: [], bursts: 1, read: 0, ambiguous: 1, unsure: [{ at: 1, hz: 433920000, protocols: ['wh2', 'wh5'] }] } }, now: 0 });
+      return root.querySelector('[data-unsure]').textContent;
+    });
+    assert.match(open, /^433\.920? MHz: wh2 \/ wh5\. All of them match, and the frame does not say which it is\.$/);
+    // a burst nobody read is shown by its shape and a guess, under the devices and never as one, on a phone and on a desk
+    for (const width of [390, 1280]) {
+      const told = await page.evaluate((px) => {
+        const root = document.createElement('div');
+        Object.assign(root.style, { position: 'fixed', top: 0, left: 0, width: `${Math.min(px, 420) - 32}px` });
+        document.body.append(root);
+        const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
+        const dialled = [];
+        const panel = window.WaveglassPanels.devices.make({ root, say, word: (t) => t, heard: (t) => t, kinds: {}, protocol: (id) => ({ title: id, href: id === 'mine' ? '' : `/${id}/` }), aircraft: { sent: () => false }, listen: (hz) => dialled.push(hz), recorded() {} });
+        const burst = { burst: 1, at: 90, hz: 433950000, level_db: -30, snr_db: 24.4, count: 3, pulses: 133, on_us: [500], off_us: [1000, 2000, 4000], keying: 'distance', looks_like: [{ protocol: 'nexus-th', category: 'weather', fit: 0.9 }, { protocol: 'mine', category: 'weather', fit: 0.6 }] };
+        const other = { ...burst, burst: 2, on_us: [], keying: null, looks_like: [] };
+        const paint = (more) => panel.paint({ frame: { devices: { devices: [], bursts: 4, read: 0, lost: 2, ...more } }, now: 100000 });
+        paint({});
+        const before = root.querySelector('section').classList.contains('hidden');
+        paint({ unread: [burst, other] });
+        const rows = [...root.querySelectorAll('[data-unread] [role=listitem]')];
+        rows[0].querySelector('button').click();
+        const is = { before, after: root.querySelector('section').classList.contains('hidden'), rows: rows.map((r) => [...r.querySelectorAll('[data-mhz], [data-level], [data-age], [data-shape], [data-like]')].map((x) => x.textContent)),
+          links: rows[0].querySelectorAll('a').length, devices: root.querySelectorAll('li').length, dialled, sum: root.querySelector(':scope > p:last-of-type').textContent, wide: root.scrollWidth <= root.clientWidth };
+        root.remove();
+        return is;
+      }, width);
+      assert.deepEqual([told.before, told.after, told.devices, told.dialled, told.links, told.wide], [true, false, 0, [433950000], 1, true]);
+      assert.deepEqual(told.rows[0].filter((_, i) => i !== 0 && i !== 2), ['+24 dB · 3×', '133 pulses of 500 µs, gaps of 1000, 2000, 4000 µs · a bit is told by the gap', 'A guess, looks like: nexus-th, mine']);
+      assert.deepEqual(told.rows[1].slice(3), ['133 pulses of – µs, gaps of 1000, 2000, 4000 µs', 'It looks like no protocol known here.']);
+      assert.match(told.sum, /blocks lost: 2$/);
     }
     await page.locator('#panel-devices li button', { hasText: '433.8' }).click();
     await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - 433.82e6) <= 25000);
     await chooseBand(page, 'pmr446');
     await page.waitForFunction(() => window.__sdr.last.freq > 445e6);
     await assert.rejects(page.evaluate(() => window.WaveglassApp.AGENT.devices()), /no device of a known protocol/);
+  });
+
+  await step('a recording from a file is read in this page, from pulses and from samples', async () => {
+    await pane(page, 'tune');
+    await page.click('#bands-list button[data-band="433-mhz-ism"]');
+    await page.click('#tab-devices');
+    const box = page.locator('#panel-devices details');
+    await box.locator('summary').click();
+    const nexus = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'nexus-th'));
+    const runs = nexus.example.runs;
+    const give = async (name, buffer, status) => {
+      await box.locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+      await box.locator(`[data-out][data-status="${status}"]`).waitFor({ timeout: 15000 });
+      return box.locator('[data-out]').innerText();
+    };
+    const head = (preset, protocol) => `Filetype: Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\nPreset: FuriHalSubGhzPreset${preset}Async\nProtocol: ${protocol}\n`;
+    const pulses = await give('a.sub', Buffer.from(`${head('Ook650', 'RAW')}RAW_Data: ${runs.map((us, k) => (k % 2 ? -us : us)).join(' ')} -90000\n`), 'valid');
+    assert.match(pulses, /Nexus[\s\S]*-1\.2 °C[\s\S]*pulses another receiver measured/);
+    assert.doesNotMatch(pulses, new RegExp(`\\b${nexus.example.values.id}\\b`), 'its own number is left out');
+    assert.match(await give('b.sub', Buffer.from(`${head('Ook650', 'Princeton')}Bit: 24\n`), 'unsupported'), /The file says: Princeton, 24 bits/);
+    // a device that says its parts in two messages, both in one burst
+    const parts = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.filter((p) => p.device === 'lacrosse-tx3').map((p) => p.example.runs));
+    assert.equal(parts.length, 2);
+    const both = [...parts[0], 9000, ...parts[1]].map((us, k) => (k % 2 ? -us : us)).join(' ');
+    const said = await give('d.sub', Buffer.from(`${head('Ook650', 'RAW')}RAW_Data: ${both} -90000\n`), 'valid');
+    assert.match(said, /23\.1 °C/);
+    assert.match(said, /60 %/);
+    // a word three records read: the reader turns between the readings, and no number and no way to send it is there
+    const word = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'pt2262').example);
+    await give('e.sub', Buffer.from(`${head('Ook650', 'RAW')}RAW_Data: ${word.runs.map((us, k) => (k % 2 ? -us : us)).join(' ')} -90000\n`), 'ambiguous');
+    const turns = box.locator('[data-open] button');
+    const titles = await turns.allInnerTexts();
+    assert.ok(titles.includes('PT2262') && titles.includes('EV1527'), titles.join());
+    await turns.filter({ hasText: 'EV1527' }).click();
+    assert.match(await box.locator('[data-one]').innerText(), /EV1527/);
+    await turns.filter({ hasText: 'PT2262' }).click();
+    assert.match(await box.locator('[data-one]').innerText(), new RegExp(`PT2262[\\s\\S]*${word.values.button}`));
+    assert.doesNotMatch(await box.locator('[data-out]').innerText(), new RegExp(`\\b${word.values.id}\\b`), 'the wired address is left out');
+    // the same frame as samples, whose rate and centre the name does not say
+    const rate = 250000;
+    const iq = Buffer.alloc(2 * Math.round(runs.reduce((a, b) => a + b, 60000) * rate / 1e6), 127);
+    let at = 0;
+    runs.forEach((us, k) => {
+      const to = at + (us * rate) / 1e6;
+      if (k % 2 === 0) for (let i = Math.round(at); i < Math.round(to); i += 1) { iq[2 * i] = 127.5 + 60 * Math.cos(i / 2); iq[2 * i + 1] = 127.5 + 60 * Math.sin(i / 2); }
+      at = to;
+    });
+    assert.match(await give('c.cu8', iq, 'error'), /say the rate and the centre/);
+    await box.locator('input[name="rate"]').fill('250');
+    await box.locator('input[name="rate"]').press('Tab');
+    await box.locator('input[name="centre"]').fill('433.92');
+    await box.locator('input[name="centre"]').press('Enter'); // it is read at once, and the page stays
+    await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
+    assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C[\s\S]*Read from samples/);
+    // a Worker that fails while it reads says so: without an answer the page would say "Reading…" for ever
+    assert.equal(await page.evaluate(async () => {
+      const empty = await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+      return Promise.race([window.WaveglassDevices.recorded(empty, [], new Uint8Array(1), {}).then(() => 'read', (e) => e.message), new Promise((r) => { setTimeout(r, 10000, 'no answer'); })]);
+    }), 'the file could not be read');
+    // a name that says no format: the reader chooses it
+    assert.match(await give('capture.bin', iq, 'unsupported'), /say the format/);
+    await box.locator('select[name="format"]').selectOption('cu8');
+    await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
+    assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C/);
+    await box.locator('summary').click();
   });
 
   if (simulated) await step('the ADS-B view lists the simulated aircraft and draws them on the sky', async () => {
@@ -3196,7 +3312,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const { kinds, protocols } = JSON.parse(document.getElementById('protocols-data').textContent);
       const root = document.createElement('div');
       const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds, aircraft: {},
-        protocol: (id) => ({ title: id, href: '#', says: protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => kinds[n]) }) });
+        protocol: (id) => ({ title: id, href: '#', says: protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => kinds[n]), panel: [] }) });
       return ['nexus-th', 'mode-s'].map((id) => {
         const { example } = protocols.find((p) => p.id === id);
         panel.paint({ now: 0, frame: { devices: { bursts: 1, read: 1, gaps: 0, devices: [{ device: 1, protocol: id, values: example.values, hz: 1e9, level_db: -30, snr_db: null, last: 0, readings: 1 }] } } });
@@ -4207,6 +4323,35 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.unrouteAll({ behavior: 'wait' }); // an answer on its way still arrives
       // the refusals asked for here are this step's own
       for (const m of consoleErrors.filter((e) => /status of 401/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
+    }
+  });
+
+  if (MODE === 'sim') await step('a device of a protocol the page was not built with is drawn by the panel its server gives', async () => {
+    await page.goto(URL + '?f=433.920&sr=2&m=nfm');
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.last.devices && window.__sdr.last.freq > 433e6 && window.__sdr.last.freq < 435e6);
+    const { frame, all } = await page.evaluate(() => ({ frame: window.__sdr.last, all: JSON.parse(document.getElementById('protocols-data').textContent) }));
+    const own = { ...all.protocols.find((p) => p.id === 'nexus-th'), id: 'cellar-meter', label: 'Cellar meter', origin: 'own', panel: [{ show: 'compass', of: 'heading' }], fields: [{ name: 'heading', bits: 12, min: 0, max: 360 }] };
+    const device = { device: 1, protocol: 'cellar-meter', first: frame.t, last: frame.t, hz: 433920000, readings: 1, level_db: -20, snr_db: 30, values: { heading: 90 }, trend: [] };
+    const heard = { ...frame, devices: { ...frame.devices, unsure: [], devices: [device] } };
+    try {
+      await page.route('**/api/protocols', (route) => route.fulfill({ json: { protocols: [own], kinds: { ...all.kinds, heading: { label: 'Heading', type: 'number', unit: '°', order: 1 } }, left_out: [] } }));
+      await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream', body: `retry: 300\ndata: ${JSON.stringify(heard)}\n\n` }));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last);
+      await pane(page, 'tune');
+      await page.click('#tab-devices');
+      const row = page.locator('#panel-devices li', { hasText: 'Cellar meter' });
+      await row.locator('[data-show="compass"]').waitFor();
+      assert.deepEqual([await row.locator('dd[data-kind="heading"]').innerText(), await row.locator('a').getAttribute('href')], ['90 °', null], 'no page is linked where there is none');
+      for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await pane(page, 'tune');
+        const [left, right] = await row.evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right]; });
+        assert.ok(left >= 0 && right <= width, `${width}: ${left} to ${right}`);
+      }
+    } finally {
+      await page.unroute('**/api/stream*');
+      await page.unroute('**/api/protocols');
     }
   });
 

@@ -1,7 +1,7 @@
 # The device decoder, proven once
 
 `proofs/Waveglass/Decoder.lean` proves the core of the one decoder of keyed bursts
-(`native/rhai/protocol.rs`, [ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)). The theorems
+(`native/rhai/protocol/`, [ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)). The theorems
 take a record's line coding as their parameter, so one proof holds for every record that meets their
 condition, and no protocol carries a proof of its own. Mode S has another receiver and is not covered here.
 
@@ -106,7 +106,7 @@ nominal pair. `WF L` holds when
 These are linear and decidable. **No record is instantiated in Lean yet.** Meanwhile the build checks the
 stronger condition with numbers: `scripts/protocol-contract.mjs` refuses a record in which two of the
 symbols have windows that meet in both their times. `proofs/registry.json` names `Decoder.lean` as the proof
-of `native/rhai/protocol.rs`, and `scripts/proven.mjs` holds that entry.
+of `native/rhai/protocol/`, and `scripts/proven.mjs` holds that entry.
 
 ## Gap first
 
@@ -115,6 +115,18 @@ match two times to the windows in that order and never ask which of them is the 
 both orders. The step of one time that such a burst needs is `frame_decode` and `rows_recover`, above.
 `test/protocols.test.mjs` adds a case from outside: a waveform built by hand from the HT12E's data sheet,
 which shares no encoder with the decoder, is read as `a3e`.
+
+## Codings of cells, checks and fields
+
+`Cells.lean` proves the codings of one clock (Manchester, NRZ): the runs of a burst give back its cells, a
+row is found behind the bits that stand before it, and what was sent is what is read. `Complement.lean` proves
+the same of bits sent each with its complement, and that one wrong symbol leaves no row. `Checks.lean` proves
+that a changed bit changes a CRC, a digest and a parity, and a changed unit a sum and an exclusive or.
+`Fields.lean` proves the order of bits and the signed numbers. `States.lean` proves the pins of three states: every
+number of a field comes back, a row that is read is the row that number is written as, and the fourth pair is
+read nowhere. Each file says at its head what it does not
+cover: rounding of measured times, decimal digits and scales, more than one wrong bit. No record is yet
+shown to meet what `air_read` asks of it.
 
 ## What is not proven yet
 

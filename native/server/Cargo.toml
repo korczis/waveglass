@@ -30,6 +30,8 @@ waveglass-survey = { path = "../survey" }
 spectrum-core = { path = "../core" }
 # The radio of a worker (native/radio).
 waveglass-radio = { path = "../radio" }
+# A recording read from a file (worker.rs), by the reader of the air.
+waveglass-dsp = { path = ".." }
 waveglass-profile = { path = "../profile" }
 sigmf = { path = "../sigmf" }
 # The command line: every setting is an option and a variable of the environment (main.rs).
@@ -99,6 +101,10 @@ path = "tests/gate.rs"
 [[test]]
 name = "drivers"
 path = "tests/drivers.rs"
+
+[[test]]
+name = "protocols"
+path = "tests/protocols.rs"
 
 [[test]]
 name = "rendezvous"

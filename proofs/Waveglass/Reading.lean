@@ -1,6 +1,6 @@
 import Waveglass.Framing
 
-/-! The most-repeated-row selection of `native/rhai/protocol.rs::reading`, proven over the model
+/-! The most-repeated-row selection of `native/rhai/protocol/burst.rs::candidate`, proven over the model
 `Framing` already builds.
 
 `rows_recover` (`Waveglass.Framing`) proves the framing shift: a flat burst of `n` copies of one

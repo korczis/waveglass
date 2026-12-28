@@ -1,4 +1,4 @@
-//! What the protocol decoder and encoder cost: one line a figure, over native/rhai/protocol.rs
+//! What the protocol decoder and encoder cost: one line a figure, over native/rhai/protocol/
 //! through the public JSON boundary `waveglass_rhai::call`. `--check` refuses a figure past its
 //! bound (exit 1); the bounds leave a loaded CI runner room and still catch a large regression.
 //!

@@ -1285,7 +1285,7 @@
     },
     "/api/protocols": {
       "get": {
-        "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai (server/protocols.json)",
+        "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai, and those of the server's own folder",
         "responses": {
           "200": {
             "description": "the protocols by name",
@@ -1300,8 +1300,20 @@
                     "about": {
                       "type": "string"
                     },
+                    "kinds": {
+                      "type": "object",
+                      "description": "What a field may mean: its label, type, unit and range"
+                    },
+                    "left_out": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Each folder of the server's own that is not read, and why"
+                    },
                     "protocols": {
                       "type": "array",
+                      "description": "One of the server's own has the origin \"own\"; panel lists the parts the page draws",
                       "items": {
                         "type": "object",
                         "required": [
@@ -1883,6 +1895,136 @@
             "type": "integer",
             "description": "Readings they gave"
           },
+          "partial": {
+            "type": "integer",
+            "description": "Bursts that were nearly a reading: too few equal rows, or a check in the frame that does not hold"
+          },
+          "ambiguous": {
+            "type": "integer",
+            "description": "Bursts that more than one record reads and nothing decides between; they are no reading and change no device"
+          },
+          "unsure": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "The latest ambiguous bursts, the newest first: which records read them, never what they read",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number",
+                  "description": "Unix time, s"
+                },
+                "hz": {
+                  "type": "number"
+                },
+                "snr_db": {
+                  "type": "number"
+                },
+                "protocols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "unread": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "The kinds of burst no record read, the latest first: what they look like, never a bit of them and never a device",
+            "items": {
+              "type": "object",
+              "required": [
+                "burst",
+                "at",
+                "hz",
+                "count",
+                "pulses",
+                "on_us",
+                "off_us",
+                "keying",
+                "looks_like"
+              ],
+              "properties": {
+                "burst": {
+                  "type": "integer",
+                  "description": "Its number in the order the kinds were first heard"
+                },
+                "at": {
+                  "type": "number",
+                  "description": "Unix time it was last heard, s"
+                },
+                "hz": {
+                  "type": "number",
+                  "description": "Its carrier, to a kilohertz"
+                },
+                "level_db": {
+                  "type": "number",
+                  "description": "Level, dBFS"
+                },
+                "snr_db": {
+                  "type": "number",
+                  "description": "Above the noise, dB"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many times it was heard"
+                },
+                "pulses": {
+                  "type": "integer",
+                  "description": "Pulses in the latest one"
+                },
+                "on_us": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "The lengths its pulses come in, µs, the shortest first"
+                },
+                "off_us": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "The lengths its gaps come in, µs, the shortest first"
+                },
+                "keying": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "distance",
+                    "width",
+                    "manchester",
+                    null
+                  ],
+                  "description": "How a bit is likely told: by the gap, by the pulse, or in Manchester code; null where the lengths do not say"
+                },
+                "looks_like": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "description": "A guess: the protocols whose timing and length are nearest, the likeliest first. No reading and no device",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "protocol": {
+                        "type": "string"
+                      },
+                      "category": {
+                        "type": "string"
+                      },
+                      "fit": {
+                        "type": "number",
+                        "description": "How near, 0 to 1: an order and no probability"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "gaps": {
             "type": "integer",
             "description": "Times samples were missing in the stream; no transmission is put together over one"
@@ -1909,9 +2051,20 @@
                   "type": "string",
                   "description": "The record that read it (/api/protocols)"
                 },
+                "integrity": {
+                  "enum": [
+                    "passed",
+                    "absent"
+                  ],
+                  "description": "What proved its last reading: a check in the frame, or equal rows alone"
+                },
+                "numbered": {
+                  "type": "boolean",
+                  "description": "False for a device that sends no number: it is told from others by its carrier only"
+                },
                 "values": {
                   "type": "object",
-                  "description": "What it said last, by kind"
+                  "description": "What it said last, by kind; a value the device does not measure is left out"
                 },
                 "hz": {
                   "type": "number"

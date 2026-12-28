@@ -75,12 +75,21 @@
     }
     return { root, set: (values) => { for (const [key, dd] of Object.entries(cells)) set(dd, values[key]); } };
   }
-  /** What a device said, as text: value(kind, v) with its unit, order(names) as server/kinds.json orders them. */
-  const reader = (kinds, say, word) => ({
-    value: (k, v) => (kinds[k].type === 'string' ? word(kinds[k].words && kinds[k].words[v] || v) : kinds[k].type === 'boolean' ? (v ? say('good') : say('low'))
-      : `${Number(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: kinds[k].digits || 0 })}${kinds[k].unit ? ` ${kinds[k].unit}` : ''}`),
-    order: (names) => [...names].sort((a, b) => kinds[a].order - kinds[b].order),
-  });
+  /** What a device said, as text: value(k, v) with its unit, order(names) as server/kinds.json orders them, and
+   *  kind(k) itself; a quantity this page was not told of yet is a plain number, or whatever it is. */
+  function reader(kinds, say, word) {
+    const kind = (k) => kinds[k] || { type: 'number', order: 1000 };
+    return {
+      kind,
+      value(k, v) {
+        const { words, digits, unit } = kind(k);
+        if (typeof v === 'string') return word(words && words[v] || v);
+        if (typeof v === 'boolean') return k === 'battery_ok' ? (v ? say('good') : say('low')) : v ? say('yes') : say('no');
+        return `${Number(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: digits || 0 })}${unit ? ` ${unit}` : ''}`;
+      },
+      order: (names) => [...names].sort((a, b) => kind(a).order - kind(b).order),
+    };
+  }
   /** Why a panel has nothing to show, and the button that puts it right: { root, set(reason) }, a reason
    *  being { text, fix } of src/aircraft.js, or null to say nothing. */
   function because(say, mend) {

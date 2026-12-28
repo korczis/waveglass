@@ -13,6 +13,8 @@ import { prefix } from './i18n.mjs';
 import { esc, href, inLanguage, link, modeOf, STATION_MODE } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
+import { keyed, proves } from './protocol-air.mjs';
+import { span } from './protocol-contract.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
@@ -35,6 +37,20 @@ function related(ctx, e, titles) {
 }
 const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
   modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations' };
+
+/** Whether a protocol ever met a real device: how it read the recordings other people made of one, or that there was
+ *  none (protocols/captures.json, counts alone). */
+function tried(ctx, p) {
+  const m = JSON.parse(readFileSync(join(ctx.root, 'protocols/captures.json'), 'utf8')).protocols[p.id];
+  const recorded = !m ? [['Recordings of a real one', 'none was at hand']]
+    : [['Recordings of a real one', `${m.recordings}, all made by other people`], ['Read right', `${m.right} of ${m.recordings}`],
+      ...(m.open ? [['Left open, as another device sends the same', String(m.open)]] : []),
+      ...(m.wrong ? [['Read, but not as published', String(m.wrong)]] : []),
+      ...(m.recordings > m.right + m.open + m.wrong ? [['Not read', String(m.recordings - m.right - m.open - m.wrong)]] : []),
+      ['What that shows', 'that the record fits them: its fields were found in the same recordings']];
+  return { type: 'facts', id: 'tried', title: 'Tried on a real device', source: 'protocols/captures.json',
+    items: [...recorded, ['Heard live by a radio of ours', 'never yet, as far as is noted here']] };
+}
 
 /** The chart of every station's level, the one in focus highlighted; every bar links to its page. */
 function stationChart(ctx, from, focus) {
@@ -108,7 +124,7 @@ const SPECS = {
   protocol(e, ctx) {
     const p = e.data;
     const told = (f) => ctx.data.meanings[f.name];
-    const whole = [{ type: 'prose', id: 'script', wide: true, title: 'The record, whole', source: `protocols/${p.id}.rhai`,
+    const whole = [tried(ctx, p), { type: 'prose', id: 'script', wide: true, title: 'The record, whole', source: `protocols/${p.id}.rhai`,
       html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="protocols/${p.id}.rhai"><code>${esc(readFileSync(join(ctx.root, `protocols/${p.id}.rhai`), 'utf8').trim())}</code></pre>` },
     { type: 'prose', id: 'sources', title: 'Where the facts come from', html: `<ul class="space-y-1">${p.sources.map((u) => `<li><a class="${CELL_LINK}" href="${esc(u)}" translate="no">${esc(new URL(u).hostname)}</a></li>`).join('')}</ul>` },
     ...related(ctx, e, TITLES)];
@@ -124,37 +140,32 @@ const SPECS = {
       { type: 'stats', title: 'The example', items: [{ value: senders.length, label: 'invented aircraft' }, { value: p.example.frames.length, label: 'messages' }] },
       ...whole];
     }
-    const unit = p.line.unit ? ' T' : ' µs';
-    // a gap-first record states each pair as [gap, pulse] (the chip keys the gap before the pulse),
-    // so name them in the order the air carries them, not the pulse-first [pulse, gap] order
-    const symbol = p.line.first === 'gap'
-      ? ([gap, pulse]) => `gap ${gap}${unit}, pulse ${pulse}${unit}`
-      : ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
     const bitsOf = (f) => f.fixed.toString(2).padStart(f.bits, '0');
     let at = 0;
     const rows = p.fields.map((f) => {
       const from = at;
       at += f.bits;
       const k = f.name && told(f);
-      const range = !k ? '' : 'max' in f ? `${f.min} to ${f.max} ${k.unit}` : f.bits === 1 ? 'yes or no' : `${f.add || 0} to ${2 ** f.bits - 1 + (f.add || 0)}`;
-      return [cell(f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from), cell(String(f.bits)), cell(k ? k.label : 'Constant'),
-        cell(k ? range : code(bitsOf(f))), cell(k && k.personal ? 'personal: it tells one device from another' : '')];
+      const range = !k ? '' : 'max' in f ? `${f.min} to ${f.max} ${k.unit}` : k.type === 'boolean' ? 'yes or no' : f.only ? f.only.join(', ') : `${f.add || 0} to ${(f.digits || f.of ? span(f)[1] : 2 ** f.bits - 1) + (f.add || 0)}`;
+      return [cell(f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from), cell(String(f.bits)), cell(k ? k.label : f.check ? 'Check' : f.spare ? 'Not known' : 'Constant'),
+        cell(k ? range : f.check ? 'made of the other bits' : f.spare ? '' : f.of ? f.of.map((v) => code(bitsOf({ ...f, fixed: v }))).join(', ') : code(bitsOf(f))), cell(k && k.personal ? 'personal: it tells one device from another' : '')];
     });
     const controls = p.fields.filter((f) => f.name).map((f) => {
       const k = told(f);
       const value = p.example.values[f.name];
-      if (f.bits === 1) return { type: 'checkbox', name: f.name, label: k.label, value };
-      const low = f.signed ? -(2 ** (f.bits - 1)) : 0;
-      const real = (raw) => Math.round((raw + (f.add || 0)) * (f.scale || 1) * 1e6) / 1e6;
-      return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(low + 2 ** f.bits - 1)),
+      if (k.type === 'boolean') return { type: 'checkbox', name: f.name, label: k.label, value };
+      if (f.only) return { type: 'radio', name: f.name, label: k.label, options: f.only.map((v) => [String(v), String(v)]), value: String(value) };
+      const [low, high] = span(f);
+      const real = (raw) => { const v = (raw + (f.add || 0)) * (f.scale || 1); return Math.round((f.fahrenheit ? (v - 32) / 1.8 : v) * 1e6) / 1e6; };
+      return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(high)),
         step: f.scale || 1, value, unit: k.unit ? ` ${k.unit}` : '' };
     });
     return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
       ['Frequency', mhz(p.radio.mhz)], ['Keying', 'the carrier is switched on and off (OOK)'],
-      ['A zero', symbol(p.line.zero)], ['A one', symbol(p.line.one)], ['A row starts with', symbol(p.line.mark)],
-      ...(p.line.unit ? [['One unit, T', `${p.line.unit[0]} to ${p.line.unit[1]} µs, measured in each burst`]] : []),
-      ['A frame', `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
-      ['What proves a reading', `${p.checks[0].times} equal rows`]] },
+      ...keyed(p),
+      ['A frame', p.frame.repeats === 1 ? `${p.frame.bits} bits, sent once` : `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
+      ['What proves a reading', proves(p.checks)],
+      ...(p.models ? [['Sold as', p.models.map((m) => `<span translate="no">${esc(m)}</span>`).join(', ')]] : [])] },
     { type: 'table', id: 'fields', title: 'What the bits hold', source: 'server/kinds.json', columns: ['Bits', 'Width', 'Field', 'Range', 'Privacy'], rows },
     { type: 'figure', id: 'frame', kind: 'frame', wide: true, height: 'h-72', title: 'Send a frame and read it back',
       label: 'The first row of the burst: when the carrier is on and off, with the field each part belongs to',
@@ -168,7 +179,7 @@ const SPECS = {
         { name: 'reading', label: 'what the receiver reads', value: 'move a control to try it', wide: true }],
       props: { record: JSON.stringify({ id: p.id, line: p.line, frame: p.frame, checks: p.checks, fields: p.fields }), names: Object.fromEntries(p.fields.filter((f) => f.name)
         .map((f) => [f.name, { label: told(f).label, ...(told(f).unit ? { unit: told(f).unit } : {}) }])) },
-      source: 'native/rhai/protocol.rs',
+      source: 'native/rhai/protocol/mod.rs',
       caption: 'Computed in your browser by the decoder every protocol shares. It draws the frame a receiver would hear; nothing is transmitted. The settings live in the address.' },
     ...whole];
   },
