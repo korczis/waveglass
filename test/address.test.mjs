@@ -37,10 +37,10 @@ test('what is kept is what was typed, read again too: the proven cases', () => {
 function part({ answers = () => ({ station: 'Attic' }), kept = [], join = () => true } = {}) {
   const board = globalThis.WaveglassBoard.create({ storage: { getItem: () => null, setItem() {}, removeItem() {} } });
   board.set('radios', kept);
-  const w = { board, joined: [], said: '', error: false, select: globalThis.WaveglassRadioChoice(), seen: [], called: [], failed: [] };
+  const w = { board, joined: [], said: '', error: false, select: globalThis.WaveglassRadioChoice(), seen: [], called: [], failed: [], asked: [] };
   w.at = window.WaveglassAddresses({ board, say, heard: (t) => `heard: ${t}`, tell: (t, bad = false) => { w.said = t; w.error = bad; }, select: w.select,
     calling: (url) => w.called.push(url), failed: (url, why) => w.failed.push([url, why]),
-    at: (url) => ({ url, status: async (signal) => { w.seen.push(signal); return answers(url); } }), join: async (s, status) => { w.joined.push(s.url); return join(w, status); } });
+    at: (url) => ({ url, status: async (signal) => { w.seen.push(signal); return answers(url); } }), join: async (s, status, asked) => { w.joined.push(s.url); w.asked.push(asked); return join(w, status); } });
   w.rows = () => rows.items.map((r) => [r.name, r.about]);
   return w;
 }
@@ -205,4 +205,10 @@ test('another choice on the page ends this one, at whatever it waits', async () 
   const w = part({ join: (own, status) => { assert.deepEqual(status, { station: 'Attic' }); own.select(); own.said = 'another is called'; return true; } });
   assert.equal(await w.at.choose(URL_), false, 'the page is of the other choice');
   assert.deepEqual([w.joined, w.said], [[URL_], 'another is called']);
+});
+test('the page hears whether its reader asked for a radio, or it comes back to the last one by itself', async () => {
+  const w = part();
+  await w.at.open('192.0.2.20');
+  await w.at.choose('http://192.0.2.20:8073', false);
+  assert.deepEqual([w.joined, w.asked], [['http://192.0.2.20:8073', 'http://192.0.2.20:8073'], [true, false]]);
 });

@@ -3007,10 +3007,10 @@
       // a call given up closes no radio that is on the page: that one plays until take() puts another there
       else if (gear.get().current !== id) gear.send({ type: 'closed', id });
     },
-    async join(source, status) {
+    async join(source, status, asked) {
       await ready;
       const shown = await take(source, { status });
-      if (shown) radios.close();
+      if (shown && asked) radios.close(); // the last radio that comes back by itself takes no open list from its reader
       return shown;
     } });
   $('find-where').textContent = say('At {1}, the address a waveglass server on this computer has unless it was given another. The servers of a network find each other by announcements (UDP beacons), which no page in a browser can hear: a radio on another computer is added by its address.', addresses.HERE.slice(7));
@@ -3066,7 +3066,7 @@
     if (!url.bare || !last.startsWith('at:')) return;
     const at = last.slice(3);
     if (addresses.remote(at) && await addresses.permission() !== 'granted') return;
-    await addresses.choose(at);
+    await addresses.choose(at, false);
   }
 
   /** The key a link carries, after the # or as a parameter; it leaves the address bar as it is read. */
