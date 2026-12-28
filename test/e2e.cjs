@@ -3996,18 +3996,6 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(half, 'request 17 answered stall');
       await page.waitForFunction(() => window.__fakeHackrf.radio.freq === 101e6 && window.__sdr.last.freq === 101e6, null, { timeout: 10000 });
       await fake(reset);
-      // the amplifier refused, and refused off too: nobody knows whether it is on, and no surface says that it is off
-      const amp = () => page.$eval('#in-amp', (e) => [e.checked, e.indeterminate]);
-      assert.deepEqual(await amp(), [false, false], 'refused once, it was sent off');
-      await fake({ fail: 17 });
-      await page.evaluate(() => { const e = document.getElementById('in-amp'); e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); });
-      await usbState(/^the radio stopped: request 17 answered stall; whether its amplifier is on is unknown: unplug the radio$/, 'why');
-      await page.waitForFunction(() => document.getElementById('in-amp').indeterminate && /AMP \?$/.test(document.getElementById('honesty').textContent));
-      await press(page, 'hackrf', 'disconnect');
-      await usbState(/^whether its amplifier is on is unknown: unplug the radio$/, 'why'); // it stands in its row after it was closed
-      await fake(reset);
-      await usbOpen();
-      assert.deepEqual(await amp(), [false, false]);
       // a request that is never answered: the radio has stopped, and its late answer changes nothing
       const tuning = (u) => page.evaluate((x) => window.__sdr.src.tune(x).then(() => 'accepted', (e) => e.message), u);
       await fake({ hang: 16 });
@@ -4076,6 +4064,45 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await press(page, 'hackrf', 'forget');
       await usbState(/^forgotten: the browser asks again next time$/, 'said');
       assert.ok(await page.evaluate(() => window.__fakeHackrf.log.some((e) => e.forget)));
+    });
+
+    await step('an amplifier that refuses is sent off; one that refuses that too is never said to be off', async () => {
+      const fake = (k) => page.evaluate((x) => window.__fakeHackrf.set(x), k);
+      const amp = (checked, unknown) => page.waitForFunction((want) => {
+        const e = document.getElementById('in-amp');
+        return e && window.__sdr.src.usb && e.checked === want[0] && e.indeterminate === want[1];
+      }, [checked, unknown]);
+      const turn = (on) => page.evaluate((v) => { const e = document.getElementById('in-amp'); e.checked = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, on);
+      try {
+        await add(page, 'hackrf');
+        await agree(page, 'HackRF', 'in use');
+        await turn(false);
+        await page.waitForFunction(() => window.__sdr.last.source === 'usb' && window.__sdr.last.gain.amp === false);
+        await fake({ fail: 17, times: 1 });
+        await turn(true);
+        await page.waitForFunction(() => /^request 17 answered stall$/.test(document.getElementById('tune-error').textContent));
+        await amp(false, false); // refused once, it was sent off
+        assert.equal(await page.evaluate(() => window.__fakeHackrf.radio.amp), 0);
+        await fake({ fail: 17, times: 0 });
+        await turn(true);
+        await usbState(/^the radio stopped: request 17 answered stall; whether its amplifier is on is unknown: unplug the radio$/, 'why');
+        await amp(false, true); // neither on nor off
+        await page.waitForFunction(() => /AMP \?$/.test(document.getElementById('honesty').textContent));
+        await press(page, 'hackrf', 'disconnect');
+        await usbState(/^whether its amplifier is on is unknown: unplug the radio$/, 'why'); // it stands in its row after it was closed
+        await agree(page, HOME, 'in use');
+        assert.equal(await page.isHidden('#tune-error'), true, 'the refusal went with the radio that refused');
+        await fake({ fail: 0 });
+        await press(page, 'hackrf');
+        await agree(page, 'HackRF', 'in use');
+        await amp(false, false); // opened again it is off
+      } finally {
+        await fake({ fail: 0, times: 0 });
+        if (await page.evaluate(() => !!window.__sdr.src.usb)) {
+          await press(page, 'hackrf', 'disconnect');
+          await agree(page, HOME, 'in use');
+        }
+      }
     });
 
     await step('a browser without WebUSB says so, and the type keeps the ways that are left', async () => {

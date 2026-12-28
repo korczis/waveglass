@@ -2816,6 +2816,8 @@
     state.src = src;
     state.job = null;
     state.aimed = {}; // what was asked was the other radio's
+    if (state.refused) gone(heard(state.refused)); // and so was what it refused
+    state.refused = '';
     state.demo = src.simulated;
     if (survey) survey.begin();
     if (old !== src || again) taken.leave();
