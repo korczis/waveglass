@@ -27,6 +27,9 @@ radio takes; a radio without one is refused, with the names of those there are. 
 on the hardware, a dongle with the R820T tuner: every sample rate, stereo and RDS. Its bias tee has not been
 tried.
 
+It turns the bias tee on only when it is started with `--antenna-power`; without that nobody can over HTTP, not from
+the same machine either, and whoever may tune can still turn it off.
+
 <!-- spec:settings -->
 
 ## HTTPS, for the audio
