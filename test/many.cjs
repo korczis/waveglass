@@ -453,6 +453,28 @@ function site() {
       assert.deepEqual((await now()).gains, stood.gains, 'the job goes on with its own');
       await page.waitForFunction(() => /went back to its job watch/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
       await page.click('#taken-no');
+      // the band of CB brings its own receiver and deviation, and only with the take-over: to a click and to an agent alike
+      const receives = async () => { const { params: p } = await (await fetch(`${url}/api/status?bridge=cellar`)).json(); return [p.mode, (p.parameters || {}).deviation]; };
+      const CB = ['waveglass.profile.analog.fm.citizens-band', 2500];
+      const own = await receives();
+      await chooseBand(page, 'cb-radio');
+      await page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      assert.deepEqual(await receives(), own);
+      await page.click('#taken-yes');
+      await page.waitForFunction((mode) => window.__sdr.params.mode === mode, CB[0], { timeout: 25000 });
+      assert.deepEqual(await receives(), CB);
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ give_back: true }));
+      await is('running');
+      await at(433.92);
+      assert.deepEqual(await receives(), own, 'the job goes on without it');
+      const cb = { freq_mhz: 26.985, listen_mhz: 26.965, mode: 'auto' };
+      assert.match(await page.evaluate((x) => window.WaveglassApp.AGENT.tune(x).then(() => '', (e) => e.message), cb), /works for its job watch/);
+      assert.deepEqual(await receives(), own);
+      await page.evaluate((x) => window.WaveglassApp.AGENT.tune({ ...x, take_over: true }), cb);
+      assert.deepEqual(await receives(), CB);
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ give_back: true }));
+      await is('running');
+      await at(433.92);
       // an agent in the page does the same with its tool; on a Czech phone the card is Czech and inside the screen
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
       assert.equal((await is('paused')).held.by, 'agent');

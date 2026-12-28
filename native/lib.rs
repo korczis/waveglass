@@ -2,10 +2,11 @@
 pub use algoglyph_kernels::dsp::abi::*;
 
 pub use algoglyph_kernels::dsp::C32;
+/// Where a protocol's receiver works: the server asks it too, without a radio (native/profile/carrier.rs).
+pub use waveglass_profile::carrier;
 
 pub mod abi;
 pub mod aside;
-pub mod carrier;
 pub mod devices;
 pub mod rds_code;
 pub mod receiver;
