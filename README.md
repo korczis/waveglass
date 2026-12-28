@@ -1018,8 +1018,11 @@ also holds the bands the sidebar lists), and answers them from the radio it show
 demo an agent tunes, reads RDS and listens to algoglyph's receiver with no server at all. The four
 questions about what was seen are answered from the page's own memory, by the engine the stdio server
 uses (`native/survey`, as wasm), and the panel **Found** of every band draws it: which part of
-the band was looked at, which signals are or were there, and why each is called what it is. Reading
-tools say they are read-only; `receiver` and `listen` say their content comes off the air. The
+the band was looked at, which signals are or were there, and why each is called what it is. What
+each tool does stands beside it in that file (`annotations`): most only read; `tune`,
+`receiver_apply` and `listen` change the tuning every viewer shares; what comes off the air is marked
+as untrusted, and `tune` as able to do damage, because it can power the antenna. A client
+decides from this what it may run unasked. The
 sidebar shows whether this browser registered them.
 
 ## Proofs and benchmarks
