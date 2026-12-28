@@ -187,3 +187,28 @@ test('a job this page or this server does not know, a kind the radio cannot do a
   assert.equal(window.WaveglassJobForm.line(g.job, { state: 'dreams' }, { say, word: String, spec }), 'Decode devices · 434 MHz · dreams');
   assert.equal(window.WaveglassJobForm.line(g.job, null, { say, word: String, spec }), 'Decode devices · 434 MHz');
 });
+
+test('while a job is on its way nothing sends it again, though the radio is painted anew before the answer is told', async () => {
+  let answer;
+  let seen;
+  const held = () => [q('[type="submit"]').disabled, q('[data-job-second]').disabled];
+  form = window.WaveglassJobForm({ root: q(''), prefix: 'j', say, word: String, heard: (s) => `(${s})`, esc, spec, sources: () => ({ profiles, protocols }), note: (t) => notes.push(t),
+    async send() {
+      await new Promise((r) => { answer = r; });
+      paint(); // how it stands now, as the page asks for it after such a refusal
+      seen = [held(), error()];
+      throw Object.assign(new Error('this changed since'), { status: 409 });
+    } });
+  paint();
+  pick('watch');
+  assert.deepEqual(held(), [false, false]);
+  await submit();
+  assert.deepEqual(held(), [true, true]);
+  paint();
+  assert.deepEqual(held(), [true, true], 'news of the radio does not open them');
+  answer();
+  await tick();
+  assert.deepEqual(seen, [[true, true], '']);
+  assert.deepEqual(held(), [false, false]);
+  assert.match(error(), /^Somebody changed this radio meanwhile/);
+});
