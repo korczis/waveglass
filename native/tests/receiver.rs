@@ -338,6 +338,49 @@ fn the_rate_of_symbols_holds_to_a_whole_number_a_second_after_the_start() {
         }
     }
 }
+/// "Locked" is said only of points that lie nearer their places than chance puts them: never of what a receiver
+/// begun anew has, whatever was set before, and not longer than a hundred symbols or so after samples are lost.
+/// The error and the lock are one reading: at four places it holds under an error of 34 %.
+#[test]
+fn a_lock_is_said_only_of_points_that_hold() {
+    use serde_json::json;
+    let all = Registry::shipped();
+    let air = symbols("qpsk", 4_800, 0.35, 0, 3.5);
+    let table = all.profile("qpsk").unwrap().table.clone().unwrap();
+    let block = 100_000; // 50 ms: 240 symbols, fewer than are shown
+    for start in 0..8 {
+        let mut r = Receiver::new(2_000_000, 300_000.0, how(&all, "qpsk")).unwrap();
+        let (mut at, mut holds) = (start * 16_855, false);
+        let mut next = |r: &mut Receiver, what: &str| {
+            r.process(&air[at..at + block], &mut Vec::new());
+            at += block;
+            let s = r.symbols().unwrap();
+            let apart = |p: &[f32]| table.iter().map(|t| (f64::from(p[0]) - f64::from(t[0]) / 1e3).powi(2) + (f64::from(p[1]) - f64::from(t[1]) / 1e3).powi(2)).fold(9.0, f64::min);
+            let spread = (s.points.chunks(2).map(apart).sum::<f64>() / (s.points.len() / 2) as f64).sqrt();
+            // a table of four that turns freely shows 0.447
+            assert!(!s.locked || (s.evm.unwrap() < 0.342 && spread < 0.447), "{what} from {start}: locked at {:?}, {spread}", s.evm);
+            s.locked
+        };
+        for (what, set) in [("the start", json!({})), ("a wider loop", json!({ "carrier-loop": 25 })), ("a roll-off", json!({ "carrier-loop": 25, "rolloff": 30 })), ("another rate", json!({ "symbol-rate": 7_000 })), ("its own again", json!({}))] {
+            r.follow(self::set(&all, "qpsk", set)).unwrap();
+            assert!(!next(&mut r, what), "{what} from {start}: locked after one block");
+            for _ in 0..10 { holds = next(&mut r, what); }
+            assert_eq!(holds, what != "another rate", "{what} from {start}");
+        }
+    }
+    let mut r = Receiver::new(2_000_000, 300_000.0, how(&all, "qpsk")).unwrap();
+    let mut at = 0;
+    for lost in [0, 35, 205, 20_185, 100_000, 7] {
+        at += lost;
+        for i in 0..10 {
+            r.process(&air[at..at + block], &mut Vec::new());
+            at += block;
+            let s = r.symbols().unwrap();
+            assert!(!s.locked || s.evm.unwrap() < 0.342, "{lost} lost, block {i}: {:?}", s.evm);
+            assert!(i < 9 || s.locked, "{lost} lost: it finds the symbols again");
+        }
+    }
+}
 /// The settings reach the receiver in the kernel's own units, and noise alone locks nothing.
 #[test]
 fn a_row_of_symbols_takes_its_settings() {

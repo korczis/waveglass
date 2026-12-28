@@ -172,24 +172,39 @@ async function serve() {
   });
 
   const DIGITAL = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.symbol_rate);
-  const drawn = async (p) => {
-    await p.waitForFunction((hz) => { const { channel, freq } = window.__sdr.last; return freq && channel && channel.symbols && channel.symbols.locked && channel.symbols.evm < 0.15 && Math.abs(channel.symbols.carrier) < 100 && window.__sdr.params.listen === hz; }, Math.round(DIGITAL.mhz * 1e6), { timeout: 30000 });
-    // the rate settles within a second of the lock: native/tests/receiver.rs
-    await p.waitForFunction((rate) => document.getElementById('symbols-rate')?.textContent === rate && /dots stand around the 4 places/.test(document.querySelector('[data-reading]')?.textContent), `${DIGITAL.symbol_rate} Bd`);
-    const seen = await p.evaluate(() => ({ points: window.__sdr.last.channel.symbols.points.length, evm: window.__sdr.last.channel.symbols.evm, rate: document.getElementById('symbols-rate').textContent, play: document.getElementById('btn-play').disabled, player: !!window.__sdr.player,
-      label: document.querySelector('#band-panels canvas[role="img"]').getAttribute('aria-label'), advice: !!document.querySelector('[data-advice]').offsetParent }));
-    assert.deepEqual({ ...seen, evm: seen.evm < 0.15 }, { points: 512, evm: true, rate: `${DIGITAL.symbol_rate} Bd`, play: true, player: false, label: 'Constellation: QPSK. locked', advice: false }, JSON.stringify(seen));
+  // A receiver begun anew (the other one, or another setting) has not found the symbols yet, and the panel is
+  // painted every 300 ms: numbers and words asked for one after the other can be of two receivers. So all of it
+  // is asked for at one moment: the newest reading, what is painted, and whose reading it is.
+  const drawn = async (p, what, { where = null, rolloff = DIGITAL.rolloff } = {}) => {
+    const ask = { hz: Math.round(DIGITAL.mhz * 1e6), rate: `${DIGITAL.symbol_rate} Bd`, width: Math.round(DIGITAL.symbol_rate * (1 + rolloff)), where };
+    const look = ({ hz, rate, width, where: from }, all) => {
+      const { last, params, player } = window.__sdr;
+      const c = (last && last.channel) || {};
+      const s = c.symbols || { points: [] };
+      const text = (q) => (document.querySelector(q) || {}).textContent || '';
+      const advice = document.querySelector('[data-advice]');
+      const canvas = document.querySelector('#band-panels canvas[role="img"]');
+      const [, dots, away] = /^(\d+) dots stand around the 4 places, ([\d.]+) %/.exec(text('[data-reading]')) || [];
+      const seen = { listen: params && params.listen, from: c.listen === undefined ? 'server' : 'browser', width: c.bandwidth, locked: s.locked, evm: s.evm, carrier: s.carrier, points: s.points.length,
+        dots, away, rate: text('#symbols-rate'), label: canvas && canvas.getAttribute('aria-label'), advice: !!advice && !!advice.offsetParent, play: document.getElementById('btn-play').disabled, player: !!player };
+      const holds = seen.listen === hz && (!from || seen.from === from) && seen.width === width && seen.locked && seen.evm < 0.15 && Math.abs(seen.carrier) < 100 && seen.points === 512
+        && dots === '256' && Number(away) < 15 && seen.rate === rate && seen.label === 'Constellation: QPSK. locked' && !seen.advice && seen.play && !seen.player;
+      return all || holds ? seen : false;
+    };
+    await p.waitForFunction(look, ask, { timeout: 30000 }).catch(async (e) => {
+      throw new Error(`${what}: ${JSON.stringify(await p.evaluate(`(${look})(${JSON.stringify(ask)}, true)`))}: ${e.message}`);
+    });
   };
   const digital = (at0) => `${at0}/?f=${(DIGITAL.mhz - 0.5).toFixed(3)}&sr=2&listen=${DIGITAL.mhz}&m=qpsk`;
   await step('a digital signal is drawn as its points and gives no sound, from the server\'s receiver and from the browser\'s', async () => {
     try {
       await open(`${digital(at)}&rx=server`);
-      await drawn(page);
+      await drawn(page, 'the server\'s receiver', { where: 'server' });
       await assert.rejects(agent('listen', { seconds: 0.5 }), /gives points and no sound/);
       await page.keyboard.press('Space');
       assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'Space starts nothing');
       await open(`${digital(at)}&rx=browser`);
-      await drawn(page);
+      await drawn(page, 'the browser\'s receiver', { where: 'browser' });
       await assert.rejects(mcp('listen', { seconds: 0.5 }), /gives points and no sound/);
       await page.click('#btn-settings');
       assert.equal(await page.locator('#receiver-settings #in-symbol-rate').count(), 1);
@@ -198,7 +213,7 @@ async function serve() {
         await page.fill(`#receiver-settings #in-${k}`, String(v));
         await page.press(`#receiver-settings #in-${k}`, 'Tab');
         await page.waitForFunction(([name, x]) => window.__sdr.params.parameters[name] === x, [k, v]);
-        await drawn(page);
+        await drawn(page, `${k} ${v}`, { where: 'browser', rolloff: k === 'rolloff' ? v / 100 : DIGITAL.rolloff });
       }
       // at another rate it lets go, and says what to try
       await page.fill('#receiver-settings [data-parameter="symbol-rate"]', '7000');
@@ -209,7 +224,7 @@ async function serve() {
       await page.click('#btn-settings-reset');
       await page.waitForFunction(() => window.__sdr.params.parameters['symbol-rate'] === 4800);
       await page.keyboard.press('Escape');
-      await drawn(page);
+      await drawn(page, 'back at its own rate', { where: 'browser' });
       const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'qpsk'));
       assert.equal(kept.parameters['symbol-rate'], 7000);
       await pane(page, 'memories');
@@ -233,7 +248,7 @@ async function serve() {
       await open(`${digital(at)}&rx=browser`);
       await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && /^the receiver stopped: /.test(document.getElementById('radio-state').textContent), null, { timeout: 30000 });
       await context.unroute('**/api/iq', gone);
-      await drawn(page);
+      await drawn(page, 'the server\'s receiver, fallen back to', { where: 'server' });
       await page.click('#mode-group [data-mode="nfm"]');
       await receives('waveglass.profile.analog.fm.voice');
     } finally {
@@ -245,7 +260,7 @@ async function serve() {
     const p = await context.newPage();
     try {
       await open(digital(`${SITE}/app`), p);
-      await drawn(p);
+      await drawn(p, 'the public page');
       for (const width of [390, 768, 1024, 1440]) {
         await p.setViewportSize({ width, height: 844 });
         const box = await p.locator('#band-panels canvas[role="img"]').boundingBox();

@@ -149,6 +149,38 @@ test('a receiver of symbols takes the sender\'s rate and roll-off, and does not 
   assert.deepEqual(usb.symbols(), {}, 'one that gives sound says nothing of points');
   usb.free();
 });
+test('locked is said only of points that hold: not of a receiver begun anew, nor long after samples are lost', () => {
+  const { table } = kinds.get('qpsk');
+  const air = sent({ row: 'qpsk', table, rate: RATE, seconds: 3.6 });
+  const BLOCK = 20000; // the Worker's: 240 symbols, fewer than are shown
+  let at = 0;
+  const next = (rx, what) => {
+    rx.frames(air.subarray(2 * at, 2 * (at + BLOCK)));
+    at += BLOCK;
+    const { symbols: s } = rx.symbols();
+    // the lock and the error are one reading: four places hold under 34 %
+    assert.ok(!s.locked || s.evm < 0.342, `${what}: locked at ${s.evm}`);
+    return s;
+  };
+  for (const start of [0, 3371, 7919, 15013]) {
+    for (const parameters of [{}, { 'carrier-loop': 25 }, { 'carrier-loop': 25, rolloff: 30 }, { 'symbol-rate': 7000 }, {}]) {
+      at = start;
+      const what = `${JSON.stringify(parameters)} from ${start}`;
+      const rx = Dsp.receiver(x, how('qpsk', parameters), RATE, 0);
+      assert.ok(!next(rx, what).locked, `${what}: locked after one block`);
+      let s;
+      for (let i = 0; i < 10; i++) s = next(rx, what);
+      assert.equal(s.locked, !parameters['symbol-rate'], what);
+      if (s.locked) for (const lost of [7, 41, 4037, BLOCK]) {
+        at += lost;
+        for (let i = 0; i < 10; i++) s = next(rx, `${what}, ${lost} lost`);
+        assert.ok(s.locked, `${what}: ${lost} lost, and it finds the symbols again`);
+      }
+      rx.free();
+    }
+  }
+});
+
 /** The exports of native/symbols.rs as the page calls them, over the sender of the tests. */
 function stations(real) {
   const open = new Map();
