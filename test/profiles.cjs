@@ -159,7 +159,7 @@ async function serve() {
     const all = await get('/api/profiles');
     for (const [what, schema, value] of [['the plan', schemas.Plan, http], ['its plan', schemas.Plan.properties.plan, http.plan], ...all.profiles.map((p) => [p.id, schemas.Profile, p]),
       ...all.profiles.flatMap((p) => Object.entries(p.parameters).map(([k, v]) => [`${p.id} ${k}`, schemas.Parameter, v]))]) {
-      if (what !== 'the plan') assert.deepEqual(Object.keys(value).filter((k) => !schema.properties[k]), [], what);
+      assert.deepEqual(Object.keys(value).filter((k) => !schema.properties[k]), [], what);
       assert.deepEqual((schema.required || []).filter((k) => !(k in value)), [], what);
     }
   });
