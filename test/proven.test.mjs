@@ -12,6 +12,7 @@ import '../src/gear/state.js';
 import '../src/gear/params.js';
 import '../src/bands.js';
 import '../src/setup-model.js';
+import '../src/even-row.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
@@ -81,4 +82,8 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
   assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
   assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
+  // five lines are a row among six and none among seven, where chance makes one
+  page.evenRow = globalThis.WaveglassEvenRow;
+  assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
+  assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
 });
