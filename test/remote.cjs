@@ -560,6 +560,7 @@ const pages = () => new Promise((resolve) => {
   await step('a channel that opens before the page hears that its answer was taken is asked, and one that never opens is named as that', async () => {
     // the browser's own order of the two is a matter of milliseconds, so it is made here
     await page.addInitScript(() => {
+      if (window.origin === 'null') return; // an empty page keeps nothing, and later steps open some
       const how = sessionStorage.getItem('test.open');
       const Real = window.RTCPeerConnection;
       if (!how) return;
