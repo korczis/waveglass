@@ -1,10 +1,11 @@
 // A radio that scans (the job `scan`, native/server/jobs/scan.rs), on the page: how far it is, what holds it, and
 // what it found, in the panel Found that every band has. The radio jumps from band to band meanwhile, so this
 // stands in the place of the band's own view until the reader chooses that. What was found is asked of the server,
-// which remembers it, also after somebody took the radio to listen to a find.
+// which remembers it, also after somebody took the radio to listen to a find. The choice of the views is here too: the
+// scan, the job (src/job-view.js), this band. A job that decodes is shown first, for what it has read.
 //
-//   const scan = WaveglassScan({ $, say, word, heard, tools, ask })
-//   scan.show(job)    the job of the radio the page shows, as the server says it; anything but a scan closes the view
+//   const scan = WaveglassScan({ $, say, word, heard, tools, ask, jobs })
+//   scan.show(job)    the job of the radio the page shows, as the server says it, or null; without a scan its view closes
 //   scan.paint(dial)  with every frame; the panel paints once a second
 (function () {
   const EVERY_MS = 2000;
@@ -25,26 +26,36 @@
     } };
   }
 
-  window.WaveglassScan = ({ $, say, word, heard, tools, ask }) => {
+  window.WaveglassScan = ({ $, say, word, heard, tools, ask, jobs }) => {
     const [place, box, choice] = [$('band-view'), $('scan-view'), $('scan-switch')];
     const mhz = (hz) => String(Math.round(hz / 1e4) / 100);
     let range = null;
     let panel = null;
-    let view = 'scan'; // or 'band': what the reader chose to see here
+    let job = null;
+    let chosen = ''; // 'scan', 'job' or 'band', once the reader chose what to see here
+    const there = () => ({ scan: !!panel, job: jobs.has(job), band: true });
+    const view = () => (there()[chosen] ? chosen : panel ? 'scan' : job && job.kind === 'decode' && there().job ? 'job' : 'band');
 
     const open = (el, on) => { el.classList.toggle('hidden', !on); el.classList.toggle('flex', on); };
     function arrange() {
-      open(choice, !!panel);
-      open(box, !!panel && view === 'scan');
-      place.toggleAttribute('data-scan', !!panel && view === 'scan');
-      for (const b of choice.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+      const [has, now] = [there(), view()];
+      open(choice, has.scan || has.job);
+      open(box, now === 'scan');
+      open($('job-view'), now === 'job');
+      place.toggleAttribute('data-scan', now !== 'band');
+      for (const b of choice.children) {
+        b.setAttribute('aria-pressed', String(b.dataset.view === now));
+        b.classList.toggle('hidden', !has[b.dataset.view]);
+      }
+      jobs.show(job, now === 'job');
     }
     choice.addEventListener('click', (e) => {
       const b = e.target.closest('[data-view]');
-      if (b) { view = b.dataset.view; arrange(); }
+      if (b) { chosen = b.dataset.view; arrange(); }
     });
 
-    function show(job) {
+    function show(now) {
+      job = now;
       if (!job || job.kind !== 'scan' || !job.last) {
         range = panel = null;
         return arrange();
@@ -65,7 +76,7 @@
         : say('What it found stays here until the server starts again.');
       arrange();
     }
-    const paint = (dial, now = Date.now()) => { if (panel && view === 'scan') panel.paint({ dial, now }); };
+    const paint = (dial, now = Date.now()) => { if (view() === 'scan') panel.paint({ dial, now }); };
     return { show, paint };
   };
   window.WaveglassScan.far = far;

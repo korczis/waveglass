@@ -112,7 +112,7 @@ impl Reach for Air {
             t.number += 1;
             if !t.back { t.freq = freq; } // else somebody tunes it back at once
             if std::mem::take(&mut t.lost) { return Tuned::Again("not a word".into()); }
-            Tuned::Band(freq, t.rate)
+            Tuned::Band(freq, t.rate, Value::Null)
         })
     }
 }
@@ -318,7 +318,7 @@ fn a_radio_that_gives_a_narrower_window_leaves_no_holes() {
 
 #[test]
 fn what_cannot_be_scanned_is_said_before_it_is_saved() {
-    let no = |more: Value| job(scan(&more)).check().unwrap_err();
+    let no = |more: Value| job(scan(&more)).check().unwrap_err().why;
     assert_eq!(job(scan(&json!({}))).check(), Ok(()));
     let rate = "a job of the kind scan needs tuning.rate, the width of one window, from 250000 to 20000000 Hz";
     let ends = "from must be over 0 and under to, and to at most 10000000000 Hz";

@@ -15,11 +15,11 @@ tags: [server, ui]
 
 ## What it does
 
-The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A driver of your own is a script in Rhai that may stand on a shipped one; `waveglass driver check` says what is wrong with it, with line and column. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios. A radio can have a job, which it does with no page open. With `watch` it stands on a band and the server says when it last received, the noise floor and the strongest signal. With `decode` the server keeps what the thermometers, contacts, remotes or aircraft of the band said, within a bound of number and age. With `scan` it goes through a range wider than it sees at once, and the page lists what it found, each with its sound, its band and the grounds for its name. The job is set from the command line or the API.
+The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A driver of your own is a script in Rhai that may stand on a shipped one; `waveglass driver check` says what is wrong with it, with line and column. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios. A radio can have a job, which it does with no page open. With `watch` it stands on a band and the server says when it last received, the noise floor and the strongest signal. With `decode` the server keeps what the thermometers, contacts, remotes or aircraft of the band said, within a bound of number and age. With `scan` it goes through a range wider than it sees at once, and the page lists what it found, each with its sound, its band and the grounds for its name. With `listen` it stays on one station, and whoever opens it hears it at once. The job is set in the page, on the radio's card or beside its band, with only the fields of that kind and that radio, and from the command line or the API; a refusal stands under the field it names. What a decoder read is listed in the page, the newest first.
 
 ## What it does not do
 
-It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded or found is forgotten when the server restarts, and the page shows a scan's finds but not yet what was decoded. An agent reads jobs and their results and changes none. Who took a radio over is told by a word, not by a name. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
+It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded or found is forgotten when the server restarts, and a page never starts a sound by itself. An agent reads jobs and their results and changes none. Who took a radio over is told by a word, not by a name. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
 
 ## Evidence
 
@@ -52,6 +52,14 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - ui: btn-setup
 - api: /api/radios
 - api: /api/readings
+- test: a_radio_that_listens_keeps_its_station_and_comes_back_to_it
+- test: a_job_its_radio_cannot_do_is_refused_by_the_field_that_is_wrong
+- test: a job is set in the page with the fields of its radio, a refusal stands under its field, and what is decoded is listed
+- test: a radio that listens is heard by whoever opens it, and keeps its station until it is taken over
+- test: the form of a job on a phone, every kind of it, in Czech too
+- ui: job-view
+- api: /api/jobs
+- mcp: jobs
 - mcp: bridges
 - mcp: readings
 - opens: ?setup=1

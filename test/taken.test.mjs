@@ -60,7 +60,7 @@ test('each kind of job the server has is said in the words of the page, not by i
   const strange = [];
   const other = window.WaveglassTaken({ $, say, word: (id) => { strange.push(id); return id; }, tune() {}, give() {}, ask() {}, harmless: (u) => u });
   const said = [...kinds].map(([, kind]) => { other.refused(`this radio works for its job ${kind}: `, {}); return kind; });
-  assert.deepEqual([said, strange], [['watch', 'decode', 'scan'], []]);
+  assert.deepEqual([said, strange], [['watch', 'decode', 'scan', 'listen'], []]);
 });
 
 test('who has the radio and for how long is said, looked at again, kept or given back', () => {

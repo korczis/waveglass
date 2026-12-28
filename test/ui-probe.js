@@ -35,7 +35,7 @@
     return u.pathname === location.pathname && u.hash ? '#' : place(u.pathname);
   };
   const plain = (s) => s.replace(/\d+/g, 'N');
-  // the id of a control in a row, without the row's own name: #setup-attic-freq is #setup-*-freq
+  // an id in a row, without the row's own name: #setup-attic-freq is #setup-*-freq
   const inRow = (el) => rules.rows.reduce((id, a) => { const row = el.closest(`[${a}]`); return row ? id.replace(`-${row.getAttribute(a)}-`, '-*-') : id; }, el.id);
   function name(el, kind) {
     if (el.id) return `#${plain(inRow(el))}`;
@@ -45,7 +45,7 @@
     if (el.type === 'radio' && el.name) return `[name=${el.name}][value=${el.value}]`;
     if (el.name && kind.kind !== 'link') return `[name=${el.name}]`;
     const near = el.parentElement && el.parentElement.closest('[id], nav, header, footer, main, aside');
-    const where = near ? (near.id ? `#${plain(near.id)}` : near.localName) : 'body';
+    const where = near ? (near.id ? `#${plain(inRow(near))}` : near.localName) : 'body';
     if (kind.kind === 'link') return `${where} a>${target(el)}`;
     return `${where} ${el.localName}${data.length ? `[${data[0].name}]` : ''}`;
   }

@@ -22,7 +22,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use waveglass_profile::carrier;
 
-use super::{band, strange, Frame, Job, Keep, Kind};
+use super::{as_said, band, strange, Frame, Job, Keep, Kind, Wrong};
 
 /// The most readings a job may keep: some hundred bytes each, and an answer with all of them stays small enough
 /// for a web server to pass on.
@@ -35,10 +35,9 @@ pub const AGE_S: u64 = 86_400;
 
 pub static KIND: Kind = Kind {
     id: "decode",
-    about: "stands on a band and keeps what its devices said: thermometers, contacts, remotes, aircraft",
-    tuning: &["freq", "rate", "fft", "gains", "switches"],
-    fields: &["protocols", "keep"],
+    station: false,
     check,
+    tunes: as_said,
     keeper: |job| Box::new(Readings::new(job)),
 };
 
@@ -63,7 +62,7 @@ fn mhz(record: &Value) -> f64 {
 }
 /// The rates at which some protocol is read: twice what the narrowest of them needs beside its carrier, to what the
 /// decoder can afford.
-fn rates(records: &[Value]) -> (u64, u64) {
+pub fn rates(records: &[Value]) -> (u64, u64) {
     let least = records.iter().filter_map(|r| r["radio"]["within"].as_f64()).fold(f64::INFINITY, f64::min);
     ((least * 2e6).round() as u64, u64::from(carrier::RATE_MAX))
 }
@@ -80,34 +79,34 @@ fn reads(records: &[Value], freq: u64, rate: u64) -> bool {
     u32::try_from(rate).is_ok_and(|rate| records.iter().any(|r| carrier::reads(r, rate, freq as i64)))
 }
 /// Why none of these is read although its carrier is in the band; None where it is not even there.
-fn missing(records: &[Value], freq: u64, rate: u64) -> Option<String> {
+fn missing(records: &[Value], freq: u64, rate: u64) -> Option<Wrong> {
     let needs = carrier::needs(records, u32::try_from(rate).ok()?, freq as i64);
     let (at, mega) = (needs["hz"].as_f64()?, |v: &Value| v.as_f64().unwrap_or_default() / 1e6);
     Some(match needs["centre"].as_array() {
-        Some(c) => format!("what sends at {} MHz cannot be read from this middle: tune between {} and {} MHz", at / 1e6, mega(&c[0]), mega(&c[1])),
-        None => format!("what sends at {} MHz cannot be read at this rate: choose one from {} to {} Hz", at / 1e6, needs["rates"][0], needs["rates"][1]),
+        Some(c) => Wrong::at("tuning.freq", format!("what sends at {} MHz cannot be read from this middle: tune between {} and {} MHz", at / 1e6, mega(&c[0]), mega(&c[1]))),
+        None => Wrong::at("tuning.rate", format!("what sends at {} MHz cannot be read at this rate: choose one from {} to {} Hz", at / 1e6, needs["rates"][0], needs["rates"][1])),
     })
 }
 
-fn check(job: &Job) -> Result<(), String> {
+fn check(job: &Job) -> Result<(), Wrong> {
     band(job)?;
     let (freq, rate) = (job.tuning["freq"].as_u64().unwrap_or(0), job.tuning.get("rate").and_then(Value::as_u64).unwrap_or(0));
     let known = known();
     let (least, most) = rates(&known);
     if !(least..=most).contains(&rate) {
         // without it nobody could say here whether the band holds a device
-        return Err(format!("a job of the kind decode needs tuning.rate, the width of its band, from {least} to {most} Hz"));
+        return Err(Wrong::at("tuning.rate", format!("a job of the kind decode needs tuning.rate, the width of its band, from {least} to {most} Hz")));
     }
     if let Some(named) = job.more.get("protocols") {
         let ids: Option<Vec<&str>> = named.as_array().filter(|a| !a.is_empty()).and_then(|a| a.iter().map(Value::as_str).collect());
-        for its in ids.ok_or("protocols takes a list of protocol ids; left out, every one that sends in the band is kept")? {
+        for its in ids.ok_or_else(|| Wrong::at("protocols", "protocols takes a list of protocol ids; left out, every one that sends in the band is kept"))? {
             let Some(at) = known.iter().position(|r| id(r) == its) else {
                 let name: String = its.chars().take(32).collect();
-                return Err(format!("no protocol {name} is known here; GET /api/protocols names them all"));
+                return Err(Wrong::at("protocols", format!("no protocol {name} is known here; GET /api/protocols names them all")));
             };
             let one = &known[at..=at];
             if !reads(one, freq, rate) {
-                return Err(missing(one, freq, rate).unwrap_or_else(|| format!("{its} sends at {} MHz, outside this band", mhz(&one[0]))));
+                return Err(missing(one, freq, rate).unwrap_or_else(|| Wrong::at("protocols", format!("{its} sends at {} MHz, outside this band", mhz(&one[0])))));
             }
         }
     }
@@ -118,16 +117,16 @@ fn check(job: &Job) -> Result<(), String> {
         let mut at: Vec<f64> = known.iter().map(mhz).collect();
         at.sort_by(f64::total_cmp);
         at.dedup();
-        return Err(format!("no protocol known here sends in this band; they send at {} MHz", at.iter().map(f64::to_string).collect::<Vec<_>>().join(", ")));
+        return Err(Wrong::at("tuning.freq", format!("no protocol known here sends in this band; they send at {} MHz", at.iter().map(f64::to_string).collect::<Vec<_>>().join(", "))));
     }
     let Some(keep) = job.more.get("keep") else { return Ok(()) };
-    let keep = keep.as_object().ok_or("keep takes readings and age_s")?;
-    if let Some(names) = strange(keep, &["readings", "age_s"]) {
-        return Err(format!("keep has no {names}; it takes readings and age_s"));
+    let keep = keep.as_object().ok_or_else(|| Wrong::at("keep", "keep takes readings and age_s"))?;
+    if let Some((first, names)) = strange(keep, &["readings", "age_s"]) {
+        return Err(Wrong::at(format!("keep.{first}"), format!("keep has no {names}; it takes readings and age_s")));
     }
     for (name, most) in [("readings", READINGS_MAX), ("age_s", AGE_MAX_S)] {
         if keep.get(name).is_some_and(|v| !v.as_u64().is_some_and(|n| (1..=most).contains(&n))) {
-            return Err(format!("keep.{name} takes a whole number from 1 to {most}"));
+            return Err(Wrong::at(format!("keep.{name}"), format!("keep.{name} takes a whole number from 1 to {most}")));
         }
     }
     Ok(())

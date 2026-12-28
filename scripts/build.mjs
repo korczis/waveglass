@@ -155,9 +155,12 @@ plan.known = onTheAir(loadKnowledge(root)); // and the signals of the knowledge 
 // the device protocols and what their fields mean
 const fromServer = (f) => JSON.parse(readFileSync(join(root, 'server', f), 'utf8'));
 const deviceData = { protocols: fromServer('protocols.json').protocols, kinds: fromServer('kinds.json').kinds };
+// what a radio's job takes, by its kind
+const jobKinds = fromServer('jobs.json');
+const jobTexts = [...Object.values(jobKinds.tuning).map((d) => d.name), ...jobKinds.kinds.flatMap((k) => [k.label, k.about, ...Object.values(k.hints || {}), ...k.fields.flatMap((f) => [f.name, f.hint])])].filter(Boolean);
 const scriptOf = (id) => readFileSync(join(root, 'bands', `${id}.rhai`), 'utf8');
 const inPage = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
-const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...receiverTexts, ...plates.stages.map((s) => s.name),
+const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...jobTexts, ...receiverTexts, ...plates.stages.map((s) => s.name),
   ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...new Set(modulations.modulations.map((m) => m.family_name)), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title),
   ...Object.values(deviceData.kinds).filter((k) => !k.personal).map((k) => k.label)];
 function radio(tr) {
@@ -187,6 +190,7 @@ function radio(tr) {
     .replace('<!--PROFILE_EXAMPLE-->', () => readFileSync(join(root, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8').replace(/<\//g, '<\\/'))
     .replace('<!--DRIVERS-->', () => inPage(Object.fromEntries(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => [n.slice(0, -5), JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8'))]))))
     .replace('<!--PLAN-->', () => inPage(plan))
+    .replace('<!--JOBS-->', () => inPage({ tuning: jobKinds.tuning, kinds: jobKinds.kinds }))
     .replace('<!--PROTOCOLS-->', () => inPage(deviceData))
     // the rows' names at their height before any script runs, so nothing under the list moves
     .replace('<!--BAND_ROWS-->', () => globalThis.WaveglassBandList.rows(bandData, { say: (x) => x, word: (x) => x, esc: (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), modes: Object.fromEntries(receivers.profiles.flatMap((p) => [p.id, ...p.aliases].map((name) => [name, { label: p.short }]))), limits: [0, Infinity] }).replace(/ title="[^"]*"/g, '')) // what a pointer reads comes with the script
