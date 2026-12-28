@@ -226,6 +226,7 @@ jobs:
       - name: Every module is covered whole, measured and proven in Lean 4 (rule project.proven-and-measured)
         run: |
           NODE_V8_COVERAGE=$NODECOV node test/proven.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/supply.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/proven.mjs
           NODE_V8_COVERAGE=$NODECOV node test/blocks.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/request.test.mjs
@@ -312,6 +313,8 @@ jobs:
       - uses: ./.github/actions/servers
       - name: The selector and Flipper example agrees over HTTP and stdio MCP
         run: node examples/flipper.mjs http://127.0.0.1:8075
+      - name: The interference example reads the HTTP stream and the MCP tool
+        run: node examples/interference.mjs http://127.0.0.1:8075
       - name: The module example asks the running server
         run: node examples/module.mjs http://127.0.0.1:8075 121.5 1090 433.92
       - name: The aircraft example lists the simulated ones over HTTP

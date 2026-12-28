@@ -2,7 +2,7 @@
 (function () {
   const { mhz, keyed, set, part, node, BUTTON } = window.WaveglassPanelKit;
   const { WINDOW_MS } = window.WaveglassActivity;
-  window.WaveglassPanels.activity = { title: (say) => say('Activity'), make({ root, say, word, name, listen, tokens }) {
+  window.WaveglassPanels.activity = { title: (say) => say('Activity'), make({ root, say, word, name, listen, tokens, lineAt, lineWords, lineWhy }) {
     const list = node('<ul class="space-y-0.5"></ul>');
     const axis = node('<p class="flex justify-between mt-1 text-xs text-body"><span></span><span></span></p>');
     axis.firstChild.textContent = say('2 min ago');
@@ -17,12 +17,12 @@
       li.firstChild.addEventListener('click', () => listen(c.hz));
       return li;
     });
-    function strip(canvas, events, now) {
+    function strip(canvas, events, now, bare) {
       const w = Math.round(canvas.clientWidth * devicePixelRatio);
       if (canvas.width !== w) { canvas.width = w; canvas.height = 12; }
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, w, 12);
-      ctx.fillStyle = tokens().series;
+      ctx.fillStyle = bare ? tokens().muted : tokens().series;
       const x = (t) => (1 - (now - t) / WINDOW_MS) * w;
       for (const e of events) { const a = Math.max(0, x(e.from)); ctx.fillRect(a, 0, Math.max(2, x(e.to || now) - a), 12); }
     }
@@ -34,9 +34,13 @@
       paintRows(heard, (c) => c.hz, (li, c) => {
         const called = c.name ? word(c.name) : name(c.hz);
         set(part(li, 'name'), called ? `${called} · ${mhz(c.hz)}` : mhz(c.hz));
-        set(part(li, 'duty'), say('{1} % on air', Math.round(c.duty * 100)));
+        const line = lineAt(c); // a steady line of an even row is there all the time, but nobody is on the air
+        const bare = !!line && !line.coarse;
+        set(part(li, 'duty'), bare ? lineWords(line) : say('{1} % on air', Math.round(c.duty * 100)));
+        part(li, 'duty').classList.toggle('text-fg-warning', bare);
+        li.firstChild.title = line ? lineWhy(line) : '';
         li.firstChild.setAttribute('aria-pressed', String(c.hz === dial));
-        strip(li.querySelector('canvas'), recent.filter((e) => e.hz === c.hz), now);
+        strip(li.querySelector('canvas'), recent.filter((e) => e.hz === c.hz), now, bare);
       });
     } };
   } };

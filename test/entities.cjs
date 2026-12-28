@@ -368,7 +368,7 @@ async function step(name, fn) {
       const find = document.querySelector;
       document.querySelector = function query(sel) { if (/revision/.test(sel)) { delete document.querySelector; throw new Error('not found'); } return find.call(this, sel); };
     });
-    await page.waitForFunction(() => document.getElementById('radio-state').textContent === 'zvuk selhal: server ukončil proud IQ');
+    await page.locator('#tune-error', { hasText: /^zvuk selhal: server ukončil proud IQ$/ }).waitFor();
     await page.waitForFunction(() => document.getElementById('station-list').textContent === 'stav není k dispozici: nenalezeno', null, { timeout: 8000 });
     // the switch: the same radio in English, tuned as it was
     if (coverage) await coverage.keep();

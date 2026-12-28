@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { frame as heardAt } from './air.mjs';
 import { guards } from './guards.mjs';
 
-const { create, density, lit, middle, looking, HANG_MS, KEPT, WINDOW_MS } = globalThis.WaveglassActivity;
+const { create, density, strongest, lit, middle, looking, HANG_MS, KEPT, WINDOW_MS } = globalThis.WaveglassActivity;
 let failed = 0;
 let held = 0;
 const check = (name, fn) => {
@@ -46,6 +46,24 @@ check('a planned channel opens, lasts and closes; a pause in speech does not cut
   assert.deepEqual([e.name, e.snr, e.to - e.from], ['5', 30, 1800]);
   assert.equal(w.act.channels()[1].open, false);
   assert.ok(Math.abs(w.act.channels()[1].duty - 0.55) < 0.05, `duty ${w.act.channels()[1].duty}`);
+});
+check('a channel and its transmission say where the strongest bin stood, not where the plan has the channel', () => {
+  const w = watched(PMR);
+  assert.deepEqual(strongest(frame([[446060500, 30]]), 446056250, 12500), { at: 446060500, db: -30 });
+  assert.deepEqual(strongest(frame([[446000500, 30]], { db: null }), 446000500, 0), { at: 446000500, db: -200 }, 'the spike alone is nothing');
+  w.see([[446060500, 20]], 5);
+  w.see([[446053500, 30]], 5); // a louder one in the same channel
+  w.see([[446053500, 25]], 5);
+  assert.deepEqual([w.act.channels()[1].at, w.act.log()[0].at, w.act.log()[0].snr], [446053500, 446053500, 30]);
+  w.see([], HANG_MS / 100 - 1);
+  assert.equal(w.act.channels()[1].at, 446053500, 'in a pause it is still who spoke');
+  // a louder neighbour's skirt reaches into the open channel: that is not who opened it
+  const two = watched({ ...PMR, plan: [{ name: '1', mhz: 446.1 }, { name: '2', mhz: 446.1125 }] });
+  two.see([[446103500, 15]], 5);
+  two.see([[446103500, 15], [446112500, 40], [446105500, 20]], 3);
+  assert.deepEqual(two.act.channels().map((c) => [c.name, c.open, c.at]), [['1', true, 446103500], ['2', true, 446112500]]);
+  two.see([[446112500, 40], [446105500, 20]], 3);
+  assert.deepEqual([two.act.channels()[0].open, two.act.log()[1].at], [false, 446103500], 'and it ends as itself');
 });
 check('a burst seen in one look is written down, and a weak peak is not', () => {
   const w = watched(FREE);
@@ -220,6 +238,24 @@ check('marine channel 8 lights beside a louder 67, three bins away, where the li
     assert.deepEqual(counted(marine, 'nfm', on, marine.rate, fft, marine.mhz * 1e6), fft === 1024 ? [156.375, 156.8] : [156.375, 156.4, 156.8], `${fft}`);
   }
 });
+check('beside a louder one a channel stands at its own middle, and a wide sender at its strongest bin', () => {
+  let t = 1000;
+  const heard = (band, o) => { const act = create({ now: () => t }); for (let look = 0; look < 2; look++) { t += 100; act.read(heardAt({ ...o, look, on: look ? o.on : [] }), band, []); } return act; };
+  const marine = the('marine-vhf');
+  const f = { freq: marine.mhz * 1e6, rate: marine.rate, fft: 4096, on: [[156.375, 60], [156.4, 34]].map(([mhz, db]) => ({ hz: mhz * 1e6, kind: 'nfm', db })) };
+  const on = heard(marine, f).channels().filter((c) => c.open);
+  assert.deepEqual(on.map((c) => +(c.hz / 1e6).toFixed(3)), [156.375, 156.4]);
+  for (const c of on) assert.ok(Math.abs(c.at - c.hz) <= Math.max(25000 / 8, marine.rate / 1024), `${c.hz}: ${c.at}`);
+  // the edge of the second channel is louder than its own middle: that is the first one's
+  const edge = watched({ ...PMR, plan: [{ name: '1', mhz: 446.1 }, { name: '2', mhz: 446.1125 }] });
+  edge.see([[446100500, 40], [446107500, 24], [446112500, 20]]);
+  assert.deepEqual(edge.act.channels().map((c) => [c.open, c.at]), [[true, 446100500], [true, 446112500]]);
+  const wifi = heard(the('wi-fi-2-4-ghz'), { freq: 2437e6, rate: 20e6, on: [{ hz: 2437e6, kind: 'ofdm', db: 60 }] });
+  const [e] = wifi.log();
+  const seen = wifi.channels().find((c) => c.open);
+  assert.ok(Math.abs(e.at - 2437e6) < 8.9e6 && e.at !== e.hz, `${e.at}`);
+  assert.equal(seen.at, e.at);
+});
 check('GSM: four carriers, three side by side, are four', () => {
   assert.deepEqual(counted(the('gsm-900'), 'gmsk', [[942.2, 54], [942.4, 58], [942.6, 52], [945, 48]], 20e6, 4096, 947e6), [942.2, 942.4, 942.6, 945]);
 });
@@ -323,7 +359,7 @@ server.close();
 check('the example prints the channels in use from a server\'s stream, and refuses a band there is none of', () => {
   const said = JSON.parse(told.out);
   assert.deepEqual(said.channels.filter((c) => c.open).map((c) => c.hz), [942.2e6, 942.4e6, 945e6]);
-  assert.deepEqual(Object.keys(said.channels[0]), ['hz', 'name', 'about', 'planned', 'seen', 'snr', 'open', 'last', 'looked', 'duty']);
+  assert.deepEqual(Object.keys(said.channels[0]), ['hz', 'at', 'name', 'about', 'planned', 'seen', 'snr', 'open', 'last', 'looked', 'duty']);
   assert.equal(said.log.length, 3);
   assert.deepEqual([refused.code, /no band no-band: .*gsm-900/.test(refused.err)], [1, true]);
 });

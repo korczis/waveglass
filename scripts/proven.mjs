@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
-const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
+const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring', 'server-even'],
   'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'],
   'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps', 'leaves', 'setting'] };
 // what the page and the server both decide: held to in both
@@ -53,7 +53,7 @@ export function judge({ files, registry, baseline, was, read }) {
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
-  gear, params, jobs,
+  gear, params, evenRow, jobs,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -118,6 +118,9 @@ export async function differs(lines, {
       said = [...[0, 1, 2].map((n) => at(gear.find(s, n))), s.current ?? '-'].join(' '); proven = c[1];
     } else if (kind === 'stay') {
       said = steady.stay(c[0]); proven = c[1];
+    } else if (kind === 'even') {
+      const [d, tol, raster, xs, among, row] = c;
+      said = evenRow.isRow(d, tol, [raster], xs, among); proven = row;
     } else if (kind === 'still') {
       const [d, was, now, counts] = c;
       said = order.hold(d, was, now); proven = counts;
@@ -230,6 +233,7 @@ async function main() {
     await import('../src/job-model.js');
     await import('../src/order.js');
     await import('../src/steady.js');
+    await import('../src/even-row.js');
     await import('../src/setup-model.js');
     await import('../src/bands.js');
     await import('../src/band-list.js');
@@ -243,7 +247,7 @@ async function main() {
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
       gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
       carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
       stations: globalThis.WaveglassStations }) : 'proofs/Cases.lean gave no case';

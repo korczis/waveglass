@@ -232,6 +232,7 @@
             <ul id="signals-list" class="calm-scroll flex-1 min-h-0 -m-1 p-1 scroll-p-1 space-y-0.5 overflow-y-auto max-lg:overflow-visible">
               <li class="px-2 py-2 text-sm text-body">Waiting for the first frame…</li>
             </ul>
+            <p id="signals-lines" class="shrink-0 px-2 pt-1 text-xs text-body empty:hidden"></p>
           </section>
 
           <section id="plan" aria-labelledby="plan-title" class="shrink-0 pt-3 mt-2 border-t border-default">
@@ -705,7 +706,7 @@
         <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
         <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
       </div>
-      <p id="tune-error" class="hidden fixed right-3 bottom-17 z-40 max-w-sm p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle lg:bottom-3" role="alert"></p>
+      <p id="tune-error" class="hidden fixed right-3 bottom-17 z-40 max-w-sm break-words p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle lg:bottom-3" role="alert"></p>
     </main>
   </div>
 
@@ -879,6 +880,8 @@
   <script data-inline-src="./steady.js"></script>
   <script data-inline-src="./typed.js"></script>
   <script data-inline-src="./stations.js"></script>
+  <script data-inline-src="./even-row.js"></script>
+  <script data-inline-src="./interference.js"></script>
   <script data-inline-src="./signals.js"></script>
   <script data-inline-src="./memories.js"></script>
   <script data-inline-src="./front-end.js"></script>

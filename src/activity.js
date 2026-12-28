@@ -4,12 +4,15 @@
 //   const act = WaveglassActivity.create({ now })
 //   act.read(frame, band, signals)   once a frame: the band's planned channels, and a channel for
 //                                    every other signal or strong peak heard
-//   act.channels()   [{ hz, name, about, planned, seen, snr, open, last, looked, duty }] by frequency,
-//                    those in the span; act.known() has those of the band outside it too (seen: false)
+//   act.channels()   [{ hz, at, name, about, planned, seen, snr, open, last, looked, duty }] by frequency,
+//                    those in the span; act.known() has those of the band outside it too (seen: false).
+//                    at: where its strongest bin stands, Hz, which is what opened it and may be beside
+//                    its middle
 //   act.pulse()      the share of the band's part of the span in use, the most of each of the last
 //                    120 seconds, oldest first
-//   act.log()        [{ hz, name, from, to, snr }] newest first; to: null while it lasts
+//   act.log()        [{ hz, at, name, from, to, snr }] newest first; to: null while it lasts
 //   act.since()      when the band was opened
+//   WaveglassActivity.strongest(frame, hz, width)   { at, db } of the strongest bin of a channel
 //
 // All of it stays while the centre or the rate moves within a band; a channel's share of the time
 // (duty) is of the time the radio looked at it (looked, ms, of the last two minutes).
@@ -72,11 +75,26 @@
     if (lo === null) return hi === null ? null : hi - full / 2;
     return hi === null ? lo + full / 2 : (lo + hi) / 2;
   }
+  /** The bins from `half` below hz to `half` above it that the frame has: always the one at hz. */
+  function ends(frame, hz, half) {
+    const at = (f) => ((f - frame.freq + frame.rate / 2) * frame.bins) / frame.rate - 0.5;
+    const mid = Math.max(0, Math.min(frame.bins - 1, Math.round(at(hz))));
+    return [Math.max(0, Math.min(mid, Math.ceil(at(hz - half)))), Math.min(frame.bins - 1, Math.max(mid, Math.floor(at(hz + half))))];
+  }
+  /** The strongest bin inside the channel, without the radio's own spike at the centre. */
+  function strongest(frame, hz, width) {
+    const [a, b] = ends(frame, hz, width / 2);
+    let top = { at: hz, db: -200 };
+    for (let i = a; i <= b; i++) {
+      if (Math.abs(i - frame.bins / 2) > 1 && frame.db[i] > top.db) top = { at: frame.freq - frame.rate / 2 + ((i + 0.5) * frame.rate) / frame.bins, db: frame.db[i] };
+    }
+    return top;
+  }
   /** How long of the time since `since` the looks [[from, to]] lasted. */
   const looking = (looks, since) => looks.reduce((sum, [from, to]) => sum + Math.max(0, to - Math.max(from, since)), 0);
 
-  /** The senders as wide as `width` in the levels `up` (dB over the noise): [{ at, lo, hi, top }],
-   *  `at` null for one wider than the span. The loudest first, each whole before the next. */
+  /** The senders as wide as `width` in the levels `up` (dB over the noise): [{ at, peak, lo, hi, top }],
+   *  `at` null for one wider than the span, `peak` its strongest bin. The loudest first, each whole before the next. */
   function senders(up, frame, width) {
     const n = frame.bins;
     const bin = frame.rate / n;
@@ -104,7 +122,7 @@
       const [lo, hi] = [a <= rim ? null : hz(a), b >= n - 1 - rim ? null : hz(b + 1)];
       const wide = (b + 1 - a) * bin >= width * (lo === null || hi === null ? CUT : WHOLE);
       for (let k = a; k <= b; k++) done[k] = Math.max(done[k], wide ? WIDE : NARROW);
-      if (wide) found.push({ at: middle(lo, hi, width * SENDER), lo: hz(a), hi: hz(b + 1), top: up[i] });
+      if (wide) found.push({ at: middle(lo, hi, width * SENDER), peak: hz(i + 0.5), lo: hz(a), hi: hz(b + 1), top: up[i] });
     }
     return found;
   }
@@ -125,11 +143,8 @@
     function level(up, frame, c) {
       const bin = frame.rate / frame.bins;
       const low = frame.freq - frame.rate / 2;
-      const at = (f) => (f - low) / bin - 0.5;
-      const mid = Math.max(0, Math.min(frame.bins - 1, Math.round(at(c.hz))));
-      const ends = (half) => [Math.max(0, Math.min(mid, Math.ceil(at(c.hz - half)))), Math.min(frame.bins - 1, Math.max(mid, Math.floor(at(c.hz + half))))];
-      const [a, b] = ends(c.width / 2);
-      const [p, q] = ends(c.width / 8);
+      const [a, b] = ends(frame, c.hz, c.width / 2);
+      const [p, q] = ends(frame, c.hz, c.width / 8);
       let [top, core, sum, power] = [0, 0, 0, 0];
       const spike = frame.bins / 2;
       for (let i = a; i <= b; i++) {
@@ -161,7 +176,7 @@
       }));
     }
     function add(hz, name, about, planned, width, shared) {
-      channels.set(hz, { hz, name, about, planned, width, shared, snr: 0, open: null, below: 0, last: null, met: now() });
+      channels.set(hz, { hz, at: hz, name, about, planned, width, shared, snr: 0, open: null, below: 0, last: null, met: now() });
     }
     const inside = (v, hz) => Math.abs(hz - v.freq) < v.rate / 2;
     const view = () => looks[looks.length - 1];
@@ -208,16 +223,17 @@
       }
       return all ? on / all : 0;
     }
-    /** The level of each channel in sight, by its frequency; 0 for one that nobody uses. */
+    /** Of each channel in sight, by its frequency: its level (snr, 0 when nobody uses it) and where its
+     *  strongest bin stands (at). */
     function levels(up, frame, seen, width) {
-      const own = new Map(seen.map((c) => [c.hz, 0]));
+      const own = new Map(seen.map((c) => [c.hz, { snr: 0, at: strongest(frame, c.hz, c.width).at }]));
       const shared = [...channels.values()].filter((c) => c.shared);
       const wide = shared.length ? senders(up, frame, width) : [];
       const rows = wide.map((w) => ({ hz: (w.lo + w.hi) / 2, at: (w.lo + w.hi) / 2, width, lo: w.lo, hi: w.hi, top: w.top, core: w.top, open: true }));
       for (const w of wide) {
         if (w.at === null) continue;
         const { hz } = shared.reduce((a, b) => (Math.abs(b.hz - w.at) < Math.abs(a.hz - w.at) ? b : a));
-        if (own.has(hz)) own.set(hz, Math.max(own.get(hz), w.top));
+        if (own.has(hz) && w.top > own.get(hz).snr) own.set(hz, { snr: w.top, at: w.peak });
       }
       for (const c of seen) {
         if (c.shared || wide.some((w) => c.hz >= w.lo && c.hz <= w.hi)) continue;
@@ -228,7 +244,8 @@
       for (const r of rows) {
         if (!r.channel || !used.includes(r)) continue;
         // beside a louder one the edge of the channel is that one's
-        own.set(r.hz, used.some((o) => o.top > r.top && Math.abs(o.hz - r.hz) < 1.5 * o.width) ? r.core : r.top);
+        const beside = used.some((o) => o.top > r.top && Math.abs(o.hz - r.hz) < 1.5 * o.width);
+        own.set(r.hz, beside ? { snr: r.core, at: strongest(frame, r.hz, r.width / 4).at } : { ...own.get(r.hz), snr: r.top });
       }
       return own;
     }
@@ -257,18 +274,22 @@
       const seen = [...channels.values()].filter((c) => inside(view(), c.hz));
       const own = levels(up, frame, seen, band.width);
       for (const c of seen) {
-        const snr = own.get(c.hz);
+        const { snr, at } = own.get(c.hz);
         c.snr += (snr - c.snr) * (snr > c.snr ? 1 : SMOOTH); // up at once, down slowly: a burst is seen
         if (snr >= CLOSE_DB) c.below = 0; else c.below = c.below || t;
+        if (!c.open || !c.below) c.at = at; // in a pause, and under the skirt of a louder neighbour, it is still who opened it
         if (!c.open && snr >= OPEN_DB) {
-          c.open = { hz: c.hz, name: c.name, from: t, to: null, snr };
+          c.open = { hz: c.hz, at, name: c.name, from: t, to: null, snr };
           log.unshift(c.open);
           log.length = Math.min(log.length, KEPT);
         } else if (c.open && c.below && t - c.below >= HANG_MS) {
           c.open.to = c.below;
           c.open = null;
         }
-        if (c.open) { c.open.snr = Math.max(c.open.snr, snr); c.last = t; }
+        if (c.open) {
+          if (snr > c.open.snr) [c.open.snr, c.open.at] = [snr, at];
+          c.last = t;
+        }
       }
     }
     /** Of the last two minutes: how long the radio looked at a channel, and the share of it it was open. */
@@ -280,7 +301,7 @@
       return { looked, duty: looked ? Math.min(1, on / looked) : 0 };
     }
     const known = () => [...channels.values()].sort((a, b) => a.hz - b.hz)
-      .map((c) => ({ hz: c.hz, name: c.name, about: c.about, planned: c.planned, seen: inside(view(), c.hz), snr: c.snr, open: !!c.open, last: c.last, ...time(c.hz) }));
+      .map((c) => ({ hz: c.hz, at: c.at, name: c.name, about: c.about, planned: c.planned, seen: inside(view(), c.hz), snr: c.snr, open: !!c.open, last: c.last, ...time(c.hz) }));
     return {
       read,
       known,
@@ -312,5 +333,5 @@
       share: (i) => cells[i] * (1 - fade),
     };
   }
-  g.WaveglassActivity = { create, density, lit, middle, looking, OPEN_DB, HANG_MS, WINDOW_MS, KEPT };
+  g.WaveglassActivity = { create, density, strongest, lit, middle, looking, OPEN_DB, HANG_MS, WINDOW_MS, KEPT };
 })(globalThis);
