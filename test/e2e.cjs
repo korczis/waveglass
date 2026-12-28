@@ -1782,15 +1782,25 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => /^this browser · \d+ % · \d\.\d\d MB\/s/.test(document.getElementById('rx-cost').textContent));
       const perf = await page.evaluate(() => window.__sdr.perf);
       assert.ok(perf.load > 0 && perf.load < 1, `the receiver keeps up: ${JSON.stringify(perf)}`);
-      // One second of a network is bursty: a block held back by a busy host arrives with the
-      // next one (2.25 MB/s live). The rate is the median of five one-second readings.
-      const rates = [perf.bps];
-      while (rates.length < 5) {
-        await page.waitForFunction((b) => window.__sdr.perf.bps !== b, rates[rates.length - 1], { timeout: 5000 });
-        rates.push(await page.evaluate(() => window.__sdr.perf.bps));
-      }
-      const rate = rates.sort((a, b) => a - b)[2];
-      assert.ok(rate > 1.2e6 && rate < 2.2e6, `about 1.6 MB/s of IQ: ${JSON.stringify({ ...perf, rates })}`);
+      // The rate said is that of the blocks which came, each 50 ms of the channel: 20 000 samples of
+      // 4 bytes. A busy server sends fewer of them, so how many a second is not judged here. One second
+      // of a network is bursty, so it is read over five.
+      const read = await page.evaluate(() => new Promise((done, fail) => {
+        const seen = [];
+        const end = performance.now() + 20000;
+        const timer = setInterval(() => {
+          const { perf: { bps }, localBlocks: blocks } = window.__sdr;
+          if (bps !== seen.at(-1)?.bps) seen.push({ bps, blocks, at: performance.now() });
+          if (seen.length < 7 && performance.now() < end) return;
+          clearInterval(timer);
+          if (seen.length < 7) fail(new Error(`only ${seen.length} readings of the rate`)); else done(seen.slice(1)); // the first was under way
+        }, 5);
+      }));
+      const said = read.slice(1).reduce((sum, r, n) => sum + (r.bps * (r.at - read[n].at)) / 1000, 0);
+      const came = (read.at(-1).blocks - read[0].blocks) * 20000 * 4;
+      assert.ok(came > 0 && Math.abs(said / came - 1) < 0.2, `${Math.round(said)} bytes said, ${came} came: ${JSON.stringify(read)}`);
+      const rate = (came * 1000) / (read.at(-1).at - read[0].at);
+      assert.ok(rate < 2.2e6, `the channel is about 1.6 MB/s, never more for long: ${JSON.stringify(read)}`);
       await page.check('#rx-server');
       assert.doesNotMatch(page.url(), /[?&]rx=/);
       await page.waitForFunction(() => document.getElementById('rx-cost').textContent === 'server');
