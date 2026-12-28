@@ -86,7 +86,7 @@ What does this do? The receiver of waveglass was run on a clear station that swi
 
 A constant error makes no tone in FM, as [the discriminator](stage:fm-discriminator) explains. It does harm in two ways: one side of the voice falls on the edge of the filter, and the constant takes room, so that loud words run past full scale and are clipped. A radio with a swing of 5 kHz feels it earlier: in 12 kHz of width it loses 6 dB already with 1 kHz.
 
-So tune with your eye. The voice should stand in the middle of the shaded channel, with as much room on the left as on the right. For the rest waveglass goes after the carrier while somebody speaks, up to 2.5 kHz to either side. What is off by more than that takes room from the sound, and the loud words of a radio with a large swing can still clip. A voice in the next channel does not pull it over, but a steady interfering carrier inside your own channel can. Then set the following to zero and tune by hand.
+So tune with your eye. The voice should stand in the middle of the shaded channel, with as much room on the left as on the right. For the rest waveglass goes after the carrier while somebody speaks, up to 2.5 kHz to either side. What is off by more than that takes room from the sound, and the loud words of a radio with a large swing can still clip. A voice in the next channel does not pull it over, but a steady interfering carrier inside your own channel can. A strong neighbour 10 kHz away can open the squelch of an empty channel, and it makes the following sway while it speaks over a call in yours. Then set the following to zero and tune by hand.
 
 ## The noise of a small swing
 
