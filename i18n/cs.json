@@ -257,7 +257,6 @@
   "It does not find the right settings by itself, and it keeps them in this browser only. A radio whose program is older has fewer settings; those it lacks are left out of a recall, and a value it does not take gives way to the receiver's own. It does not turn on a switch that puts a voltage on the antenna: it says that the switch was on.": "Správné nastavení samo nenajde a drží je jen v tomto prohlížeči. Rádio se starším programem má nastavení méně; ta, která mu chybějí, se při vyvolání vynechají a místo hodnoty, kterou nebere, platí vlastní hodnota přijímače. Přepínač, který pouští napětí do antény, nezapne: řekne, že byl zapnutý.",
   "Receiver settings": "Nastavení přijímače",
   "Keep as a preset": "Uložit jako předvolbu",
-  "Back to the defaults": "Vrátit výchozí",
   "Kept: {1} MHz with these settings, under Memories.": "Uloženo: {1} MHz s tímto nastavením, najdete v Pamětech.",
   "Make the receiver's channel as wide or as narrow as the station next to yours allows.": "Nastavte kanál přijímače tak široký nebo úzký, jak dovolí sousední stanice.",
   "Tunes like a radio": "Ladí se jako rádio",
