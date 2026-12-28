@@ -5,7 +5,7 @@ description: How to give a radio something to do of its own, what its states mea
 
 ## Abstract
 
-A radio is worth most when it listens while nobody is there. A job gives it something to do of its own: to stand on a band and watch it, to write down what the devices there say, or to go through a whole range and remember who sends in it. This guide shows how to give a radio a job, what the job keeps, and who comes first when a person wants the same radio. It also says what one can expect of it. A radio that goes about does not hear what is sent elsewhere at that moment, and a shelf with a fixed number of places fills up. Both can be computed beforehand, and two labs do it. In the first you find out how likely a scan is to be looking when somebody speaks. In the second you see how far back a shelf of readings reaches.
+A radio is worth most when it listens while nobody is there. A job gives it something to do of its own: to stand in one place, to write down what the devices there say, or to go through a whole range and remember who sends in it. This guide shows how to give a radio a job, what the job keeps, and who comes first when a person wants the same radio. It also says what one can expect of it. A radio that goes about does not hear what is sent elsewhere at that moment, and a shelf with a fixed number of places fills up. Both can be computed beforehand, and two labs do it. In the first you find out how likely a scan is to be looking when somebody speaks. In the second you see how far back a shelf of readings reaches.
 
 **The question of this guide:** what does a radio know in the evening of what was on the air during the day?
 
