@@ -30,11 +30,12 @@ function made() {
   document.body.append(list);
   const count = document.createElement('span');
   const w = { list, count, html: '' };
-  const { paint } = window.WaveglassSignals({ list, count, empty: 'Nothing here.', reading: 'Reading…', page: (hz) => (w.html && `<a href="${hz}">${w.html}</a>`), genre: (n) => PTY[n], name: (hz) => (hz === 99.1e6 ? 'SIM FM 3' : '') });
+  const { paint } = window.WaveglassSignals({ list, tally: (all) => { count.textContent = String(all.length); }, line: ({ hz }) => (hz === LINE.hz ? { words: 'interference', why: 'an even row' } : null), empty: 'Nothing here.', reading: 'Reading…', page: (hz) => (w.html && `<a href="${hz}">${w.html}</a>`), genre: (n) => PTY[n], name: (hz) => (hz === 99.1e6 ? 'SIM FM 3' : '') });
   w.paint = (all, dial = 0, settled = true) => paint(all.map((s) => ({ level: 25, live: true, station: null, ...s })), dial, settled);
   w.rows = () => [...list.children].map((li) => ['first', 'second', 'level'].map((k) => li.querySelector(`[data-${k}]`).textContent));
   return w;
 }
+const LINE = { hz: 97.8e6 };
 const [LOW, NAMED, HIGH] = [{ hz: 97.7e6 }, { hz: 99.1e6, station: { pty: 10, rt: 'Hello' } }, { hz: 101.5e6 }];
 
 test('a row says the name first, then the frequency, the genre and the text', () => {
@@ -45,6 +46,11 @@ test('a row says the name first, then the frequency, the genre and the text', ()
   assert.deepEqual([low.getAttribute('aria-pressed'), named.getAttribute('aria-pressed'), low.title, named.title, named.dataset.listen], ['false', 'true', '', 'Hello', '99100000']);
   assert.equal(w.count.textContent, '2');
   assert.deepEqual([...w.list.querySelectorAll('[data-bar]')].map((b) => b.style.width), ['50%', '50%']);
+});
+test('a line that looks like interference says so, and why', () => {
+  const w = made();
+  w.paint([LOW, LINE]);
+  assert.deepEqual([w.rows()[1][1], [...w.list.querySelectorAll('button')].map((b) => b.title)], ['interference', ['', 'an even row']]);
 });
 test('a row keeps its element, a new one takes its place by frequency, and one that is gone goes', () => {
   const w = made();

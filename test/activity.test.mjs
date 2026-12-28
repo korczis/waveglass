@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import '../src/activity.js';
 import { guards } from './guards.mjs';
 
-const { create, density, HANG_MS, KEPT } = globalThis.WaveglassActivity;
+const { create, density, strongest, HANG_MS, KEPT } = globalThis.WaveglassActivity;
 let failed = 0;
 let held = 0;
 const check = (name, fn) => {
@@ -41,6 +41,22 @@ check('a planned channel opens, lasts and closes; a pause in speech does not cut
   assert.deepEqual([e.name, e.snr, e.to - e.from], ['5', 30, 1800]);
   assert.equal(w.act.channels()[1].open, false);
   assert.ok(Math.abs(w.act.channels()[1].duty - 0.55) < 0.05, `duty ${w.act.channels()[1].duty}`);
+});
+check('a channel and its transmission say where the strongest bin stood, not where the plan has the channel', () => {
+  const w = watched(PMR);
+  assert.deepEqual(strongest(frame([[446060500, 30]]), 446056250, 12500), { at: 446060500, db: -30 });
+  assert.deepEqual(strongest(frame([[446000500, 30]], { db: null }), 446000500, 0), { at: 446000500, db: -200 }, 'the spike alone is nothing');
+  w.see([[446060500, 20]], 5);
+  w.see([[446053500, 30]], 5); // a louder one in the same channel
+  w.see([[446053500, 25]], 5);
+  assert.deepEqual([w.act.channels()[1].at, w.act.log()[0].at, w.act.log()[0].snr], [446053500, 446053500, 30]);
+  w.see([], HANG_MS / 100 - 1);
+  assert.equal(w.act.channels()[1].at, 446053500, 'in a pause it is still who spoke');
+  // a louder neighbour's skirt reaches into the open channel: that is not who opened it
+  const two = watched({ ...PMR, plan: [{ name: '1', mhz: 446.1 }, { name: '2', mhz: 446.1125 }] });
+  two.see([[446103500, 15]], 5);
+  two.see([[446103500, 15], [446112500, 40], [446105500, 20]], 5);
+  assert.deepEqual(two.act.channels().map((c) => [c.name, c.open, c.at]), [['1', true, 446103500], ['2', true, 446112500]]);
 });
 check('a burst seen in one look is written down, and a weak peak is not', () => {
   const w = watched(FREE);

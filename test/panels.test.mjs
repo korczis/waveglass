@@ -23,6 +23,16 @@ const NAMES = { 99100000: 'Vltava' };
 const NOW = 1.7667e12;
 const aircraft = { sent: () => true, why: () => null, mend() {} };
 const tokens = () => ({ series: '#0a141e', muted: 'grey', grid: 'line' });
+// What the page answers about lines that look like interference (src/interference.js): of an even row at
+// BARE Hz, perhaps one at PERHAPS Hz, and nothing about any other.
+const [BARE, PERHAPS] = [7e6, 8e6];
+let standing = 0; // how many lines the page counts
+const LINES = {
+  lineAt: ({ hz }) => (hz === BARE ? { coarse: false } : hz === PERHAPS ? { coarse: true } : null),
+  lineWords: (n) => (n.coarse ? 'cannot tell' : 'interference'), lineBrief: (n) => (n.coarse ? 'perhaps one of a row' : 'one of a row'), lineWhy: (n) => (n.coarse ? 'too coarse' : 'an even row'),
+  split: (all) => ({ air: all.filter((x) => x.hz !== BARE), lines: all.filter((x) => x.hz === BARE) }),
+  lineCount: () => standing,
+};
 /** A panel in the page, with what it asked the page for: the dial, its chart, the board. */
 function open(kind, more = {}) {
   const root = document.createElement('div');
@@ -34,7 +44,7 @@ function open(kind, more = {}) {
   const chart = (box, option) => { base = option; base(); return { on: (e, fn) => { on[e] = fn; }, setOption: (o) => drawn.push(o), getWidth: () => 688, getHeight: () => 176 }; };
   const kept = {};
   const board = { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } };
-  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, aircraft, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), saved: () => [98500000], ...more });
+  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, aircraft, ...LINES, tally: (el, all) => { el.textContent = String(all.length); }, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), saved: () => [98500000], ...more });
   return { root, heard, drawn, on, kept, base: () => base(), panel, paint: (view) => panel.paint({ now: NOW, dial: 0, ...view }), rows: () => [...root.querySelectorAll('li')], text: (el, part) => kit.part(el, part).textContent };
 }
 /** What a canvas was asked to draw; jsdom draws nothing. */
@@ -111,6 +121,8 @@ test('log: the newest sixty, each with its name, length and strength, and a clic
   assert.deepEqual(heard, [99100000]);
   paint({ log: Array.from({ length: 80 }, (_, i) => e(i, '', NOW - i, NOW)) });
   assert.deepEqual([rows().length, text(rows()[59], 'name')], [60, '0.000']);
+  paint({ log: [BARE, PERHAPS].map((hz) => e(hz, '', NOW - 1, null)) });
+  assert.deepEqual(rows().map((li) => [text(li, 'name'), text(li, 'length')]), [['7.000 · interference', ''], ['8.000 · cannot tell', 'on air']]);
 });
 
 test('occupancy: the bars, the sentence under them and the tooltip agree', () => {
@@ -128,6 +140,10 @@ test('occupancy: the bars, the sentence under them and the tooltip agree', () =>
   assert.deepEqual([tip([{ dataIndex: 0 }]), tip([{ dataIndex: 1 }])], ['&lt;B<br>942.400 MHz<br>97 % on air', '<br>943.000 MHz<br>50 % on air']);
   on.click({ dataIndex: 1 });
   assert.deepEqual(heard, [943e6]);
+  standing = 3; // the list folds them into one entry: the lines are counted, not the entries
+  paint({ channels: [...channels, { hz: BARE, name: '', duty: 1 }] });
+  assert.equal(root.lastChild.textContent, '1 of 2 channels in this span are on the air more than half the time. Grey and not counted: the channels of 3 lines that look like interference.');
+  assert.deepEqual([drawn.at(-1).series[0].data[2], tip([{ dataIndex: 2 }])], [{ value: 100, itemStyle: { color: 'grey' } }, '<br>7.000 MHz<br>interference']);
 });
 
 test('density: what is seen more is darker, and a click listens where it points', () => {
@@ -179,6 +195,8 @@ test('channels: the plan first, a lit tile, a bar in steps, and the dial\'s own 
   paint({ channels, dial: 7e6 }); // none of the board's
   assert.equal(box.scrollTop, 678);
   box.className = '';
+  paint({ channels: [BARE, PERHAPS].map((hz) => ({ hz, name: 'x', planned: true, snr: 20, open: true })) });
+  assert.deepEqual(rows().map((li) => [text(li, 'state'), text(li, 'line'), li.firstChild.title, li.firstChild.dataset.open]), [['', 'interference', 'an even row', 'false'], ['on air', 'cannot tell', 'too coarse', 'true']]);
 });
 
 test('activity: a line for each channel heard in the last two minutes, every transmission on it', () => {
@@ -204,6 +222,8 @@ test('activity: a line for each channel heard in the last two minutes, every tra
   assert.deepEqual(seen.rects, [[0, 0, 480, 12]]);
   rows()[0].firstChild.click();
   assert.deepEqual(heard, [1e6]);
+  paint({ channels: [BARE, PERHAPS].map((hz) => ({ hz, name: '', duty: 1 })), log: [BARE, PERHAPS].map((hz) => ({ hz, from: NOW - W, to: null })) });
+  assert.deepEqual(rows().map((li) => [text(li, 'duty'), li.firstChild.title]), [['interference', 'an even row'], ['100 % on air', 'too coarse']]);
 });
 
 test('sky: each aircraft at its place on one scale, also across the date line', () => {
@@ -277,6 +297,8 @@ test('stations: who plays what and since when, in the order chosen, also before 
   assert.deepEqual(heard, [99100000]);
   choose('frequency');
   assert.equal(text(rows()[0], 'mhz'), '97.700');
+  paint({ signals: [{ hz: BARE, level: 9, station: null }], settled: true });
+  assert.deepEqual([text(rows()[0], 'name'), kit.part(rows()[0], 'name').title], ['interference', 'an even row']);
 });
 test('stations: found by name, frequency, genre or text, of all, those with RDS or those saved', () => {
   const { root, paint, rows, text } = open('stations');

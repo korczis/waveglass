@@ -82,6 +82,19 @@ fn a_gap_first_burst_reads_and_the_shift_is_real() {
 }
 
 #[test]
+fn a_weak_press_is_read_though_noise_breaks_it() {
+    let whole = sent(&remote(), json!({ "id": 165 }));
+    let mut runs = whole.clone();
+    // noise in the first pause, and in the first gap of the second row
+    for at in [21, 1] {
+        let gap = runs[at];
+        runs.splice(at..at + 1, [gap / 2.0, 50.0, gap / 2.0 - 50.0]);
+    }
+    assert_eq!(decode(&remote(), &runs), decode(&remote(), &whole));
+    assert_eq!(decode(&remote(), &runs)[0]["count"], 4);
+}
+
+#[test]
 fn a_tri_state_code_is_read_back() {
     let v = json!({ "address": "0F1F0F10", "data": "1F0F" });
     let got = decode(&keyfob(), &sent(&keyfob(), v.clone()));

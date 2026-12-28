@@ -14,11 +14,21 @@ const { WaveglassCards: cards, WaveglassPanelKit: kit } = window;
 
 const NOW = 1.7667e12;
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
+// What the page answers about lines that look like interference (src/interference.js): of an even row at
+// BARE Hz, perhaps one at PERHAPS Hz, and nothing about any other.
+const [BARE, PERHAPS] = [7e6, 8e6];
+let standing = 0; // how many lines the page counts
+const LINES = {
+  lineAt: ({ hz }) => (hz === BARE ? { coarse: false } : hz === PERHAPS ? { coarse: true } : null),
+  lineWords: (n) => (n.coarse ? 'cannot tell' : 'interference'), lineBrief: (n) => (n.coarse ? 'perhaps one of a row' : 'one of a row'), lineWhy: (n) => (n.coarse ? 'too coarse' : 'an even row'),
+  split: (all) => ({ air: all.filter((x) => x.hz !== BARE), lines: all.filter((x) => x.hz === BARE) }),
+  lineCount: () => standing,
+};
 function open(kind) {
   const root = document.createElement('div');
   document.querySelector('main').replaceChildren(root);
   const heard = [];
-  const card = cards[kind].make({ root, say, word: (w) => w.toUpperCase(), genre: (n) => (n ? `genre ${n}` : ''), tones: { green: 'lit', gray: 'dim' }, listen: (hz) => heard.push(hz) });
+  const card = cards[kind].make({ root, say, word: (w) => w.toUpperCase(), genre: (n) => (n ? `genre ${n}` : ''), tones: { green: 'lit', gray: 'dim', yellow: 'odd' }, ...LINES, listen: (hz) => heard.push(hz) });
   return { root, heard, paint: (view) => card.paint({ now: NOW, ...view }), text: (part) => kit.part(root, part).textContent,
     at: (id) => root.querySelector(`#${id}`), hidden: (id) => root.querySelector(`#${id}`).classList.contains('hidden'), facts: () => [...root.querySelectorAll('dd')].map((x) => x.textContent) };
 }
@@ -49,6 +59,19 @@ test('channel: the one on the dial, whether somebody speaks, and who spoke last'
   assert.equal(facts()[1], '–', 'never heard');
 });
 
+test('channel: a line that looks like interference is nobody on the air, nor who spoke last', () => {
+  const { root, paint, text, facts } = open('channel');
+  const band = { width: 12500, parts: [] };
+  const at = (hz) => ({ band, dial: hz, line: LINES.lineAt({ hz }), channels: [{ hz, name: 'x', about: 'y', duty: 1, open: true }], log: [{ hz: BARE, name: '', from: NOW, to: null }] });
+  paint(at(BARE));
+  assert.deepEqual([text('state'), text('about'), kit.part(root, 'about').title, text('who'), facts()[1]], ['interference?', 'one of a row', 'an even row', 'nobody yet', 'now']);
+  assert.match(kit.part(root, 'state').className, / odd$/);
+  paint(at(PERHAPS));
+  assert.deepEqual([text('state'), text('about'), kit.part(root, 'about').title], ['on air', 'perhaps one of a row', 'too coarse']);
+  paint(at(5e6));
+  assert.deepEqual([text('state'), text('about'), kit.part(root, 'about').title, root.querySelectorAll('[data-line]').length], ['on air', 'Y', '', 0]);
+});
+
 test('station: known from the server, from the receiver, or not at all', () => {
   const { root, paint, at, hidden, facts } = open('station');
   const quality = at('quality-row');
@@ -68,6 +91,8 @@ test('station: known from the server, from the receiver, or not at all', () => {
   paint({ name: 'Vltava', channel: { rds: null }, quality: { ...q, stereo: 'mono', on: false } });
   assert.match(at('stereo-badge').className, / dim$/);
   assert.equal(root.children.length, 3);
+  paint({ line: { coarse: false } });
+  assert.deepEqual([hidden('rds-row'), at('rds-rt').textContent, at('rds-rt').title, at('rds-rt').classList.contains('lg:line-clamp-1')], [false, 'an even row', 'an even row', false]);
 });
 
 test('traffic: how many now, who most, and how much of the band', () => {
@@ -90,4 +115,8 @@ test('traffic: how many now, who most, and how much of the band', () => {
   assert.deepEqual(heard, [2e6]);
   paint({ channels: [{ hz: 2e6, name: '', duty: 1, snr: 3 }], pulse: [], log: [call(NOW - 9000, NOW - 5000, 9)] });
   assert.deepEqual([text('who'), facts()[1]], ['2.000', '5.0 s ago']);
+  assert.equal(text('label'), 'on air now');
+  standing = 3; // the list folds them into one entry: the lines are counted, not the entries
+  paint({ channels: [{ hz: BARE, name: '', duty: 1, snr: 9, open: true }, { hz: 2e6, name: '', duty: 0.1, snr: 3, open: true }], pulse: [], log: [{ ...call(NOW, null, 40), hz: BARE }] });
+  assert.deepEqual([text('count'), text('label'), text('who'), facts()[0]], ['1', 'on air now; 3 more look like interference', '2.000', '0'], 'no line is counted, nor the busiest');
 });

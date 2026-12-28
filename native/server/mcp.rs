@@ -295,14 +295,14 @@ fn levels(db: &Value, points: usize) -> Vec<f64> {
 
 fn spectrum(f: &Value, name: &str, args: &Value) -> Value {
     let peaks: Value = list(&f["peaks"]).map(|p| json!({ "mhz": round(num(&p["hz"]) / 1e6, 4), "dbfs": p["db"],
-        "above_floor_db": round(num(&p["db"]) - num(&f["floor"]), 1), "station": p["name"] })).collect();
+        "above_floor_db": round(num(&p["db"]) - num(&f["floor"]), 1), "station": p["name"], "interference": p["interference"] })).collect();
     let centre = num(&f["freq"]) / 1e6;
     if name == "peaks" {
-        return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "simulated": f["simulated"] });
+        return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "interference": f["interference"], "simulated": f["simulated"] });
     }
     let points = args["points"].as_f64().unwrap_or(128.0).clamp(16.0, 1024.0) as usize;
     json!({ "centre_mhz": centre, "span_mhz": num(&f["rate"]) / 1e6, "rbw_hz": f["rbw"], "averages": f["averages"],
-        "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks, "db": levels(&f["db"], points) })
+        "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks, "interference": f["interference"], "db": levels(&f["db"], points) })
 }
 
 /// `more`'s fields after those of `told`; nothing when there are none.
@@ -348,10 +348,14 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
         "tune" => api.post("/api/tune", &tuning(args)?),
         "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
         "watch" => {
-            let mut seen = Watch::default();
+            let (mut seen, mut lines) = (Watch::default(), Value::Null);
             frame()?; // the first frames after a retune can still be of the old band
-            api.watch(args["seconds"].as_f64().unwrap_or(5.0).clamp(WATCH_S.0, WATCH_S.1), |f| seen.take(f))?;
+            api.watch(args["seconds"].as_f64().unwrap_or(5.0).clamp(WATCH_S.0, WATCH_S.1), |f| {
+                lines = f["interference"].clone();
+                seen.take(f);
+            })?;
             let mut told = seen.told();
+            told["interference"] = lines;
             let speaks = api.get("/api/bridges")?;
             told["streams"] = json!({ "frames": "/api/stream", "audio": "/api/audio" });
             if list(&speaks["speaks"]).any(|s| s == "websocket") {
