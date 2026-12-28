@@ -187,6 +187,22 @@ check('without the comb the same band is as it was: voices only', () => {
   assert.deepEqual([lines.rows(), left.length], [[], on.length]);
   assert.deepEqual(left.map((c) => c.hz), [27.065e6, 27.185e6]);
 });
+check('the evidence on the dial\'s card is short enough to be read whole, in both languages', () => {
+  // four lines of at least 24 letters on the narrowest card: test/e2e.cjs measures them in a browser
+  const of = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const said = [...of('../src/app.js').match(/function lineBrief[\s\S]*?\n {2}\}/)[0].matchAll(/say\('([^']+)'/g)].map((m) => m[1]);
+  assert.equal(said.length, 2);
+  const czech = JSON.parse(of('../i18n/cs.json')).messages;
+  for (const text of said.flatMap((t) => [t, czech[t]])) {
+    const full = text.replace('{1}', '42').replace('{2}', '1,250.5');
+    assert.ok(full.length <= 4 * 24, `${full.length} letters: ${full}`);
+  }
+  // with the name's line they fill the card's row and no more
+  const css = of('../styles/app.css');
+  const [, height, rows] = css.match(/min-height: ([\d.]+)rem; font-size: \.75rem; line-height: \.9375rem; -webkit-line-clamp: (\d)/);
+  assert.equal(Number(height), rows * 0.9375);
+  assert.equal(Number(height) + 1.5, Number(css.match(/grid-template-rows: ([\d.]+)rem 2\.5rem/)[1]));
+});
 const cases = JSON.parse(readFileSync(new URL('interference-cases.json', import.meta.url), 'utf8'));
 for (const c of cases.airs) {
   check(`as the server: ${c.what}`, () => {

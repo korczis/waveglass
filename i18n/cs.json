@@ -1202,7 +1202,7 @@
   "Lines that look like interference": "Čáry, které vypadají jako rušení",
   "A power supply or a USB cable makes a row of lines: evenly spaced, always there, with nothing on any of them. Five or more such lines say so with their spacing. None is hidden, but no count, scan or step to the next signal takes them in, and a lone carrier or a channel raster is never marked.": "Napájecí zdroj nebo kabel USB vytváří řadu čar: stejně vzdálených, stálých a bez modulace. U pěti a více takových čar je to napsáno i s rozestupem. Žádná se neskrývá, ale žádný počet, prohledávání ani krok na další signál je nezahrnuje a osamocená nosná ani kanálový rastr se nikdy neoznačí.",
   "One of {1} steady lines {2} kHz apart, without modulation": "Jedna z {1} stálých čar po {2} kHz, bez modulace",
-  "Perhaps interference: one of {1} steady lines {2} kHz apart. A lower sample rate shows more.": "Možná rušení: jedna z {1} stálých čar po {2} kHz. Nižší vzorkovací frekvence ukáže víc.",
+  "Perhaps interference: one of {1} steady lines {2} kHz apart. Try a lower sample rate.": "Možná rušení: jedna z {1} stálých čar po {2} kHz. Zkuste nižší vzorkování.",
   "+{1} interference?": "+{1} rušení?",
   "Not counted: {1} lines that look like interference": { "few": "Nezapočítáno: {1} čáry, které vypadají jako rušení", "other": "Nezapočítáno: {1} čar, které vypadají jako rušení" },
   "looks like interference": "vypadá jako rušení",

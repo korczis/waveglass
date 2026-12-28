@@ -4527,8 +4527,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await open('&sr=8&listen=97.6', 'f=98.100&m=wfm');
       await note.filter({ hasText: /^8 lines look like interference: steady, 14\d(\.\d)? kHz apart, without modulation\. No count, scan or step to the next signal takes them in\.$/ }).waitFor({ timeout: 30000 });
       // in Czech
-      await (MODE === 'demo' ? open('&sr=2&listen=145.0300', undefined, URL.replace(/app\/$/, 'cs/app/')) : open('&sr=2&listen=145.0300&lang=cs'));
+      const czech = (q) => (MODE === 'demo' ? open(q, undefined, URL.replace(/app\/$/, 'cs/app/')) : open(`${q}&lang=cs`));
+      await czech('&sr=4&listen=145.0300');
+      await page.waitForFunction(() => /^Možná rušení: jedna z 8 stálých čar/m.test(document.getElementById('now-playing').innerText), null, { timeout: 30000 });
+      await cardWhole();
+      await czech('&sr=2&listen=145.0300');
       await note.filter({ hasText: /^8 čar vypadá jako rušení: stálé, po 140,6 kHz, bez modulace\. Žádný počet, prohledávání ani krok na další signál je nezahrnuje\.$/ }).waitFor({ timeout: 30000 });
+      await page.waitForFunction(() => /Jedna z 8 stálých čar po 140,6 kHz, bez modulace/.test(document.getElementById('now-playing').innerText));
+      await cardWhole();
     } finally {
       await page.unroute(app);
       await page.goto(back);

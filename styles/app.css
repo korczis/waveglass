@@ -279,8 +279,8 @@
   /* the evidence about a line is read whole; that it is always there stands in it, so the time on air gives it the room */
   #now-playing [data-line] [data-about] { min-height: 2.25rem; -webkit-line-clamp: 2; line-clamp: 2; }
   #now-playing [data-line] + dl { display: none; }
-  @container (width < 340px) { /* a third line, in the place of who spoke last elsewhere: the log has that */
-    #now-playing [data-line] [data-about] { min-height: 3rem; font-size: .75rem; line-height: 1rem; -webkit-line-clamp: 3; line-clamp: 3; }
+  @container (width < 340px) { /* two lines more, in the place of who spoke last elsewhere: the log has that. With the name they fill the card's row, 5.25rem */
+    #now-playing [data-line] [data-about] { min-height: 3.75rem; font-size: .75rem; line-height: .9375rem; -webkit-line-clamp: 4; line-clamp: 4; }
     #now-playing [data-line] ~ button { display: none; }
   }
   #now-playing [data-count], #now-playing [data-name] { font-size: 1.125rem; }

@@ -1628,7 +1628,7 @@
   /** What a line is on the dial's card, whose badge already says what it looks like. */
   function lineBrief(n) {
     const apart = local.format(n.spacing / 1e3);
-    return n.coarse ? say('Perhaps interference: one of {1} steady lines {2} kHz apart. A lower sample rate shows more.', n.lines, apart)
+    return n.coarse ? say('Perhaps interference: one of {1} steady lines {2} kHz apart. Try a lower sample rate.', n.lines, apart)
       : say('One of {1} steady lines {2} kHz apart, without modulation', n.lines, apart);
   }
   /** What a line is, in few words for a row, and with its evidence where there is room. */
