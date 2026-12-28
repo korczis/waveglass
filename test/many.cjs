@@ -567,6 +567,10 @@ function site() {
         }
         const { params } = await (await fetch(`${url}/api/status?bridge=mast`)).json();
         assert.deepEqual([params.parameters.squelch, params.parameters.hang, params.switches.amp], [9, 400, false], 'its settings came along, and no voltage');
+        // a radio that is only a script on the server is a type to add, like any other
+        await page.setViewportSize({ width: 1600, height: 1000 });
+        await kind(page, 'mast');
+        assert.match(await page.textContent('[data-type="mast"] > label'), /Mast receiver/);
         await page.close();
       } finally {
         radio('remove', 'mast'); // the next steps make one of this name
