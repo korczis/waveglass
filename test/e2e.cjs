@@ -4378,6 +4378,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await press(page, 'hackrf');
         await agree(page, 'HackRF', 'in use');
         await amp(false, false); // opened again it is off
+        // closed once more with its amplifier on and refusing: the warning goes when the radio is unplugged, as it asks for
+        await turn(true);
+        await page.waitForFunction(() => window.__fakeHackrf.radio.amp === 1 && window.__sdr.last.gain.amp === true);
+        await fake({ fail: 17, times: 0 });
+        await press(page, 'hackrf', 'disconnect');
+        await usbState(/^whether its amplifier is on is unknown: unplug the radio$/, 'why');
+        assert.equal((await usbSays()).word, 'stopped');
+        await page.evaluate(() => window.__fakeHackrf.unplug());
+        await usbState(/^available$/, 'word');
+        assert.equal((await usbSays()).why, '');
       } finally {
         await fake({ fail: 0, times: 0 });
         if (await page.evaluate(() => !!window.__sdr.src.usb)) {
