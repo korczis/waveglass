@@ -3419,14 +3419,14 @@
                     }
                   }
                 }
+              },
+              "rules": {
+                "type": "object",
+                "description": "the profile's rules, as in Profile",
+                "additionalProperties": {
+                  "type": "string"
+                }
               }
-            }
-          },
-          "rules": {
-            "type": "object",
-            "description": "the profile's rules, as in Profile",
-            "additionalProperties": {
-              "type": "string"
             }
           }
         }
