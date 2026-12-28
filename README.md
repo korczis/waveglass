@@ -537,7 +537,8 @@ import says what it would change before it does, starts new radios switched off 
 antenna. [Try it on invented radios](https://korczis.github.io/waveglass/app/?setup=1).
 
 **Give a radio a job.** A radio with a job works with no page open, so two radios can each do something of their
-own. There are three kinds. `watch`: the radio stands on a band, and the server keeps when it last received,
+own. There are four kinds. `listen`: the radio stays on one station with its receiver, and whoever opens it hears it at
+once. `watch`: the radio stands on a band, and the server keeps when it last received,
 the noise floor, the strongest signal and the last frame as a row of at most 64 levels. `decode`: it stands on a
 band and the server keeps what its thermometers, contacts, remotes or aircraft said, while you listen to FM on the
 other radio. `scan`: it goes through a range wider than it sees at once, window by window, and the server remembers
@@ -549,7 +550,13 @@ server/native/waveglass radio job garden          # watch 433.9200 MHz: running,
 server/native/waveglass radio job garden stop     # and start, remove
 server/native/waveglass radio job garden decode freq=434000000 rate=2000000 protocols=nexus-th keep.readings=500
 server/native/waveglass radio readings garden     # what it received, the newest last
+server/native/waveglass radio job garden listen listen=99100000 profile=wfm   # one station, for whoever comes
 ```
+
+Or set it in the page: **Job** on a radio's card in the set-up view, or **Its job** beside the band of the radio you look
+at, both with the admin key. The form has the fields of that kind and of that radio only (`server/jobs.json`,
+`GET /api/jobs`), it offers no switch that puts a voltage on the antenna, and the server's refusal stands under the
+field it names (`field` in the answer). What a `decode` job has read stands there too, the newest first.
 
 A `decode` job keeps the newest 1000 readings of the last 24 hours unless `keep` says otherwise (at most 4000, at most
 a week; [proven](proofs/Waveglass/Readings.lean)), **in memory only: a restart of the server forgets them**.
@@ -569,7 +576,7 @@ of who had it stays, and every switch that powers an antenna is off. No job tran
 an antenna: one that says so is refused when it is saved and again before it runs
 ([the proof for the antenna](proofs/Waveglass/Jobs.lean)). In the API a job is `job` of a radio, set with `PATCH /api/radios/<id>`
 and the admin key; anybody who sees the radio reads it and its state in `/api/bridges` and `/api/status`, an agent
-with the tool `bridges`. A job as a file: [watch](examples/jobs/watch-433-mhz.json), [decode](examples/jobs/decode-433-mhz.json), [scan](examples/jobs/scan-fm.json); [an example of each state](test/job-states.json), and [why it is built
+with the tools `bridges` and `jobs`, which change nothing. A job as a file: [listen](examples/jobs/listen-fm.json), [watch](examples/jobs/watch-433-mhz.json), [decode](examples/jobs/decode-433-mhz.json), [scan](examples/jobs/scan-fm.json); [an example of each state](test/job-states.json), and [why it is built
 so](.ai/repo/adrs/0028-a-radio-has-a-job.md).
 
 **What a radio's process is.** The same program: `waveglass serve` starts `waveglass worker` for each radio
