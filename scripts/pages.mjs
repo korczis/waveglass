@@ -455,6 +455,7 @@ export function writeSite(ctx, { dist, css, explorerCss, nm }) {
 /**
  * Every internal link and asset of every page under `dist` that leads nowhere: [page, href]. A
  * root-relative link (the 404 page's) resolves under `base`, the site's own path ('/waveglass/').
+ * A link into the page of the API (api/?api=radio#/tune/post-api-tune) must name an operation of the document it opens.
  */
 export function brokenLinks(dist, base = null) {
   const html = [];
@@ -470,6 +471,21 @@ export function brokenLinks(dist, base = null) {
     if (!ids.has(file)) ids.set(file, new Set([...readFileSync(file, 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
     return ids.get(file);
   };
+  const operations = new Map();
+  /** The operations of the document `file` opens for `query`, as their addresses; none where it opens no such document. */
+  const operationsOf = (file, query) => {
+    const of = (tag, name) => (new RegExp(`\\s${name}="([^"]*)"`).exec(tag) || [])[1];
+    const buttons = [...readFileSync(file, 'utf8').matchAll(/<button\s[^>]*data-explore=[^>]*>/g)].map(([tag]) => [of(tag, 'data-explore'), of(tag, 'data-document')]);
+    const asked = new URLSearchParams(query).get('api');
+    const chosen = asked === null ? buttons[0] : buttons.find(([name]) => name === asked);
+    if (!chosen) return new Set();
+    const document = normalize(join(dirname(file), chosen[1]));
+    if (!operations.has(document)) {
+      const { paths } = JSON.parse(readFileSync(document, 'utf8'));
+      operations.set(document, new Set(Object.values(paths).flatMap((p) => Object.values(p)).filter((o) => o.operationId).flatMap((o) => o.tags.map((tag) => `/${tag}/${o.operationId}`))));
+    }
+    return operations.get(document);
+  };
   const out = [];
   let checked = 0;
   for (const file of html) {
@@ -479,14 +495,14 @@ export function brokenLinks(dist, base = null) {
       if (/^(?:[a-z]+:|\/\/)/i.test(raw)) continue;
       checked += 1;
       const [pathPart, hash = ''] = raw.split('#');
-      const clean = pathPart.split('?')[0];
+      const [clean, query] = pathPart.split('?');
       const rooted = clean.startsWith('/');
       if (rooted && !(base && clean.startsWith(base))) { out.push([relative(dist, file), m[1]]); continue; }
       let target = rooted ? join(dist, clean.slice(base.length)) : clean ? normalize(join(dirname(file), clean)) : file;
       if (clean.endsWith('/') || (clean && existsSync(target) && !target.endsWith('.html') && !/\.[a-z0-9]+$/i.test(target))) target = join(target, 'index.html');
       const id = decodeURIComponent(hash.split('?')[0]);
       if (relative(dist, target).startsWith('..') || !existsSync(target)) out.push([relative(dist, file), m[1]]);
-      else if (id && target.endsWith('.html') && !idsOf(target).has(id)) out.push([relative(dist, file), m[1]]);
+      else if (id && target.endsWith('.html') && !(id.startsWith('/') ? operationsOf(target, query) : idsOf(target)).has(id)) out.push([relative(dist, file), m[1]]);
     }
   }
   return { broken: out, pages: html.length, checked };
