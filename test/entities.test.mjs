@@ -392,6 +392,10 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   // no page shows the backticks its registry writes code in
   const shown = readdirSync(DIST, { recursive: true }).filter((p) => p.endsWith('.html')).map((p) => [p, readFileSync(join(DIST, p), 'utf8').replace(/<(script|style|pre)\b[\s\S]*?<\/\1>/g, '')]);
   assert.deepEqual(shown.filter(([, t]) => />[^<]*`[^<]*</.test(t)).map(([p]) => p), []);
+  // a link that stands alone in its paragraph is no link within a text: a finger has to hit it (WCAG 2.5.5)
+  const lone = (t) => [...t.matchAll(/<p[^>]*>\s*<a\b([^>]*)>[^<]*<\/a>\s*<\/p>/g)].filter(([, its]) => !/\bmin-h-11\b/.test(its));
+  assert.equal(lone('<p><a class="underline" href="#ref-1">[1]</a></p>').length, 1);
+  assert.deepEqual(shown.filter(([, t]) => lone(t).length).map(([p]) => p), []);
   // every page names the newest recorded release, and the decisions come from their front matter
   const [newest] = records();
   assert.ok(readFileSync(join(DIST, 'cs/index.html'), 'utf8').includes(`href="${newest.notes_url}">${newest.tag}</a>`));
