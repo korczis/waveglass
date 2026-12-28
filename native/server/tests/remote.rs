@@ -320,6 +320,44 @@ fn nobody_who_never_comes_is_waited_for() {
     assert_eq!(once_there_is_room(&at, &bad)["error"], "that offer cannot be answered");
 }
 
+/// A rendezvous that has a caller for every question and takes no answer; it keeps what it was told.
+fn deaf(offer: &str) -> (String, Arc<Mutex<Vec<Value>>>) {
+    let (door, told) = (TcpListener::bind("127.0.0.1:0").unwrap(), Arc::new(Mutex::new(Vec::new())));
+    let (base, keeps) = (format!("http://{}", door.local_addr().unwrap()), told.clone());
+    let call = json!({ "call": "c", "sdp": offer }).to_string();
+    spawn(move || for to in door.incoming() {
+        let mut to = BufReader::new(to.unwrap());
+        let (mut first, mut long) = (String::new(), 0);
+        to.read_line(&mut first).unwrap();
+        for line in to.by_ref().lines().map_while(Result::ok).take_while(|l| !l.is_empty()) {
+            if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                long = n.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; long];
+        to.read_exact(&mut body).unwrap();
+        let answer = first.contains("/answer ");
+        if answer {
+            keeps.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
+        } else {
+            sleep(MS(50));
+        }
+        let (status, said) = if answer { (502, "") } else { (200, call.as_str()) };
+        write!(to.get_mut(), "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}", said.len()).unwrap();
+    });
+    (base, told)
+}
+#[test]
+fn an_answer_the_rendezvous_does_not_take_gives_the_place_back_at_once() {
+    let (radio, at) = (Radio::new(), place());
+    let (base, told) = deaf(&Page::new().offer);
+    let s = Settings { callers: "1".into(), rendezvous: base, ..settings(&radio, &at) };
+    // nobody can come on an answer that reached nobody, so the hour in which one might is not waited for
+    let reception = Reception::new(&s, Times { connect: MS(3_600_000), ..quick() }).unwrap();
+    spawn(move || reception.run());
+    until("two callers in turn had the one place", || told.lock().unwrap().iter().filter(|t| t["sdp"].is_string()).count() > 1);
+}
+
 #[test]
 fn a_radio_that_stops_ends_the_stream_and_the_connection_stays() {
     let (radio, at) = (Radio::new(), place());
