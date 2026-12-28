@@ -535,16 +535,15 @@ impl<'a> Work<'a> {
             let smooth = if i.between.readers() > 0 { BETWEEN } else { 1 };
             self.next = due(self.next, i.set.times.frame / smooth, asked);
             self.drawn = (self.drawn + 1) % smooth;
-            if let Some(mut seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) {
-                let ask = self.rules.of(&t.plan.rules, i.set.rules);
-                let said = ask.and_then(|ask| ask("floor", &json!({ "usual": seen.floors, "median": seen.floor })));
-                let wrong = said.and_then(|(floors, wrong)| {
-                    let floors: Vec<f32> = floors.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|f| f as f32).collect();
-                    if let Some(own) = self.look.stand(t.freq as f64, f64::from(t.rate), &floors) { seen = own; }
-                    wrong
-                });
-                self.frame(t, &seen, wrong);
-            }
+            let Some(mut seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) else { return Ok(()) };
+            let ask = self.rules.of(&t.plan.rules, i.set.rules);
+            let said = ask.and_then(|ask| ask("floor", &json!({ "usual": seen.floors, "median": seen.floor })));
+            let wrong = said.and_then(|(floors, wrong)| {
+                let floors: Vec<f32> = floors.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|f| f as f32).collect();
+                if let Some(own) = self.look.stand(t.freq as f64, f64::from(t.rate), &floors) { seen = own; }
+                wrong
+            });
+            self.frame(t, &seen, wrong);
         }
         Ok(())
     }
