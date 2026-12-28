@@ -3967,6 +3967,28 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction((n) => window.__sdr.last.freq === 433.8e6 && window.__sdr.last.devices.devices[0].readings > n, d.readings, { timeout: 30000 });
     });
 
+    await step('a receiver of devices that fails is said, and the next block is heard by a new one', async () => {
+      const heard = await page.evaluate(async () => {
+        const { protocols } = JSON.parse(document.getElementById('protocols-data').textContent);
+        protocols.push({ ...protocols[0], id: 'narrow', radio: { kind: 'ook', mhz: 400, within: 0 } }); // no width asked for: a span no receiver works at is handed over
+        const ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), protocols);
+        const until = async (what) => { for (let i = 0; i < 200 && !what(); i += 1) await new Promise((r) => setTimeout(r, 50)); };
+        const told = [];
+        const iq = new Int8Array(4096);
+        for (let i = 0; i < 20; i += 1) { // more than may wait: each is answered
+          ear.offer(iq, 2, 400e6); // two samples a second: no receiver works at that
+          await until(() => ear.heard(2, 400e6).error);
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        told.push(ear.heard(2, 400e6).error);
+        await until(() => { ear.offer(iq, 2e6, 433.92e6); return !ear.heard(2e6, 433.92e6).error; });
+        told.push(ear.heard(2e6, 433.92e6).error);
+        ear.close();
+        return told;
+      });
+      assert.deepEqual(heard, ['no device receiver at 2 samples a second', undefined]);
+    });
+
     await step('a block lost on its way is said, and the devices are heard on', async () => {
       const { gaps, devices: [{ readings }] } = await page.evaluate(() => window.__sdr.last.devices);
       assert.equal(gaps, 0, 'a retune is no loss');
