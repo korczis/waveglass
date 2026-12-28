@@ -540,8 +540,9 @@
     else if (before && before.mode !== params.mode) $('radio-state').textContent = say('playing {1}', profile().short);
   }
   // One radio is shared: when another viewer or an agent retunes it, this page follows. A tune of
-  // its own on the way outranks what the status said before it.
-  async function follow() {
+  // its own on the way outranks what the status said before it. `configuration` is the number of the change
+  // the frame named: it is known only when the status was read, for one that came meanwhile may be a later one.
+  async function follow(configuration) {
     const asked = performance.now();
     if (sending || pending || state.following || asked - (state.followed || 0) < 250) return;
     state.following = true;
@@ -553,6 +554,7 @@
     if (s && s.limits.registry && s.limits.registry.revision !== state.limits.registry?.revision) { takeLimits(s.limits); paintReceivers(); }
     if (!s || src.usb || src !== state.src || tunes !== latest || pending || !state.params) return;
     const before = state.params;
+    state.configuration = configuration;
     settled(s.params);
     if (Object.keys(s.params).every((k) => JSON.stringify(s.params[k]) === JSON.stringify(before[k]))) return;
     state.preview = null;
@@ -1763,8 +1765,7 @@
     const p = state.params;
     // the radio counts its changes: one that no field of the frame shows is followed too
     const changed = frame.configuration !== undefined && frame.configuration !== state.configuration;
-    if (p && (changed || ['freq', 'rate', 'listen', 'mode'].some((k) => frame[k] !== p[k]))) follow();
-    state.configuration = frame.configuration;
+    if (p && (changed || ['freq', 'rate', 'listen', 'mode'].some((k) => frame[k] !== p[k]))) follow(frame.configuration);
     if (p && (frame.freq !== p.freq || frame.rate !== p.rate)) return;
     // a radio's buffers hold a last frame of the old frequency, named as the new one
     const settling = !frame.simulated && frame.freq !== state.settled;
@@ -2000,7 +2001,12 @@
   }
   function connect() {
     if (state.close) state.close();
-    state.close = state.src.connect(onFrame, (s, over) => gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }));
+    const keeping = window.WaveglassKeepUp(onFrame); // a page slower than the stream passes frames over (src/keep-up.js)
+    const close = state.src.connect(keeping.hear, (s, over) => {
+      keeping.stop(); // a frame that waited would say after the loss that the radio is there
+      gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) });
+    });
+    state.close = () => { keeping.stop(); close(); };
   }
   function pause() {
     state.paused = !state.paused;

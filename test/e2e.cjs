@@ -1475,7 +1475,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'jobs', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'readings', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'modulations', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, t.annotations.readOnlyHint, `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -4284,6 +4284,35 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await other.waitForFunction(() => window.__sdr.params.mode === 'wfm');
     } finally {
       await other.close();
+    }
+  });
+
+  if (MODE === 'sim') await step('a page that draws slowly stays with the radio, and learns the last of two changes close together', async () => {
+    const tune = (data) => page.request.post(`${URL}api/tune`, { data }); // another listener's
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&listen=99.1');
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.mode === 'wfm');
+      const last = (id) => page.waitForFunction((lna) => window.__sdr.params.gains.lna === lna, id, { timeout: 4000 });
+      for (const [first, then] of [[8, 16], [32, 24]]) { // the second comes while the page asks after the first; 24 is the shipped one
+        await tune({ gains: { lna: first } });
+        await page.waitForTimeout(130);
+        await tune({ gains: { lna: then } });
+        await last(then);
+      }
+      // each spectrum takes 80 ms to draw, and 30 of them come each second
+      await page.evaluate(() => {
+        const chart = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+        const draw = chart.setOption;
+        chart.setOption = function slow(...a) { const t = performance.now(); while (performance.now() - t < 80); return draw.apply(this, a); };
+      });
+      await page.waitForTimeout(8000);
+      const age = await page.evaluate(() => Date.now() / 1000 - window.__sdr.last.t); // one computer, one clock
+      assert.ok(age < 2, `the page shows what the radio heard ${age.toFixed(1)} s ago`);
+      await tune({ mode: 'nfm' });
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm', null, { timeout: 3000 });
+    } finally {
+      await page.goto(URL + '?f=98.000&sr=8&listen=99.1&m=wfm&hand=1');
+      await page.waitForFunction(() => window.__sdr?.params?.mode === 'wfm');
     }
   });
 

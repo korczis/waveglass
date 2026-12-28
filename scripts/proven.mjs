@@ -52,7 +52,7 @@ export function judge({ files, registry, baseline, was, read }) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
   gear, params, evenRow, jobs,
 }) {
   const wall = rows();
@@ -83,6 +83,11 @@ export async function differs(lines, {
     } else if (kind === 'pause') {
       const [n, u, ms] = c;
       said = patience.pause(n, u); proven = ms;
+    } else if (kind === 'rest') {
+      const owed = keepUp.owes(c[0], c[1], c[2]);
+      said = [owed, keepUp.rest(owed)]; proven = c.slice(3);
+    } else if (kind === 'waits') {
+      said = c[0].map((n) => ({ n, between: n % 2 === 1 })).reduce(keepUp.held, []).map((x) => x.n); proven = c[1];
     } else if (kind === 'climb') {
       const [seen, k, why] = c;
       const at = (g) => { const [floor, top] = seen[g.g] || [0, 0]; return { floor, top }; };
@@ -223,6 +228,7 @@ async function main() {
     await import('../src/radios.js');
     await import('../src/auto-gain.js');
     await import('../src/patience.js');
+    await import('../src/keep-up.js');
     await import('../src/flipper/wire.js');
     await import('../src/flipper/air.js');
     await import('../src/flipper/link.js');
@@ -244,7 +250,7 @@ async function main() {
     await import('../src/auto-receiver.js');
     await import('../src/stations.js');
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
-      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
+      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience, keepUp: globalThis.WaveglassKeepUp,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
       order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
