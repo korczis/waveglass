@@ -3,7 +3,8 @@
 //! [`watch::Watch`] fills both from what a radio sees. Frequencies are whole hertz,
 //! times whole milliseconds the caller gives.
 //! [`block::Block`] says which samples are which, for all that keeps state between them;
-//! [`ring::Ring`] keeps the last of them, and [`pace::Pace`] tells a source that gives old ones again.
+//! [`ring::Ring`] keeps the last of them, [`pace::Pace`] tells a source that gives old ones again,
+//! and [`settle::Settle`] which of them came before the radio was at its new frequency.
 #![deny(missing_docs)]
 
 pub mod block;
@@ -14,6 +15,7 @@ pub mod ledger;
 pub mod pace;
 pub mod plan;
 pub mod ring;
+pub mod settle;
 pub mod signals;
 pub mod sweep;
 pub mod watch;

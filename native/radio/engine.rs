@@ -10,8 +10,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
 use spectrum_core::interference::{Band, Interference, Row, Sight};
-use spectrum_core::pace::Pace;
+use spectrum_core::pace::{Pace, HELD};
 use spectrum_core::ring::{Piece, Ring};
+use spectrum_core::settle::Settle;
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::carrier;
 use waveglass_dsp::devices::Devices;
@@ -60,7 +61,7 @@ fn a_second(rate: u32, samples: usize) -> usize {
 pub struct Times {
     /// Between two looks: frames with peaks, stations and devices.
     pub frame: Duration,
-    /// After a retune the device's buffers still hold the old frequency.
+    /// So long the radio is on its way to another frequency; what the driver's buffers held before is passed over besides.
     pub settle: Duration,
     /// The device is let go of this long after the last reader.
     pub idle: Duration,
@@ -458,8 +459,8 @@ struct Work<'a> {
     /// Which samples come next: another epoch after some were lost that nobody counted.
     epoch: u32,
     taken: u64,
-    /// When the radio is surely at the frequency last asked for.
-    settled: Instant,
+    /// What is still passed over after another frequency, and since when.
+    settling: Option<(Settle, Instant)>,
     /// The number of the channel's next sample.
     cut: u64,
     /// Which tuning it works by.
@@ -473,7 +474,7 @@ impl<'a> Work<'a> {
         Ok(Self {
             i, look: analyzer(i, t)?, lines: Interference::default(), receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
             scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
-            settled: Instant::now(), cut: 0, number: 0, heard,
+            settling: None, cut: 0, number: 0, heard,
         })
     }
 
@@ -483,16 +484,19 @@ impl<'a> Work<'a> {
         self.channel = Kept(None);
     }
 
-    /// Everything one block of the radio gives. A block asked for while the radio still settled may come
-    /// long after it has: when it was asked for says whether its frequency is the new one. Of one that is
-    /// not, only the number of its samples is taken: they are missing under the new frequency.
+    /// Everything one block of the radio gives. Of samples that may be of the frequency before, only the number
+    /// is taken: they are missing under the new one.
     fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
-        let which = Block { source: 0, epoch: self.epoch, first: self.taken, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };
+        let past = self.settling.as_mut().map_or(0, |(s, since)| s.passes(iq.len(), nanos(since.elapsed())));
+        let first = self.taken + past as u64;
         self.taken += iq.len() as u64;
-        if asked < self.settled {
+        let iq = &iq[past..];
+        if iq.is_empty() {
             return Ok(());
         }
+        self.settling = None;
+        let which = Block { source: 0, epoch: self.epoch, first, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };
         if i.frames.readers() > 0 {
             if let Some((aside, target)) = &mut self.scout {
                 let of = lock(target).filter(|of| (of.rate, of.freq) == (t.rate, t.freq));
@@ -625,6 +629,9 @@ impl<'a> Work<'a> {
     }
 }
 
+fn nanos(of: Duration) -> u64 {
+    of.as_nanos().min(u128::from(u64::MAX)) as u64
+}
 /// When the next frame is due: on a grid, so that a block's length does not add to each interval, and
 /// at once when the radio is behind it (proofs/Waveglass/Tuning.lean).
 fn due(next: Instant, every: Duration, now: Instant) -> Instant {
@@ -757,7 +764,7 @@ impl Inner {
             match dev.read(&mut room) {
                 Got::Samples(n) => {
                     heard = Instant::now();
-                    if pace.races(n, t.rate, (heard - std::mem::replace(&mut last, heard)).as_nanos() as u64) {
+                    if pace.races(n, t.rate, nanos(heard - std::mem::replace(&mut last, heard))) {
                         return Err("the radio gave the same samples again: it is opened anew".into());
                     }
                     work.block(&t, &room[..n], asked)?;
@@ -783,8 +790,12 @@ impl Inner {
         }
         configure(dev, &self.set.record, new, Some(was))?;
         if new.freq != was.freq {
-            work.settled = Instant::now() + self.set.times.settle;
-            work.next = work.settled;
+            if !restart {
+                self.drain(dev, work, room);
+            }
+            let filling = if restart { 0 } else { dev.buffer() as u64 }; // a stream that starts now holds nothing old
+            work.settling = Some((Settle::new(new.rate, nanos(self.set.times.settle), filling), Instant::now()));
+            work.next = Instant::now();
         }
         if restart {
             work.look = analyzer(self, new)?;
@@ -793,6 +804,26 @@ impl Inner {
             work.broken();
         }
         Ok(())
+    }
+
+    /// Reads away what the driver held as the radio took its last setting. It gives the oldest first, so after as many
+    /// samples as any driver holds the rest is newer, also where a slow computer never finds it empty.
+    fn drain(&self, dev: &mut dyn Source, work: &mut Work, room: &mut [C32]) {
+        let mut read = 0;
+        while read < HELD {
+            match dev.held(room) {
+                Got::Samples(n) => {
+                    work.taken += n as u64;
+                    read += n as u64;
+                }
+                Got::Nothing => return,
+                Got::Lost(_) => {
+                    lock(&self.state).overflows += 1;
+                    work.broken();
+                    read += room.len() as u64;
+                }
+            }
+        }
     }
 }
 

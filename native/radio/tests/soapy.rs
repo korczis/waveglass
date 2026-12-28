@@ -92,7 +92,7 @@ fn a_restarted_radio_gives_no_sample_twice() {
     let own = unsafe { libloading::Library::new(&path) }.unwrap();
     let (start, stop, read) = unsafe { (*own.get::<Call>(b"SoapySDRDevice_activateStream").unwrap(), *own.get::<Call>(b"SoapySDRDevice_deactivateStream").unwrap(), *own.get::<Read>(b"SoapySDRDevice_readStream").unwrap()) };
     let close = unsafe { *own.get::<unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32>(b"SoapySDRDevice_closeStream").unwrap() };
-    let raw = |into: &mut [C32]| unsafe { read(null, null, &into.as_mut_ptr().cast::<c_void>(), into.len(), &mut 0, &mut 0, 0) as usize };
+    let raw = |into: &mut [C32]| unsafe { read(null, null, &into.as_mut_ptr().cast::<c_void>(), into.len(), &mut 0, &mut 0, 1) as usize };
 
     // stopped and started on one stream, as before: the count falls below zero and the four buffers go round and round
     unsafe { start(null, null, 0, 0, 0) };
@@ -113,5 +113,11 @@ fn a_restarted_radio_gives_no_sample_twice() {
         dev.stop().unwrap();
     }
     assert!(all.windows(2).all(|w| w[0] < w[1]), "a sample came twice");
+
+    // what it holds is given without waiting, and it does not wait for more
+    dev.start().unwrap();
+    let mut few = [C32::new(0.0, 0.0); 400];
+    assert_eq!((dev.held(&mut few), dev.read(&mut few), dev.held(&mut few), dev.held(&mut few)), (Got::Nothing, Got::Samples(400), Got::Samples(112), Got::Nothing));
+    assert_eq!(dev.buffer(), 131_072);
     std::fs::remove_file(path).unwrap();
 }
