@@ -63,6 +63,8 @@ const HACKRF = json('drivers/hackrf.json');
 const LIMITS = { rates: HACKRF.browser[0].rates, freq: [HACKRF.freq.min, HACKRF.freq.max], gains: HACKRF.gains, switches: HACKRF.switches };
 const RATE = 2e6;
 const CENTRE = 99e6;
+const BLOCK = 131072; // samples of one transfer
+const IN_FLIGHT = 4; // transfers the page has asked for at any time
 const calm = { fail: 0, times: 0, late: false, slow: 0, hang: 0, loose_ms: 0, refuseGain: false, stall: false };
 const [device] = await navigator.usb.getDevices();
 const { spectrum } = globalThis.WaveglassDsp;
@@ -196,7 +198,7 @@ for (const [what, update] of [['frequency', { freq: 99.2e6 }], ['rate', { rate: 
     const { rate } = fake.radio;
     const carrier = fake.radio.freq + rate / 4;
     assert.deepEqual(frames.flatMap((f) => f.peaks).filter((p) => Math.abs(p.hz - carrier) < rate / 512 && p.db > -20), []);
-    assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), 0.12 * rate, 'so many samples and no more');
+    assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), IN_FLIGHT * BLOCK + 0.12 * rate, 'so many samples and no more');
   });
 }
 await listening('a tune that failed after the frequency has its samples held back too', async (source) => {
@@ -227,7 +229,7 @@ await listening('a gain set while the radio still settles does not cut that shor
   handed = 0;
   await source.tune({ lna: 32 });
   await until('sound', () => heard.length > 1);
-  assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), 0.12 * RATE);
+  assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), IN_FLIGHT * BLOCK + 0.12 * RATE);
 });
 await listening('another receiver, or the same tuning again, holds nothing back', async (source) => {
   await source.tune({ mode: 'nfm', listen: 99.4e6, freq: CENTRE, lna: 24 });
@@ -244,7 +246,7 @@ await withRadio('the devices\' receiver is told how many samples it did not get'
   const last = sent.at(-1);
   const n = sent.length;
   await until('the next block', () => sent.length > n);
-  assert.equal(sent[n] - last, 131072 + 0.12 * RATE);
+  assert.equal(sent[n] - last, (1 + IN_FLIGHT) * BLOCK + 0.12 * RATE);
   const from = sent.length;
   await source.tune({ lna: 32 });
   await until('blocks after another gain', () => sent.length > from + 2);
@@ -260,7 +262,37 @@ await listening('what a transfer in flight already held when the retune came is 
   assert.ok(fake.old - old > 0.03 * RATE, `${fake.old - old} samples from before it`);
   await until('sound', () => heard.length > 2);
   assert.deepEqual(heard.map(loose).filter((x) => x > 5), []);
-  assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), 0.12 * RATE);
+  assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), IN_FLIGHT * BLOCK + 0.12 * RATE);
+});
+/** The page answers nothing for `ms` as `request` is sent: the transfers in flight fill meanwhile, and wait. */
+async function heldUp(request, ms, fn) {
+  const { controlTransferOut } = device;
+  device.controlTransferOut = function send(setup, data) { if (setup.request === request) now += ms; return controlTransferOut.call(this, setup, data); };
+  try { await fn(); } finally { device.controlTransferOut = controlTransferOut; }
+}
+for (const [mega, ms] of [[2, 250], [8, 60], [10, 45]]) {
+  await listening(`at ${mega} MS/s a page held up across a retune finds all its transfers full of what came before it, and uses none`, async (source, { frames }) => {
+    await source.tune({ rate: mega * 1e6 });
+    heard.length = 0;
+    await until('sound', () => heard.length > 1);
+    fake.set({ loose_ms: 50 });
+    const { old } = fake;
+    await heldUp(16, ms, () => source.tune({ freq: 99.2e6 }));
+    assert.ok(fake.old - old > 3 * BLOCK, `${fake.old - old} samples from before it`);
+    heard.length = 0;
+    frames.length = 0;
+    await until('sound and a frame', () => heard.length > 4 && frames.length > 1);
+    assert.deepEqual(heard.map(loose).filter((x) => x > 5), []);
+  });
+}
+await withRadio('the first frame of another frequency shows its station, though the page was held up', { freq: 98e6, rate: 8e6, listen: 0 }, async (source, { frames }) => {
+  await until('a frame', () => frames.length);
+  await heldUp(16, 250, () => source.tune({ freq: CENTRE, rate: RATE, fft: 2048 }));
+  frames.length = 0;
+  await until('a frame', () => frames.length);
+  const [{ freq, rate, fft, peaks }] = frames;
+  assert.deepEqual([freq, rate, fft], [CENTRE, RATE, 2048]);
+  assert.ok(peaks.some((p) => Math.abs(p.hz - 99.5e6) < 60e3), `the station at 99.5 MHz: ${peaks.map((p) => p.hz)}`);
 });
 await listening('the sound\'s receiver is told of the gap after a retune, one that failed midway too, and of none after a gain', async (source) => {
   const epoch = () => plans.at(-1).epoch;

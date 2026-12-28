@@ -935,8 +935,9 @@ sets the baseband filter libhackrf would choose after the rate, and keeps the ga
 steps. The page draws the spectrum from the 8-bit IQ, and posts each transfer to the Worker, where
 algoglyph's receiver demodulates the station `listen - centre` Hz away; at most 8 blocks wait for
 it, and more are dropped and counted under the spectrum (**Receiver**: its share of real time,
-the USB rate, the drops). After another centre or rate, 120 ms of samples are held back while the
-radio settles. A radio whose stream fails, or that leaves a request unanswered for a second, is told
+the USB rate, the drops). After another centre or rate, the four transfers
+in flight are held back whole, for they may hold what came before it, and then 120 ms of samples while
+the radio settles: under 0.4 s at 2 MS/s, under 0.2 s at 8. A radio whose stream fails, or that leaves a request unanswered for a second, is told
 as stopped, its amplifier off. The radio opens only when you click (the permission belongs to the site,
 which other pages of korczis.github.io share), Disconnect switches its amplifier and the radio off and releases it, and
 Forget makes the browser ask again. Closing the tab switches it off as far as the browser allows;

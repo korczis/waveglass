@@ -26,9 +26,11 @@
   const BINS = 1024;
   // what a tuning sets on the radio, in this order: a new rate narrows the filter by itself
   const SETS = [['rate', 'setRate'], ['freq', 'setFreq'], ['lna', 'setLna'], ['vga', 'setVga'], ['amp', 'setAmp']];
-  // After another frequency or rate the transfers on their way still hold what came before the radio settled: so
-  // long, counted in samples, is held back. A gain or a switch alone holds nothing back: the sound would drop out
-  // at each step of a slider. Its twin is `settle` in native/radio/engine.rs; test/usb-rest.test.mjs holds them together.
+  // After another frequency or rate the radio settles: so long, counted in samples, is held back. It counts from the
+  // first transfer asked for after the last setting was answered. Those in flight then are held back whole, however
+  // much that is: a page that was held up finds them full of what came before the setting. A gain or a switch alone
+  // holds nothing back: the sound would drop out at each step of a slider. Its twin is `settle` in
+  // native/radio/engine.rs, which goes by the time a block was asked for; test/usb-rest.test.mjs holds them together.
   const SETTLE_MS = 120;
   // So long the radio has for one control transfer, and the browser for letting go of it. The firmware answers
   // in milliseconds, so one that takes a second has stopped; and whoever closes it waits a few of these at most.
@@ -117,7 +119,9 @@
       if (!(await set(into, request, db, 1)).getUint8(0)) throw new Error(`the radio refused a gain of ${db} dB`);
     };
     let reading = null;
+    let asked = 0; // transfers so far: the number of the last one
     return {
+      get asked() { return asked; },
       board: BOARDS[board], version, serial: device.serialNumber || '',
       get lost() { return lost; },
       get halted() { return halted; },
@@ -140,7 +144,7 @@
       setLna: (db) => gain(REQ.SET_LNA_GAIN, lnaGain(db)),
       setVga: (db) => gain(REQ.SET_VGA_GAIN, vgaGain(db)),
       setAmp: async (on) => set(amplifier, on),
-      // Receive: `take(bytes)` sees each transfer in order, until stop() or a failure (`fail`).
+      // Receive: `take(bytes, number)` sees each transfer in order, until stop() or a failure (`fail`).
       // Transfers still waiting when it stops end as the interface is released (close()).
       start(take, fail) {
         let running = true;
@@ -148,14 +152,15 @@
           await out(REQ.SET_TRANSCEIVER_MODE, MODE_RX);
           const queue = [];
           // a transfer that ends as the interface is released is no failure of the page's
-          const next = () => { const t = device.transferIn(ep.endpointNumber, TRANSFER); t.catch(() => {}); queue.push(t); };
+          const next = () => { const t = device.transferIn(ep.endpointNumber, TRANSFER); asked += 1; t.catch(() => {}); queue.push([t, asked]); };
           for (let i = 0; i < IN_FLIGHT; i++) next();
           while (running) {
-            const r = await queue.shift();
+            const [transfer, number] = queue.shift();
+            const r = await transfer;
             if (!running) break;
             next();
             if (r.status !== 'ok') throw new Error(`the stream answered ${r.status}`);
-            take(new Int8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+            take(new Int8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength), number);
           }
         })().catch((e) => { if (running) { running = false; fail(e); } });
         return () => { running = false; };
@@ -229,13 +234,15 @@
     let inFlight = 0;
     let epoch = 0; // of the samples: another one after a gap, so that the sound's receiver joins nothing over it
     let held = 0; // samples still to be held back: none is used while the radio is being retuned, nor until it settled
+    let past = 0; // the last transfer that was in flight as the radio took its last setting: held back whole
     let tuned = Promise.resolve(); // the last tune asked for
     let onBlock = () => {};
     const usb = { bytes: 0, bps: 0, drops: 0, since: performance.now() };
-    const take = (i8) => {
+    const take = (i8, number) => {
       usb.bytes += i8.length;
-      const early = Math.min(held, i8.length / 2);
-      held -= early;
+      const all = i8.length / 2;
+      const early = number <= past ? all : Math.min(held, all);
+      if (number > past) held -= early;
       ear.skip(early);
       i8 = i8.subarray(2 * early);
       if (!i8.length) return;
@@ -278,7 +285,7 @@
       const [p, next] = wish(u);
       const moved = SETS.filter(([k]) => p[k] !== params[k]);
       const retuned = moved.some(([k]) => k === 'rate' || k === 'freq');
-      const settle = (rate) => { if (retuned) { held = Math.round((rate * SETTLE_MS) / 1000); epoch += 1; } };
+      const settle = (rate) => { if (retuned) { held = Math.round((rate * SETTLE_MS) / 1000); past = radio.asked; epoch += 1; } };
       if (retuned) held = Infinity;
       const taken = {};
       try {

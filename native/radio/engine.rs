@@ -485,7 +485,8 @@ impl<'a> Work<'a> {
 
     /// Everything one block of the radio gives. A block asked for while the radio still settled may come
     /// long after it has: when it was asked for says whether its frequency is the new one. Of one that is
-    /// not, only the number of its samples is taken: they are missing under the new frequency.
+    /// not, only the number of its samples is taken: they are missing under the new frequency. A page with a
+    /// radio on USB asks for four blocks ahead, so it goes by their order and not by the time (src/usb.js).
     fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
         let which = Block { source: 0, epoch: self.epoch, first: self.taken, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };

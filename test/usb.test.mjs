@@ -189,7 +189,7 @@ test('a tuning sends only what changes, and a request that is refused leaves the
   await assert.rejects(r.tune({ fft: 100 }), /fft must be one of/);
   fake.set({ refuseGain: true });
   await assert.rejects(r.tune({ freq: 120e6, lna: 8 }), /refused a gain of 8 dB/);
-  for (let i = 0; i < 16; i++) await d.give(); // 120 ms at 4 MS/s are held back
+  for (let i = 0; i < 4 + 16; i++) await d.give(); // the four in flight, and 120 ms at 4 MS/s, are held back
   tick();
   assert.deepEqual([fake.radio.freq, seen.at(-1).freq, seen.at(-1).listen, seen.at(-1).gain.lna], [120e6, 120e6, 0, 16], 'the frame names the band it is of');
   await r.close();
