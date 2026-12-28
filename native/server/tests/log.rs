@@ -5,16 +5,25 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::json;
 use waveglass::front::digest;
-use waveglass::log::line;
+use waveglass::log::{line, Went};
 
 mod http;
 use http::{ask, until};
 
 const SECRET: &str = "a-secret-of-a-radio-0123456789abcdef";
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+/// Held while a test tries a port or starts a program, so that never two do. macOS has no call that makes a socket or a
+/// pipe which is closed to children from the start: a program that another test starts in that moment inherits it. The
+/// port that was only tried is then in use for as long as that program runs, and a pipe's other end stays open.
+fn alone() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct Running(Child, &'static str);
 impl Running {
@@ -58,10 +67,12 @@ fn program(args: &[&str], env: &[(&str, &str)]) -> Command {
     c
 }
 fn start(what: &'static str, env: &[(&str, &str)]) -> Running {
+    let _alone = alone();
     Running(program(&[what], env).spawn().unwrap(), what)
 }
 /// The first of `ports` nobody holds. One in use is passed over; any other refusal is an error.
 fn free(ports: impl IntoIterator<Item = u16>) -> u16 {
+    let _alone = alone();
     ports.into_iter().find(|&port| match TcpListener::bind(("127.0.0.1", port)) {
         Ok(_) => true,
         Err(e) if e.kind() == ErrorKind::AddrInUse => false,
@@ -138,9 +149,29 @@ fn a_radio_behind_nat_is_reached_through_programs_nobody_reads() {
 
 #[test]
 fn an_answer_nobody_takes_is_an_error_and_no_panic() {
-    let (reader, writer) = pipe().unwrap();
-    let mut asked = program(&["driver", "list"], &[]).stderr(writer).spawn().unwrap();
+    let (mut asked, reader) = {
+        let _alone = alone();
+        let (reader, writer) = pipe().unwrap();
+        (program(&["driver", "list"], &[]).stderr(writer).spawn().unwrap(), reader)
+    };
     let said = std::io::read_to_string(reader).unwrap();
     assert_eq!(asked.wait().unwrap().code(), Some(1));
     assert!(said.starts_with("waveglass driver: the answer reached nobody: "), "{said}");
+}
+
+#[test]
+fn the_log_says_how_far_a_call_came_that_never_opened() {
+    let offer = "v=0\r\na=candidate:1 1 udp 9 192.0.2.7 4000 typ host\r\na=candidate:2 1 udp 9 192.0.2.8 4000 typ host\r\na=candidate:3 1 udp 9 198.51.100.7 4000 typ srflx raddr 192.0.2.7 rport 4000\r\n";
+    let went = Went::default();
+    went.note("ice", "checking");
+    went.note("call", "connecting");
+    let said = went.unopened(offer, "v=0\r\n").unwrap();
+    let (ways, steps) = said.split_once("; ms: ").unwrap();
+    assert_eq!(ways, "a caller was answered and its channel never opened; ways named by the page: 2 host, 1 srflx, by the radio: none");
+    let words: Vec<_> = steps.split([' ', ',']).filter(|w| w.parse::<u32>().is_err() && !w.is_empty()).collect();
+    assert_eq!(words, ["ice", "checking", "call", "connecting"]);
+    assert!(!said.contains("192.0.2"), "{said}");
+    went.opened();
+    went.note("ice", "completed");
+    assert_eq!(went.unopened(offer, ""), None, "it opened");
 }

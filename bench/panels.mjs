@@ -21,6 +21,7 @@ const PLACES = { label: '64-QAM', table: Array.from({ length: 64 }, (_, k) => [(
 const POINTS = Array.from({ length: 512 }, (_, k) => Math.sin(k)); // as many as a frame carries
 const chart = (box, base) => { base(); return { on() {}, setOption() { drawn += 1; }, getWidth: () => 600, getHeight: () => 300 }; };
 const page = { say: (t) => t, word: String, esc: String, name: () => '', genre: String, listen() {}, saved: () => [], chart, board: { get: () => 'level', set() {} }, tones: { green: '', gray: '' }, receiver: () => PLACES,
+  lineAt: ({ hz }) => (hz % 1e6 ? null : { coarse: false }), lineWords: () => 'a line', lineWhy: () => 'why', lineBrief: () => 'brief', split: (all) => ({ air: all, lines: [] }), lineCount: () => 0, tally() {},
   aircraft: { why: () => null, mend() {} },
   tokens: () => ({ series: '#2a78d6', muted: '#6b7280', grid: '#e5e7eb' }) };
 /** The band at paint `i`: 124 channels, 200 transmissions, 40 stations, 60 aircraft; all of it moves. */

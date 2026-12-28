@@ -21,7 +21,9 @@
       '': () => say('No module has this frequency, so the view is a general one. Press to write a module for it.'),
     };
     const receiver = now.hears || now.draws ? now.receiver : say('spectrum');
-    const listed = now.decoders.map(word).join(', ');
+    const many = now.decoders.length > 8; // a sentence, not a catalogue: the list under the steps has them all
+    const some = now.decoders.slice(0, many ? 4 : 8).map(word).join(', ');
+    const listed = many ? say('{1} and {2} more', some, now.decoders.length - 4) : some;
     return [
       { key: 'frequency', title: say('Frequency, MHz'), value: `${mhz(now.hz)}${by === 'channel' ? ` · ${word(now.name)}` : ''}`, says: say('The dial is here, and this chooses the rest. Press to go to another frequency.') },
       { key: 'module', title: say('Module'), value: band ? word(band.label) : say('general'), says: WHY[by]() },

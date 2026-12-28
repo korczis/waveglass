@@ -161,6 +161,10 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!((f["db"].as_array().unwrap().len(), &f["span_mhz"]), (100, &json!(2.0)));
     let peaks = a.until(20, "peaks", |p| p.as_ref().is_ok_and(|p| !p["peaks"].as_array().unwrap().is_empty())).unwrap();
     assert!(peaks["peaks"].as_array().unwrap().iter().any(|p| (p["mhz"].as_f64().unwrap() - 99.1).abs() < 0.15), "{peaks}");
+    // whether a line looks like interference is said once the band was watched long enough
+    assert!(f.get("interference").is_some() && peaks["peaks"][0].get("interference").is_some(), "{peaks}");
+    let watched = a.tool("watch", json!({ "seconds": 9 })).unwrap();
+    assert_eq!(watched["interference"], json!([]), "{watched}");
 
     // and what was seen is remembered
     let told = a.tool("emissions", json!({ "seconds": 3, "from_mhz": 99, "to_mhz": 99.2 })).unwrap();
@@ -319,6 +323,23 @@ fn a_radio_that_answers_badly_is_named_never_believed() {
     // audio that breaks off is described as far as it came: here not far enough
     let radio = Fake::new(true, |path| if path == "/api/audio" { (200, vec![0; 401]) } else { ok(json!({ "listen": 1 })) });
     assert_eq!(Api::new(&radio.url, "", "").audio(0.5).unwrap().len(), 100);
+}
+
+#[test]
+fn an_agent_that_only_looks_keeps_no_job_waiting_and_one_that_took_the_radio_keeps_it() {
+    for (job, holds) in [(json!(null), false), (json!({ "state": "starting" }), false), (json!({ "state": "paused", "held": { "by": "page" } }), false), (json!({ "state": "paused", "held": { "by": "agent" } }), true)] {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let frame = fresh_frame(|path| {
+            asked.borrow_mut().push(path.to_owned());
+            Ok(if path == "/api/status" { json!({ "job": job, "params": { "freq": 1, "rate": 2 } }) } else { json!({ "freq": 1, "rate": 2 }) })
+        }, Duration::from_secs(5));
+        assert!(frame.is_ok());
+        assert_eq!(asked.into_inner()[1], if holds { "/api/spectrum" } else { "/api/spectrum?holds=0" }, "{job}");
+        let status = json!({ "job": job }).to_string().into_bytes();
+        let radio = Fake::new(false, move |_| (200, status.clone()));
+        let _ = Api::new(&radio.url, "", "attic").watch(1.0, |_| ());
+        assert!(radio.last().starts_with(if holds { "GET /api/stream?bridge=attic " } else { "GET /api/stream?holds=0&bridge=attic " }), "{}", radio.last());
+    }
 }
 
 #[test]

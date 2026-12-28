@@ -63,6 +63,10 @@
                       },
                       "description": "What else this server speaks: /api/ws and /mcp; absent from one that speaks neither"
                     },
+                    "now": {
+                      "type": "number",
+                      "description": "The server's time in seconds since 1970, by which `since` and `until` of a job are said: count an age from it, not from your own clock. Left out by a server without jobs"
+                    },
                     "bridges": {
                       "type": "array",
                       "items": {
@@ -389,7 +393,26 @@
             }
           },
           "400": {
-            "description": "refused, with the reason"
+            "description": "refused, with the reason; of a job, field is the place in it that is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string",
+                      "description": "Of a job alone: which of its fields, by its place, such as tuning.freq or keep.readings; empty when it is about no one field"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "the admin key is missing or wrong"
@@ -471,6 +494,10 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "now": {
+                      "type": "number",
+                      "description": "The server's time in seconds since 1970, by which `since` and `until` of a job are said: count an age from it, not from your own clock. Left out by a server without jobs"
+                    },
                     "radio": {
                       "type": "object",
                       "properties": {
@@ -1288,9 +1315,57 @@
         }
       }
     },
+    "/api/jobs": {
+      "get": {
+        "summary": "The kinds of job a radio can have, and what each takes: every field with its place in the job, its bounds or its options and its unit (server/jobs.json). A form is drawn from it",
+        "responses": {
+          "200": {
+            "description": "the kinds, and the parts of a tuning they name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "tuning",
+                    "kinds"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "waveglass-jobs/1"
+                    },
+                    "about": {
+                      "type": "string"
+                    },
+                    "tuning": {
+                      "type": "object",
+                      "description": "Each name a job's tuning may have, by that name"
+                    },
+                    "kinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "about",
+                          "tuning",
+                          "needed",
+                          "fields"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/protocols": {
       "get": {
-        "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai (server/protocols.json)",
+        "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai, and those of the server's own folder",
         "responses": {
           "200": {
             "description": "the protocols by name",
@@ -1305,8 +1380,20 @@
                     "about": {
                       "type": "string"
                     },
+                    "kinds": {
+                      "type": "object",
+                      "description": "What a field may mean: its label, type, unit and range"
+                    },
+                    "left_out": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Each folder of the server's own that is not read, and why"
+                    },
                     "protocols": {
                       "type": "array",
+                      "description": "One of the server's own has the origin \"own\"; panel lists the parts the page draws",
                       "items": {
                         "type": "object",
                         "required": [
@@ -1467,6 +1554,9 @@
         },
         "parameters": [
           {
+            "$ref": "#/components/parameters/holds"
+          },
+          {
             "$ref": "#/components/parameters/bridge"
           }
         ]
@@ -1492,6 +1582,9 @@
               "const": "1"
             },
             "description": "Two more spectra after each frame, marked `between`: only to draw, with no peaks, stations, devices or channel"
+          },
+          {
+            "$ref": "#/components/parameters/holds"
           },
           {
             "$ref": "#/components/parameters/bridge"
@@ -1654,6 +1747,15 @@
   },
   "components": {
     "parameters": {
+      "holds": {
+        "name": "holds",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "const": "0"
+        },
+        "description": "Take only what the radio receives anyway: a job that waits for the radio starts meanwhile, and a radio taken over from its job goes back as if nobody read it. Without it you use the radio, and its job waits for you"
+      },
       "bridge": {
         "name": "bridge",
         "in": "query",
@@ -1832,6 +1934,13 @@
               "null"
             ],
             "description": "The station's name, where RDS gave one"
+          },
+          "interference": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it is one of a row of lines that look like interference; null where that cannot be told, or not yet"
           }
         }
       },
@@ -1886,6 +1995,136 @@
             "type": "integer",
             "description": "Readings they gave"
           },
+          "partial": {
+            "type": "integer",
+            "description": "Bursts that were nearly a reading: too few equal rows, or a check in the frame that does not hold"
+          },
+          "ambiguous": {
+            "type": "integer",
+            "description": "Bursts that more than one record reads and nothing decides between; they are no reading and change no device"
+          },
+          "unsure": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "The latest ambiguous bursts, the newest first: which records read them, never what they read",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number",
+                  "description": "Unix time, s"
+                },
+                "hz": {
+                  "type": "number"
+                },
+                "snr_db": {
+                  "type": "number"
+                },
+                "protocols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "unread": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "The kinds of burst no record read, the latest first: what they look like, never a bit of them and never a device",
+            "items": {
+              "type": "object",
+              "required": [
+                "burst",
+                "at",
+                "hz",
+                "count",
+                "pulses",
+                "on_us",
+                "off_us",
+                "keying",
+                "looks_like"
+              ],
+              "properties": {
+                "burst": {
+                  "type": "integer",
+                  "description": "Its number in the order the kinds were first heard"
+                },
+                "at": {
+                  "type": "number",
+                  "description": "Unix time it was last heard, s"
+                },
+                "hz": {
+                  "type": "number",
+                  "description": "Its carrier, to a kilohertz"
+                },
+                "level_db": {
+                  "type": "number",
+                  "description": "Level, dBFS"
+                },
+                "snr_db": {
+                  "type": "number",
+                  "description": "Above the noise, dB"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many times it was heard"
+                },
+                "pulses": {
+                  "type": "integer",
+                  "description": "Pulses in the latest one"
+                },
+                "on_us": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "The lengths its pulses come in, µs, the shortest first"
+                },
+                "off_us": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "The lengths its gaps come in, µs, the shortest first"
+                },
+                "keying": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "distance",
+                    "width",
+                    "manchester",
+                    null
+                  ],
+                  "description": "How a bit is likely told: by the gap, by the pulse, or in Manchester code; null where the lengths do not say"
+                },
+                "looks_like": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "description": "A guess: the protocols whose timing and length are nearest, the likeliest first. No reading and no device",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "protocol": {
+                        "type": "string"
+                      },
+                      "category": {
+                        "type": "string"
+                      },
+                      "fit": {
+                        "type": "number",
+                        "description": "How near, 0 to 1: an order and no probability"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "gaps": {
             "type": "integer",
             "description": "Times samples were missing in the stream; no transmission is put together over one"
@@ -1912,9 +2151,20 @@
                   "type": "string",
                   "description": "The record that read it (/api/protocols)"
                 },
+                "integrity": {
+                  "enum": [
+                    "passed",
+                    "absent"
+                  ],
+                  "description": "What proved its last reading: a check in the frame, or equal rows alone"
+                },
+                "numbered": {
+                  "type": "boolean",
+                  "description": "False for a device that sends no number: it is told from others by its carrier only"
+                },
                 "values": {
                   "type": "object",
-                  "description": "What it said last, by kind"
+                  "description": "What it said last, by kind; a value the device does not measure is left out"
                 },
                 "hz": {
                   "type": "number"
@@ -2038,6 +2288,37 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Peak"
+            }
+          },
+          "interference": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Rows of lines that look like interference: evenly spaced, always there, none wider than a bare line. null until the band was watched for 50 frames, about five seconds",
+            "items": {
+              "type": "object",
+              "properties": {
+                "spacing": {
+                  "type": "integer",
+                  "description": "From one line to the next, Hz"
+                },
+                "coarse": {
+                  "type": "boolean",
+                  "description": "true: the display is too coarse to tell a bare line from a channel, or the row's places from a channel raster, so it cannot be told whether the row is interference"
+                },
+                "at": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "description": "The lines, Hz, lowest first"
+                },
+                "why": {
+                  "type": "string",
+                  "description": "The evidence in words"
+                }
+              }
             }
           },
           "stations": {
@@ -2276,9 +2557,10 @@
             "enum": [
               "watch",
               "decode",
-              "scan"
+              "scan",
+              "listen"
             ],
-            "description": "watch: the radio stands on a band. decode: it stands on one and keeps what its devices said. scan: it goes through a whole range, window by window, and remembers what it found"
+            "description": "listen: the radio stays on one station with its receiver, and whoever opens it hears it. watch: the radio stands on a band. decode: it stands on one and keeps what its devices said. scan: it goes through a whole range, window by window, and remembers what it found"
           },
           "tuning": {
             "type": "object",
@@ -2286,11 +2568,23 @@
             "properties": {
               "freq": {
                 "type": "integer",
-                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at. watch and decode need it, a scan takes none"
+                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at. watch and decode need it, a scan takes none; listen puts it beside its station when it is left out"
+              },
+              "listen": {
+                "type": "integer",
+                "description": "listen only, and needed there: the frequency of its station, Hz"
+              },
+              "profile": {
+                "type": "string",
+                "description": "listen only: its receiver, a profile of /api/profiles that gives sound, or an older name of one"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "listen only: the receiver's own settings, by their names"
               },
               "rate": {
                 "type": "integer",
-                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 250000 to 10000000. A scan needs it too, the width of one window, from 250000 to 20000000"
+                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 300000 to 10000000. A scan needs it too, the width of one window, from 250000 to 20000000"
               },
               "fft": {
                 "type": "integer"
@@ -2416,7 +2710,7 @@
           },
           "last": {
             "type": "object",
-            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all. Of a scan: at, the two ends hz of its range, how far it is, how much of the range it ever saw, how many signals it found and up to three of the strongest; /api/survey, /api/emissions, /api/changes and /api/explain have the rest",
+            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a listen: at, the band hz, floor_dbfs, and station with its hz, its dbfs and the name it last sent, or null. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all. Of a scan: at, the two ends hz of its range, how far it is, how much of the range it ever saw, how many signals it found and up to three of the strongest; /api/survey, /api/emissions, /api/changes and /api/explain have the rest",
             "properties": {
               "hz": {
                 "type": "array",
@@ -2426,6 +2720,26 @@
                 "minItems": 2,
                 "maxItems": 2,
                 "description": "The edges of the row, from and to"
+              },
+              "station": {
+                "type": "object",
+                "properties": {
+                  "hz": {
+                    "type": "integer"
+                  },
+                  "dbfs": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
               },
               "row": {
                 "type": "array",
@@ -2518,6 +2832,22 @@
               "found": {
                 "type": "integer",
                 "description": "Of a scan: signals it remembers"
+              }
+            }
+          },
+          "receiver": {
+            "type": "object",
+            "description": "Of a listen, once it tuned its radio: the receiver the job has, with every setting of it. What the job does not name is that receiver's default, never what somebody else had there. It stands while the job is paused too: it is what the radio comes back to",
+            "required": [
+              "profile",
+              "parameters"
+            ],
+            "properties": {
+              "profile": {
+                "type": "string"
+              },
+              "parameters": {
+                "type": "object"
               }
             }
           },

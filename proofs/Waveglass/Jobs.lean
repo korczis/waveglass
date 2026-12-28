@@ -1,5 +1,5 @@
 /-! A radio's job: `At::after`, `powers` and `guard` of native/server/jobs.rs, `strongest`, `cell`
-and `row` of native/server/jobs/watch.rs, and the table of native/server/runner.rs. What a job
+and `row` of native/server/jobs/watch.rs, and the table and `leaves` of native/server/runner.rs. What a job
 keeps is in Readings.lean. -/
 namespace Waveglass.Jobs
 
@@ -138,6 +138,46 @@ def takes (freq rate listen : Option Int) (band : Option (Int × Int)) (wanders 
 theorem passed_wants_no_channel (freq rate listen : Option Int) (band : Option (Int × Int))
     (h : takes freq rate listen band true = false) : listen.getD 0 = 0 := by
   simp_all [takes]
+
+/-- Whether a tuning takes the radio off the station of a job that listens: it names another channel or another
+receiver. -/
+def leaves (listen receiver : Option Int) (station : Int × Int) : Bool :=
+  (listen.isSome && listen != some station.1) || (receiver.isSome && receiver != some station.2)
+
+/-- What passes beside a job that listens leaves its channel and its receiver as they are, so whoever comes hears the
+station of the job. -/
+theorem passed_leaves_the_station (listen receiver : Option Int) (l r : Int)
+    (h : leaves listen receiver (l, r) = false) : (listen.getD l, receiver.getD r) = (l, r) := by
+  cases listen <;> cases receiver <;> simp_all [leaves]
+
+/-- And so does any number of them, one after another. -/
+theorem station_stays (sent : List (Option Int × Option Int)) (station : Int × Int) :
+    sent.foldl (fun now u => if leaves u.1 u.2 station then now else (u.1.getD now.1, u.2.getD now.2)) station = station := by
+  induction sent with
+  | nil => rfl
+  | cons u rest ih =>
+    rw [List.foldl_cons]
+    split
+    · exact ih
+    · rename_i h
+      rw [passed_leaves_the_station u.1 u.2 station.1 station.2 (by simpa using h)]
+      exact ih
+
+/-- One setting of the receiver a job begins with: what the job says of it, or that receiver's own default. Only for a
+receiver the job does not name (`named` is false) does what the radio is saved with count between the two. -/
+def setting (named : Bool) (job saved : Option Int) (own : Int) : Int :=
+  job.getD (if named then own else saved.getD own)
+
+/-- However the radio is saved, a job that names its receiver begins with the same settings. -/
+theorem a_named_receiver_is_its_own (job saved other : Option Int) (own : Int) :
+    setting true job saved own = setting true job other own := rfl
+
+/-- And what it does not say is that receiver's default. -/
+theorem unsaid_is_the_default (saved : Option Int) (own : Int) : setting true none saved own = own := rfl
+
+/-- What the job says counts, whatever else there is. -/
+theorem the_jobs_word_counts (named : Bool) (said own : Int) (saved : Option Int) :
+    setting named (some said) saved own = said := rfl
 
 /-- A job whose radio was tuned elsewhere stays there and never tunes by itself: only somebody who asks for it,
 a process that starts anew, or who took the radio over and gave it back, brings it back. -/

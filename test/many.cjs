@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { radios, kind, chooseBand, APART, arrives, pane } = require('./panes.cjs');
+const { radios, kind, chooseBand, APART, arrives, fillJob, pane } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -27,9 +27,12 @@ const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVE
   WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
 
 let failures = 0;
+const mine = new Set(); // the counted pages of the step that runs
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 12).join(' ')}`); }
+  // a page a failed step left open draws on, and on a slow machine the next steps fail for it
+  for (const page of [...mine]) await page.close().catch((e) => console.log(`a page did not close: ${e.message}`));
 }
 
 /** SoapySDR as the look for devices uses it: no radio is plugged in where this runs. */
@@ -68,7 +71,8 @@ function site() {
     else if (count && process.env.WG_COVERAGE) {
       const read = await require('./browser-coverage.cjs').record(page);
       const close = page.close.bind(page);
-      page.close = async () => { others.push(await read.stop()); await close(); };
+      mine.add(page);
+      page.close = async () => { mine.delete(page); others.push(await read.stop()); await close(); };
     }
     await page.goto(`${url}/${query}`);
     return page;
@@ -391,6 +395,10 @@ function site() {
     });
 
     await step('a radio does its job with no page open, waits for a page that listens, and is taken over and given back', async () => {
+      // the first two radios have done their part: at 8 MS/s each took most of a core, and on the four of a runner a
+      // page whose lines are counted then had no time for a click
+      radio('off', 'garden');
+      assert.equal((await fetch(`${url}/api/tune?bridge=attic`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"rate":2000000}' })).status, 200);
       const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'cellar') || {}).job || {};
       const is = async (state) => {
         const end = Date.now() + 30000;
@@ -516,37 +524,40 @@ function site() {
     await step('a kept station of a radio at work comes with the take-over, its settings and what is left to the hand with it', async () => {
       fs.writeFileSync(path.join(state, 'drivers', 'mast.rhai'), 'let r = base("sim");\nr.label = "Mast receiver";\nr.switches[0].powers_antenna = true;\nr');
       radio('add', 'mast', 'mast', 'name=Mast');
-      radio('on', 'mast');
-      radio('job', 'mast', 'watch', 'freq=433920000', 'rate=2000000');
-      const page = await counted('?bridge=mast');
-      const stands = (mhz) => page.waitForFunction((f) => window.__sdr && window.__sdr.last && window.__sdr.last.freq === f, mhz * 1e6, { timeout: 25000 });
-      await stands(433.92);
-      // kept while the switch was on; nothing here has turned it on
-      const [powers, volts] = await page.evaluate(() => [window.__sdr.limits.switches.filter((x) => x.powers_antenna).map((x) => x.id), window.__sdr.params.switches]);
-      assert.deepEqual([powers, volts], [['amp'], { amp: false }]);
-      await page.evaluate((ids) => localStorage.setItem('waveglass.memories', JSON.stringify([
-        { hz: 446006250, mode: 'nfm', step: 6250, name: '', hand: true, parameters: { squelch: 9, hang: 400 }, powers: ids }])), powers);
-      await page.reload();
-      await stands(433.92);
-      await pane(page, 'memories');
-      await page.click('#memories-list [data-recall="446006250"]');
-      await page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
-      const note = () => page.textContent('#tune-error');
-      assert.doesNotMatch(await note(), /was on when this station was kept/, 'nothing was recalled yet');
-      await stands(433.92);
-      await page.click('#taken-yes');
-      await page.waitForFunction(() => window.__sdr.params.listen === 446006250 && window.__sdr.params.mode === 'nfm', null, { timeout: 25000 });
-      await page.waitForFunction(() => /was on when this station was kept, and is off now/.test(document.getElementById('tune-error').textContent), null, { timeout: 25000 });
-      await page.waitForFunction(() => document.getElementById('taken-no').textContent === 'Give back' && !document.getElementById('taken').classList.contains('hidden'), null, { timeout: 25000 });
-      for (const size of [{ width: 1600, height: 1000 }, { width: 390, height: 844 }]) {
-        await page.setViewportSize(size);
-        const [said, card] = [await page.locator('#tune-error').boundingBox(), await page.locator('#taken').boundingBox()];
-        assert.ok(said.y >= card.y + card.height && said.x >= 0 && said.x + said.width <= size.width && said.y + said.height <= size.height, JSON.stringify([size, said, card]));
+      try {
+        radio('on', 'mast');
+        radio('job', 'mast', 'watch', 'freq=433920000', 'rate=2000000');
+        const page = await counted('?bridge=mast');
+        const stands = (mhz) => page.waitForFunction((f) => window.__sdr && window.__sdr.last && window.__sdr.last.freq === f, mhz * 1e6, { timeout: 25000 });
+        await stands(433.92);
+        // kept while the switch was on; nothing here has turned it on
+        const [powers, volts] = await page.evaluate(() => [window.__sdr.limits.switches.filter((x) => x.powers_antenna).map((x) => x.id), window.__sdr.params.switches]);
+        assert.deepEqual([powers, volts], [['amp'], { amp: false }]);
+        await page.evaluate((ids) => localStorage.setItem('waveglass.memories', JSON.stringify([
+          { hz: 446006250, mode: 'nfm', step: 6250, name: '', hand: true, parameters: { squelch: 9, hang: 400 }, powers: ids }])), powers);
+        await page.reload();
+        await stands(433.92);
+        await pane(page, 'memories');
+        await page.click('#memories-list [data-recall="446006250"]');
+        await page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+        const note = () => page.textContent('#tune-error');
+        assert.doesNotMatch(await note(), /was on when this station was kept/, 'nothing was recalled yet');
+        await stands(433.92);
+        await page.click('#taken-yes');
+        await page.waitForFunction(() => window.__sdr.params.listen === 446006250 && window.__sdr.params.mode === 'nfm', null, { timeout: 25000 });
+        await page.waitForFunction(() => /was on when this station was kept, and is off now/.test(document.getElementById('tune-error').textContent), null, { timeout: 25000 });
+        await page.waitForFunction(() => document.getElementById('taken-no').textContent === 'Give back' && !document.getElementById('taken').classList.contains('hidden'), null, { timeout: 25000 });
+        for (const size of [{ width: 1600, height: 1000 }, { width: 390, height: 844 }]) {
+          await page.setViewportSize(size);
+          const [said, card] = [await page.locator('#tune-error').boundingBox(), await page.locator('#taken').boundingBox()];
+          assert.ok(said.y >= card.y + card.height && said.x >= 0 && said.x + said.width <= size.width && said.y + said.height <= size.height, JSON.stringify([size, said, card]));
+        }
+        const { params } = await (await fetch(`${url}/api/status?bridge=mast`)).json();
+        assert.deepEqual([params.parameters.squelch, params.parameters.hang, params.switches.amp], [9, 400, false], 'its settings came along, and no voltage');
+        await page.close();
+      } finally {
+        radio('remove', 'mast'); // the next steps make one of this name
       }
-      const { params } = await (await fetch(`${url}/api/status?bridge=mast`)).json();
-      assert.deepEqual([params.parameters.squelch, params.parameters.hang, params.switches.amp], [9, 400, false], 'its settings came along, and no voltage');
-      await page.close();
-      radio('remove', 'mast');
     });
 
     await step('a radio scans a range with no page open; the page shows its finds, and one leads to its sound and to its band', async () => {
@@ -624,6 +635,231 @@ function site() {
       }
       await phone.close();
       radio('remove', 'mast');
+    });
+
+    await step('a job is set in the page with the fields of its radio, a refusal stands under its field, and what is decoded is listed', async () => {
+      radio('add', 'loft', 'sim', 'name=Loft');
+      radio('on', 'loft');
+      const p = await counted('?bridge=loft');
+      await p.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 25000 });
+      assert.equal(await p.locator('#scan-switch').isVisible(), false, 'without a job and without the key there is nothing to choose');
+      await p.evaluate((key) => sessionStorage.setItem('waveglass.admin', key), env.WAVEGLASS_ADMIN_KEY);
+      await p.locator('#scan-switch [data-view="job"]').click({ timeout: 25000 });
+      const form = p.locator('#job-set form');
+      await form.waitFor({ timeout: 25000 });
+      await p.selectOption('#job-here-kind', 'decode');
+      assert.deepEqual(await form.locator('[data-param^="tuning-gains"]').count() > 0, true);
+      assert.doesNotMatch(await form.innerText(), /voltage/);
+      await p.fill('#job-here-tuning-freq', '9000');
+      await form.locator('[type="submit"]').click();
+      await p.waitForFunction(() => /no protocol known here sends in this band/.test(document.getElementById('job-here-tuning-freq-wrong').textContent), null, { timeout: 25000 });
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'job-here-tuning-freq');
+      await p.fill('#job-here-tuning-freq', '434');
+      await p.selectOption('#job-here-tuning-rate', '2000000');
+      assert.equal(await p.locator('#job-here-tuning-freq-wrong').isVisible(), false);
+      await form.locator('[type="submit"]').click();
+      await p.waitForFunction(() => /is saved and starts/.test(document.getElementById('job-said').textContent), null, { timeout: 25000 });
+      const row = p.locator('#job-readings li').first();
+      await row.waitFor({ timeout: 60000 });
+      assert.match(await row.locator('a').getAttribute('href'), /protocols\//);
+      const times = await p.$$eval('#job-readings time', (all) => all.map((t) => t.dateTime));
+      assert.deepEqual(times, [...times].sort().reverse(), 'the newest first');
+      await p.screenshot({ path: path.join(OUT, 'job-desktop.png') });
+      await p.evaluate(fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'));
+      for (const width of [390, 320]) {
+        await p.setViewportSize({ width, height: 844 });
+        const small = await p.$$eval('#job-view :is(button, summary, select, #job-readings a, input:not([type="checkbox"], [type="range"]), label:has(input))', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
+        assert.deepEqual(small, [], `${width}`);
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `nothing is wider than ${width}`);
+        const bad = await p.evaluate(() => window.axe.run('#job-view', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 120)}`)));
+        assert.deepEqual(bad, []);
+        await p.locator('#job-view').screenshot({ path: path.join(OUT, `job-view-phone-${width}.png`) });
+      }
+      await p.setViewportSize({ width: 1600, height: 1000 });
+      const told = await p.evaluate(() => window.WaveglassApp.AGENT.jobs({}));
+      assert.ok(told.kinds.length === 4 && told.radios.some((r) => r.bridge === 'loft' && r.job.kind === 'decode'), JSON.stringify(told.radios));
+      await form.locator('[data-job-second]').click();
+      await p.waitForFunction(() => /is stopped/.test(document.getElementById('job-said').textContent), null, { timeout: 25000 });
+      // with a key that is no longer the one the state is still told, and the way to the key
+      await p.evaluate(() => sessionStorage.setItem('waveglass.admin', 'old'));
+      await p.locator('#job-key').click({ timeout: 25000 });
+      await p.waitForSelector('#setup-key:not(.hidden)');
+      await p.close();
+      // a reading leads to the page of its device: followed in a page of its own, as what ran before a link is not counted,
+      // and once the first page is closed, as two that draw at once leave a slow machine no time for a click
+      const { revision, job } = (await configured()).radios.find((r) => r.id === 'loft');
+      assert.equal(job.on, false);
+      delete job.on;
+      assert.equal((await manage('PATCH', 'loft', { revision, job })).status, 200);
+      const leaves = await counted('?bridge=loft');
+      await leaves.locator('#scan-switch [data-view="job"]').click({ timeout: 25000 });
+      const link = leaves.locator('#job-readings a').first();
+      await link.waitFor({ timeout: 60000 });
+      await arrives(leaves, link);
+      await leaves.close();
+    });
+
+    await step('a radio that listens is heard by whoever opens it, and keeps its station until it is taken over', async () => {
+      radio('job', 'loft', 'listen', 'listen=99100000', 'profile=wfm');
+      const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'loft') || {}).job || {};
+      for (const end = Date.now() + 40000; (await job()).state !== 'running' && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 200); });
+      assert.equal((await job()).last.station.hz, 99100000);
+      const p = await counted('?setup=1');
+      await p.fill('#in-admin-key', env.WAVEGLASS_ADMIN_KEY);
+      await p.click('#setup-key button');
+      const its = p.locator('#setup-list [data-radio="loft"]');
+      await p.waitForFunction(() => /Listen to a station · 99\.1 MHz · runs/.test(document.querySelector('[data-radio="loft"] [data-job-now]')?.textContent), null, { timeout: 25000 });
+      // the same form stands on its card, and says a refusal there
+      await its.locator('[data-do="job"]').click();
+      await p.fill('#job-loft-tuning-listen', '9000');
+      await its.locator('[data-job] [type="submit"]').click();
+      await p.waitForFunction(() => document.getElementById('job-loft-tuning-listen-wrong').textContent, null, { timeout: 25000 });
+      await its.locator('[data-do="job"]').click();
+      assert.equal(await its.locator('[data-job]').isVisible(), false);
+      assert.equal((await job()).last.station.hz, 99100000, 'a refused job changes nothing');
+      assert.equal(await p.getAttribute('#btn-play', 'aria-pressed'), 'false', 'nothing sounds before it is asked for');
+      await its.locator('[data-do="open"]').click();
+      await p.waitForFunction(() => document.getElementById('btn-play').getAttribute('aria-pressed') === 'true' && window.__sdr.params.listen === 99.1e6, null, { timeout: 25000 });
+      assert.equal((await job()).state, 'running', 'to hear it takes nothing');
+      const tune = (body) => fetch(`${url}/api/tune?bridge=loft`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      assert.equal((await tune({ listen: 99.5e6 })).status, 409);
+      assert.equal((await tune({ gains: { lna: 16 } })).status, 200);
+      assert.equal((await tune({ listen: 99.5e6, take: true })).status, 200);
+      assert.equal((await job()).state, 'paused');
+      assert.equal((await tune({ give: true })).status, 200);
+      for (const end = Date.now() + 40000; (await job()).state !== 'running' && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 200); });
+      await p.waitForFunction(() => window.__sdr.params.listen === 99.1e6, null, { timeout: 25000 });
+      await p.close();
+      radio('remove', 'loft');
+    });
+
+    /** A radio's job form in the set-up view: radios that are switched off, so nothing is opened. */
+    const jobForm = async (id, driver, has) => {
+      radio('add', id, driver, `name=${id}`);
+      if (has) assert.equal((await manage('PATCH', id, { revision: (await configured()).radios.find((r) => r.id === id).revision, ...has })).status, 200);
+      const p = await counted('?setup=1');
+      p.setDefaultTimeout(25000);
+      await p.fill('#in-admin-key', env.WAVEGLASS_ADMIN_KEY);
+      await p.click('#setup-key button');
+      const its = p.locator(`#setup-list [data-radio="${id}"]`);
+      await its.locator('[data-do="job"]').click();
+      const its_job = its.locator('[data-job]');
+      const kinds = await p.$$eval(`#job-${id}-kind option`, (all) => all.map((o) => o.value).filter(Boolean));
+      const now = async () => { const all = await configured(); return { ...all.radios.find((r) => r.id === id), record: all.drivers[driver] }; };
+      /** Presses a button of the form and waits for the server's answer. */
+      const send = async (button) => {
+        const [answer] = await Promise.all([p.waitForResponse((r) => r.request().method() === 'PATCH'), its_job.locator(button).click()]);
+        await p.waitForFunction((i) => document.querySelector(`[data-radio="${i}"] [data-job] [type="submit"]`)?.disabled === false, id);
+        return answer.status();
+      };
+      return { p, id: `job-${id}`, form: its_job, kinds, now, send, done: async () => { await p.close(); radio('remove', id); } };
+    };
+
+    await step('every field of every kind of job is filled as a reader does, and the server has the job with exactly those values', async () => {
+      const places = { from: 430, to: 440, 'tuning.listen': 434.4, 'tuning.freq': 434 };
+      for (const [id, driver] of [['shelf', 'sim'], ['drawer', 'rtlsdr']]) {
+        const f = await jobForm(id, driver);
+        assert.deepEqual(f.kinds, ['listen', 'watch', 'decode', 'scan']);
+        const { record } = await f.now();
+        const { heard, receivers } = await f.p.evaluate((mhz) => {
+          const held = (of) => JSON.parse(document.getElementById(of).textContent);
+          return { heard: held('protocols-data').protocols.filter((x) => Math.abs(x.radio.mhz - mhz) < 0.3).map((x) => x.id),
+            receivers: held('profiles-spec').profiles.filter((x) => x.gives.includes('audio')).map((x) => x.id) };
+        }, places['tuning.freq']);
+        assert.ok(heard.length > 1 && receivers.length > 1);
+        for (const [kind, profile] of f.kinds.flatMap((k) => (k === 'listen' ? receivers.map((r) => [k, r]) : [[k]]))) {
+          const job = await fillJob(f.p, { prefix: f.id, kind, record, mhz: (at) => places[at], chosen: { 'tuning.profile': profile, protocols: [heard[0], heard.at(-1)] } });
+          assert.equal(await f.send('[type="submit"]'), 200, `${kind} ${await f.form.innerText()}`);
+          assert.deepEqual((await f.now()).job, job);
+        }
+        await f.done();
+      }
+    });
+
+    await step('a job that names only its receiver stands in the form with the defaults of that receiver, not with what its radio is saved with', async () => {
+      const nfm = 'waveglass.profile.analog.fm.voice';
+      const f = await jobForm('niche', 'sim', { start: { profile: nfm, parameters: { width: 8000 } },
+        job: { kind: 'listen', on: false, tuning: { listen: 446056250, profile: nfm } } });
+      const { nth, width } = await f.p.evaluate((id) => {
+        const heard = JSON.parse(document.getElementById('profiles-spec').textContent).profiles.filter((x) => x.gives.includes('audio'));
+        const at = heard.findIndex((x) => x.id === id);
+        return { nth: at, width: heard[at].parameters.width.default };
+      }, nfm);
+      assert.notEqual(width, 8000);
+      assert.equal(Number(await f.p.inputValue(`#${f.id}-receiver-${nth}-width`)), width);
+      await f.done();
+    });
+
+    await step('the advanced part folds, the defaults come back, a job is kept without starting, and one that somebody changed is said', async () => {
+      const f = await jobForm('bench', 'sim');
+      const { record } = await f.now();
+      const job = await fillJob(f.p, { prefix: f.id, kind: 'watch', record, mhz: () => 434 });
+      const fft = f.p.locator(`#${f.id}-tuning-fft`);
+      await f.p.click(`#${f.id}-advanced > summary`);
+      assert.equal(await fft.isVisible(), false);
+      await f.p.click(`#${f.id}-advanced > summary`);
+      assert.equal(await fft.isVisible(), true);
+      const defaults = f.p.locator(`#${f.id}-defaults`);
+      await defaults.click();
+      assert.equal(await defaults.isDisabled(), true, 'nothing is left to put back');
+      const plain = { kind: 'watch', tuning: { freq: job.tuning.freq, rate: record.default_rate, gains: Object.fromEntries(record.gains.map((g) => [g.id, g.default])),
+        switches: Object.fromEntries(record.switches.map((s) => [s.id, s.default])), fft: 4096 } };
+      assert.equal(await f.send('[data-job-second]'), 200);
+      const kept = await f.now();
+      assert.deepEqual(kept.job, { ...plain, on: false });
+      await f.p.waitForFunction(() => /The job of bench is saved, and does not run/.test(document.getElementById('setup-state').textContent));
+      // somebody else gives it another job while this one is changed: nothing is lost unseen, and saving again puts it there
+      await f.p.fill(`#${f.id}-tuning-freq`, '446');
+      assert.equal((await manage('PATCH', 'bench', { revision: kept.revision, job: { kind: 'watch', tuning: { freq: 145e6 } } })).status, 200);
+      assert.equal(await f.send('[type="submit"]'), 409);
+      assert.match(await f.form.locator('[data-job-error]').innerText(), /Somebody changed this radio meanwhile/);
+      assert.equal(await f.form.locator('[data-job-error]').evaluate((e) => e === document.activeElement), true);
+      assert.deepEqual((await f.now()).job.tuning.freq, 145e6);
+      assert.equal(await f.send('[type="submit"]'), 200);
+      assert.equal((await f.now()).job.tuning.freq, 446e6);
+      await f.done();
+    });
+
+    await step('the form of a job on a phone, every kind of it, in Czech too', async () => {
+      const pages = await site();
+      const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      for (const width of [390, 320]) {
+        const p = await browser.newPage({ viewport: { width, height: 844 } });
+        p.on('pageerror', (e) => errors.push(e.message));
+        const read = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(p) : null;
+        for (const where of ['app/', 'cs/app/']) {
+          await p.goto(`${pages.url}/${where}?setup=1`);
+          await p.locator('[data-radio="garden"] [data-do="job"]').click();
+          for (const kind of ['listen', 'watch', 'decode', 'scan']) {
+            await p.selectOption('#job-garden-kind', kind);
+            const more = p.locator('#job-garden-advanced > summary');
+            if (await more.count() && !(await p.evaluate(() => document.getElementById('job-garden-advanced').open))) await more.click();
+            const small = await p.$$eval('[data-radio="garden"] :is(button, summary, select, input:not([type="checkbox"], [type="range"]), label:has(input))', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
+            assert.deepEqual(small, [], `${where} ${width} ${kind}`);
+            assert.ok(await p.evaluate(() => document.getElementById('setup').scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth), `${kind} is wider than ${width}`);
+          }
+          await p.evaluate(axe);
+          for (const dark of [false, true]) {
+            await p.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
+            const bad = await p.evaluate(() => window.axe.run('#setup', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 120)}`)));
+            assert.deepEqual(bad, [], dark ? 'dark' : 'light');
+          }
+          await p.screenshot({ path: path.join(OUT, `job-phone-${width}-${where.startsWith('cs') ? 'cs' : 'en'}.png`) });
+          // the example's radio is given its job and stopped, and an import says which job would change
+          const garden = p.locator('[data-radio="garden"]');
+          await p.fill('#job-garden-from', '87.5');
+          await p.fill('#job-garden-to', '108');
+          await garden.locator('[data-job] [type="submit"]').click();
+          await garden.locator('[data-job-second]').click();
+          await p.waitForFunction(() => /87\.5–108 MHz/.test(document.querySelector('[data-radio="garden"] [data-job-now]')?.textContent));
+          const file = { schema: 'waveglass-radios/1', radios: [{ id: 'garden', name: 'Garden', driver: 'rtlsdr', job: { kind: 'watch', tuning: { freq: 446e6 } } }] };
+          await p.setInputFiles('#setup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+          await p.waitForFunction(() => /446 MHz/.test(document.getElementById('setup-side').textContent));
+        }
+        if (read) others.push(await read.stop());
+        await p.close();
+      }
+      pages.close();
     });
 
     await step('no page errors', async () => assert.deepEqual(errors, []));

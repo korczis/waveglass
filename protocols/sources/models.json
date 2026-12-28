@@ -1,0 +1,22 @@
+{
+ "about": "Under which name the recordings of rtl_433_tests file a device, and which protocol of ours reads it. A name that is not here is a device we do not read: a reading of it is a false one, unless `same_frame` says that its chip sends the same frame. A list is a device whose messages are records of their own. `neighbours` are recordings that hold a second device too, on a carrier and at a time of its own: rtl_433 reads it there as well, or its frame holds every constant and every check of its record.",
+ "models": {
+  "Nexus-TH": "nexus-th", "Rubicson-Temperature": "rubicson", "Solight-TE44": "rubicson",
+  "Fineoffset-WH2": "wh2", "Fineoffset-TelldusProove": "wh2", "Rosenborg-66796": "wh2", "Fineoffset-WH2A": "wh2a", "Fineoffset-WH5": "wh5",
+  "Fineoffset-WH0530": "wh0530", "Alecto-WS1200v1": "wh0530", "Alecto-WS1200v2": "wh0530", "Fineoffset-WH1050": "wh1050", "Fineoffset-WHx080": "wh1080",
+  "Opus-XT300": "opus-xt300", "LaCrosse-TX141W": "tx141w", "GT-WT03": "gt-wt-03", "Auriol-AFW2A1": "auriol-afw2a1", "Prologue-TH": "prologue",
+  "Acurite-609TXC": "acurite-609txc", "Paradox-Magellan": "paradox-magellan", "Hollarm-Remote": "hollarm", "Eurochron-EFTH800": "eurochron-efth-800",
+  "Bresser-3CH": "bresser-3ch", "AlectoV1-Temperature": "alecto-v1", "AlectoV1-Rain": "alecto-v1-rain", "Thermopro-TX2": "thermopro-tx-2",
+  "Vauno-EN8822C": "vauno-en8822", "Auriol-AHFL": "vauno-en8822", "Digitech-XC0324": "digitech-xc0324",
+  "LaCrosse-TX141Bv2": "lacrosse-tx141-bv2", "LaCrosse-TX141Bv3": "lacrosse-tx141-bv3", "TFA-Drop": "tfa-drop", "EMOS-E6016R": "emos-e6016r",
+  "LaCrosse-TX": ["lacrosse-tx3", "lacrosse-tx3-humidity"], "AlectoV1-Wind": ["alecto-v1-wind", "alecto-v1-gust"], "Oregon-WGR800": "oregon-wgr800", "Ambientweather-F007TH": "ambient-f007th", "Visonic-Powercode": "visonic-powercode",
+  "X10-Security": "x10-security", "X10-RF": "x10", "Holtek-HT12E": "ht12e", "KlikAanKlikUit-Switch": "klikaanklikuit", "Proove-Security": "klikaanklikuit", "Nexa-Security": "klikaanklikuit"
+ },
+ "neighbours": { "heidemann_hx_door_bell/01/g042_433.92M_250k.cu8": ["nexus-th"], "Globaltronics/GT-TMBBQ-05/01/g010_433.92M_250k.cu8": ["lacrosse-tx3"], "prologue/02/prologue_-760_40_ch1.cu8": ["prologue"],
+  "alecto_ws_1200/02/g001_433.92M_250k.cu8": ["lacrosse-tx3-humidity"], "Globaltronics/GT-WT-02/03/g308_433.92M_250k.cu8": ["wh0530"],
+  "forever_young_rth11/01/g005_433.92M_250k.cu8": ["rubicson"] },
+ "same_frame": { "Nexus-T": "nexus-th", "Intertechno-Remote": "klikaanklikuit",
+  "CAME-Remote": "ht12e", "Ansonic": "ht12e", "Chuango-Security": "ev1527", "Generic-Remote-TE275": "ev1527", "Hosmart-HS002": "ev1527", "SWETUP-remote-4btn": "ev1527", "Swann-Doorbell": "ev1527", "Holtek-HT640": "ht600",
+  "Akhan-100F14": "ev1527", "Generic-Remote-TE180": "ev1527", "Heidemann-HX-door-bell": "ht12e",
+  "Kerui-Security": "ev1527", "Generic-Remote": "ev1527", "Smoke-GS558": "ev1527", "Brennenstuhl-RCS2044": "ev1527" }
+}

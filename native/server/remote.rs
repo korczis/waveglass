@@ -40,13 +40,14 @@ use ureq::Agent;
 use waveglass_rhai::contract::check;
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::peer_connection::{
-    PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCConfigurationBuilder, RTCIceGatheringState, RTCIceServer,
+    PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCConfigurationBuilder, RTCIceConnectionState, RTCIceGatheringState, RTCIceServer,
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
 use crate::drivers::{may_switch, powering};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
+use crate::log::Went;
 
 /// Characters of a key: a proof can be tried offline by whoever holds one.
 const KEY_MIN: usize = 16;
@@ -306,7 +307,7 @@ impl Host {
             keys.iter().filter_map(|k| Some(((*k).to_owned(), of.get(k)?.clone()))).collect()
         }
         let said = self.bridge.status()?;
-        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits", "job"]);
+        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits", "job", "now"]);
         if let Some(limits) = out.get_mut("limits").and_then(Value::as_object_mut) {
             limits.remove("iq_rate");
         }
@@ -355,6 +356,7 @@ impl Host {
 
 /// The page's end of the connection, as it changes.
 struct Line {
+    went: Arc<Went>,
     host: Arc<Host>,
     who: Arc<Who>,
     state: watch::Sender<RTCPeerConnectionState>,
@@ -366,11 +368,15 @@ impl PeerConnectionEventHandler for Line {
     async fn on_ice_gathering_state_change(&self, state: RTCIceGatheringState) {
         self.gathered.send_replace(state == RTCIceGatheringState::Complete);
     }
+    async fn on_ice_connection_state_change(&self, state: RTCIceConnectionState) {
+        self.went.note("ice", state);
+    }
     async fn on_connection_state_change(&self, state: RTCPeerConnectionState) {
+        self.went.note("call", state);
         self.state.send_replace(state);
     }
     async fn on_data_channel(&self, channel: Arc<dyn DataChannel>) {
-        let (host, who, streams, state) = (self.host.clone(), self.who.clone(), self.streams.clone(), self.state.clone());
+        let (host, who, streams, state, went) = (self.host.clone(), self.who.clone(), self.streams.clone(), self.state.clone(), self.went.clone());
         tokio::spawn(async move {
             let kind = match channel.label().await.as_deref() {
                 Ok("api") => None,
@@ -388,6 +394,7 @@ impl PeerConnectionEventHandler for Line {
                         let (host, channel, left, on) = (host.clone(), channel.clone(), left.clone(), Handle::current());
                         thread::spawn(move || pump(&host, kind, &*channel, &left, &on));
                     }
+                    (DataChannelEvent::OnOpen, None) => went.opened(),
                     (DataChannelEvent::OnMessage(asked), None) => {
                         let (host, channel, who) = (host.clone(), channel.clone(), who.clone());
                         tokio::spawn(async move {
@@ -587,7 +594,8 @@ impl Reception {
         let relay = spawn_blocking(move || me.relay.as_ref().map(Relay::servers).unwrap_or_default()).await.unwrap_or_default();
         let ((state, mut now), (gathered, all)) = (watch::channel(RTCPeerConnectionState::New), watch::channel(false));
         let relayed = relay.iter().any(|s| s.urls.iter().any(|u| u.starts_with("turn")));
-        let line = Arc::new(Line { host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default() });
+        let went = Arc::new(Went::default());
+        let line = Arc::new(Line { went: went.clone(), host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default() });
         let pc = match self.open(line, relay).await {
             Ok(pc) => pc,
             Err(why) => {
@@ -597,14 +605,20 @@ impl Reception {
             }
         };
         let said = self.answer(&*pc, &if relayed { without_names(sdp) } else { sdp.into() }, &who, relayed, all).await;
-        let answered = said.is_ok(); // else the fault is the caller's
+        let answer = said.as_ref().ok().map(|a| a["sdp"].as_str().unwrap_or("").to_owned()); // else the fault is the caller's
         let told = tell(said.unwrap_or_else(|_| json!({ "error": "that offer cannot be answered", "code": 400 }))).await;
         use RTCPeerConnectionState::{Closed, Connected, Failed};
-        if answered && told && timeout(self.times.connect, now.wait_for(|s| matches!(s, Connected | Failed | Closed))).await.is_ok() {
+        if !told {
+            went.note("rendezvous", "took no answer");
+        }
+        if answer.is_some() && told && timeout(self.times.connect, now.wait_for(|s| matches!(s, Connected | Failed | Closed))).await.is_ok() {
             tokio::select! {
                 _ = now.wait_for(|s| matches!(s, Failed | Closed)) => {}
                 () = self.revoked(&who) => {}
             }
+        }
+        if let Some(why) = answer.and_then(|answer| went.unopened(sdp, &answer)) {
+            crate::say!("remote: {why}");
         }
         let _ = timeout(self.times.close, pc.close()).await;
     }

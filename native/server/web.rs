@@ -18,6 +18,7 @@ use crate::drivers::{may_switch, Drivers};
 use crate::front::{body, document, no, own_page, page, query, said, same, say, No, TUNE_MAX};
 use crate::gateway::{self, Bridge, Gateway, Kind, Refused, Stream};
 use crate::http::{Answer, Asked, Server};
+use crate::protocols::{self, Protocols};
 use crate::remote::kept_off;
 use crate::worker::{self, Host};
 
@@ -27,6 +28,7 @@ pub struct Own {
     record: Record,
     host: Host,
     token: String,
+    protocols: Protocols,
     antenna_power: bool,
 }
 impl Own {
@@ -36,8 +38,8 @@ impl Own {
         let known = drivers.of(hardware).ok_or_else(|| format!("no driver record reads driver={hardware}: `waveglass driver list` names those there are"))?;
         let record = drivers.record(&known)?.to_string();
         let id = if id.is_empty() { crate::supervisor::secret().map_err(|e| e.to_string())?[..12].to_owned() } else { id.to_owned() };
-        let (radio, record) = worker::radio(&id, device, &|name| if name == worker::RECORD_ENV { record.clone() } else { env(name) })?;
-        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN"), antenna_power: false };
+        let (radio, record) = worker::radio(&id, device, &|name| if name == worker::RECORD_ENV { record.clone() } else { env(name) }, &root)?;
+        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN"), protocols: Protocols::new(root, env(protocols::DIR_ENV).into()), antenna_power: false };
         beacon(&own.about(), 8073)?; // an id or a name no web server would take is refused here, not there
         Ok(own)
     }
@@ -57,6 +59,7 @@ impl Own {
         }
         match (asked.method.as_str(), asked.path.split('?').next().unwrap_or_default()) {
             (_, "/api/status") => Ok(say(200, &self.status())),
+            (_, "/api/protocols") => self.protocols.shown().map(|all| say(200, &all)).map_err(|why| (500, why)),
             // between a server of many radios and its radio; the status says it here
             (_, "/api/switches") => Err((404, "not found".into())),
             ("POST", "/api/tune") => match worker::wish(asked, worker::BODY) {
@@ -160,7 +163,7 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
         "/api/status" => asked_of(bridge.and_then(|b| b.status())),
         "/api/params" => asked_of(bridge.and_then(|b| b.tuning())),
         "/api/plan" if asked.method == "POST" => asked_of(serde_json::from_slice(sent).map_err(|e| Refused::new(400, e.to_string())).and_then(|u| bridge?.plan(&u))),
-        "/api/profiles" | "/api/plan" => asked_of(bridge.and_then(|b| b.read(path))),
+        "/api/profiles" | "/api/plan" | "/api/protocols" => asked_of(bridge.and_then(|b| b.read(path))),
         // only a number goes on: this server asks for nothing in somebody else's words
         "/api/readings" => asked_of(bridge.and_then(|b| b.read(&query(&asked.path, "limit").parse::<u32>().map_or(path.to_owned(), |n| format!("{path}?limit={n}"))))),
         "/api/spectrum" => asked_of(bridge.and_then(|b| b.snapshot())),
@@ -212,7 +215,8 @@ impl Web {
             ("/api/bridges", _) => return Ok(self.bridges(&id)),
             _ => {}
         }
-        if let Some(told) = document(&self.root, &whole) {
+        // the radio's program may read protocols of one's own beside the shipped ones: it says which, here or elsewhere
+        if let Some(told) = document(&self.root, &whole).filter(|_| path != "/api/protocols") {
             return told;
         }
         match &self.radios {

@@ -3,7 +3,7 @@
 // first sample is heard. Only a change of the name is announced.
 (function () {
   const { node, set, facts } = window.WaveglassPanelKit;
-  window.WaveglassCards.station = { make({ root, say, genre, tones }) {
+  window.WaveglassCards.station = { make({ root, say, genre, tones, lineWhy }) {
     const row = node(`<div id="rds-row" class="hidden min-h-32 lg:min-h-0">
       <div class="flex items-center gap-2 h-8">
         <span id="rds-ps" aria-live="polite" class="truncate text-2xl font-bold tracking-tight text-heading"></span>
@@ -23,12 +23,12 @@
     empty.lastChild.textContent = say('Pick a station from the list.');
     const quality = facts({ snr: say('Audio SNR'), cut: say('Treble to'), pilot: say('Pilot'), rds: say('RDS blocks') }, { id: 'quality' });
     root.append(row, empty, quality.root);
-    return { paint({ name, station, channel, quality: q, playing }) {
+    return { paint({ name, station, channel, quality: q, playing, line }) {
       const rds = (channel && channel.rds) || {};
       const pty = rds.pty || (station && station.pty) || 0;
       const pi = rds.pi || (station && station.pi);
       // what plays has its card from the retune on, before the receiver's first reading of it
-      const known = !!(q || name || playing || pi);
+      const known = !!(q || name || playing || pi || line);
       row.classList.toggle('hidden', !known);
       empty.classList.toggle('hidden', known);
       quality.root.classList.toggle('invisible', !q); // its place stays: the card keeps its height
@@ -39,7 +39,9 @@
       set(at('rds-pty'), genre(pty));
       at('rds-pty').classList.toggle('hidden', !pty);
       set(at('rds-pi'), pi ? `PI ${pi}` : '');
-      set(at('rds-rt'), rds.rt || (station && station.rt) || '');
+      set(at('rds-rt'), rds.rt || (station && station.rt) || (line ? lineWhy(line) : ''));
+      at('rds-rt').title = rds.rt || !line ? say('RadioText') : lineWhy(line);
+      at('rds-rt').classList.toggle('lg:line-clamp-1', !line); // the evidence is read whole
       badge.classList.toggle('hidden', !q);
       if (!q) return;
       set(badge, q.stereo);

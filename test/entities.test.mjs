@@ -64,6 +64,17 @@ check('one page per entity of each source', () => {
   }
 });
 
+check('a protocol says on its page whether it was ever tried on a real device', () => {
+  const { protocols } = json('protocols/captures.json');
+  for (const { data: p } of r.kinds.find((k) => k.kind === 'protocol').entities) {
+    const page = readFileSync(join(DIST, 'protocols', p.id, 'index.html'), 'utf8').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const m = protocols[p.id];
+    assert.match(page, /Heard live by a radio of ours never yet/, p.id);
+    if (m && m.wrong) assert.ok(page.includes(`Read, but not as published ${m.wrong}`), p.id);
+    if (m) assert.ok(page.includes(`Read right ${m.right} of ${m.recordings}`), p.id); else assert.match(page, /Recordings of a real one none was at hand/, p.id);
+  }
+});
+
 check('a tab title names the page, its kind and the product, each once', () => {
   assert.equal(pageTitle('Stations', 'waveglass', 'waveglass'), 'Stations · waveglass');
   assert.equal(pageTitle('Sim FM 3, 99.1 MHz', 'Stations', 'waveglass'), 'Sim FM 3, 99.1 MHz · Stations · waveglass');

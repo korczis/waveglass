@@ -41,6 +41,48 @@ test('a lost one that is not closed, or that brings more or less than one that s
   assert.equal(told([]), 'none was made');
 });
 
+test('what a connection went through is written down, with the ways it tried when it never opened', async () => {
+  const stats = new Map([{ id: 'l', candidateType: 'host' }, { id: 'r', candidateType: 'prflx' }, { type: 'transport', dtlsState: 'connecting' },
+    { type: 'candidate-pair', localCandidateId: 'l', remoteCandidateId: 'r', state: 'in-progress', requestsSent: 9, responsesReceived: 0, requestsReceived: 7 }].map((s, i) => [i, s]));
+  class Peer extends EventTarget {
+    getStats() { return this.dumb ? Promise.reject(new Error('gone')) : Promise.resolve(this.bare ? new Map() : stats); }
+    createDataChannel() { return new EventTarget(); }
+    close() { this.ended = true; }
+  }
+  globalThis.window = { RTCPeerConnection: Peer };
+  try {
+    connections.record();
+    const { __pcs: all, __pcLog: said } = window;
+    const make = () => { new window.RTCPeerConnection({ iceServers: ['stun:x'] }); return all.at(-1); };
+    const turn = (pc, what, state) => { pc[what === 'connectionstatechange' ? 'connectionState' : 'iceConnectionState'] = state; pc.dispatchEvent(new Event(what)); };
+    const lost = make();
+    lost.createDataChannel('api');
+    lost.createDataChannel('frames');
+    turn(lost, 'iceconnectionstatechange', 'checking');
+    turn(lost, 'connectionstatechange', 'connecting');
+    lost.close();
+    assert.ok(lost.ended);
+    Object.assign(make(), { dumb: true }).close();
+    Object.assign(make(), { bare: true }).close();
+    const good = make();
+    const api = good.createDataChannel('api');
+    turn(good, 'connectionstatechange', 'connected');
+    api.dispatchEvent(new Event('open'));
+    api.dispatchEvent(new Event('close'));
+    good.close();
+    await new Promise((r) => { setTimeout(r, 5); });
+    const of = (n) => said.filter((e) => e.n === n).map((e) => e.what);
+    assert.deepEqual(of(1), ['made', 'ice checking', 'connecting', 'closed', 'never opened: dtls connecting; host-prflx in-progress asked 9 answered 0 was asked 7']);
+    assert.deepEqual(of(2), ['made', 'closed', 'never opened, and says nothing']);
+    assert.deepEqual(of(3), ['made', 'closed', 'never opened: dtls undefined; no way was tried']);
+    assert.deepEqual(of(4), ['made', 'connected', 'api channel open', 'api channel closed', 'closed']);
+    // what explains is told and judges nothing: it stands inside the five seconds here, and the first was still lost
+    const lostOne = log(...UP, '1 disconnected 3000', '1 closed 8001', ...NEXT);
+    assert.equal(verdict([...lostOne.slice(0, 4), { n: 1, what: 'ice disconnected', at: 3001, more: true }, ...lostOne.slice(4)]), 'replaced');
+    assert.throws(() => opened(said.filter((e) => e.n === 1)), /the first never opened; .*was asked 7/);
+  } finally { delete globalThis.window; }
+});
+
 // An example, written by hand: the first call is given up after the page's 12 s, and a second one connects. Run
 // 52029082473 may have been this or a connection that was lost: its log says only `2 !== 1`, and the cause is open.
 const NEVER = ['1 made 100', '1 connecting 3200', '1 closed 15300', '2 made 16300', '2 connecting 16500', '2 connected 16700'];

@@ -518,3 +518,36 @@ fn a_profile_installed_while_it_runs_is_received() {
     assert!(audio.next(ms(200)).is_none(), "the audio stays silent while the picture goes on");
     radio.install(with(vec![])).unwrap();
 }
+
+/// A supply of eight lines 141 kHz apart, a lone carrier and a voice: only the lines are a row, and not at once.
+#[test]
+fn channels_of_a_band_are_told_by_its_own_raster() {
+    // CB, 10 kHz apart by the plan and received as NFM, whose own step is 12.5 kHz: every ninth channel, always on
+    let stations: Vec<Value> = (0..8).map(|k| json!({ "name": format!("channel {k}"), "kind": "carrier", "mhz": 26.565 + f64::from(k) * 0.09, "dbfs": -50.0 })).collect();
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Air::new(&json!({ "stations": stations }), &json!({}))?))));
+    tune(&radio, json!({ "freq": 26_985_000, "rate": 2_000_000, "mode": "nfm" }));
+    let frames = radio.read(Kind::Frames);
+    let f = until(&frames, "judged", |f| f["freq"] == 26_985_000 && !f["interference"].is_null());
+    assert_eq!(f["interference"], json!([]));
+    assert!(f["peaks"].as_array().unwrap().len() >= 8, "{}", f["peaks"]);
+}
+#[test]
+fn a_row_of_bare_lines_is_told_from_stations() {
+    let mut stations: Vec<Value> = (0..8).map(|k| json!({ "name": format!("line {k}"), "kind": "carrier", "mhz": 144.607 + f64::from(k) * 0.141, "dbfs": -50.0 })).collect();
+    stations.push(json!({ "name": "a carrier", "kind": "carrier", "mhz": 145.7, "dbfs": -45.0 }));
+    stations.push(json!({ "name": "a voice", "kind": "nfm", "mhz": 145.8, "dbfs": -40.0, "tone_hz": 700 }));
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Air::new(&json!({ "stations": stations }), &json!({}))?))));
+    tune(&radio, json!({ "freq": 145_100_000, "rate": 2_000_000, "mode": "nfm" }));
+    let frames = radio.read(Kind::Frames);
+    let first = until(&frames, "the first peaks", |f| f["freq"] == 145_100_000 && f["peaks"].as_array().is_some_and(|p| !p.is_empty()));
+    assert!(first["interference"].is_null() && first["peaks"][0]["interference"].is_null(), "it has not looked long enough: {}", first["peaks"]);
+    let f = until(&frames, "the row", |f| f["interference"][0]["at"].as_array().is_some_and(|at| at.len() == 8));
+    let row = &f["interference"][0];
+    assert!((row["spacing"].as_i64().unwrap() - 141_000).abs() < 600 && row["coarse"] == false && row["why"].as_str().unwrap().ends_with("looks like interference"), "{row}");
+    let said = |mhz: f64| f["peaks"].as_array().unwrap().iter().find(|p| (p["hz"].as_f64().unwrap() - mhz * 1e6).abs() < 5e3).unwrap_or_else(|| panic!("no peak at {mhz}"))["interference"].clone();
+    assert_eq!((said(145.03), said(145.7), said(145.8)), (json!(true), json!(false), json!(false)));
+    // twice the span and more: a channel is no wider than a bin, and it says that it cannot tell
+    tune(&radio, json!({ "rate": 8_000_000 }));
+    let f = until(&frames, "a new band, not judged", |f| f["rate"] == 8_000_000);
+    assert!(f["interference"].is_null());
+}

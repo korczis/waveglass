@@ -18,6 +18,7 @@
   const DSP_BLOCK = 40000; // 0.1 s
   const AVERAGES = 8; // transforms averaged into a frame
   const MERGED = 4; // transform bins under one bin of the display
+  const LOBE_DB = 3.3; // how fast the window's lobe falls: so many dB at one transform bin, and by the square (Blackman-Harris)
   const NOISE_DBFS = -67.3; // the converter's mean noise in one transform bin at 4096 points
   const HEARD_DBFS = -70; // the noise its receiver is given, over the whole span, as native/sim.rs makes it
   const AIR_DBFS = -87; // the noise off the antenna in it at the stock gain; it rises with the gain
@@ -54,9 +55,11 @@
       const width = Math.max(flat, step);
       const c = (f - lo) / step - 0.5;
       const half = Math.max(0.5, width / step / 2);
+      // a carrier nobody modulates or keys is as narrow as the receiver's window makes it, wherever between two bins it stands
+      const fall = st.kind === 'fm' || st.tone_hz || st.burst || st.symbol_rate ? 6 : LOBE_DB * (p.fft / bins) ** 2;
       for (let i = Math.max(0, Math.floor(c - half - 3)); i <= Math.min(bins - 1, Math.ceil(c + half + 3)); i++) {
         const d = Math.abs(i - c);
-        const shape = d <= half ? 0 : -6 * (d - half) * (d - half);
+        const shape = d <= half ? 0 : -fall * (d - half) * (d - half);
         lin[i] += Math.pow(10, (level - (st.kind === 'fm' ? 10 * Math.log10(Math.max(1, width / step)) - 6 : st.symbol_rate ? 10 * Math.log10(width / step) : 0) + shape) / 10);
       }
     }

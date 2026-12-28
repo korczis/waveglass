@@ -33,10 +33,18 @@ const SECRET = 's'.repeat(40);
 const KEY = 'correct horse battery';
 
 let failures = 0;
+let seen = async () => ''; // what the page showed when a step failed, once there is a page
+/** Runs a step; a failure names the lines of this file that waited, for ten waits of one step fail with the same words. */
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+  catch (e) {
+    failures += 1;
+    console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')} | lines ${[...String(e.stack).matchAll(/remote\.cjs:(\d+)/g)].map((m) => m[1]).join(' < ')} | ${await seen().catch((why) => why.message)}`);
+    for (const line of (await heard().catch(() => [])).concat(radioSaid.slice(-12))) console.log(`     ${line}`);
+  }
 }
+let heard = async () => []; // what the page's connections went through, once there is a page
+const radioSaid = []; // what the radios' sides said of their callers
 const children = new Set();
 /** A program and what `ready` finds in what it prints. */
 function run(program, args, env, ready) {
@@ -45,7 +53,11 @@ function run(program, args, env, ready) {
   children.add(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => { children.delete(child); reject(new Error(`${path.basename(program)} ${args.join(' ')} ended (${code})`)); });
-    child.stdout.on('data', (d) => { const m = ready.exec(String(d)); if (m) resolve({ child, url: m[0] }); });
+    child.stdout.on('data', (d) => {
+      radioSaid.push(...String(d).split('\n').filter((l) => /^remote: /.test(l)).map((l) => `${env.WAVEGLASS_REMOTE_ID} at ${new Date().toISOString().slice(11, 23)}: ${l}`));
+      const m = ready.exec(String(d));
+      if (m) resolve({ child, url: m[0] });
+    });
   });
 }
 const stop = ({ child }) => new Promise((resolve) => { child.on('exit', resolve); child.kill(); });
@@ -108,6 +120,10 @@ const pages = () => new Promise((resolve) => {
   });
   const page = await context.newPage();
   const said = async () => (await page.evaluate(() => window.__said.slice(-12))).join(' / ');
+  seen = async () => JSON.stringify(await page.evaluate(() => {
+    const s = window.__sdr;
+    return { said: window.__said?.slice(-6), src: s?.src?.remote, may: s?.src?.mayTune, listen: s?.params?.listen, freq: s?.params?.freq, frames: s?.frames, signals: s?.signals?.length, player: !!s?.player, rms: s?.audioRms, kept: Object.keys(localStorage) }; // names only: a key is never printed
+  }));
   await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
@@ -125,6 +141,7 @@ const pages = () => new Promise((resolve) => {
   let cellar;
   /** What became of the page's connections, from the `from`th on. */
   const became = (from = 1) => page.evaluate((n) => window.__pcLog.filter((e) => e.n >= n), from);
+  heard = async () => [`the page: ${connections.told(await became())}`];
   /** Runs `fn`; if it fails, its message says what became of every connection of the page. */
   const watched = (fn) => async () => {
     try { await fn(); } catch (e) {
@@ -261,7 +278,7 @@ const pages = () => new Promise((resolve) => {
     const data = { freq: 202e6, rate: 8e6, listen: 204.6e6, mode: 'waveglass.profile.analysis.spectrum' };
     await goes(data);
     await page.click('#btn-play');
-    assert.match(await page.textContent('#radio-state'), /needs its key/);
+    await page.locator('#tune-error', { hasText: 'needs its key' }).waitFor(); // in sight, where there is no volume to stand beside
     assert.deepEqual(await page.evaluate(() => [!!window.__sdr.player, document.getElementById('btn-play').disabled]), [false, false]);
     assert.equal(await page.isVisible('#in-remote-key'), false);
     assert.deepEqual(await stands(), data, 'a guest changes nothing');
