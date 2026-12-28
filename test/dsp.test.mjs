@@ -363,6 +363,36 @@ test('a source hands its Worker the module and the plan, again when it changes, 
   await s.done;
   assert.deepEqual([workers, s.w.ended, s.cleared.mock.calls[0].arguments], [[s.w, null], 1, [77]]);
 });
+test('another hang reaches the receiver in its Worker, and is held by a squelch that heard the voice', async () => {
+  const BLOCK_S = 0.1;
+  const shutsAfter = async (heard) => {
+    const plan = (hang) => ({ ...NFM, how: how('nfm', { hang }), feed: true, offset: 20000 });
+    let now = plan(250);
+    const s = source(() => now);
+    await Dsp.module();
+    const w = worker();
+    await w.tell(s.w.got[0]);
+    const tx = Dsp.transmitter(x, 'nfm', RATE, 20000, -6, 1000, 2500);
+    const eight = () => Int8Array.from(tx.make(RATE * BLOCK_S), (v) => Math.round(v * 127));
+    const say = async (blocks) => { for (let i = 0; i < blocks; i++) await w.tell({ iq: eight() }); };
+    await say(10);
+    assert.equal(w.said.at(-1).quality.open, true);
+    now = plan(3000);
+    s.poll();
+    await w.tell(s.w.got[1]);
+    await say(heard);
+    const from = w.said.length;
+    let seed = 1;
+    const hiss = () => { seed = (seed * 16807) % 2147483647; return (seed % 21) - 10; };
+    for (let i = 0; i < 40; i++) await w.tell({ iq: Int8Array.from({ length: 2 * RATE * BLOCK_S }, hiss) });
+    s.stop.abort();
+    await s.done;
+    return w.said.slice(from).findIndex((m) => m.quality.open === false) * BLOCK_S;
+  };
+  const held = await shutsAfter(3);
+  assert.ok(held >= 2.9 && held <= 3.2, `shut after ${held} s`);
+  assert.ok(await shutsAfter(0) <= 0.2, 'one made anew as the voice ends has nothing to hold');
+});
 test('a source ends with its Worker\'s failure, whichever way it is said, and at once when it was stopped before', async () => {
   const quiet = source(() => ({}), () => {});
   quiet.w.onmessage({ data: { note: 'nobody asked' } });
