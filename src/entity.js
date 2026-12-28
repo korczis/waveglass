@@ -215,22 +215,20 @@
       const record = JSON.parse(p.record);
       const values = Object.fromEntries(record.fields.filter((x) => x.name).map((x) => [x.name, typeof s[x.name] === 'boolean' ? s[x.name] : Number(s[x.name])]));
       const sent = ask.call({ op: 'encode', record, values }).ok;
-      const row = 2 * (record.frame.bits + 1);
-      const runs = sent.runs.map((x) => x * (1 + Number(s.clock) / 100));
-      for (let i = 0; i < Number(s.lost); i++) runs[i * row + 3 + 2 * (i % record.frame.bits)] *= 9; // one gap of the row, each time another
+      const { rows, row, at } = sent; // where its rows and bits stand, whatever its coding
+      const slow = 1 + Number(s.clock) / 100;
+      const runs = sent.runs.map((x) => x * slow);
+      let from = 0; // the run the first bit stands in
+      for (let us = 0; us + sent.runs[from] <= at[0]; from += 1) us += sent.runs[from];
+      for (let i = 0; i < Number(s.lost); i++) runs[rows[i] + (from | 1) + 2 * (i % Math.floor((row - from) / 2))] *= 9; // one gap of the row, each time another
       const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
       const c = pal();
       const first = [];
-      const tAt = []; // time (ms) at the start of each run of the first row, then the row's end
       let t = 0;
-      runs.slice(0, row).forEach((x, i) => { tAt.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
-      tAt.push(t);
-      // a gap-first word opens on a single sync pulse, a pulse-first word on a pulse and its gap, so
-      // the first bit starts one or two runs in; each bit is two runs, and a field spans its own bits
-      const lead = record.line.first === 'gap' ? 1 : 2;
+      runs.slice(0, row).forEach((x, i) => { first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
       let bit = 0;
       const areas = record.fields.map((x, i) => {
-        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: tAt[lead + 2 * bit], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: tAt[lead + 2 * (bit + x.bits)] }];
+        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: (at[bit] * slow) / 1000, itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: (at[bit + x.bits] * slow) / 1000 }];
         bit += x.bits;
         return area;
       });
@@ -248,8 +246,8 @@
         const { label, unit } = p.names[name];
         return `${label}: ${typeof v === 'boolean' ? (v ? say('yes') : say('no')) : v}${unit ? ` ${unit}` : ''}`;
       };
-      return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', record.checks[0].times),
-        reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: too few rows agree, so no reading is shown') };
+      return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', (record.checks.find((x) => x.kind === 'agree') || { times: 1 }).times),
+        reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: the frame is not proven, so no reading is shown') };
     },
     // an FM signal at the receiver's channel rate: its IQ, the discriminator's reading, its spectrum
     fm(p, s, chart) {

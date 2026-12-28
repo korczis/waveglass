@@ -1,6 +1,6 @@
 import Waveglass.Decoder
 
-/-! The framing shift of `native/rhai/protocol.rs::rows`, proven over the Decoder model.
+/-! The framing shift of `native/rhai/protocol/coding/pairs.rs::rows`, proven over the Decoder model.
 
 `decode_encode` (`Waveglass.Decoder`) reads a row back from a list of stated `Pair`s — a pair of
 durations matched to the `zero`/`one`/`mark` windows in order. A real receiver never hands the
@@ -168,5 +168,66 @@ theorem rows_recover (L : Line) (wf : WF L) (hm : accepts L.mark L.mark.nom)
     -- the empty row's length 0 beq (bs'.length + 1) reduces to `false`, so the filter drops it
     show List.replicate n (b :: bs') ++ [] = List.replicate n (b :: bs')
     rw [List.append_nil]
+
+/-! ## A row that holds another device's pulse -/
+
+/-- What `rows()` makes of a pair: a bit, the end of a row, or a pulse of another keying, where the row goes on. -/
+inductive Sym where
+  | bit (b : Bool)
+  | ends
+  | foreign
+
+/-- `rows()` with its flag: a row that held a foreign pulse is dropped when it ends, and the next one starts clean. -/
+def split : List Sym → List Bool → Bool → List (List Bool)
+  | [], cur, bad => if bad then [] else [cur]
+  | .bit b :: ps, cur, bad => split ps (cur ++ [b]) bad
+  | .foreign :: ps, cur, _ => split ps cur true
+  | .ends :: ps, cur, bad => (if bad then [] else [cur]) ++ split ps [] false
+
+theorem split_bad (r : List Sym) (h : ∀ p ∈ r, p ≠ .ends) (rest : List Sym) (cur : List Bool) :
+    split (r ++ .ends :: rest) cur true = split rest [] false := by
+  induction r generalizing cur with
+  | nil => simp [split]
+  | cons p r ih =>
+    have t := ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
+    cases p with
+    | bit b => exact t _
+    | foreign => exact t _
+    | ends => exact absurd rfl (h .ends List.mem_cons_self)
+
+/-- **A row with a foreign pulse anywhere in it gives nothing**, whatever its bits are, and what comes after it
+    is read as if it had not been there. -/
+theorem a_foreign_row_gives_nothing (r : List Sym) (h : ∀ p ∈ r, p ≠ .ends) (hf : Sym.foreign ∈ r)
+    (rest : List Sym) (cur : List Bool) (bad : Bool) :
+    split (r ++ .ends :: rest) cur bad = split rest [] false := by
+  induction r generalizing cur bad with
+  | nil => cases hf
+  | cons p r ih =>
+    have h' : ∀ q ∈ r, q ≠ .ends := fun q hq => h q (List.mem_cons_of_mem _ hq)
+    cases p with
+    | foreign => exact split_bad r h' rest cur
+    | ends => exact absurd rfl (h .ends List.mem_cons_self)
+    | bit b =>
+      have hf' : Sym.foreign ∈ r := by
+        cases hf with
+        | tail _ m => exact m
+      exact ih h' hf' _ _
+
+/-- A pair as `splitAux` sees it: a bit or an end. -/
+def plain (L : Line) (p : Pair) : Sym :=
+  match classify L p with
+  | some b => .bit b
+  | none => .ends
+
+/-- Without a foreign pulse nothing changed: `rows_recover` holds for this reader as it did. -/
+theorem split_is_splitAux (L : Line) (ps : List Pair) (cur : List Bool) :
+    split (ps.map (plain L)) cur false = splitAux L ps cur := by
+  induction ps generalizing cur with
+  | nil => rfl
+  | cons p ps ih =>
+    simp only [List.map_cons, plain, splitAux]
+    cases classify L p with
+    | some b => exact ih _
+    | none => simp only [split, Bool.false_eq_true, ite_false, List.singleton_append]; rw [← ih]
 
 end Waveglass.Framing
