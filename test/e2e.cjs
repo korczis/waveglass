@@ -3918,6 +3918,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // another centre and another rate: the receiver follows
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 433.8 }));
       await page.waitForFunction((n) => window.__sdr.last.freq === 433.8e6 && window.__sdr.last.devices.devices[0].readings > n, d.readings, { timeout: 30000 });
+      // a gain alone: the stream goes on without a gap
+      const { lna, n } = await page.evaluate(() => ({ lna: window.__sdr.params.lna, n: window.__sdr.last.devices.devices[0].readings }));
+      for (const db of [lna === 32 ? 24 : 32, lna]) await page.evaluate((v) => window.__sdr.src.tune({ lna: v }), db);
+      await page.waitForFunction((was) => window.__sdr.last.devices.devices[0].readings > was, n, { timeout: 30000 });
+      assert.equal(await page.evaluate(() => window.__sdr.last.devices.gaps), 0, 'another gain is no loss');
     });
 
     await step('a block lost on its way is said, and the devices are heard on', async () => {
@@ -3958,7 +3963,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
     await step('the paths a radio takes rarely: no choice, another board, a refusal, a stall, unplugged, forgotten', async () => {
       const fake = (k) => page.evaluate((x) => window.__fakeHackrf.set(x), k);
-      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
+      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, slow: 0, hang: 0, refuseGain: false, stall: false, burst: false };
       const refused = async (k, re) => {
         await fake(k);
         await press(page, 'hackrf');
@@ -3990,11 +3995,32 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(half, 'request 17 answered stall');
       await page.waitForFunction(() => window.__fakeHackrf.radio.freq === 101e6 && window.__sdr.last.freq === 101e6, null, { timeout: 10000 });
       await fake(reset);
+      // a request that is never answered: the radio has stopped, and its late answer changes nothing
+      const tuning = (u) => page.evaluate((x) => window.__sdr.src.tune(x).then(() => 'accepted', (e) => e.message), u);
+      await fake({ hang: 16 });
+      assert.equal(await tuning({ freq: 102e6 }), 'request 16 did not answer in time');
+      await usbState(/^the radio stopped: request 16 did not answer in time$/, 'why');
+      await page.evaluate(() => window.__fakeHackrf.answer());
+      await page.waitForFunction(() => window.__fakeHackrf.radio.mode === 0);
+      await press(page, 'hackrf', 'disconnect');
+      await usbState(/^disconnected$/, 'said');
+      await fake(reset);
+      // closed in the middle of a tune: nothing more is set, and its amplifier is off
+      await usbOpen();
+      await fake({ slow: 200 });
+      await page.evaluate(() => { window.__late = window.__sdr.src.tune({ freq: 102e6, lna: 32, amp: true }).then(() => 'accepted', (e) => e.message); });
+      await press(page, 'hackrf', 'disconnect');
+      await usbState(/^disconnected$/, 'said');
+      assert.equal(await page.evaluate(() => window.__late), 'the radio was closed');
+      assert.deepEqual(await page.evaluate(() => [window.__fakeHackrf.radio.amp, window.__fakeHackrf.radio.mode]), [0, 0]);
+      await fake(reset);
+      await usbOpen();
       // a stream that stalls: the page says the radio stopped
       await fake({ stall: true });
       await page.waitForFunction(() => /^the radio stopped: the stream answered stall$/.test(document.getElementById('conn-badge').textContent),
         null, { timeout: 10000 });
       await agree(page, 'HackRF', 'stopped'); // no surface goes on saying that it is in use
+      await page.waitForFunction(() => window.__fakeHackrf.radio.amp === 0 && window.__fakeHackrf.radio.mode === 0);
       await fake(reset);
       await usbOpen(); // its row tries once more
       await agree(page, 'HackRF', 'in use');

@@ -2,6 +2,7 @@
 // no real device is opened. What it sends and hands over answers the cases of proofs/Waveglass/Usb.lean;
 // the spectrum is the real wasm's. In a real browser: test/e2e.cjs. Run: node --test test/usb.test.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { afterEach, mock, test } from 'node:test';
 import { guards } from './guards.mjs';
@@ -26,7 +27,7 @@ const RECORD = JSON.parse(readFileSync(new URL('../drivers/hackrf.json', import.
 const ITS = globalThis.WaveglassTypes.limits(RECORD, RECORD.browser[0]); // what the page hands over of it
 const RESET = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
 const turn = () => new Promise((r) => { setImmediate(r); });
-const ear = { offered: [], closed: 0, offer(i8, rate, freq) { ear.offered.push([i8.length, rate, freq]); }, heard: () => 'devices', needs: (rate, freq) => [rate, freq], close() { ear.closed += 1; } };
+const ear = { offered: [], closed: 0, offer(i8, rate, freq) { ear.offered.push([i8.length, rate, freq]); }, skip() {}, heard: () => 'devices', needs: (rate, freq) => [rate, freq], close() { ear.closed += 1; } };
 window.WaveglassDevices = { apart: () => ear };
 afterEach(() => { mock.restoreAll(); fake.set(RESET); fake.log.length = 0; ear.offered.length = 0; ear.closed = 0; });
 
@@ -188,7 +189,7 @@ test('a tuning sends only what changes, and a request that is refused leaves the
   await assert.rejects(r.tune({ fft: 100 }), /fft must be one of/);
   fake.set({ refuseGain: true });
   await assert.rejects(r.tune({ freq: 120e6, lna: 8 }), /refused a gain of 8 dB/);
-  await d.give();
+  for (let i = 0; i < 16; i++) await d.give(); // 120 ms at 4 MS/s are held back
   tick();
   assert.deepEqual([fake.radio.freq, seen.at(-1).freq, seen.at(-1).listen, seen.at(-1).gain.lna], [120e6, 120e6, 0, 16], 'the frame names the band it is of');
   await r.close();
@@ -287,4 +288,8 @@ test('a stream that stalls is said once a tick to who looks, and one that is clo
   fake.set({ fail: 1 });
   for (const what of ['releaseInterface', 'close']) Object.defineProperty(d3, what, { value: async () => { throw new Error('gone'); } });
   await u.close();
+});
+test('whatever ends it ends at rest and in a bounded time, and nothing is made of what came before it settled (test/usb-rest.test.mjs, on a clock of its own)', () => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, ['test/usb-rest.test.mjs'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
+  assert.equal(status, 0, `${stdout}${stderr}`);
 });

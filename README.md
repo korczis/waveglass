@@ -916,15 +916,19 @@ sets the baseband filter libhackrf would choose after the rate, and keeps the ga
 steps. The page draws the spectrum from the 8-bit IQ, and posts each transfer to the Worker, where
 algoglyph's receiver demodulates the station `listen - centre` Hz away; at most 8 blocks wait for
 it, and more are dropped and counted under the spectrum (**Receiver**: its share of real time,
-the USB rate, the drops). The radio opens only when you click (the permission belongs to the site,
-which other pages of korczis.github.io share), Disconnect switches it off and releases it, and
+the USB rate, the drops). After another centre or rate, 120 ms of samples are held back while the
+radio settles. A radio whose stream fails, or that leaves a request unanswered for a second, is told
+as stopped, its amplifier off. The radio opens only when you click (the permission belongs to the site,
+which other pages of korczis.github.io share), Disconnect switches its amplifier and the radio off and releases it, and
 Forget makes the browser ask again. Closing the tab switches it off as far as the browser allows;
 after a crash it keeps receiving until replugged. Linux needs a udev rule for 1d50:6089, Windows
 the WinUSB driver; a program that holds the radio (this server, an SDR app) must let it go first.
 The browser test drives a model of the radio (`test/fake-hackrf.js`: the firmware's answers, a
 station as complex IQ, real-time pacing, a stall for anything else) through every path: the
 requests and their bytes, the spectrum, the station's tone and SNR, the gains, a refused board,
-request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget. No run with
+request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget;
+`test/usb-rest.test.mjs` drives the same model through every failure of a tune, of the stream and of
+closing, on a clock of its own. No run with
 a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
 
 ### A Flipper Zero on this computer (Web Serial)

@@ -26,6 +26,13 @@
   const BINS = 1024;
   // what a tuning sets on the radio, in this order: a new rate narrows the filter by itself
   const SETS = [['rate', 'setRate'], ['freq', 'setFreq'], ['lna', 'setLna'], ['vga', 'setVga'], ['amp', 'setAmp']];
+  // After another frequency or rate the transfers on their way still hold what came before the radio settled: so
+  // long, counted in samples, is held back. A gain or a switch alone holds nothing back: the sound would drop out
+  // at each step of a slider. Its twin is `settle` in native/radio/engine.rs; test/usb-rest.test.mjs holds them together.
+  const SETTLE_MS = 120;
+  // So long the radio has for one control transfer, and the browser for letting go of it. The firmware answers
+  // in milliseconds, so one that takes a second has stopped; and whoever closes it waits a few of these at most.
+  const CONTROL_MS = 1000;
 
   // ---- the protocol, as bytes ------------------------------------------------------------------------
   const le32 = (a, b) => { const v = new DataView(new ArrayBuffer(8)); v.setUint32(0, a, true); v.setUint32(4, b, true); return v.buffer; };
@@ -43,12 +50,20 @@
   const lnaGain = (db) => Math.max(0, Math.min(40, Math.round(db / 8) * 8));
   const vgaGain = (db) => Math.max(0, Math.min(62, Math.round(db / 2) * 2));
 
+  /** What `asked` comes to, or `late` after CONTROL_MS. WebUSB takes no request back: what it answers later is nobody's. */
+  const within = (asked, late) => new Promise((resolve, reject) => {
+    // a page that was held up finds the timer and the answer waiting together: one more turn lets the answer in first
+    const timer = setTimeout(() => setTimeout(() => reject(late)), CONTROL_MS);
+    asked.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+  const letGo = (asked) => within(asked).catch(() => {});
+
   // ---- the device --------------------------------------------------------------------------------------
   // An opened HackRF: its requests, and the bulk stream of samples while it receives.
   async function open(device) {
     await device.open();
     // a device this page does not drive is given back: another program may want it
-    try { return await driven(device); } catch (e) { await device.close().catch(() => {}); throw e; }
+    try { return await driven(device); } catch (e) { await letGo(device.close()); throw e; }
   }
   async function driven(device) {
     if (!device.configuration || device.configuration.configurationValue !== 1) await device.selectConfiguration(1);
@@ -57,14 +72,25 @@
     const ep = alt.endpoints.find((e) => e.direction === 'in' && e.type === 'bulk');
     if (!ep) throw new Error('the device has no bulk IN endpoint: not a HackRF');
     await device.claimInterface(iface.interfaceNumber);
-    const out = async (request, value = 0, index = 0, data) => {
-      const r = await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request, value, index }, data);
-      if (r.status !== 'ok') throw new Error(`request ${request} answered ${r.status}`);
-    };
-    const into = async (request, index, length) => {
-      const r = await device.controlTransferIn({ requestType: 'vendor', recipient: 'device', request, value: 0, index }, length);
+    let lost = false; // a request was never answered: nothing it is asked after that can be relied on
+    let halted = null; // why nothing more is set: it failed, or it is being closed
+    let resting = null;
+    let rate = 0;
+    const answer = async (request, asked) => {
+      const late = new Error(`request ${request} did not answer in time`);
+      const r = await within(asked, late).catch((e) => { lost = lost || e === late; throw e; });
       if (r.status !== 'ok') throw new Error(`request ${request} answered ${r.status}`);
       return r.data;
+    };
+    const out = (request, value = 0, index = 0, data) => answer(request, device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request, value, index }, data));
+    const into = (request, index, length) => answer(request, device.controlTransferIn({ requestType: 'vendor', recipient: 'device', request, value: 0, index }, length));
+    // every setting comes through here, also the second request of a rate
+    const set = (send, ...asked) => { if (halted) throw halted; return send(...asked); };
+    // At rest, as far as it still listens: its amplifier off whatever else it answers. Both are sent at once, in this
+    // order: a page that is being closed may not live to send a second. Once is enough: whoever asks has ended the tunes.
+    const rest = () => {
+      resting = resting || Promise.all([out(REQ.AMP_ENABLE, 0), out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF)].map((t) => t.catch(() => {})));
+      return resting;
     };
     const board = (await into(REQ.BOARD_ID_READ, 0, 1)).getUint8(0);
     if (!BOARDS[board]) throw new Error(`board id ${board} is not a HackRF One; this page drives only that`);
@@ -72,21 +98,29 @@
     // whatever the radio was doing when a page last left it
     await out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF);
     const gain = async (request, db) => {
-      if (!(await into(request, db, 1)).getUint8(0)) throw new Error(`the radio refused a gain of ${db} dB`);
+      if (!(await set(into, request, db, 1)).getUint8(0)) throw new Error(`the radio refused a gain of ${db} dB`);
     };
     let reading = null;
     return {
       board: BOARDS[board], version, serial: device.serialNumber || '',
-      setFreq: (hz) => out(REQ.SET_FREQ, 0, 0, freqBytes(hz)),
+      get lost() { return lost; },
+      get halted() { return halted; },
+      /** The rate it took, whether or not it took the filter that goes with it. */
+      get rate() { return rate; },
+      /** Nothing is set from now on; the first reason stands. */
+      halt(why) { halted = halted || why; },
+      rest,
+      setFreq: async (hz) => set(out, REQ.SET_FREQ, 0, 0, freqBytes(hz)),
       // the radio narrows its filter by itself when the rate changes: set it after
       async setRate(hz) {
-        await out(REQ.SAMPLE_RATE_SET, 0, 0, rateBytes(hz));
+        await set(out, REQ.SAMPLE_RATE_SET, 0, 0, rateBytes(hz));
+        rate = hz;
         const f = filterFor(hz * 0.75);
-        await out(REQ.BASEBAND_FILTER_BANDWIDTH_SET, f & 0xffff, f >>> 16);
+        await set(out, REQ.BASEBAND_FILTER_BANDWIDTH_SET, f & 0xffff, f >>> 16);
       },
       setLna: (db) => gain(REQ.SET_LNA_GAIN, lnaGain(db)),
       setVga: (db) => gain(REQ.SET_VGA_GAIN, vgaGain(db)),
-      setAmp: (on) => out(REQ.AMP_ENABLE, on ? 1 : 0),
+      setAmp: async (on) => set(out, REQ.AMP_ENABLE, on ? 1 : 0),
       // Receive: `take(bytes)` sees each transfer in order, until stop() or a failure (`fail`).
       // Transfers still waiting when it stops end as the interface is released (close()).
       start(take, fail) {
@@ -108,10 +142,10 @@
         return () => { running = false; };
       },
       async close() {
-        await out(REQ.SET_TRANSCEIVER_MODE, MODE_OFF).catch(() => {});
-        await device.releaseInterface(iface.interfaceNumber).catch(() => {});
-        await device.close().catch(() => {});
-        await reading;
+        await rest();
+        await letGo(device.releaseInterface(iface.interfaceNumber));
+        await letGo(device.close());
+        await letGo(reading);
       },
     };
   }
@@ -166,17 +200,24 @@
     const subs = new Set();
     // the spectrum: algoglyph's analyser, the one the server runs (native/spectrum.rs)
     const wasm = await window.WaveglassDsp.load();
-    let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
     const ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), records);
+    let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
     let count = 0;
     let seq = 0;
     let worker = null;
     let inFlight = 0;
-    let failure = null;
+    let epoch = 0; // of the samples: another one after a gap, so that the sound's receiver joins nothing over it
+    let held = 0; // samples still to be held back: none is used while the radio is being retuned, nor until it settled
+    let tuned = Promise.resolve(); // the last tune asked for
     let onBlock = () => {};
     const usb = { bytes: 0, bps: 0, drops: 0, since: performance.now() };
     const take = (i8) => {
       usb.bytes += i8.length;
+      const early = Math.min(held, i8.length / 2);
+      held -= early;
+      ear.skip(early);
+      i8 = i8.subarray(2 * early);
+      if (!i8.length) return;
       ear.offer(i8, params.rate, params.freq);
       if (count < 64) count += look.feed(i8.subarray(0, 4 * params.fft)); // two blocks of each transfer
       if (!worker) return;
@@ -203,9 +244,36 @@
       pick.set(next);
       params = { ...p, ...pick.told };
     };
-    const stop = radio.start(take, (e) => { failure = e; });
+    // a stream that failed: the radio is brought to rest, behind the tune under way
+    const stop = radio.start(take, (e) => { radio.halt(e); tuned = tuned.then(radio.rest); });
+    async function tune(u) {
+      if (radio.halted) throw radio.halted;
+      const [p, next] = wish(u);
+      const moved = SETS.filter(([k]) => p[k] !== params[k]);
+      const retuned = moved.some(([k]) => k === 'rate' || k === 'freq');
+      const settle = (rate) => { if (retuned) { held = Math.round((rate * SETTLE_MS) / 1000); epoch += 1; } };
+      if (retuned) held = Infinity;
+      const taken = {};
+      try {
+        for (const [k, set] of moved) { await radio[set](p[k]); taken[k] = p[k]; }
+      } catch (e) {
+        if (!radio.halted && !radio.lost) {
+          const q = demo.validate(params, { ...taken, rate: radio.rate }, limits); // what the radio took before it refused the rest is where it is now
+          use(q, pick.ask({}, at(q)));
+          settle(q.rate);
+          throw e;
+        }
+        radio.halt(e); // one that no longer answers has stopped: where it is nobody knows
+        stop();
+        await radio.rest();
+      }
+      if (radio.halted) throw radio.halted; // it ended meanwhile, perhaps during the last setting
+      use(p, next);
+      settle(p.rate);
+      return { ...params };
+    }
     const timer = setInterval(() => {
-      if (failure) { for (const s of subs) s.onState(`the radio stopped: ${failure.message}`, true); return; }
+      if (radio.halted) { for (const s of subs) s.onState(`the radio stopped: ${radio.halted.message}`, true); return; }
       const f = frame();
       if (f) for (const s of subs) s.onFrame(f);
     }, 100);
@@ -219,21 +287,14 @@
         return { name: 'waveglass', revision: meta ? meta.content : 'dev', station: 'this computer', kernel: 'browser',
           simulated: false, devices: [{ driver: 'webusb', label: `${radio.board} (USB)`, version: radio.version, serial: radio.serial }],
           services: {}, versions: { libhackrf: '' },
-          radio: { streaming: !failure, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops },
+          radio: { streaming: !radio.halted, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops },
           params, limits: demo.offers(limits, all), tune_needs_token: false };
       },
-      async tune(u) {
-        const [p, next] = wish(u);
-        const taken = {};
-        try {
-          for (const [k, set] of SETS) if (p[k] !== params[k]) { await radio[set](p[k]); taken[k] = p[k]; }
-        } catch (e) {
-          const q = demo.validate(params, taken, limits); // what the radio took before it refused the rest is where it is now
-          use(q, pick.ask({}, at(q)));
-          throw e;
-        }
-        use(p, next);
-        return { ...params };
+      // one after another: each is read against what the one before it left in force
+      tune(u) {
+        const mine = tuned.then(() => tune(u));
+        tuned = mine.catch(() => {});
+        return mine;
       },
       async plan(u) { return u ? pick.preview(wish(u)[1]) : pick.plan(); },
       connect(onFrame, onState) {
@@ -245,16 +306,19 @@
       audioSource() {
         // nothing listened to (a new centre left the station outside): the centre itself
         return window.WaveglassDsp.receive(() => ({ feed: true, rate: params.rate, offset: params.listen ? params.listen - params.freq : 0,
-          listen: params.listen, how: pick.how }),
+          listen: params.listen, how: pick.how, epoch }),
         (q, perf) => { inFlight = Math.max(0, inFlight - 1); onBlock(q, perf); },
         null, (w) => { worker = w; inFlight = 0; });
       },
       // the page's: the receiver's readings and what it costs, as each block comes back
       set onBlock(fn) { onBlock = fn; },
       async close() {
+        radio.halt(new Error('the radio was closed'));
+        radio.rest(); // at once: a page that is going away may not live to hear from the tune under way
         clearInterval(timer);
         pick.leave();
         stop();
+        await tuned; // not for long: it sets nothing more, and what it has sent has its time
         look.free();
         ear.close();
         await radio.close();
@@ -268,7 +332,7 @@
       const from = { ...await tuning(), ...settings };
       const all = await profiles();
       const source = await createUsbRadio(device, from, records, all, limits).catch(async (e) => {
-        if (device.opened) await device.close().catch(() => {}); // half open it would be lost to every other program
+        if (device.opened) await letGo(device.close()); // half open it would be lost to every other program
         throw e;
       });
       source.onBlock = (q, perf) => onBlock(q, perf); // its receiver's readings stand for the channel, as this browser's do (rx=browser)
@@ -281,5 +345,5 @@
   window.WaveglassDrivers.push({ code: 'hackrf', api: 'usb', make });
 
   window.WaveglassUsb = { createUsbRadio, open, freqBytes, rateBytes, filterFor, lnaGain, vgaGain,
-    REQ };
+    REQ, SETTLE_MS, CONTROL_MS };
 })();

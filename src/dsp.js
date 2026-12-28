@@ -213,9 +213,10 @@ function air(self) {
   const freeTx = () => { for (const t of txs) t.free(); txs = []; };
   const freeRx = () => { if (rx) rx.free(); rx = null; };
   const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.how, p.rate, p.offset || 0); rx.width = p.how.values.width; };
-  // a retune, another centre or another receiver builds it anew: no state, no RDS carried over; what
+  // a retune, another centre, another receiver or samples missing before these (`epoch`, said by the
+  // page's own radio) builds it anew: no state, no RDS carried over; what
   // it can change as it runs does not
-  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
+  const keyOf = ({ listen, rate, offset, epoch, how: { block, values: { width, stereo, blend, ...fixed } } }) => JSON.stringify([listen, rate, offset, epoch, block, fixed]);
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {

@@ -1002,6 +1002,8 @@
   "the radio refused a gain of {1} dB": "rádio odmítlo zisk {1} dB",
   "the stream answered {1}": "proud odpověděl {1}",
   "the radio stopped: {1}": "rádio se zastavilo: {1}",
+  "request {1} did not answer in time": "požadavek {1} neodpověděl včas",
+  "the radio was closed": "rádio bylo zavřeno",
   "agdsp ABI {1}, expected {2}": "ABI agdsp {1}, očekáváno {2}",
   "{1} refused": "{1} odmítnuto",
   "the {1} receiver refused ({2})": "přijímač {1} odmítl ({2})",
