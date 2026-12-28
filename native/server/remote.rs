@@ -437,11 +437,15 @@ fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, o
 /// off, and where it is on already (a page sends all it shows) it stays out of what is asked, so nobody turns it on
 /// again behind who turned it off.
 pub fn unpowered(said: &Value, update: &Value) -> Result<Value, Refused> {
+    kept_off(said, update, |label| format!("{label}: only at the radio itself, it can damage what is connected"))
+}
+/// The same, refused in the words of `why`, which is told the switch.
+pub fn kept_off(said: &Value, update: &Value, why: impl Fn(&str) -> String) -> Result<Value, Refused> {
     let mut out = update.clone();
-    for s in powering(said, update).map_err(|why| Refused::new(403, why))? {
+    for s in powering(said, update).map_err(|unknown| Refused::new(403, unknown))? {
         let (id, label) = (s["id"].as_str().unwrap_or_default(), s["label"].as_str().unwrap_or("this switch"));
         if said["params"]["switches"][id] != true {
-            return Err(Refused::new(403, format!("{label}: only at the radio itself, it can damage what is connected")));
+            return Err(Refused::new(403, why(label)));
         }
         for at in ["", "/switches"] {
             if let Some(part) = out.pointer_mut(at).and_then(Value::as_object_mut) {
