@@ -1,4 +1,7 @@
 //! The module of a frequency: the server answers as the page does, and ranks as the proof says.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use serde_json::{json, Value};
 use waveglass::modules::{automatic, hz, rank, told};
 use waveglass_radio::tuning::inside;

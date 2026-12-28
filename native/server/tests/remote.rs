@@ -1,5 +1,8 @@
 //! The radio's side of a connection from anywhere, against a radio made of plain sockets, the real
 //! rendezvous and a WebRTC peer in the page's place. test/remote.cjs holds it to a browser.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::process::{Child, Command, Stdio};

@@ -1,4 +1,7 @@
 //! Radios as processes: switched on and off at any moment, killed, broken, two at one device, and none left over.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::OnceLock;

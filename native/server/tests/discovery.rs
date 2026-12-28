@@ -1,4 +1,7 @@
 //! Discovery over real UDP on the loopback, and what the table refuses.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::sync::Arc;
 use std::thread::sleep;

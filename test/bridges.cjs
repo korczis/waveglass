@@ -15,6 +15,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const os = require('node:os');
 const { chromium } = require('playwright-core');
+const { alone } = require('./no-radio.cjs');
 const { chooseBand, pane, radios, press, agree, unfolds, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -37,7 +38,7 @@ const children = new Set();
 /** A server and the address it prints. */
 function serve(args, env = {}) {
   const child = spawn(WAVEGLASS, args,
-    { env: { ...process.env, WAVEGLASS_ROOT: ROOT, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+    { env: alone({ WAVEGLASS_ROOT: ROOT, ...env }), stdio: ['ignore', 'pipe', 'inherit'] });
   children.add(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => { children.delete(child); reject(new Error(`the server ended (${code})`)); });

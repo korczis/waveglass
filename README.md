@@ -973,7 +973,7 @@ CI runs `node test/flipper-ui.cjs http://127.0.0.1:8076/` on the build and repea
 site. It reaches Chrome's own chooser in both languages with the server response held back.
 `test/fake-flipper.js` supplies the serial streams for repeatable failure and recovery tests.
 `test/remote.cjs` checks that the WebRTC radio keeps playing. On a Mac with a connected Flipper,
-`node test/flipper-real.cjs` exercises real Web Serial, the display, card, keys, listening and two
+`WAVEGLASS_REAL_RADIO=yes node test/flipper-real.cjs` exercises real Web Serial, the display, card, keys, listening and two
 tabs contending for the port. It never transmits. See `.ai/repo/adrs/0016-the-radio-is-bidirectional.md`.
 
 #### Connection examples
@@ -1105,7 +1105,7 @@ shrinks.
 | The registry in the page and in the radio is one, and whatever is refused changes nothing | `node test/profiles.test.mjs`, `cargo test --manifest-path native/profile/Cargo.toml` | the wasm modules and the crate |
 | Every device protocol: both ends of each field, a clock 15 % off, damaged rows, 10,000 random bursts without a reading, the time of a decode, and what the build refuses | `node test/protocols.test.mjs` | the wasm module |
 | The page's blackboard: its contract, broken, newer and blocked storage, no state kept beside it, the time of a write | `node test/board.test.mjs` | the module |
-| The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
+| The same page on real hardware | `WAVEGLASS_REAL_RADIO=yes node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
 | The landing in Chrome at 390 and 1280 px, light and dark: axe WCAG 2.2 AA, every link resolves, the live band with each station marked once, who talks to whom drawn when it comes near and kept in the address, maximize and Escape, the matrix drawn from `existence.json`, a root link with the radio's state forwarded to `app/` | `node test/landing.cjs` | the static site (`dist/`) |
 | The existence matrix: every anchor resolves, no gap outside the baseline; the gate refuses a planted gap | `node scripts/existence.mjs`, `node test/existence.test.mjs` | the tree |
 | Every entity has its own page: one page per entity of each source, every internal link and anchor of `dist/` resolves, `server/entities.json` current | `node test/entities.test.mjs`, `node scripts/routes.mjs --check` | the tree and `dist/` |
@@ -1119,6 +1119,7 @@ shrinks.
 | A release's notes say what the feature registry says, limits included | `node test/release-notes.test.mjs` | fixtures and the tree |
 | A release is a build verified on production, recorded from the archive a reader downloads | `node test/release.test.mjs` | git and GitHub, replayed |
 | A suite judges its own tree's build: one that takes an address stops before the browser when a server of this computer shows another revision than `dist/`, or another page under the same one (`ours` in `test/request.cjs`). A published site is not asked, nor is `--mode live`; a `dist/` older than the tree is not seen | `node test/request.test.mjs` | servers on free ports |
+| No test opens a radio, whatever is plugged in or answers on the network: every test that can start one goes through one lock (`native/radio/tests/no_radio`, `test/no-radio.cjs`), and one that does not is refused by its line. The two for real hardware run only with `WAVEGLASS_REAL_RADIO=yes` | `node test/no-radio.test.mjs` | the tests themselves |
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every part of CI left the readings of its suites, and CI builds once, tests that build and publishes it | `node test/readings.test.mjs` | the workflow and fixtures |

@@ -15,6 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { alone } = require('./no-radio.cjs');
 const { radios, kind, chooseBand, APART, arrives, fillJob } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -23,8 +24,8 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const PROGRAM = path.join(ROOT, 'server/native/waveglass');
 const state = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-many-'));
-const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
-  WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
+const env = alone({ WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
+  WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) });
 
 let failures = 0;
 const mine = new Set(); // the counted pages of the step that runs

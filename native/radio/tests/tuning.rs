@@ -1,4 +1,6 @@
 //! What a request may set, on the shipped records.
+mod no_radio;
+
 use serde_json::{json, Value};
 use waveglass_profile::{Package, Registry};
 use waveglass_radio::tuning::{inside, Record, Tuning};

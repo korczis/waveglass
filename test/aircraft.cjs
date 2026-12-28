@@ -16,6 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { alone } = require('./no-radio.cjs');
 const { chooseBand, pane, tuneForm, kind } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -50,8 +51,8 @@ const radio = (id, rates) => {
   const own = Object.fromEntries([...RATES.map((r) => [`at-${r / 1e5}`, [r]]), ['dongle', RTL], ['narrow', RTL.filter((r) => r < 2e6)]]);
   const radios = Object.entries(own).map(([id, rates]) => radio(id, rates));
   fs.writeFileSync(path.join(state, 'radios.json'), JSON.stringify({ schema: 'waveglass-radios/1', revision: 1, radios }));
-  const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
-    WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
+  const env = alone({ WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
+    WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) });
   const server = spawn(flag('--server', path.join(ROOT, 'server/native/waveglass')), ['serve'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   const url = await new Promise((ok, no) => {
     server.on('exit', (code) => no(new Error(`the server ended (${code})`)));

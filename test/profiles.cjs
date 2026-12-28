@@ -15,6 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { alone } = require('./no-radio.cjs');
 const { chooseBand, pane, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -44,7 +45,7 @@ const state = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-profiles-'));
 let server = null;
 async function serve() {
   server = spawn(WAVEGLASS, ['serve'], { stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_ADDR: '127.0.0.1', WAVEGLASS_PORT: '0' } });
+    env: alone({ WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_ADDR: '127.0.0.1', WAVEGLASS_PORT: '0' }) });
   const at = await new Promise((resolve, reject) => {
     server.on('exit', (code) => reject(new Error(`the server ended (${code})`)));
     server.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) resolve(m[0]); });

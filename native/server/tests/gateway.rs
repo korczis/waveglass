@@ -1,5 +1,8 @@
 //! The web server's way to other radios, over real sockets: what a bridge may answer besides the truth, and
 //! what a beacon can and cannot bring about.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpListener};
 use std::sync::{Arc, Mutex};

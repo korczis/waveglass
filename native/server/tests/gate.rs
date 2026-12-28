@@ -1,5 +1,8 @@
 //! The gate and its uplink over real sockets: what passes, what is refused, and what comes back by itself
 //! after either end was away. The rendezvous here is a stand-in; test/remote.cjs drives the real one.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::process::{Child, Command, Stdio};

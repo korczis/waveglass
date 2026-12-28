@@ -1,5 +1,8 @@
 //! The job `scan` on a radio that moves: it answers a tuning like a real one, with a few frames of the old band
 //! still in its buffers, and carries the signals that stand in the band it is on.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};

@@ -1,5 +1,8 @@
 //! What a shared radio costs: one line a figure, by the module it is of. `--check` refuses a figure past
 //! its bound; the bounds leave a loaded CI runner room and still catch a tenfold loss.
+#[path = "tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::collections::VecDeque;
 use std::hint::black_box;
 use std::process::Command;
