@@ -3940,6 +3940,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(asked >= 3, `asked ${asked} times`);
       await reads(true, 123);
       assert.equal(await page.textContent('#squelch-rule'), 'by a rule');
+      // and the page says which decision stands, and why
+      await page.waitForFunction(() => /^The rule is not followed: a part of this page did not load \(rhai\.wasm: 503\).*The usual decision stands\.$/.test(document.getElementById('rules-wrong').textContent), null, { timeout: 20000 });
       // the next setting asks for it again: now only this group opens the squelch
       await page.unroute('**/rhai.wasm', gone);
       for (const m of consoleErrors.filter((e) => /status of 503/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
@@ -3949,7 +3951,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await speaks(88.5);
       await reads(true, 88.5);
       await listenAndHear(1000, 'our group');
-      assert.equal(await page.textContent('#rules-wrong'), '');
+      await page.waitForFunction(() => document.getElementById('rules-wrong').textContent === '');
       await page.click('#btn-play');
       // a floor of its own: one number where the radio's own is a curve
       const floors = () => page.evaluate(() => new Set(window.__sdr.last.floors).size);
