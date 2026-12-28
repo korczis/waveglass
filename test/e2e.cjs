@@ -4319,7 +4319,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // closed in the middle of a tune: nothing more is set, and its amplifier is off
       await usbOpen();
       await fake({ slow: 200 });
-      await page.evaluate(() => { window.__late = window.__sdr.src.tune({ freq: 102e6, lna: 32, amp: true }).then(() => 'accepted', (e) => e.message); });
+      // the tune begins with the very press that closes it: on a slow machine it was over before the button was found
+      await page.evaluate(() => document.addEventListener('click', function begin(e) {
+        if (!e.target.closest('[data-act="disconnect"]')) return; // the list of radios may be opened first
+        document.removeEventListener('click', begin, true);
+        window.__late = window.__sdr.src.tune({ freq: 102e6, lna: 32, amp: true }).then(() => 'accepted', (x) => x.message);
+      }, true));
       await press(page, 'hackrf', 'disconnect');
       await usbState(/^disconnected$/, 'said');
       assert.equal(await page.evaluate(() => window.__late), 'the radio was closed');
