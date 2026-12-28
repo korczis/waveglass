@@ -1,6 +1,6 @@
 import Waveglass.Framing
 
-/-! The two length-edge branches of `native/rhai/protocol.rs::rows`, which `proofs/Waveglass/Framing.lean`
+/-! The two length-edge branches of `native/rhai/protocol/coding/pairs.rs::rows`, which `proofs/Waveglass/Framing.lean`
 listed as outside its model, proven here over the same Decoder model.
 
 `Framing.lean` proves the framing shift on a burst of WHOLE pairs — the gap-first case, and the clean

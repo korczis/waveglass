@@ -30,11 +30,14 @@ test('another receiver than the module uses is shown and can be put right', () =
   assert.match(look.says, /^Nothing is made into sound/);
   assert.equal(of({ hears: false, receiver: 'Look', own: 'AM' }).receiver.value, 'spectrum → AM');
 });
-test('one decoder is named, more are counted, and all are in the sentence', () => {
+test('one decoder is named, more are counted, and the sentence names them', () => {
   assert.equal(of({ decoders: ['Mode S'] }).decoder.value, 'Mode S');
   const two = of({ decoders: ['EV1527', 'Nexus-TH'] }).decoder;
   assert.equal(two.value, '2 protocols');
   assert.match(two.says, /EV1527, Nexus-TH/);
+  const names = Array.from({ length: 9 }, (_, i) => `D${i}`);
+  assert.match(of({ decoders: names.slice(1) }).decoder.says, /: D1, D2, D3, D4, D5, D6, D7, D8\./);
+  assert.match(of({ decoders: names }).decoder.says, /: D0, D1, D2, D3 and 5 more\./, 'of many a few are named');
   assert.equal(of({ panels: ['Log'] }).view.off, true);
 });
 test('a step explains itself while pointed at or focused, and acts when there is something to do', () => {

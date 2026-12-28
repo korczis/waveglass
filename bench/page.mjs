@@ -172,9 +172,9 @@ const at = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
 const { protocols: RECORDS } = JSON.parse(readFileSync(at('server/protocols.json'), 'utf8'));
 const { kinds: KINDS } = JSON.parse(readFileSync(at('server/kinds.json'), 'utf8'));
 const dom = new JSDOM('<html lang="en"><main></main></html>').window;
-for (const file of ['src/panels/kit.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
+for (const file of ['src/panels/kit.js', 'src/device-panel.js', 'src/recording.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
 const devicesPanel = dom.WaveglassPanels.devices.make({ root: dom.document.querySelector('main'), say: (s, ...v) => s + v, word: (s) => s, listen() {}, kinds: KINDS, aircraft: { sent: () => true, why: () => null, mend() {} },
-  protocol: (id) => ({ title: id, href: '#', says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
+  protocol: (id) => ({ title: id, href: '#', panel: [], range: () => [0, 1], says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
 const TABLES = [0, 1].map((n) => ({ now: 1e12 + n * 1000, frame: { devices: { bursts: 64 + n, read: 64, devices: Array.from({ length: 64 }, (_, i) => ({ device: i, protocol: 'mode-s', hz: 1090e6,
   level_db: -40 - n, snr_db: null, last: 1e9, readings: 5 + n, values: { callsign: `SIM${i}`, altitude: 30000 + n * 25, speed: 400, track: 90 } })) } } }));
 devicesPanel.paint(TABLES[0]);

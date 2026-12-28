@@ -1,5 +1,6 @@
 // What a device protocol must be beyond its schema (ADR 0009), and what a complete one carries.
-// scripts/protocols.mjs refuses a record by it. Decoding itself is the host's (native/rhai/protocol.rs).
+// scripts/protocols.mjs refuses a record by it. The rules are native/rhai/record.rs, which a server asks too when it
+// takes a protocol while it runs; what stands here is what only the build needs.
 //
 // How a carrier is keyed (`radio.kind`) decides who reads it and what a record has to say of it:
 // on-off keyed bursts are read by the record's own timing, frame and checks; Mode S by algoglyph's
@@ -8,68 +9,37 @@
 //   wrong(record, kinds)          what is wrong with a record that meets the schema
 //   complete(id, record, kinds)   with its id, and each field with its kind's range
 //   proven(host, record)          what its own example says against it
+//   span(field)                   the lowest and the highest number its bits can be, before scale and offset
 //   OWNS                          which part of a record each folder of base/ may state
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import '../src/bands.js';
 import '../src/devices.js';
 
-export const OWNS = { modulation: ['radio'], coding: ['line'], framing: ['frame', 'checks'] };
+export const OWNS = { modulation: ['radio'], coding: ['line'], framing: ['frame', 'checks'], panel: [] };
 
-/** Whether a length could be read as either of two times of the line. */
-const meet = (a, b, t) => a * (1 + t) >= b * (1 - t) && b * (1 + t) >= a * (1 - t);
+const root = resolve(fileURLToPath(import.meta.url), '../..');
+const rules = await globalThis.WaveglassBands.interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
+const asked = (q) => { const { ok, error } = rules.call(q); if (error) throw new Error(error.message); return ok; };
+export const wrong = (record, kinds) => asked({ op: 'wrong', record, kinds });
+/** The parts of a category's panel that a record can fill; null when it can fill none. */
+export const usual = (panel, record, kinds) => asked({ op: 'usual', panel, fields: record.fields, kinds });
 
-/** The fields that name what the device says, each with a meaning and once. */
-function named(r, kinds, more = () => []) {
-  const out = [];
-  const seen = new Set();
-  r.fields.forEach((f, i) => {
-    const at = `fields[${i}]`;
-    if ('fixed' in f) {
-      if ('name' in f || f.fixed >= 2 ** f.bits) out.push(`${at} is fixed: it has no name and fits its ${f.bits} bits`);
-      return;
-    }
-    const kind = kinds[f.name];
-    if (!kind) { out.push(`${at} is named ${f.name}, which server/kinds.json does not know: ${Object.keys(kinds).join(', ')}`); return; }
-    if (seen.has(f.name)) out.push(`${at} names ${f.name} again`);
-    seen.add(f.name);
-    out.push(...more(f, kind, at));
-  });
-  return out;
+
+/** How many values a field has that is no number of plain bits: symbols of three states, or one of a list. */
+const choices = (f) => (f.digits ? (Math.max(...f.digits) + 1) ** (f.bits / 2) : f.of ? f.of.length : 0);
+/** The lowest and the highest number the bits of a named field can be. */
+export function span(f) {
+  const n = choices(f) || (f.bcd ? 10 ** (f.bits / 4) : 2 ** f.bits);
+  if (f.bcd && f.magnitude) return [1 - 0.8 * n, 0.8 * n - 1]; // its sign takes the highest bit of the first digit
+  return f.signed ? [-n / 2, n / 2 - 1] : f.magnitude ? [1 - n / 2, n / 2 - 1] : [0, n - 1];
 }
 
-const KEYED = {
-  ook: { says: ['line', 'frame', 'checks'], example: 'raw', wrong: bursts },
-  'mode-s': { says: [], example: 'frames', wrong: (r, kinds) => [
-    ...named(r, kinds, (f, kind, at) => ('bits' in f ? [`${at} has a width: the standard places the fields of Mode S`] : [])),
-    ...r.example.frames.filter((x) => !/^[0-9a-f]{28}$/.test(x)).map((x) => `${x} is no frame of 14 bytes in hexadecimal`)] },
-};
-
-export function wrong(r, kinds) {
-  const k = KEYED[r.radio.kind];
-  const out = [
-    ...k.says.filter((x) => !(x in r)).map((x) => `${x} is missing`),
-    ...KEYED.ook.says.filter((x) => x in r && !k.says.includes(x)).map((x) => `${x} is not for ${r.radio.kind} to say`),
-    ...(k.example in r.example ? [] : [`example.${k.example} is missing`]),
-  ];
-  return out.length ? out : k.wrong(r, kinds);
-}
-
-function bursts(r, kinds) {
-  const out = r.fields.flatMap((f, i) => ('bits' in f ? [] : [`fields[${i}].bits is missing`]));
-  if (out.length) return out;
-  const bits = r.fields.reduce((n, f) => n + f.bits, 0);
-  if (bits !== r.frame.bits) out.push(`the fields hold ${bits} bits, the frame ${r.frame.bits}`);
-  const pairs = ['zero', 'one', 'mark'];
-  pairs.forEach((a, i) => pairs.slice(i + 1).forEach((b) => {
-    if (r.line[a].every((x, k) => meet(x, r.line[b][k], r.line.tolerance))) out.push(`${a} and ${b} cannot be told apart at a tolerance of ${r.line.tolerance}`);
-  }));
-  for (const c of r.checks) if (c.times > r.frame.repeats) out.push(`${c.times} equal rows are asked for, ${r.frame.repeats} are sent`);
-  out.push(...named(r, kinds, (f, kind, at) => ((kind.type === 'boolean') !== (f.bits === 1) ? [`${at}: ${f.name} is a ${kind.type}, in ${f.bits} bits`] : [])));
-  return out;
-}
-
-export function complete(id, r, kinds) {
+export const complete = (id, r, kinds) => {
   const range = (f) => Object.fromEntries(['min', 'max'].filter((k) => kinds[f.name] && k in kinds[f.name]).map((k) => [k, kinds[f.name][k]]));
-  return { id, ...r, fields: r.fields.map((f) => ({ ...f, ...range(f) })) };
-}
+  return { id, ...r, fields: r.fields.map((f) => ({ ...range(f), ...f })) };
+};
 
 /** What the example is on the air: pulses and gaps by turns, in microseconds. */
 export function runs(host, r) {
@@ -117,11 +87,5 @@ export function proven(host, r, dsp) {
       ...[...new Set([...Object.keys(values), ...Object.keys(got)])].filter((k) => got[k] !== values[k])
         .map((k) => `the example's ${k} is read as ${got[k]}, not ${values[k]}`)];
   }
-  const sent = host.call({ op: 'encode', record: r, values: r.example.values });
-  if (sent.error) return [`the example does not encode: ${sent.error.message}`];
-  if (sent.ok.raw !== r.example.raw) return [`the example's values make ${sent.ok.raw}, not ${r.example.raw}`];
-  const [got] = host.call({ op: 'decode', records: [r], burst: { runs: sent.ok.runs } }).ok;
-  if (!got) return ['the example is not read back'];
-  const names = [...new Set([...Object.keys(r.example.values), ...Object.keys(got.values)])];
-  return names.filter((k) => got.values[k] !== r.example.values[k]).map((k) => `the example's ${k} is read as ${got.values[k]}, not ${r.example.values[k]}`);
+  return host.call({ op: 'proven', record: r }).ok;
 }
