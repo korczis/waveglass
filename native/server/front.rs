@@ -815,11 +815,11 @@ impl Front {
     fn listed(&self, all: &Radios) -> Answer {
         let radios: Vec<Value> = all.radios.iter().map(|r| {
             let mut v = json!(r);
-            if let Some(view) = self.supervisor.view(&r.id) {
-                v["state"] = json!({ "process": seen(r.enabled, view.process), "device": view.device, "error": view.error, "starts": view.starts });
-                if let Some(job) = self.jobs.told(&r.id).or_else(|| r.lost.as_ref().map(|l| runner::lost(r, &l.why))) {
-                    v["state"]["job"] = job;
-                }
+            // between a change and its being given to the supervisor a radio is on the list and has no process yet
+            let view = self.supervisor.view(&r.id).unwrap_or_else(View::off);
+            v["state"] = json!({ "process": seen(r.enabled, view.process), "device": view.device, "error": view.error, "starts": view.starts });
+            if let Some(job) = self.jobs.told(&r.id).or_else(|| r.lost.as_ref().map(|l| runner::lost(r, &l.why))) {
+                v["state"]["job"] = job;
             }
             v
         }).collect();
