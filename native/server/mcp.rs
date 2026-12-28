@@ -127,9 +127,10 @@ impl Api {
     }
 
     /// Every frame of `seconds` of watching. The radio hears a band for devices only while someone
-    /// watches it, and a burst that falls between two single frames is lost.
+    /// watches it, and a burst that falls between two single frames is lost. It keeps no job waiting: one that waits
+    /// for the radio starts meanwhile, and then the frames are of its band.
     pub fn watch(&self, seconds: f64, mut each: impl FnMut(&Value)) -> Result<(), String> {
-        let lines = BufReader::new(self.open("/api/stream", seconds)?).lines();
+        let lines = BufReader::new(self.open(&unheld("/api/stream", &self.get("/api/status").unwrap_or_default()), seconds)?).lines();
         let end = Instant::now() + Duration::from_secs_f64(seconds);
         let mut any = false;
         for line in lines.map_while(Result::ok) {
@@ -203,6 +204,12 @@ pub fn describe(audio: &[[f32; 2]]) -> Told {
             "difference_rms": round(rms(&|f| f[0] - f[1]), 4) } }))
 }
 
+/// Where an agent reads a radio with this status: only looking, it keeps no job off the radio, unless an agent took
+/// the radio over, who then keeps it by reading it.
+fn unheld(path: &str, status: &Value) -> String {
+    if status["job"]["held"]["by"] == "agent" { path.to_owned() } else { format!("{path}?holds=0") }
+}
+
 /// The newest frame of the current tuning: just after a retune the newest one can still be of the
 /// old band, so this waits, up to `wait`, for one whose centre and rate match.
 pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
@@ -210,7 +217,7 @@ pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
     let asked = &status["params"];
     let end = Instant::now() + wait;
     loop {
-        let f = get("/api/spectrum")?;
+        let f = get(&unheld("/api/spectrum", &status))?;
         if let Some(e) = f["error"].as_str() {
             return Err(e.into());
         }
@@ -334,7 +341,7 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             let bridges = api.get("/api/bridges")?;
             let work: Vec<Value> = bridges["bridges"].as_array().into_iter().flatten().filter(|b| !b["job"].is_null())
                 .map(|b| json!({ "bridge": b["id"], "name": b["name"], "job": b["job"] })).collect();
-            Ok(json!({ "radios": work, "kinds": crate::jobs::SPEC["kinds"], "tuning": crate::jobs::SPEC["tuning"] }))
+            Ok(json!({ "now": num(&bridges["now"]), "radios": work, "kinds": crate::jobs::SPEC["kinds"], "tuning": crate::jobs::SPEC["tuning"] }))
         }
         "readings" => {
             known(name, args.as_object().unwrap_or(&Map::new()))?;
@@ -427,8 +434,12 @@ pub(crate) fn handle(api: &Api, msg: &Value) -> Option<Value> {
         "tools/call" => {
             let p = &msg["params"];
             let told = call(api, p["name"].as_str().unwrap_or_default(), &p["arguments"]);
-            let (text, wrong) = told.map_or_else(|e| (e, true), |v| (v.to_string(), false));
-            json!({ "content": [{ "type": "text", "text": text }], "isError": wrong })
+            // A program reads the value itself; the text beside it is for a client that knows only text.
+            match told {
+                Err(why) => json!({ "content": [{ "type": "text", "text": why }], "isError": true }),
+                Ok(v) if v.is_object() => json!({ "content": [{ "type": "text", "text": v.to_string() }], "structuredContent": v, "isError": false }),
+                Ok(v) => json!({ "content": [{ "type": "text", "text": v.to_string() }], "isError": false }),
+            }
         }
         _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("method not found: {method}") } })),
     };

@@ -143,3 +143,23 @@ test('a recording from a file is read under the list, with its values named as t
   assert.equal(reading.querySelector('a').hasAttribute('href'), false, "one's own protocol has no page");
   assert.deepEqual([...reading.querySelectorAll('dt')].map((e) => e.textContent), [kinds.temperature.label, kinds.humidity.label, 'blip']);
 });
+
+test('a click listens where the device was heard last, not where it began', () => {
+  const { heard, paint, list } = panel();
+  const two = (hz) => report([one({ hz }), one({ device: 2, hz: 433.82e6 })]);
+  paint(two(433.92e6));
+  paint(two(433.935e6));
+  assert.deepEqual([...list.children].map((li) => li.querySelector('[data-mhz]').textContent), ['433.935 MHz', '433.820 MHz']);
+  for (const li of list.children) li.querySelector('[data-mhz]').click();
+  assert.deepEqual(heard, [433.935e6, 433.82e6]);
+});
+test('a receiver that fails is said in the place of its counts, and what it heard before stays', () => {
+  const { paint, list, empty, sum } = panel();
+  const line = () => [list.children.length, empty.classList.contains('hidden'), sum.textContent];
+  paint(report([], { error: 'no room' }));
+  assert.deepEqual(line(), [0, true, 'The receiver of devices failed: no room']);
+  paint(report([one()], { error: 'no room' }));
+  assert.deepEqual(line(), [1, true, 'The receiver of devices failed: no room']);
+  paint(report([one()]));
+  assert.deepEqual(line(), [1, true, 'Bursts heard: 9, read: 4']);
+});

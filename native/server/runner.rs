@@ -59,7 +59,7 @@ pub trait Reach: Send + Sync {
     fn view(&self, id: &str) -> Option<View>;
     /// The record of its driver.
     fn record(&self, radio: &Radio) -> Result<Value, String>;
-    /// How many read the radio, in any way.
+    /// How many use the radio, in any way: not those who take only what it receives anyway.
     fn readers(&self, id: &str) -> usize;
     /// How many of them hear it: its sound, or its samples for a receiver of their own.
     fn listeners(&self, id: &str) -> usize;
@@ -100,8 +100,8 @@ impl Seen {
         (self.at, self.why) = (at, why);
     }
 }
-/// The time, to a millisecond.
-fn unix() -> f64 {
+/// The server's time in seconds since 1970, to a millisecond: the clock of `since` and of `until`.
+pub fn unix() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64 / 1e3
 }
 

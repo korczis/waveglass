@@ -54,7 +54,7 @@
         cell.lastChild.dataset.kind = k;
         values.append(cell);
       }
-      part(li, 'mhz').addEventListener('click', () => listen(d.hz));
+      part(li, 'mhz').addEventListener('click', (e) => listen(Number(e.currentTarget.dataset.mhz)));
       return li;
     });
     return { paint({ frame, now, band }) {
@@ -64,8 +64,9 @@
         : frame.devices_need ? window.WaveglassCarrier.why(frame.devices_need, say)
         : heard === null ? say('No device of a known protocol sends in this span: tune 433 MHz ISM or ADS-B.') : say('This radio does not say what devices it hears.'));
       // the reasons of a band of aircraft are theirs
-      empty.set(devices.length ? null : aircraft.sent(band) ? aircraft.why(frame) : { text: text(), fix: false });
-      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.ambiguous ? ` · ${say('open: {1}', heard.ambiguous)}` : '')
+      const failed = heard && heard.error; // the page's own receiver of a radio on its USB
+      empty.set(devices.length || failed ? null : aircraft.sent(band) ? aircraft.why(frame) : { text: text(), fix: false });
+      set(sum, failed ? say('The receiver of devices failed: {1}', failed) : heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.ambiguous ? ` · ${say('open: {1}', heard.ambiguous)}` : '')
         + (heard.gaps ? ` · ${say('samples lost {1} times: a transmission cut there counts as two', heard.gaps)}` : '')
         + (heard.lost ? ` · ${say('blocks lost: {1}', heard.lost)}` : '') : '');
       const unread = heard && heard.unread || []; // a server of an older version says none
@@ -84,6 +85,7 @@
         panels.get(li).paint(d);
         for (const dd of part(li, 'values').querySelectorAll('dd')) set(dd, dd.dataset.kind in d.values ? shown(dd.dataset.kind, d.values[dd.dataset.kind]) : '–');
         set(li.querySelector('a'), `${d.values.callsign || word(protocol(d.protocol).title)} · ${say('device {1}', d.device)}`);
+        part(li, 'mhz').dataset.mhz = d.hz; // where it was heard last: a cheap transmitter drifts
         set(part(li, 'mhz'), `${mhz(d.hz)} MHz`);
         set(part(li, 'level'), d.snr_db === null ? say('{1} dBFS · readings: {2}', Math.round(d.level_db), d.readings) : say('+{1} dB · readings: {2}', Math.round(d.snr_db), d.readings) + (d.integrity === 'passed' ? ` · ${say('check holds')}` : ''));
         set(part(li, 'age'), ago(now - d.last * 1000, say));

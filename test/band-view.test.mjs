@@ -57,6 +57,19 @@ test('the panel left open is remembered for each band, and kept while its script
   view.show({ ...AIR, panels: ['density'] });
   assert.equal(view.open(), 'density', 'one that is gone gives way');
 });
+test('only a panel the reader chose is remembered: what was forgotten does not come back with the next band', () => {
+  view.show(AIR);
+  view.show({ ...AIR, id: 'sea' });
+  assert.deepEqual(kept, {}, 'the radio was tuned, nobody chose a panel');
+  view.go('density');
+  key('ArrowLeft');
+  assert.deepEqual(kept, { sea: 'activity' });
+  tab('log').click();
+  assert.deepEqual(kept, { sea: 'log' });
+  kept = {};
+  view.show(AIR);
+  assert.deepEqual(kept, {});
+});
 test('a panel that holds something gives it back when the band is left', () => {
   let ended = 0;
   window.WaveglassPanels.map = part('map', { destroy: () => { ended += 1; } });
