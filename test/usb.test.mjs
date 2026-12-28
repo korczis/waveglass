@@ -25,7 +25,7 @@ const all = await registry();
 const fake = window.__fakeHackrf;
 const RECORD = JSON.parse(readFileSync(new URL('../drivers/hackrf.json', import.meta.url), 'utf8'));
 const ITS = globalThis.WaveglassTypes.limits(RECORD, RECORD.browser[0]); // what the page hands over of it
-const RESET = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
+const RESET = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false };
 const turn = () => new Promise((r) => { setImmediate(r); });
 const ear = { offered: [], closed: 0, offer(i8, rate, freq) { ear.offered.push([i8.length, rate, freq]); }, skip() {}, heard: () => 'devices', needs: (rate, freq) => [rate, freq], close() { ear.closed += 1; } };
 window.WaveglassDevices = { apart: () => ear };

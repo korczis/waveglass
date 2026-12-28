@@ -41,6 +41,7 @@ const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 // ---- as much of a browser as the radio needs
 const plans = []; // what the receiver's Worker was told to receive
 const heard = []; // the blocks the receiver's Worker got
+let answers = null; // while the receiver's Worker is behind: what it has not said yet
 const sent = []; // the numbers of the first samples the devices' Worker got
 globalThis.window = globalThis;
 globalThis.sessionStorage = { getItem: () => null };
@@ -50,7 +51,8 @@ globalThis.Worker = class {
     if (data.plan) plans.push(data.plan);
     if (!data.iq) return;
     if ('first' in data) sent.push(data.first); else heard.push(data.iq);
-    setImmediate(() => this.onmessage({ data: 'first' in data ? { said: null } : { frames: new Float32Array(0), quality: null, perf: null } }));
+    const say = () => this.onmessage({ data: 'first' in data ? { said: null } : { frames: new Float32Array(0), quality: null, perf: null } });
+    setImmediate(() => { if (answers && !('first' in data)) answers.push(say); else say(); });
   }
   terminate() {}
 };
@@ -140,6 +142,30 @@ const listening = (name, fn) => withRadio(name, {}, async (source, seen) => {
   heard.length = 0;
   try { await until('the receiver to hear', () => heard.length); await fn(source, seen); } finally { end.abort(); await over; }
 });
+
+// ---- a receiver that falls behind
+for (const [page, ms] of [['quick', 0], ['slow', 250]]) { // what the page needs for each transfer of 65 ms
+  await listening(`on a ${page} page a receiver that falls behind has blocks dropped, and is given new ones once it answers`, async (source) => {
+    const give = device.transferIn;
+    device.transferIn = (...a) => give(...a).then((r) => { now += ms; return r; });
+    try {
+      let n = heard.length;
+      await until('a dozen blocks', () => heard.length > n + 12);
+      assert.equal(source.drops, 0, 'a page that is slow gives its receiver fewer blocks, and none is too many');
+      answers = [];
+      n = heard.length;
+      await until('blocks to be dropped', () => source.drops > 3);
+      assert.ok(answers.length <= 8 && heard.length - n <= 8, `${heard.length - n} blocks went to it`);
+      const { drops } = source;
+      const all = answers;
+      answers = null;
+      n = heard.length;
+      for (const say of all) say();
+      await until('new blocks for it', () => heard.length > n + 10);
+      assert.equal(source.drops, drops);
+    } finally { answers = null; device.transferIn = give; }
+  });
+}
 
 // ---- a tune that fails midway
 const ALL = { freq: 105e6, rate: 4e6, lna: 32, vga: 40, amp: true };

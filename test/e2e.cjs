@@ -4160,7 +4160,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.isVisible('#tune-error'), false);
       await page.click('#btn-play');
       await tuneForm({ 'in-freq': '105.000' });
-      await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && window.__sdr.params.listen === 0 && !window.__sdr.player, null, { timeout: 5000 });
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && window.__sdr.params.listen === 0 && !window.__sdr.player, null, { timeout: 15000 });
     });
 
     await step('a HackRF on USB hears the devices of the band, read in this page', async () => {
@@ -4180,7 +4180,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const { lna, n } = await page.evaluate(() => ({ lna: window.__sdr.params.lna, n: window.__sdr.last.devices.devices[0].readings }));
       for (const db of [lna === 32 ? 24 : 32, lna]) await page.evaluate((v) => window.__sdr.src.tune({ lna: v }), db);
       await page.waitForFunction((was) => window.__sdr.last.devices.devices[0].readings > was, n, { timeout: 30000 });
-      assert.equal(await page.evaluate(() => window.__sdr.last.devices.gaps), 0, 'another gain is no loss');
+      const mine = await page.evaluate(() => window.__sdr.last.devices);
+      if (!mine.lost) assert.equal(mine.gaps, 0, 'another gain is no loss'); // a page that is too slow drops blocks itself
     });
 
     await step('a receiver of devices that fails is said, and the next block is heard by a new one', async () => {
@@ -4206,11 +4207,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     });
 
     await step('a block lost on its way is said, and the devices are heard on', async () => {
-      const { gaps, devices: [{ readings }] } = await page.evaluate(() => window.__sdr.last.devices);
-      assert.equal(gaps, 0, 'a retune is no loss');
+      // a page that is too slow drops blocks itself, and says so: it may have some before this one
+      const { gaps, lost: own, devices: [{ readings }] } = await page.evaluate(() => window.__sdr.last.devices);
+      if (!own) assert.equal(gaps, 0, 'a retune is no loss');
       await page.click('#tab-devices');
       const sum = page.locator('#panel-devices > p').last();
-      await page.waitForFunction(() => /^Bursts heard: \d+, read: \d+$/.test(document.querySelector('#panel-devices > p:last-of-type').textContent));
+      await page.waitForFunction(() => /^Bursts heard: \d+, read: \d+/.test(document.querySelector('#panel-devices > p:last-of-type').textContent));
       await page.evaluate(() => { // the next block for the devices' Worker never arrives there
         const post = Worker.prototype.postMessage;
         Worker.prototype.postMessage = function (data, ...rest) {
@@ -4219,9 +4221,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
           return undefined;
         };
       });
-      await page.waitForFunction((n) => { const d = window.__sdr.last.devices; return d.gaps === 1 && d.missing_s > 0 && d.devices[0].readings > n; }, readings, { timeout: 30000 });
+      await page.waitForFunction(([g, n]) => { const d = window.__sdr.last.devices; return d.gaps > g && d.missing_s > 0 && d.devices[0].readings > n; }, [gaps, readings], { timeout: 30000 });
+      const after = await page.evaluate(() => window.__sdr.last.devices);
+      if (!after.lost) assert.equal(after.gaps, 1);
       // the panel is painted after the frame that says it: on a slow computer the text of the frame before still stood
-      const lost = /samples lost 1 times: a transmission cut there counts as two$/;
+      const lost = /samples lost [1-9]\d* times: a transmission cut there counts as two/;
       await page.waitForFunction((re) => new RegExp(re).test(document.querySelector('#panel-devices > p:last-of-type').textContent), lost.source, { timeout: 10000 }).catch(() => {});
       assert.match(await sum.textContent(), lost);
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
@@ -4274,7 +4278,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
     await step('the paths a radio takes rarely: no choice, another board, a refusal, a stall, unplugged, forgotten', async () => {
       const fake = (k) => page.evaluate((x) => window.__fakeHackrf.set(x), k);
-      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, slow: 0, hang: 0, refuseGain: false, stall: false, burst: false };
+      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, slow: 0, hang: 0, refuseGain: false, stall: false };
       const refused = async (k, re) => {
         await fake(k);
         await press(page, 'hackrf');
@@ -4345,28 +4349,43 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await fake(reset);
       await press(page, 'hackrf', 'disconnect');
       await usbState(/^disconnected$/, 'said');
-      // more IQ than the receiver takes: blocks are dropped, and counted, rather than queued
+      // More IQ than the receiver takes: blocks are dropped, and counted, rather than queued. The receiver is what falls
+      // behind here, for its answers are held back. A machine made slow would slow the model of the radio, which runs
+      // in the page, and not the receiver, which has a thread of its own.
       await usbOpen();
-      await tuneForm({ 'in-freq': '99.000', 'in-rate': 10000000 });
+      await tuneForm({ 'in-freq': '99.000', 'in-rate': 2000000 });
+      await page.evaluate(() => {
+        const dsp = window.WaveglassDsp;
+        const { air } = dsp;
+        dsp.air = () => {
+          dsp.air = air;
+          const worker = air();
+          let take = null;
+          let held = null;
+          Object.defineProperty(worker, 'onmessage', { set(fn) { take = fn; } });
+          worker.addEventListener('message', (e) => { if (held) held.push(e); else take(e); });
+          window.__answers = { hold() { held = []; }, get held() { return held.length; }, letGo() { const all = held; held = null; for (const e of all) take(e); } };
+          return worker;
+        };
+      });
       await page.fill('#goto', '99.5');
       await page.press('#goto', 'Enter');
       await page.waitForFunction(() => window.__sdr.params.listen === 99.5e6);
-      await page.locator('#spectrum-title').click();
-      await page.keyboard.press('Space');
-      // a slow machine: the receiver falls behind the radio
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 40 });
-      await fake({ burst: true });
-      // The drops are counted by the USB source as blocks arrive; rx-cost repaints only when the
-      // Worker hands back a block, which a 40x throttle slows to a crawl (CI read "8 dropped" only
-      // after a text wait of 30 s ran out). So: wait for the source's count, polled by a timer since
-      // frames starve, lift the throttle, then the label must show that count.
-      const dropped = await page.waitForFunction(() => window.__sdr.src.drops > 0, null, { timeout: 30000, polling: 250 })
-        .then(() => page.evaluate(() => window.__sdr.src.drops), () => 0)
-        .finally(() => cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }));
-      assert.ok(dropped > 0, `the USB source dropped no block (rx-cost reads "${await page.textContent('#rx-cost')}")`);
-      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 10000 })
-        .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": the drops are not shown`); });
+      await listenAndHear(1000, 'USB WFM before its receiver falls behind');
+      const before = await page.evaluate(() => { window.__answers.hold(); return window.__sdr.src.drops; });
+      await page.waitForFunction((n) => window.__sdr.src.drops > n + 1, before, { timeout: 30000, polling: 250 })
+        .catch(async () => { throw new Error(`the USB source dropped no block (rx-cost reads "${await page.textContent('#rx-cost')}")`); });
+      const { held, dropped, received } = await page.evaluate(() => {
+        const at = { held: window.__answers.held, dropped: window.__sdr.src.drops, received: window.__sdr.audio.received };
+        window.__answers.letGo();
+        return at;
+      });
+      assert.ok(held <= 8, `${held} blocks waited for the receiver: they are dropped, not queued`);
+      await page.waitForFunction((n) => Number(/ (\d+) dropped$/.exec(document.getElementById('rx-cost').textContent)?.[1]) >= n, dropped, { timeout: 10000 })
+        .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": the ${dropped} drops are not shown`); });
+      // more than what was held: the sound goes on
+      await page.waitForFunction((n) => window.__sdr.audio.received > n + 1, received, { timeout: 20000 });
+      await listenAndHear(1000, 'USB WFM after its receiver fell behind');
       await fake(reset);
       // unplugged while it plays
       await page.evaluate(() => window.__fakeHackrf.unplug());

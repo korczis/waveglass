@@ -11,7 +11,7 @@
 // says that it failed, slow: ms until it answers, hang: <request> that is not answered, nor any after it,
 // until answer(), loose_ms: after each setting it sends a carrier at a quarter of the rate for so long, as
 // one that has not settled, and so does what a transfer already held as the setting came (`old` counts
-// it), refuseGain, stall, burst, keys: { hz, runs, every_s } }), unplug(); sessionStorage 'fake-usb' =
+// it), refuseGain, stall, keys: { hz, runs, every_s } }), unplug(); sessionStorage 'fake-usb' =
 // 'absent' makes the browser offer no WebUSB at all.
 (() => {
   if (sessionStorage.getItem('fake-usb') === 'absent') {
@@ -21,7 +21,7 @@
   const STATION = 99.5e6;
   const TONE = 1000;
   const DEVIATION = 50e3;
-  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, slow: 0, hang: 0, loose_ms: 0, refuseGain: false, stall: false, burst: false, keys: null, known: true };
+  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, slow: 0, hang: 0, loose_ms: 0, refuseGain: false, stall: false, keys: null, known: true };
   let loose = 0; // samples until the radio has settled
   let made = 0; // samples since the page loaded, the clock of a keyed device
   const radio = { mode: 0, freq: 0, rate: 10e6, filter: 0, lna: 0, vga: 0, amp: 0 };
@@ -37,7 +37,6 @@
   let old = 0; // samples made before a setting and given after it
   let line = Promise.resolve(); // control transfers are answered one after another
   let stuck = null; // the one that hangs
-  let last = null;
 
   const ok = (data) => ({ status: 'ok', data });
   const bytes = (...v) => new DataView(Uint8Array.from(v).buffer);
@@ -180,15 +179,11 @@
             // an endpoint fills its transfers in order; on a busy machine the timers do not keep to it
             if (pending[0] !== entry) { setTimeout(give, 1); return; }
             pending = pending.filter((p) => p !== entry);
-            // burst: the last block again, at once, faster than any receiver takes it
-            if (!knobs.burst || !last || last.length !== 2 * n) {
-              const whole = new Int8Array(2 * n);
-              let at = 0;
-              for (const part of [...entry.parts, samples(n - entry.have)]) { whole.set(part, at); at += part.length; }
-              last = whole;
-            }
-            resolve(ok(new DataView(last.slice().buffer)));
-          }, knobs.burst ? 0 : Math.max(0, due - now));
+            const whole = new Int8Array(2 * n);
+            let at = 0;
+            for (const part of [...entry.parts, samples(n - entry.have)]) { whole.set(part, at); at += part.length; }
+            resolve(ok(new DataView(whole.buffer)));
+          }, Math.max(0, due - now));
         };
         tick();
       });
