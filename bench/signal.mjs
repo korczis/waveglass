@@ -64,7 +64,7 @@ const ok = (v) => ({ status: 'ok', data: new DataView(Uint8Array.of(v).buffer) }
 const device = { open: nothing, selectConfiguration: nothing, claimInterface: nothing, releaseInterface: async () => { for (const yes of waiting.splice(0)) yes(ok(0)); }, close: async () => {},
   configuration: { configurationValue: 1, interfaces: [{ interfaceNumber: 0, alternates: [{ endpoints: [{ direction: 'in', type: 'bulk', endpointNumber: 1 }] }] }] },
   controlTransferOut: async () => ({ status: 'ok' }), controlTransferIn: async () => ok(2), transferIn: () => new Promise((yes) => { waiting.push(yes); }) };
-window.WaveglassDevices = { apart: () => ({ offer: nothing, heard: () => null, needs: () => null, close: nothing }) };
+window.WaveglassDevices = { apart: () => ({ offer: nothing, skip: nothing, heard: () => null, needs: () => null, close: nothing }) };
 const HACKRF = JSON.parse(read('drivers/hackrf.json'));
 const usb = await window.WaveglassUsb.createUsbRadio(device, {}, [], all, globalThis.WaveglassTypes.limits(HACKRF, HACKRF.browser[0]));
 window.WaveglassDsp.receive = (plan, onBlock, onNote, onWorker) => onWorker({ postMessage: ({ iq }) => { sink += iq.length; onBlock(); } }); // a receiver that keeps up
