@@ -189,7 +189,7 @@
         }
       },
       "put": {
-        "summary": "Import the radios in place of all: a new one starts switched off, and no switch that powers an antenna is taken over (admin key)",
+        "summary": "Import the radios in place of all: a new one starts switched off, a job it did not have is kept stopped, and no switch that powers an antenna is taken over (admin key)",
         "security": [
           {
             "bearer": []
@@ -307,7 +307,7 @@
     },
     "/api/radios/{id}": {
       "patch": {
-        "summary": "Change what is named of a radio: its name, driver, device, whether it is on, and the tuning it starts with (admin key)",
+        "summary": "Change what is named of a radio: its name, driver, device, whether it is on, the tuning it starts with, and its job, which work starts and stops (admin key)",
         "security": [
           {
             "bearer": []
@@ -353,6 +353,24 @@
                   },
                   "start": {
                     "type": "object"
+                  },
+                  "job": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Job"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What the radio is for from now on; null: nothing. It starts when nobody has read the radio for 5 s"
+                  },
+                  "work": {
+                    "enum": [
+                      "start",
+                      "stop"
+                    ],
+                    "description": "start: its job begins now and tunes the radio, whoever reads it; stop: it lets the radio go"
                   }
                 }
               }
@@ -451,7 +469,33 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "radio": {
+                      "type": "object",
+                      "properties": {
+                        "viewers": {
+                          "type": "integer",
+                          "description": "How many read its frames, a job among them"
+                        },
+                        "job_viewers": {
+                          "type": "integer",
+                          "description": "How many of the viewers are jobs: when both are the same, nobody watches the radio. Left out by a radio without jobs"
+                        },
+                        "listeners": {
+                          "type": "integer",
+                          "description": "How many listen to its sound"
+                        },
+                        "iq_listeners": {
+                          "type": "integer",
+                          "description": "How many read its channel's IQ"
+                        }
+                      }
+                    },
+                    "job": {
+                      "$ref": "#/components/schemas/JobShown"
+                    }
+                  }
                 }
               }
             }
@@ -465,6 +509,322 @@
             "$ref": "#/components/parameters/bridge"
           }
         ]
+      }
+    },
+    "/api/readings": {
+      "get": {
+        "summary": "What a radio's decode job kept: its devices and their readings, the newest first",
+        "responses": {
+          "200": {
+            "description": "readings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "limit is no whole number"
+          },
+          "404": {
+            "description": "the radio has no job that keeps readings"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "At most so many, the newest; without it, all that is kept"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      }
+    },
+    "/api/survey": {
+      "get": {
+        "summary": "How much of its range a scanning radio looked at, and what it found, in stretches",
+        "parameters": [
+          {
+            "name": "from_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range begins, MHz; left out, that end of the scan's range"
+          },
+          {
+            "name": "points",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "number"
+            },
+            "description": "In at most how many stretches"
+          },
+          {
+            "name": "to_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range ends, MHz; left out, that end of the scan's range"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool survey gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
+      }
+    },
+    "/api/emissions": {
+      "get": {
+        "summary": "The signals a scanning radio found, the strongest first",
+        "parameters": [
+          {
+            "name": "from_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range begins, MHz; left out, that end of the scan's range"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "number"
+            },
+            "description": "The most signals told; `more` says how many were left out"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "any",
+              "enum": [
+                "any",
+                "active",
+                "gone",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            "description": "Only those there now, gone, or not looked at lately"
+          },
+          {
+            "name": "to_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range ends, MHz; left out, that end of the scan's range"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool emissions gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
+      }
+    },
+    "/api/changes": {
+      "get": {
+        "summary": "What a scanning radio found new, and what is gone, since a time",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "number"
+            },
+            "description": "The most signals told; `more` says how many were left out"
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "maximum": 525600,
+              "minimum": 0,
+              "type": "number"
+            },
+            "description": "How far back"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool changes gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
+      }
+    },
+    "/api/explain": {
+      "get": {
+        "summary": "What a scanning radio knows of one frequency, and on what grounds",
+        "parameters": [
+          {
+            "name": "mhz",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "description": "The frequency, MHz"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool explain gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
       }
     },
     "/api/params": {
@@ -1043,11 +1403,27 @@
             "description": "sent by a page of a site the radio does not know (--origins); a program names no site and is not asked"
           },
           "409": {
-            "description": "expect names an older configuration: somebody tuned since",
+            "description": "the radio works for its job, which job names, and the tuning would take it to another band or power the antenna: send it with take. Or expect names an older configuration: somebody tuned since",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Refusals"
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "job": {
+                      "type": "string",
+                      "description": "The kind of the job the radio works for"
+                    },
+                    "configuration": {
+                      "type": "integer",
+                      "description": "The number of the tuning now, where expect named an older one"
+                    }
+                  }
                 }
               }
             }
@@ -1401,8 +1777,32 @@
         }
       },
       "TuneUpdate": {
-        "$ref": "#/components/schemas/Params",
-        "description": "Any subset of Params"
+        "description": "Any subset of Params; take and give are about a radio with a job",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Params"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "take": {
+                "enum": [
+                  true,
+                  false,
+                  "page",
+                  "agent",
+                  "remote",
+                  "program"
+                ],
+                "description": "Takes the radio over from its job, which waits; it says who does, true is a program. Sent again, it says that the radio is still wanted, and so does every tuning"
+              },
+              "give": {
+                "const": true,
+                "description": "Gives the radio back to its job. Nothing may stand beside it"
+              }
+            }
+          }
+        ]
       },
       "Peak": {
         "type": "object",
@@ -1725,6 +2125,345 @@
           "start": {
             "type": "object",
             "description": "The tuning it starts with: any part of TuneUpdate"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "What a radio is for: the server does it with no page open. It never powers an antenna and never transmits: a tuning that would is refused",
+        "required": [
+          "kind",
+          "tuning"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "watch",
+              "decode",
+              "scan"
+            ],
+            "description": "watch: the radio stands on a band. decode: it stands on one and keeps what its devices said. scan: it goes through a whole range, window by window, and remembers what it found"
+          },
+          "tuning": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "freq": {
+                "type": "integer",
+                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at. watch and decode need it, a scan takes none"
+              },
+              "rate": {
+                "type": "integer",
+                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 250000 to 10000000. A scan needs it too, the width of one window, from 250000 to 20000000"
+              },
+              "fft": {
+                "type": "integer"
+              },
+              "gains": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "switches": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "protocols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "decode only: the ids of /api/protocols it keeps, each of which has to send in the band; left out, all that do"
+          },
+          "keep": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "decode only: how much it keeps. The oldest reading goes first",
+            "properties": {
+              "readings": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000,
+                "default": 1000
+              },
+              "age_s": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 604800,
+                "default": 86400,
+                "description": "None older than this, in seconds, is kept or told"
+              }
+            }
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "scan only, and needed there: where its range begins, Hz"
+          },
+          "to": {
+            "type": "integer",
+            "maximum": 10000000000,
+            "description": "scan only, and needed there: where its range ends, Hz. At most 7200 windows"
+          },
+          "look_ms": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 60000,
+            "default": 500,
+            "description": "scan only: how long it looks at one window, ms"
+          },
+          "on": {
+            "type": "boolean",
+            "default": true,
+            "description": "false: stopped, and so after a restart"
+          }
+        },
+        "example": {
+          "kind": "watch",
+          "tuning": {
+            "freq": 433920000,
+            "rate": 2000000
+          }
+        }
+      },
+      "JobState": {
+        "type": "object",
+        "description": "How a job fares",
+        "required": [
+          "state",
+          "since"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "starting",
+              "running",
+              "paused",
+              "elsewhere",
+              "failed"
+            ],
+            "description": "paused: somebody took the radio over (held says who and until when), and the job goes on when they give it back or are gone; elsewhere: the radio is on another band and nobody took it over, and it returns only when it is started again. Show a state you do not know by its name"
+          },
+          "since": {
+            "type": "number",
+            "description": "When this state began, in seconds since 1970; a new reason alone does not move it"
+          },
+          "code": {
+            "enum": [
+              "switched-off",
+              "radio-starting",
+              "process-failed",
+              "in-use",
+              "no-answer",
+              "tuning-refused",
+              "not-allowed",
+              "no-driver",
+              "device",
+              "unreadable",
+              "silent",
+              "taken",
+              "not-understood"
+            ],
+            "description": "The reason in a word that stays, for a program; there exactly when why is. device: the radio or its driver says it in its own words. not-understood: the file of the radios has a job this server does not know, which it keeps as it is and does not run"
+          },
+          "why": {
+            "type": "string",
+            "description": "Why it waits or failed, in an English sentence; absent when there is nothing to say"
+          },
+          "last": {
+            "type": "object",
+            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all. Of a scan: at, the two ends hz of its range, how far it is, how much of the range it ever saw, how many signals it found and up to three of the strongest; /api/survey, /api/emissions, /api/changes and /api/explain have the rest",
+            "properties": {
+              "hz": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "The edges of the row, from and to"
+              },
+              "row": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 64,
+                "description": "Levels in dBFS from the lower edge to the upper, each the strongest of its bins"
+              },
+              "at": {
+                "type": "number"
+              },
+              "floor_dbfs": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "strongest": {
+                "type": [
+                  "object",
+                  "array",
+                  "null"
+                ],
+                "properties": {
+                  "hz": {
+                    "type": "integer"
+                  },
+                  "dbfs": {
+                    "type": "number"
+                  }
+                },
+                "description": "Of a watch: the strongest signal. Of a scan: up to three, as /api/emissions tells them"
+              },
+              "devices": {
+                "type": "integer",
+                "description": "Of a decode: devices with a reading that is kept"
+              },
+              "readings": {
+                "type": "integer",
+                "description": "Of a decode: readings that are kept"
+              },
+              "newest": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Of a decode: the newest reading",
+                "properties": {
+                  "at": {
+                    "type": "number"
+                  },
+                  "device": {
+                    "type": "integer"
+                  },
+                  "protocol": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "object"
+                  }
+                }
+              },
+              "passes": {
+                "type": "integer",
+                "description": "Of a scan: how often it went through the whole range"
+              },
+              "window": {
+                "type": "integer",
+                "description": "Of a scan: the window it stands in, from 1"
+              },
+              "windows": {
+                "type": "integer",
+                "description": "Of a scan: how many windows its range takes"
+              },
+              "on_mhz": {
+                "type": "number",
+                "description": "Of a scan: the middle of that window"
+              },
+              "pass_s": {
+                "type": "number",
+                "description": "Of a scan: about how long one pass takes"
+              },
+              "seen": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Of a scan: the part of its range it ever looked at"
+              },
+              "found": {
+                "type": "integer",
+                "description": "Of a scan: signals it remembers"
+              }
+            }
+          },
+          "held": {
+            "type": "object",
+            "description": "Who took the radio over, there exactly while the job is paused",
+            "required": [
+              "by",
+              "until"
+            ],
+            "properties": {
+              "by": {
+                "enum": [
+                  "page",
+                  "agent",
+                  "remote",
+                  "program"
+                ],
+                "description": "A page of this server, an agent, somebody through the rendezvous, or another program. It is what they said, not a proof of who they are"
+              },
+              "until": {
+                "type": "number",
+                "description": "When it goes back to its job at the latest, in seconds since 1970: an hour after the last tuning"
+              }
+            }
+          }
+        }
+      },
+      "JobShown": {
+        "description": "A radio's job and how it fares; absent from a radio that has none",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/JobState"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "tuning": {
+                "type": "object",
+                "description": "Absent from a job this server does not understand"
+              },
+              "on": {
+                "type": "boolean"
+              }
+            }
+          }
+        ],
+        "example": {
+          "kind": "watch",
+          "tuning": {
+            "freq": 433920000,
+            "rate": 2000000
+          },
+          "state": "running",
+          "since": 1766700000.25,
+          "last": {
+            "hz": [
+              432920000,
+              434920000
+            ],
+            "row": [
+              -80,
+              -60,
+              -41,
+              -81
+            ],
+            "at": 1766700000.5,
+            "floor_dbfs": -81.2,
+            "strongest": {
+              "hz": 433950000,
+              "dbfs": -40.5
+            }
           }
         }
       },
@@ -1785,6 +2524,9 @@
                         },
                         "starts": {
                           "type": "integer"
+                        },
+                        "job": {
+                          "$ref": "#/components/schemas/JobState"
                         }
                       }
                     }
@@ -1874,6 +2616,9 @@
           "chosen": {
             "type": "boolean",
             "description": "The one this request's ?bridge= names, else the default"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobShown"
           }
         }
       },
@@ -2177,6 +2922,178 @@
               }
             }
           }
+        }
+      },
+      "Readings": {
+        "type": "object",
+        "description": "What a decode job kept. In memory: a restart of the server forgets it, and so does another job",
+        "required": [
+          "schema",
+          "keep",
+          "devices",
+          "readings",
+          "more"
+        ],
+        "properties": {
+          "schema": {
+            "const": "waveglass-readings/1"
+          },
+          "keep": {
+            "type": "object",
+            "properties": {
+              "readings": {
+                "type": "integer"
+              },
+              "age_s": {
+                "type": "integer"
+              }
+            },
+            "description": "The bound in force"
+          },
+          "devices": {
+            "type": "array",
+            "description": "Those the readings below are of, the latest heard first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "device": {
+                  "type": "integer",
+                  "description": "The number this job gave it, in the order they were heard. What it sends of itself on the air is never given out, so after its radio started again it is a new device"
+                },
+                "protocol": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "object",
+                  "description": "What it said last, by kind"
+                },
+                "hz": {
+                  "type": "number"
+                },
+                "level_db": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Height of its pulses, dBFS"
+                },
+                "snr_db": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "first": {
+                  "type": "number",
+                  "description": "When the oldest of its readings below came, Unix time, s"
+                },
+                "last": {
+                  "type": "number",
+                  "description": "When it was heard last, the same reading again included, Unix time, s"
+                },
+                "readings": {
+                  "type": "integer",
+                  "description": "How many of the readings below are its own"
+                }
+              }
+            }
+          },
+          "readings": {
+            "type": "array",
+            "description": "The newest first",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "device",
+                "values"
+              ],
+              "properties": {
+                "at": {
+                  "type": "number",
+                  "description": "Unix time, s"
+                },
+                "device": {
+                  "type": "integer"
+                },
+                "values": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "more": {
+            "type": "integer",
+            "description": "How many older ones are kept and were left out by limit"
+          }
+        },
+        "example": {
+          "schema": "waveglass-readings/1",
+          "keep": {
+            "readings": 3,
+            "age_s": 3600
+          },
+          "devices": [
+            {
+              "device": 1,
+              "protocol": "nexus-th",
+              "values": {
+                "battery_ok": true,
+                "channel": 2,
+                "humidity": 40,
+                "temperature": 21.5
+              },
+              "hz": 433920000,
+              "level_db": -35.2,
+              "snr_db": 14.1,
+              "first": 1766699938.5,
+              "last": 1766699999.5,
+              "readings": 2
+            },
+            {
+              "device": 2,
+              "protocol": "ev1527",
+              "values": {
+                "button": 8
+              },
+              "hz": 433820000,
+              "level_db": -30.1,
+              "snr_db": null,
+              "first": 1766699968.5,
+              "last": 1766699968.5,
+              "readings": 1
+            }
+          ],
+          "readings": [
+            {
+              "at": 1766699998.5,
+              "device": 1,
+              "values": {
+                "battery_ok": true,
+                "channel": 2,
+                "humidity": 40,
+                "temperature": 21.5
+              }
+            },
+            {
+              "at": 1766699968.5,
+              "device": 2,
+              "values": {
+                "button": 8
+              }
+            },
+            {
+              "at": 1766699938.5,
+              "device": 1,
+              "values": {
+                "battery_ok": true,
+                "channel": 2,
+                "humidity": 41,
+                "temperature": 21.4
+              }
+            }
+          ],
+          "more": 0
         }
       }
     }

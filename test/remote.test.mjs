@@ -201,6 +201,7 @@ test('a radio is reached without a key and listened to', async () => {
   assert.equal($('remote-share').classList.contains('hidden'), true);
   assert.equal($('btn-remote-leave').classList.contains('hidden'), false);
   assert.deepEqual(await run(s.status()), { do: 'status', tune_needs_token: false });
+  assert.equal((await run(s.readings())).do, 'readings');
   assert.deepEqual(await run(s.tune({ freq: 1 })), { do: 'tune', tune_needs_token: true, update: { freq: 1 } });
   assert.deepEqual([await run(s.plan()), await run(s.plan({ mode: 'am' }))].map((q) => [q.do, q.update]), [['plan', undefined], ['plan', { mode: 'am' }]]);
   world.radio = () => ({ error: 'this radio needs its key' });

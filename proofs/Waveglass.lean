@@ -37,6 +37,7 @@ import Waveglass.Guests
 import Waveglass.Hearing
 import Waveglass.Hub
 import Waveglass.Hush
+import Waveglass.Jobs
 import Waveglass.Kit
 import Waveglass.Knowledge
 import Waveglass.Landing
@@ -62,6 +63,7 @@ import Waveglass.Rail
 import Waveglass.Raster
 import Waveglass.Rds
 import Waveglass.Reading
+import Waveglass.Readings
 import Waveglass.Recorder
 import Waveglass.Registry
 import Waveglass.Remote

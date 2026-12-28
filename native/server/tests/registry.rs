@@ -80,6 +80,29 @@ fn a_damaged_file_is_never_written_over() {
 }
 
 #[test]
+fn a_job_nobody_here_understands_costs_its_radio_the_job_and_nothing_else() {
+    let dir = Folder::new("later");
+    let later = json!({ "kind": "later", "tuning": { "rate": 20_000_000 }, "from": 1, "to": 2 });
+    let odd = json!({ "tuning": 7 });
+    let known = json!({ "kind": "watch", "tuning": { "freq": 433_920_000 } });
+    let one = |id: &str, job: &serde_json::Value| { let mut r = json!(radio(id)); r["job"] = job.clone(); r };
+    fs::write(dir.file(), json!({ "schema": SCHEMA, "revision": 4, "radios": [one("later", &later), one("odd", &odd), one("known", &known), json!(radio("none"))] }).to_string()).unwrap();
+    let reg = Registry::open(dir.file());
+    let all = reg.radios().unwrap().radios;
+    assert_eq!(all.iter().map(|r| (r.job.is_some(), r.lost.is_some())).collect::<Vec<_>>(), [(false, true), (false, true), (true, false), (false, false)]);
+    assert!(all[0].lost.as_ref().unwrap().why.starts_with("there is no such kind of job"));
+    assert!(all[1].lost.as_ref().unwrap().why.starts_with("its job is not readable"));
+    // changed otherwise, the file still says what it said: a newer server finds it
+    let now = reg.change(From::One("later", all[0].revision), |all| { all.radios[0].name = "Roof".into(); Ok(()) }).unwrap();
+    let on_disk: serde_json::Value = serde_json::from_slice(&fs::read(dir.file()).unwrap()).unwrap();
+    assert_eq!((&on_disk["radios"][0]["name"], &on_disk["radios"][0]["job"], &on_disk["radios"][1]["job"]), (&json!("Roof"), &later, &odd));
+    assert_eq!(Registry::open(dir.file()).radios().unwrap(), now);
+    // a job of its own takes its place
+    let kept = reg.change(From::One("later", now.radios[0].revision), |all| { all.radios[0].job = serde_json::from_value(known.clone()).ok(); all.radios[0].lost = None; Ok(()) }).unwrap();
+    assert_eq!(Registry::open(dir.file()).radios().unwrap(), kept);
+}
+
+#[test]
 fn a_change_that_cannot_be_kept_is_not_in_force() {
     let dir = Folder::new("away");
     let reg = Registry::open(dir.0.join("gone/radios.json"));
@@ -117,6 +140,23 @@ fn what_may_not_stand_is_said_and_nothing_changes() {
     assert!(reg.change(From::All(0), |_| Ok(())).unwrap_err().to_string().contains("revision 1 is in force"));
     let now = reg.radios().unwrap();
     assert_eq!((now.schema.as_str(), now.revision, now.radios.len()), (SCHEMA, 1, 1));
+}
+
+#[test]
+fn a_job_is_kept_as_it_was_given_and_an_older_file_is_read_as_before() {
+    let dir = Folder::new("job");
+    let old = r#"{"schema":"waveglass-radios/1","revision":4,"radios":[{"id":"attic","name":"Attic","driver":"sim","enabled":true,"start":{"freq":98000000},"revision":4}]}"#;
+    std::fs::write(dir.file(), old).unwrap();
+    let reg = Registry::open(dir.file());
+    let now = reg.radios().unwrap();
+    assert_eq!((now.radios[0].job.is_none(), serde_json::to_string(&now).unwrap().as_str()), (true, old));
+    let job = |tuning: &str| -> waveglass::jobs::Job { serde_json::from_str(&format!(r#"{{"kind":"watch","tuning":{tuning}}}"#)).unwrap() };
+    let give = |job: waveglass::jobs::Job| move |all: &mut Radios| { all.find_mut("attic")?.job = Some(job); Ok(()) };
+    let given = job(r#"{"freq":433920000,"gains":{"lna":16}}"#);
+    reg.change(From::One("attic", 4), give(given.clone())).unwrap();
+    assert_eq!(Registry::open(dir.file()).radios().unwrap().radios[0].job, Some(given));
+    let no = reg.change(From::One("attic", 5), give(job(r#"{"freq":1,"volts":5}"#)));
+    assert_eq!(no, Err(Refused::Invalid("radio attic: the tuning of a job of the kind watch takes no volts".into())));
 }
 
 #[test]

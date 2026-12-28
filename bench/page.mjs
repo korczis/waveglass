@@ -125,7 +125,7 @@ const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
 const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/voice-narrow.rhai', import.meta.url)), 'utf8');
 await receivers.install(PACKAGE);
 const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
-const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
+const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' }, 'waveglass.profile.analog.fm.citizens-band': { label: 'CB FM' } }, limits: [24e6, 1766e6] };
 const BAND_SCHEMA = JSON.parse(readFileSync(fileURLToPath(new URL('../server/band.schema.json', import.meta.url)), 'utf8'));
 const SAID = { label: 'Own', mhz: 446.1, mode: 'nfm', parts: [{ from: 446, to: 446.2, name: 'PMR' }], plan: Array.from({ length: 16 }, (_, i) => ({ name: `PMR ${i}`, mhz: 446.00625 + i / 80 })), panels: ['channels', 'log'] };
 const { protocols: PROTOCOLS } = JSON.parse(readFileSync(fileURLToPath(new URL('../server/protocols.json', import.meta.url)), 'utf8'));

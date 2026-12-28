@@ -16,7 +16,7 @@ fn rust_answers_as_the_proven_definitions_do() {
             seen.0 += 1;
         } else if c[0] == "width" {
             let all = Registry::shipped();
-            let width = all.profiles().filter_map(|p| p.parameters.get("width")).find(|w| w.min == Some(n(1))).expect("a width");
+            let width = all.profiles().filter(|p| !p.aliases.is_empty()).filter_map(|p| p.parameters.get("width")).find(|w| w.min == Some(n(1))).expect("a width");
             assert_eq!(width.take(&c[2]), Ok(c[3].clone()), "{line}");
             seen.2 += 1;
         } else if c[0] == "reads" {

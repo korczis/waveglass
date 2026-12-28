@@ -127,11 +127,11 @@ check('a signal heard on a planned channel is that channel, not a second stop be
 });
 check('the windows and the next one heard are the proven ones', () => {
   const { reach } = globalThis.WaveglassPan;
-  for (const [[lo, w, near], all, line] of guards('Scan', 'windows')) {
+  for (const [[lo, w, near], all, line] of guards('Scanner', 'windows')) {
     globalThis.WaveglassPan.reach = () => near;
     try { assert.deepEqual(windows({ plan: [], parts: [{ from: lo / 1e6, to: (lo + w) / 1e6 }] }, 8e6).map((x) => [x.freq, x.from]), all, line); } finally { globalThis.WaveglassPan.reach = reach; }
   }
-  for (const [[open, pos], hz, line] of guards('Scan', 'next')) {
+  for (const [[open, pos], hz, line] of guards('Scanner', 'next')) {
     const r = radio();
     r.open = [pos];
     r.pass(100);
