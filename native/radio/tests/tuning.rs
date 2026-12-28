@@ -50,7 +50,7 @@ fn each_refusal_says_what_would_be_taken() {
     let (r, rtl) = (record("hackrf"), record("rtlsdr"));
     let shipped = Registry::shipped();
     let modes = format!("mode must be one of {}", shipped.offered().iter().map(|p| p.mode()).collect::<Vec<_>>().join(", "));
-    assert!(modes.starts_with("mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analysis.spectrum") && modes.contains(", qpsk"), "{modes}");
+    assert!(modes.starts_with("mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum") && modes.contains(", qpsk"), "{modes}");
     assert_eq!(all(&r, &r.defaults(&Registry::shipped()), &[json!([]), json!({ "nope": 1 }), json!({ "freq": 9 }), json!({ "freq": "x" }), json!({ "freq": "inf" }), json!({ "rate": 1 }), json!({ "rate": -1 }), json!({ "fft": 1000 }),
         json!({ "deemph": 60 }), json!({ "blend": 1 }), json!({ "mode": 3 }), json!({ "width": -4 }), json!({ "gains": 3 }), json!({ "gains": { "amp": 1 } }), json!({ "switches": { "lna": true } }), json!({ "lna": 7 }),
         json!({ "listen": 90_000_000 })]), [
@@ -62,6 +62,25 @@ fn each_refusal_says_what_would_be_taken() {
     assert_eq!(all(&rtl, &rtl.defaults(&Registry::shipped()), &[json!({ "lna": 8 }), json!({ "gains": { "tuner": 50 } })]), ["unknown parameter: lna", "tuner must be 0..49 in steps of 1 dB"]);
     let bare = Record { gains: Vec::new(), ..record("hackrf") };
     assert_eq!(all(&bare, &Tuning { gains: Vec::new(), ..r.defaults(&Registry::shipped()) }, &[json!({ "gains": { "lna": 1 } })]), ["this radio's gains are none, not lna"]);
+}
+
+#[test]
+fn a_job_begins_from_what_the_radio_starts_with_and_never_with_a_voltage() {
+    let (all, r) = (Registry::shipped(), record("rtlsdr"));
+    let volts = |t: &Tuning| r.front_end(t)["biastee"] == true;
+    let start = json!({ "freq": 90_000_000, "gains": { "tuner": 20 }, "switches": { "biastee": true } });
+    assert!(volts(&r.tune(&r.defaults(&all), &start, &all).unwrap()), "its owner may start it so");
+    let t = r.begins(&start, &json!({ "freq": 433_920_000 }), &all).unwrap();
+    assert_eq!((t.freq, t.rate, r.front_end(&t)["tuner"].clone(), volts(&t)), (433_920_000, r.defaults(&all).rate, json!(20), false));
+    let own = r.begins(&start, &json!({ "gains": { "tuner": 8 }, "switches": { "biastee": false } }), &all).unwrap();
+    assert_eq!((own.freq, r.front_end(&own)["tuner"].clone()), (90_000_000, json!(8)), "the job's own word counts");
+    // a start that no longer holds leaves the driver's own
+    assert_eq!(r.begins(&json!({ "profile": "gone" }), &json!({}), &all).unwrap().freq, r.defaults(&all).freq);
+    let on = json!({ "switches": { "biastee": true } });
+    assert_eq!(r.begins(&json!({}), &on, &all).unwrap_err().why, "Bias tee (4.5 V on the antenna): no job switches this on, it can damage what is connected");
+    for unknown in [json!({ "switches": { "renamed": true } }), json!({ "biastee": true })] {
+        assert!(r.begins(&json!({}), &unknown, &all).is_err(), "what this radio does not know by that name: {unknown}");
+    }
 }
 
 #[test]
@@ -92,6 +111,28 @@ fn package(id: &str, width: Value) -> Package {
         "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "width": width, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 0 } });
     Package { origin: "test".into(), file: id.into(), record: Ok(record) }
 }
+/// A job names where its radio stands and no receiver (native/server/jobs), so the one that runs goes along.
+#[test]
+fn a_radio_that_goes_back_to_its_job_keeps_its_receiver_and_the_settings() {
+    let r = record("hackrf");
+    let all = Registry::shipped();
+    let start = r.defaults(&all);
+    for (asked, is) in [
+        (json!({ "mode": "usb", "width": 2400 }), json!({ "width": 2400 })),
+        (json!({ "mode": "nfm", "parameters": { "squelch": 9, "hang": 400, "ctcss": false } }), json!({ "squelch": 9.0, "hang": 400, "ctcss": false })),
+        (json!({ "profile": "waveglass.profile.analog.fm.citizens-band", "parameters": { "squelch": 6, "afc": 500 } }), json!({ "squelch": 6.0, "afc": 500, "deviation": 2500, "width": 8000 })),
+    ] {
+        let taken = r.tune(&start, &asked, &all).unwrap();
+        let back = r.tune(&taken, &json!({ "freq": 433_920_000, "rate": 2_000_000, "fft": 4096, "gains": { "lna": 16 } }), &all).unwrap();
+        let (taken, back) = (r.shown(&taken, &all), r.shown(&back, &all));
+        assert_eq!((&back["freq"], &back["profile"], &back["parameters"]), (&json!(433_920_000), &taken["profile"], &taken["parameters"]));
+        for (name, value) in is.as_object().unwrap() {
+            assert_eq!(back["parameters"][name].as_f64(), value.as_f64(), "{name} of {asked}");
+            assert_eq!(back["parameters"][name].as_bool(), value.as_bool(), "{name} of {asked}");
+        }
+    }
+}
+
 #[test]
 fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     let r = record("hackrf");

@@ -17,7 +17,7 @@ for i in 0..plan.len() { if plan[i].name in jobs { plan[i].about = jobs[plan[i].
 #{
   label: "CB radio",
   about: "Citizens' band: 80 channels anybody may use without a licence. Speech is in FM on all of them; channels 1 to 40 may also carry AM and SSB.",
-  mhz: 26.985, start: 26.965, mode: "nfm", step: 10000, rate: 2e6,
+  mhz: 26.985, start: 26.965, mode: "waveglass.profile.analog.fm.citizens-band", step: 10000, rate: 2e6,
   plan: plan,
   parts: [segment(26.56, 26.96, "FM only"), segment(26.96, 27.41, "FM, AM and SSB")],
 }

@@ -13,11 +13,12 @@ import { guards } from './guards.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
-const { of, span, dialFor, tuned, following, offered, missing, local, chosen, parted, controls, valueOf, fill, ID } = globalThis.WaveglassProfiles;
+const { of, span, dialFor, tuned, following, offered, missing, stand, local, chosen, parted, controls, valueOf, fill, ID } = globalThis.WaveglassProfiles;
 const SHIPPED = JSON.parse(read('server/profiles.json')).registry;
 const PACKAGE = read('docs/examples/profiles/voice-narrow.rhai');
 const NARROW = 'local.profile.analog.fm.voice-narrow';
 const FM = 'waveglass.profile.analog.fm.broadcast';
+const CB = 'waveglass.profile.analog.fm.citizens-band';
 const LOOK = 'waveglass.profile.analysis.spectrum';
 const AT = { rate: 8_000_000, offset: 100_000, target: 'wasm' };
 let failed = 0;
@@ -62,7 +63,7 @@ await test('one registry: the page makes of the shipped packages what the build 
 await test('what one radio offers is looked up by id and by older name, and what is missing is no other one', () => {
   const kinds = of(SHIPPED.profiles);
   const symbols = kinds.list.filter((p) => kinds.draws(p.id));
-  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM', 'USB', 'LSB'], [LOOK, ...symbols.map((p) => p.id)]]);
+  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM', 'USB', 'LSB'], [CB, LOOK, ...symbols.map((p) => p.id)]]);
   assert.deepEqual([kinds.get('wfm').id, kinds.name(FM), kinds.kin(FM), kinds.kin(LOOK), kinds.kin('x')], [FM, 'wfm', 'wfm', null, null]);
   assert.deepEqual([kinds.hears('am'), kinds.hears(LOOK), kinds.hears('x'), kinds.has('x'), kinds.name('x')], [true, false, false, false, 'x']);
   assert.equal(kinds.name(LOOK), LOOK, 'one with no older name keeps its id');
@@ -90,6 +91,54 @@ await test('a server older than profiles is read by its modes, with its own limi
   const old = SHIPPED.profiles.filter((p) => ['wfm', 'nfm', 'am'].includes(p.aliases[0]));
   assert.deepEqual(missing(SHIPPED.profiles, of(old)).map((p) => p.short), ['USB', 'LSB']);
   assert.deepEqual(missing(SHIPPED.profiles, of(SHIPPED.profiles)), []);
+});
+
+await test('a radio that lacks the profile of CB receives it with the one it has, as narrow as it can', () => {
+  const kinds = of(SHIPPED.profiles);
+  const old = (modes) => of(offered({ modes }, SHIPPED.profiles));
+  const nfm = { bandwidth: 12000, min: 4000, max: 16000, step: 500 };
+  assert.deepEqual(stand(old({ nfm }), kinds, CB), { mode: 'nfm', width: 8000 });
+  assert.deepEqual(stand(old({ nfm: { ...nfm, min: 9000 } }), kinds, CB), { mode: 'nfm', width: 9000 });
+  assert.equal(stand(old({ am: nfm }), kinds, CB), null, 'a radio without FM');
+  assert.equal(stand(kinds, kinds, LOOK), null, 'nothing to hear, nothing to stand in');
+});
+
+await test('CB is received at its own deviation and between its own neighbours', () => {
+  const band = JSON.parse(read('server/bands.json')).bands.find((b) => b.id === 'cb-radio');
+  const { parameters: p, presentation } = of(SHIPPED.profiles).get(band.mode);
+  assert.equal(band.mode, CB);
+  assert.deepEqual([p.width.default, p.deviation.default, p.audio_cut.default, presentation.step], [8000, 2500, 3000, band.step]);
+  assert.ok(p.width.default / 2 + 2000 < band.step, 'the filter has stopped before the next carrier');
+});
+
+await test('CB is heard beside a neighbour a hundred times as strong, which the receiver for handheld radios is not up to', async () => {
+  globalThis.window = globalThis; // src/dsp.js is a page's file
+  await import('../src/dsp.js');
+  const { load, transmitter, receiver } = globalThis.WaveglassDsp;
+  const x = await load(await WebAssembly.compile(readFileSync(join(ROOT, 'src/wasm/agdsp.wasm'))));
+  const kinds = of(SHIPPED.profiles);
+  const [rate, at, tone] = [2_000_000, 300_000, 1000];
+  const air = (level, hz, sounds) => transmitter(x, 'nfm', rate, hz, level, sounds, 2000).make(rate); // one second
+  const wanted = air(-40, at, tone);
+  /** The tone's loudness against full scale and how far it stands above all the rest, dB. */
+  const heard = (choice, ...signals) => {
+    const rx = receiver(x, kinds.how(choice), rate, at);
+    const audio = rx.process(Float32Array.from(signals[0], (v, i) => signals.reduce((sum, s) => sum + s[i], 0))).slice(-24_000);
+    rx.free();
+    const part = (wave) => audio.reduce((sum, v, i) => sum + v * wave((2 * Math.PI * tone * i) / 48_000), 0) / 12_000;
+    const power = (part(Math.sin) ** 2 + part(Math.cos) ** 2) / 2;
+    const rest = audio.reduce((sum, v) => sum + v * v, 0) / audio.length - power;
+    return { loud: 10 * Math.log10(2 * power), above: 10 * Math.log10(power / rest) };
+  };
+  const alone = heard({ mode: CB }, wanted);
+  assert.ok(Math.abs(alone.loud + 1.94) < 0.3 && alone.above > 40, JSON.stringify(alone));
+  // the higher the neighbour's voice, the further it reaches: at 1900 Hz a part of it lies in this very channel
+  for (const [sounds, least] of [[1250, 20], [1900, 10]]) {
+    const beside = air(-20, at + 10_000, sounds);
+    // its squelch is open: closed, as it comes, it gives nothing at all of this
+    const [own, handheld] = [heard({ mode: CB }, wanted, beside).above, heard({ mode: 'nfm', parameters: { squelch: 0 } }, wanted, beside).above];
+    assert.ok(own > least && handheld < 0, `${sounds} Hz beside it: ${own.toFixed(1)} dB, and ${handheld.toFixed(1)} dB in the receiver CB had`);
+  }
 });
 
 await test('a package gets in whole, is kept over a visit, and goes', async () => {

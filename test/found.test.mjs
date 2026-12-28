@@ -21,13 +21,13 @@ const memory = await globalThis.WaveglassSurvey({ wasm: read('src/wasm/survey.wa
 const frame = (t, mhz, peaks) => ({ t, freq: mhz * 1e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90), peaks: peaks.map(([m, db, name]) => ({ hz: m * 1e6, db, name })) });
 const see = (t, ...rest) => { here = t; memory.see(frame(t, ...rest)); };
 
-function panel(survey = () => memory) {
+function panel(survey = () => memory, more = {}) {
   memory.begin();
   const root = document.createElement('div');
   document.body.replaceChildren(root);
   const heard = [];
   let now = 1e6;
-  const p = window.WaveglassPanels.found.make({ root, say, word: (w) => w.toUpperCase(), listen: (hz) => heard.push(hz), survey });
+  const p = window.WaveglassPanels.found.make({ root, say, word: (w) => w.toUpperCase(), listen: (hz) => heard.push(hz), survey, ...more });
   const paint = (more = {}) => { now += 1000; p.paint({ band: fm, frame: frame(0, 98, []), dial: 0, now, ...more }); };
   return { root, heard, paint, again: () => p.paint({ band: fm, frame: frame(0, 98, []), dial: 0, now }), rows: () => [...root.querySelectorAll('li')], says: () => root.lastChild.textContent };
 }
@@ -79,6 +79,20 @@ test('a state is chosen, what is gone says since when, and the weaker rest is co
   assert.equal(rows().length, 100);
   assert.doesNotMatch(rows()[0].textContent, /Allocated/);
   assert.match(says(), /^and \d+ weaker ones$/);
+});
+test('of a scan it shows the whole range, each find with the page of its band, once the server answered', () => {
+  let answered = false;
+  const far = { ask: (...q) => (answered ? memory.ask(...q) : null) };
+  const { root, paint, again, rows } = panel(() => far, { range: { from_mhz: 80, to_mhz: 120 }, bandPage: (label) => (label === 'FM broadcast' ? 'bands/fm-broadcast/' : '') });
+  for (let t = 1; t < 9; t += 1) see(t, t < 5 ? 98 : 118, [[t < 5 ? 99.2 : 118.3, -40]]);
+  paint({ band: undefined, frame: undefined });
+  assert.equal(rows().length, 0, 'it was asked, and nothing came yet');
+  answered = true;
+  again();
+  const pages = rows().map((li) => { const a = li.querySelector('[data-band]'); return a && [a.getAttribute('href'), a.textContent, a.nextSibling.hasAttribute('data-ask')]; });
+  assert.deepEqual(pages, [['bands/fm-broadcast/', 'FM BROADCAST', true], null], 'a band with no page has no link');
+  assert.match(root.querySelector('[data-seen]').textContent, /^\d\d % of the range looked at; the hatched rest is unknown, not empty\.$/);
+  assert.match(root.querySelector('[data-strip]').getAttribute('aria-label'), /^\d\d % of the range looked at$/);
 });
 test('without its engine it waits', () => {
   const { paint, says } = panel(() => null);

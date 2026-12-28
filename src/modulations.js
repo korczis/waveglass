@@ -33,12 +33,15 @@
 
   // What the knowledge base calls a modulation, as algoglyph's rows: a family stands for its usual members.
   const ROWS = { 'am-dsb': ['am'], fm: ['nfm', 'wfm'], fsk: ['fsk-2'], ask: ['ask-4'], '4fsk': ['fsk-4'], 'pi4-dqpsk': ['dqpsk-pi4'], qam: ['qam-16'], ssb: ['usb', 'lsb'] };
-  /** Those used at a frequency: [{ id, name, state, receiver }], `mode` being the receiver of the band there. */
+  /** Those used at a frequency: [{ id, name, state, receiver }], `mode` being the receiver of the band there:
+   *  it is the one offered for a modulation it receives, as that of CB for FM. */
   function used(ids, names, rows, kinds, protocols, mode) {
     const heard = decoded(protocols);
+    const [band, like] = [kinds.get(mode), kinds.kin(mode)];
     return ids.map((id) => {
       const some = (ROWS[id] || [id]).map((row) => rows.find((r) => r.id === row)).filter(Boolean).map((row) => ({ row, own: receiver(row, kinds) }));
-      const { row, own } = some.find((s) => s.own && kinds.name(s.own.id) === kinds.name(mode)) || some.find((s) => s.own) || some[0] || {};
+      const its = some.find((s) => s.own && (s.own.id === band.id || (like && kinds.name(s.own.id) === like)));
+      const { row, own } = its ? { ...its, own: band } : some.find((s) => s.own) || some[0] || {};
       return { id, name: names[id], state: row ? state(row, own, heard) : 'read', receiver: own ? own.id : null };
     });
   }

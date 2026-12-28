@@ -102,6 +102,7 @@ expression, which answers instead of the code.
 - **What fails changes nothing.** Each rule is tried on two samples when the package is checked, and refused with
   the field `rules.<name>` when it is misspelt or answers a wrong type. One that fails later leaves the usual
   decision; the frame carries why (`rules.wrong`, `channel.wrong`) and the page says it under **Sound**.
+  Where the page's interpreter itself did not load, it says the same with that reason; the next setting asks for it again.
 - **It is shown before it is taken.** A package with rules is refused with `carries_rules`, and the expressions
   are in the refusal, until it is sent again with `accept_rules`. The page lists them and asks for a second
   press. A changed text is asked about again. A link names a profile by its id and carries no package.

@@ -23,18 +23,20 @@
   }
   factory(g);
   /** asks(rules) over an interpreter that is loaded with the first profile that has rules. Until it is there,
-   *  and where it does not load, the usual decisions stand; another tuning tries again. */
+   *  and where it does not load, the usual decisions stand; another tuning tries again. What it said when it did
+   *  not load stands in `wrong` of every answer, and of `ask` itself, until it is there. */
   g.WaveglassRules.late = (load) => {
     let asks = null;
     let tried = null;
+    let wrong = '';
     return (rules) => {
       if (!rules) return null;
       if (asks) return asks(rules);
       if (tried !== rules) {
         tried = rules;
-        load().then((module) => { asks = g.WaveglassRules.of(module, g.WaveglassBands.asker); }, () => {});
+        load().then((module) => { asks = g.WaveglassRules.of(module, g.WaveglassBands.asker); }, (e) => { wrong = e.message; });
       }
-      return null;
+      return wrong ? Object.assign((name, given) => (rules[name] ? { value: given.usual, wrong } : null), { wrong }) : null;
     };
   };
   const PLACES = 33; // a look's floor (native/spectrum.rs FLOORS)

@@ -44,6 +44,9 @@ for (const f of ['state', 'page']) await import(`../src/gear/${f}.js`);
 const paintRows = globalThis.WaveglassRadioRows({ attr: 'home', title: 'Built in', onChoose() {} });
 const items = Array.from({ length: 32 }, (_, i) => ({ id: String(i), name: `Radio ${i}`, about: 'WebRTC', tone: 'on' }));
 const select = globalThis.WaveglassRadioChoice();
+await import('../src/taken.js');
+const taken = window.WaveglassTaken({ $: (id) => window.document.getElementById(id), say: String, word: String, tune() {}, give() {}, ask() {}, harmless: (u) => u });
+const { paused } = JSON.parse(readFileSync(at('test/job-states.json'), 'utf8')).states;
 for (const f of ['bands', 'panels/kit', 'panels/log', 'cards/traffic', 'band-view']) await import(`../src/${f}.js`);
 await import('../src/activity.js');
 Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassPanels: globalThis.WaveglassPanels || window.WaveglassPanels });
@@ -61,6 +64,9 @@ const FIGURES = [
   }],
   ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
   ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
+  ['src/taken.js: asked, taken over and given back 100 times', 200, 10, () => {
+    for (let n = 0; n < 100; n += 1) { taken.refused('this radio works for its job watch: take it over', {}); taken.leave(); taken.show(paused); taken.show(null); }
+  }],
 ];
 let past = 0;
 for (const [name, bound, n, run] of FIGURES) {
@@ -72,4 +78,6 @@ if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw ne
 if (window.document.querySelectorAll('#profile-list > li').length !== 64) throw new Error('the packages were not drawn');
 if (kinds.length <= Object.keys(every).length || !window.document.querySelector('#add-types #add-form')) throw new Error('the types were not drawn');
 if (globalThis.WaveglassDevicesPage.gear.get().devices.length !== 32) throw new Error('missing rows');
+if (!window.document.getElementById('taken-text').textContent) throw new Error('the card said nothing');
+taken.leave(); // no timer is left behind
 if (process.argv.includes('--check') && past) process.exit(1);

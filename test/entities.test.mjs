@@ -13,9 +13,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, pageTitle, TITLE_MAX, prepare } from '../scripts/components.mjs';
-import { blocks, decisions, guideSpecs, inline } from '../scripts/guide-render.mjs';
+import { blocks, decisions, guideSpecs, inline, jobWays } from '../scripts/guide-render.mjs';
 import { records } from '../scripts/release.mjs';
-import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
+import { audiences, facts, fill, headline, jobSteps, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
@@ -342,6 +342,14 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.equal(headline('#!/bin/sh\n# Builds it\n# twice.\n\nnot this'), 'Builds it twice.');
   assert.match(headline(`// ${'word '.repeat(60)}`), /^word( word)*…$/);
 
+  // a job's states are drawn from its proof's cases, and an event the figure cannot name stops the build
+  const { states, steps } = jobSteps(ROOT);
+  assert.deepEqual([...states].sort(), Object.keys(JSON.parse(readFileSync(join(ROOT, 'test/job-states.json'), 'utf8')).states).sort());
+  assert.ok(steps.every((s) => s.from !== s.to) && steps.some((s) => s.from === 'running' && s.to === 'elsewhere' && s.event === 'Other'));
+  assert.deepEqual(jobWays([{ from: 'off', to: 'starting', event: 'Save' }, { from: 'off', to: 'starting', event: 'Start' }]),
+    [{ id: 'off-starting-you', from: 'off', to: 'starting', modes: ['all', 'you'], says: 'saved, started' }]);
+  assert.ok(jobWays(steps).every((w) => w.says), 'a line says what happens');
+  assert.throws(() => jobWays([{ from: 'off', to: 'starting', event: 'Dance' }]), /the event Dance of a job has no name/);
   // every malformed guide, figure and link is refused, by name
   const front = 'title: X\ndescription: S';
   const place = { id: 'x', audience: ['listen'], figure: 'fm' };

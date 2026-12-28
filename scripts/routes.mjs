@@ -117,7 +117,7 @@ export const appQuery = (q) => `app/?${Object.entries(q).map(([k, v]) => `${k}=$
 export const KINDS = [
   {
     kind: 'guide', plural: 'guides', name: 'Guides', source: 'docs/guides',
-    about: 'How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware and the bands.',
+    about: 'How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware, the bands and a radio\'s job.',
     items: (d) => d.guides,
     id: (g) => g.meta.id,
     title: (g) => g.meta.title,
@@ -165,7 +165,7 @@ export const KINDS = [
     items: (d) => [...d.bands].sort((a, b) => a.mhz - b.mhz),
     id: (b) => slug(b.label),
     title: (b) => b.label,
-    summary: (b) => `${b.label}: centred on ${b.mhz} MHz, ${b.audible ? `demodulated as ${b.mode.toUpperCase()}` : 'looked at, not listened to'}, tuned in steps of ${khz(b.step)}.`,
+    summary: (b, d) => `${b.label}: centred on ${b.mhz} MHz, ${b.audible ? `demodulated as ${modeOf(b, d).short}` : 'looked at, not listened to'}, tuned in steps of ${khz(b.step)}.`,
     row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step, span_mhz: b.rate / 1e6, channels: b.plan.length, panels: b.panels.join(', ') }),
     relations: (b, d) => ({
       mode: [modeOf(b, d).id],
@@ -282,7 +282,7 @@ export function routes(root = ROOT, data = load(root)) {
     items.forEach((item) => {
       const id = k.id(item);
       const e = { kind: k.kind, plural: k.plural, id, key: `${k.kind}:${id}`, path: `${k.plural}/${id}/`,
-        title: k.title(item), name: !!k.names, quoted: !!k.quoted, summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
+        title: k.title(item), name: !!k.names, quoted: !!k.quoted, summary: k.summary(item, data), row: k.row(item), relations: k.relations(item, data),
         app: k.app(item, data), source: k.source, data: item };
       e.description = description(e.summary, `${e.title}: one of the ${inSentence(k.name)} of waveglass, with its own page.`);
       const up = k.above && byKey.get(`${k.kind}:${k.above(item, data)}`); // the tree is in order, so a family is there before its members

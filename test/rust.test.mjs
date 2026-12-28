@@ -18,7 +18,7 @@ assert.throws(() => constant(dir, 'native/a.rs', 'S'), /S is no number: "x"/);
 assert.throws(() => find(dir, 'native/a.rs', /nothing/, 'the idle time'), /cannot read the idle time/);
 assert.throws(() => modes(dir), /server\/profiles\.json/);
 const ids = modes(ROOT).map((m) => m.id);
-assert.deepEqual(ids.slice(0, 6), ['wfm', 'nfm', 'am', 'usb', 'lsb', 'analysis-spectrum']);
+assert.deepEqual(ids.slice(0, 7), ['wfm', 'nfm', 'am', 'usb', 'lsb', 'analog-fm-citizens-band', 'analysis-spectrum']);
 assert.ok(ids.includes('qpsk'), 'a receiver of symbols is a mode too');
 rmSync(dir, { recursive: true });
 console.log('rust: all passed');
