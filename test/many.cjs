@@ -830,11 +830,7 @@ function site() {
 
     await step('no page errors', async () => assert.deepEqual(errors, []));
     if (coverage) {
-      const lines = await coverage.stop();
-      for (const [f, { covered, uncovered }] of others.flatMap((o) => Object.entries(o))) {
-        const ran = new Set([...((lines[f] || {}).covered || []), ...covered]);
-        lines[f] = { covered: [...ran], uncovered: uncovered.filter((n) => !ran.has(n)) };
-      }
+      const lines = require('./browser-coverage.cjs').join([await coverage.stop(), ...others]);
       fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(lines));
     }
   } finally {
