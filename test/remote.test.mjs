@@ -417,6 +417,19 @@ test('two networks that keep the way closed, and a radio that does not answer, a
   assert.equal(pcs[2].closed, 1);
   p.dropped();
 });
+test('a way that was found is not blamed when nothing comes of it: the radio did not answer', async () => {
+  const p = pane();
+  world.opens = false;
+  p.choose('attic');
+  await until(() => pcs[0] && pcs[0].remote);
+  for (const how of ['checking', 'connected', 'disconnected']) { pcs[0].iceConnectionState = how; pcs[0].oniceconnectionstatechange(); }
+  await pass(11999);
+  assert.equal(state(), 'connecting…');
+  await pass(1);
+  await says(/^could not connect yet: the radio did not answer\. It is called again until it answers\.$/);
+  assert.equal(pcs[0].closed, 1);
+  p.dropped();
+});
 test('a connection the browser calls lost has five seconds to return; then the radio is asked for again', async () => {
   const { p, s } = await connected();
   pcs[0].end('disconnected');
