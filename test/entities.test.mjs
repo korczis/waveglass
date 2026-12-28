@@ -8,18 +8,18 @@
 //   NODE_V8_COVERAGE=<dir> node test/entities.test.mjs   exit 0 every case held, 1 not
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, pageTitle, TITLE_MAX, prepare } from '../scripts/components.mjs';
-import { blocks, decisions, guideSpecs, inline } from '../scripts/guide-render.mjs';
+import { blocks, decisions, guideSpecs, inline, jobWays } from '../scripts/guide-render.mjs';
 import { records } from '../scripts/release.mjs';
-import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
-import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
+import { audiences, facts, fill, headline, jobSteps, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
+import { card, format, pngSize, wrap } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
-import { footModel, navModel, ogName } from '../scripts/shell.mjs';
+import { footModel, langSwitch, navModel, ogName, radioSwitch, shellModel } from '../scripts/shell.mjs';
 import { LANGS, prefix } from '../scripts/i18n.mjs';
 import { renderSite, zola } from '../scripts/zola.mjs';
 
@@ -66,14 +66,17 @@ check('one page per entity of each source', () => {
 check('a mode runs the stages of its receiver, and one that only looks runs the spectrum\'s alone', () => {
   const stages = json('server/dsp-chain.json').stages;
   const spectrum = stages.filter((s) => s.part === 'spectrum').map((s) => s.id);
+  const receivers = [];
   for (const e of r.kinds.find((k) => k.kind === 'mode').entities) {
     const heard = Object.values(e.data.compose).some((n) => n.block.startsWith('waveglass.block.receiver.')); // what native/receiver.rs makes a receiver of
     const own = stages.filter((s) => s.part === 'receiver' && s.modes.includes(e.data.path)).map((s) => s.id);
     assert.deepEqual(e.relations.stage, [...spectrum, ...own], e.key);
     assert.equal(own.length > 0, heard, `${e.key}: stages of a receiver`);
+    if (heard) receivers.push(e.id);
     if (heard) for (const id of ['nco', 'decimation', 'channel-filter', 'resampler']) assert.ok(own.includes(id), `${e.key}: ${id}`);
   }
-  assert.deepEqual(r.byKey.get('stage:nco').relations.mode, ['wfm', 'nfm', 'am']);
+  assert.ok(['wfm', 'nfm', 'am'].every((id) => receivers.includes(id)));
+  assert.deepEqual(r.byKey.get('stage:nco').relations.mode, receivers);
   assert.ok(r.byKey.get('stage:fft').relations.mode.includes('analysis-spectrum'));
 });
 
@@ -105,7 +108,7 @@ check('the build wrote exactly one page and one API file per entity, and the sit
     assert.ok(t.join(' · ').replace(/&\w+;/g, '&').length <= TITLE_MAX, `${path}: ${t.join(' · ')}`);
   }
   const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const own = ['', 'app/', 'api/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   assert.deepEqual(locs.sort(), [...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))].map((p) => r.site + p).sort());
   assert.match(readFileSync(join(DIST, 'robots.txt'), 'utf8'), new RegExp(`Sitemap: ${r.site}sitemap.xml`));
   for (const l of LANGS) {
@@ -116,14 +119,21 @@ check('the build wrote exactly one page and one API file per entity, and the sit
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const e of r.entities) assert.ok(llms.includes(`(${r.site}${e.path})`), `llms.txt: ${e.key}`);
   // the radio's own API document is still served where it was
-  assert.deepEqual(JSON.parse(readFileSync(join(DIST, 'openapi.json'), 'utf8')), json('server/openapi.json'));
+  // the site's copy also gives each operation its address in the page of the API: the id its own page has
+  const named = JSON.parse(readFileSync(join(DIST, 'openapi.json'), 'utf8'));
+  const ids = [];
+  for (const o of Object.values(named.paths).flatMap((p) => Object.values(p)).filter((x) => x.responses)) { ids.push(o.operationId); delete o.operationId; delete o.tags; }
+  const plain = json('server/openapi.json');
+  for (const o of Object.values(plain.paths).flatMap((p) => Object.values(p))) delete o.tags;
+  assert.deepEqual(named, plain);
+  assert.deepEqual(ids.sort(), r.kinds.find((k) => k.kind === 'operation').entities.map((e) => e.id).sort());
   for (const l of LANGS) assert.deepEqual(JSON.parse(readFileSync(join(DIST, prefix(l.id), 'app/openapi.json'), 'utf8')), json('server/openapi.json'));
 });
 
 check('every internal link and anchor of every page of dist/ resolves', () => {
   const { broken, pages, checked } = brokenLinks(DIST, new URL(r.site).pathname);
   assert.deepEqual(broken, []);
-  assert.equal(pages, LANGS.length * (r.entities.length + r.kinds.length + 2) + 1, 'the landing, the radio, the catalogues and the pages in each language, and the 404 page');
+  assert.equal(pages, LANGS.length * (r.entities.length + r.kinds.length + 3) + 1, 'the landing, the radio, the API, the catalogues and the pages in each language, and the 404 page');
   assert.ok(checked > r.entities.length * 10, `${checked} links checked`);
 });
 
@@ -137,6 +147,16 @@ check('the link check refuses a missing page and a missing anchor', () => {
     + '<a href="a/#gone">bad anchor</a><a href="b/">no page</a><a href="../outside.html">outside</a>'
     + '<a href="/site/a/#here">rooted</a><a href="/site/c/">rooted, no page</a><a href="/elsewhere/">another site</a>'
     + '<script>var s = \'<a href="nowhere/">\';</script>');
+  // the page of the API opens an operation by its address: of the first document, or of the one that is asked for
+  mkdirSync(join(dir, 'api'));
+  const doc = (id) => JSON.stringify({ paths: { '/x': { parameters: [], get: { operationId: id, tags: ['t'] } } } });
+  writeFileSync(join(dir, 'api/one.json'), doc('get-one'));
+  writeFileSync(join(dir, 'two.json'), doc('get-two'));
+  writeFileSync(join(dir, 'api/index.html'), '<button data-explore="one" data-document="one.json">1</button><button data-explore="two" data-document="../two.json">2</button>'
+    + '<a href="#/t/get-one">ok</a><a href="?api=two#/t/get-two">ok</a><a href="#/t/get-two">of the other</a><a href="?api=three#/t/get-one">no such document</a><a href="../a/#/t/get-one">no page of an API</a>');
+  const api = brokenLinks(dir, '/site/').broken.filter(([page]) => page === 'api/index.html').map(([, h]) => h);
+  assert.deepEqual(api, ['#/t/get-two', '?api=three#/t/get-one', '../a/#/t/get-one']);
+  rmSync(join(dir, 'api'), { recursive: true });
   const { broken, pages } = brokenLinks(dir, '/site/');
   assert.equal(pages, 2);
   assert.deepEqual(broken, [['index.html', 'a/#gone'], ['index.html', 'b/'], ['index.html', '../outside.html'],
@@ -164,7 +184,7 @@ check('every page has a description of 50 to 170 characters, its own card, and a
     'Current tuning. An operation of the HTTP API, with its own page on the site.');
   const long = description('word '.repeat(60), 'unused');
   assert.ok(long.length <= 170 && long.endsWith('word…'), long);
-  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const own = ['', 'app/', 'api/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   const pages = ['404.html', ...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))];
   for (const e of [...r.entities, ...r.kinds]) assert.ok(e.description.length >= 50 && e.description.length <= 170, `${e.key}: ${e.description}`);
   const ext = existsSync(join(DIST, 'og/index.png')) ? 'png' : 'svg';
@@ -197,6 +217,20 @@ check('every page has a description of 50 to 170 characters, its own card, and a
   assert.match(notFound, new RegExp(`href="${new URL(r.site).pathname}"`), 'it links home');
   // the radio asks api/status; the static site answers with no JSON, so the page simulates, without a 404
   for (const l of LANGS) assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, prefix(l.id), 'app/api/status'), 'utf8')), `${l.id}: app/api/status is no JSON`);
+});
+
+check('the switch of languages is one for the site and the radio: it marks the page\'s own language and leads to the same page in the other', () => {
+  const parts = (html) => { const [, href, to, name] = /<a id="lang-switch" href="([^"]*)" hreflang="(\w+)"[^>]*>([^<]+)</.exec(html);
+    return { href, to, name, current: [...html.matchAll(/aria-current="true" lang="(\w+)"/g)].map((m) => m[1]) }; };
+  const cs = inLanguage(r, 'cs');
+  assert.deepEqual(parts(langSwitch(r, 'stations/')), { href: '../cs/stations/', to: 'cs', name: 'Česky', current: ['en'] });
+  assert.deepEqual(parts(langSwitch(cs, 'stations/')), { href: '../../stations/', to: 'en', name: 'English', current: ['cs'] });
+  assert.equal(parts(langSwitch(r, '')).href, 'cs/');
+  assert.equal(parts(langSwitch(cs, '')).href, '../');
+  // the same one in both places, but for what the site adds: it keeps the filter in the address
+  const model = shellModel({ r, from: 'app/', repo: '', head: { path: 'app/', title: 'x', description: 'y', ld: {}, ext: 'png' }, t: (x) => x });
+  assert.equal(model.langs.replace(/ x-data @click="[^"]*"/, ''), radioSwitch(r));
+  assert.equal(shellModel({ r, from: '/waveglass/', repo: '', head: { path: '404.html', title: 'x', description: 'y', ld: {}, ext: 'png', robots: 'noindex' }, t: (x) => x }).langs, '', 'the 404 page is one for all');
 });
 
 check('the shell: every page holds the links its place gives it, and the landing its own anchors', () => {
@@ -236,26 +270,13 @@ check('a card wraps between words, cuts what does not fit, and renders as PNG or
   assert.deepEqual(wrap('one two three four', 9, 2), ['one two', 'three…']);
   assert.deepEqual(wrap('a supercalifragilistic word', 8, 3), ['a', 'superca…', 'word']);
   assert.deepEqual(wrap('fits', 10, 1), ['fits']);
-  const svg = card({ path: 'stations/x/', title: 'A & B', kind: 'Station', description: 'd <x>' }, r.site, 'abcdef0123');
+  const svg = card({ path: 'stations/x/', title: 'A & B', kind: 'Station', description: 'd <x>' }, r.site);
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="630"/);
   assert.match(svg, /A &amp; B/);
   assert.match(svg, /d &lt;x&gt;/);
-  assert.match(svg, /commit abcdef0/);
+  assert.doesNotMatch(svg, /commit/, 'or every commit draws every card again');
   assert.equal(pngSize(Buffer.from('not a png at all, not at all')), null);
   assert.equal(format('/nonexistent/rsvg-convert'), 'svg', 'no renderer: SVG');
-  const dir = mkdtempSync(join(tmpdir(), 'wg-og-'));
-  const p = [{ path: 'x/', title: 'X', kind: 'K', description: 'D' }];
-  assert.deepEqual(writeCards(p, { dir, site: r.site, revision: 'a'.repeat(40), ext: 'svg' }), ['x']);
-  assert.match(readFileSync(join(dir, 'x.svg'), 'utf8'), /^<svg/);
-  assert.throws(() => writeCards(p, { dir, site: r.site, revision: 'a'.repeat(40), ext: 'png', bin: '/usr/bin/false' }),
-    /og: \/usr\/bin\/false refused the card of 'x\/'/);
-  // a card drawn once is copied after that, and one whose words changed is drawn
-  const bin = join(dir, 'draw.sh');
-  writeFileSync(bin, `#!/bin/sh\necho drawn >> '${dir}/count'\ncat > "$8"\n`, { mode: 0o755 });
-  const draw = (title) => writeCards([{ ...p[0], title }], { dir, site: r.site, revision: 'a'.repeat(40), ext: 'png', bin, drawn: join(dir, 'drawn') });
-  for (const title of ['X', 'X', 'Y', 'X']) draw(title);
-  assert.equal(readFileSync(join(dir, 'count'), 'utf8').trim().split('\n').length, 2);
-  assert.match(readFileSync(join(dir, 'x.png'), 'utf8'), />X</);
 });
 
 check('the link function: relative from any page, absolute on the site, refused for no entity', () => {
@@ -295,7 +316,7 @@ check('a path two entities share, or a relation to nothing, is refused', () => {
 
 check('components: every kind is prepared and has its template, and a spec no component knows is refused', () => {
   const ctx = { repo: 'https://example.test/r', revision: 'a'.repeat(40) };
-  assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
+  assert.deepEqual(COMPONENTS.sort(), ['chart', 'explorer', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
   const templates = readFileSync(join(ROOT, 'site/templates/components.html'), 'utf8');
   for (const c of COMPONENTS) assert.ok(templates.includes(`s.type == "${c}"`), `components.html renders ${c}`);
   assert.equal(prepare({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx).cols, 'sm:grid-cols-1');
@@ -354,6 +375,14 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.equal(headline('#!/bin/sh\n# Builds it\n# twice.\n\nnot this'), 'Builds it twice.');
   assert.match(headline(`// ${'word '.repeat(60)}`), /^word( word)*…$/);
 
+  // a job's states are drawn from its proof's cases, and an event the figure cannot name stops the build
+  const { states, steps } = jobSteps(ROOT);
+  assert.deepEqual([...states].sort(), Object.keys(JSON.parse(readFileSync(join(ROOT, 'test/job-states.json'), 'utf8')).states).sort());
+  assert.ok(steps.every((s) => s.from !== s.to) && steps.some((s) => s.from === 'running' && s.to === 'elsewhere' && s.event === 'Other'));
+  assert.deepEqual(jobWays([{ from: 'off', to: 'starting', event: 'Save' }, { from: 'off', to: 'starting', event: 'Start' }]),
+    [{ id: 'off-starting-you', from: 'off', to: 'starting', modes: ['all', 'you'], says: 'saved, started' }]);
+  assert.ok(jobWays(steps).every((w) => w.says), 'a line says what happens');
+  assert.throws(() => jobWays([{ from: 'off', to: 'starting', event: 'Dance' }]), /the event Dance of a job has no name/);
   // every malformed guide, figure and link is refused, by name
   const front = 'title: X\ndescription: S';
   const place = { id: 'x', audience: ['listen'], figure: 'fm' };
@@ -397,6 +426,10 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   // no page shows the backticks its registry writes code in
   const shown = readdirSync(DIST, { recursive: true }).filter((p) => p.endsWith('.html')).map((p) => [p, readFileSync(join(DIST, p), 'utf8').replace(/<(script|style|pre)\b[\s\S]*?<\/\1>/g, '')]);
   assert.deepEqual(shown.filter(([, t]) => />[^<]*`[^<]*</.test(t)).map(([p]) => p), []);
+  // a link that stands alone in its paragraph is no link within a text: a finger has to hit it (WCAG 2.5.5)
+  const lone = (t) => [...t.matchAll(/<p[^>]*>\s*<a\b([^>]*)>[^<]*<\/a>\s*<\/p>/g)].filter(([, its]) => !/\bmin-h-11\b/.test(its));
+  assert.equal(lone('<p><a class="underline" href="#ref-1">[1]</a></p>').length, 1);
+  assert.deepEqual(shown.filter(([, t]) => lone(t).length).map(([p]) => p), []);
   // every page names the newest recorded release, and the decisions come from their front matter
   const [newest] = records();
   assert.ok(readFileSync(join(DIST, 'cs/index.html'), 'utf8').includes(`href="${newest.notes_url}">${newest.tag}</a>`));

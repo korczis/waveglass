@@ -2,7 +2,7 @@
 schema: feature/v1
 id: guides
 kind: feature
-title: Guides to the principle, the topology, the architecture, the hardware and the bands, each with a figure you drive
+title: Guides to the principle, the topology, the architecture, the hardware, the bands and a radio's job, each with a figure you drive
 short_title: Guides
 headline: Learn how the radio works, how its parts connect and how to put a HackRF behind it, in a guide written for you, with a figure you drive.
 summary: docs/guides/*.md are entities of scripts/routes.mjs; their numbers are read from the code at build time, their tables are derived, every entity they name is a link and lists the guide under "Explained in"; each carries one interactive figure (its state in the address; ECharts, or for a node graph Cytoscape.js laid out by ELK, loaded on use), the landing's Start here routes every kind of reader to the guides written for them, and the landing shows the topology guide's own figure (src/graph-figure.js).

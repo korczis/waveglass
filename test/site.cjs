@@ -23,7 +23,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
-const { pane } = require('./panes.cjs');
+const { pane, APART, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -127,8 +127,9 @@ function measure(within) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}${BASE_PATH}`;
   const local = (u) => (u.startsWith(SITE) ? base + u.slice(SITE.length) : u);
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox'] });
   const page = patient(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
+  await nobodyWaits(page.context()); // the app asks once, on its own, whether a real radio waits
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
@@ -142,7 +143,7 @@ function measure(within) {
     return res;
   };
   const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'], ['guides/principle/', 'a guide'],
-    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['cs/app/', 'the radio in Czech'], ['no/such/page/', 'the 404 page']];
+    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['cs/app/', 'the radio in Czech'], ['api/', 'the API'], ['cs/api/', 'the API in Czech'], ['modulations/gmsk/', 'a paper of the knowledge base'], ['no/such/page/', 'the 404 page']];
 
   await step('every type of page has its head: canonical, OpenGraph and Twitter with a card that loads, JSON-LD', async () => {
     for (const [route, what] of PAGES) {
@@ -171,6 +172,37 @@ function measure(within) {
     }
   });
 
+  await step('the API is tried in the page: the navbar leads there, an operation has an address, sends and shows its answer', async () => {
+    await open('');
+    await page.click('nav a[href="api/"]');
+    await page.waitForSelector('.swagger-ui .opblock');
+    assert.equal(await page.getAttribute('nav a[aria-current="page"]', 'href'), '../api/');
+    // the page of an entity leads to its own operation, filled in and open
+    await open('modulations/gmsk/');
+    await page.click('a:has-text("Try the API")');
+    await page.waitForSelector('.swagger-ui .opblock.is-open');
+    assert.equal(await page.locator('.swagger-ui .opblock.is-open').count(), 1);
+    assert.match(await page.textContent('.opblock.is-open .opblock-summary-path'), /modulations/);
+    const file = page.waitForResponse((r) => /\/api\/modulations\/[^/]+\.json$/.test(r.url()));
+    await page.route(`${SITE}api/**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(path.join(DIST, r.request().url().slice(SITE.length)), 'utf8') }));
+    await page.click('.opblock.is-open button.execute');
+    assert.equal((await file).status(), 200);
+    await page.waitForFunction(() => /"id"/.test(document.querySelector('.opblock.is-open .live-responses-table').textContent));
+    await page.unroute(`${SITE}api/**`);
+    // the other document is an address too, and Back returns
+    await page.click('[data-explore="radio"]');
+    await page.waitForFunction(() => /[?&]api=radio/.test(location.search) && /\/api\/tune/.test(document.querySelector('[data-explorer]').textContent));
+    await page.goBack();
+    await page.waitForFunction(() => !/api=radio/.test(location.search) && /guides\.json/.test(document.querySelector('[data-explorer]').textContent));
+    // without its library the page says so and both documents stay linked
+    await page.route('**/swagger-ui-bundle.js', (r) => r.abort());
+    await open('api/');
+    await page.waitForFunction(() => /did not load/.test(document.querySelector('[data-explorer]').textContent));
+    assert.ok(await page.isVisible('a[href$="openapi.json"]'));
+    await page.unroute('**/swagger-ui-bundle.js');
+    for (let i = consoleErrors.length - 1; i >= 0; i -= 1) if (/ERR_FAILED/.test(consoleErrors[i])) consoleErrors.splice(i, 1); // the one refused above
+  });
+
   await step('every page names its twin in the other language, and speaks its own', async () => {
     for (const p of ['', 'stations/99-1-mhz/', 'guides/topology/', 'app/']) {
       for (const [lang, route, other] of [['en', p, `cs/${p}`], ['cs', `cs/${p}`, p]]) {
@@ -191,6 +223,21 @@ function measure(within) {
     // an old link that carries the radio's state opens the radio from here too
     await page.goto(`${base}cs/?f=99.100`);
     await page.waitForURL(`${base}cs/app/?f=99.100**`);
+  });
+
+  await step('the landing favours a fragment key and keeps both keys off the app request', async () => {
+    const app = base + 'app/';
+    const request = page.waitForRequest((req) => req.url().startsWith(app));
+    // Capture the redirect before the app consumes the fragment.
+    const arrival = page.waitForEvent('framenavigated', (frame) => frame.url().startsWith(app))
+      .then((frame) => new URL(frame.url()));
+    await page.goto(base + '?demo=1&key=old#key=preferred&keep=1');
+    assert.equal((await arrival).hash, '#key=preferred&keep=1');
+    const sent = await request;
+    assert.equal(sent.url(), app + '?demo=1');
+    assert.equal(sent.headers().referer, undefined);
+    await page.waitForFunction(() => window.__sdr?.frames > 1);
+    assert.equal(new URL(page.url()).hash, '#keep=1');
   });
 
   await step('the navbar is one row in both languages at 1024 and 1280 px, with room to type a search', async () => {
@@ -223,6 +270,7 @@ function measure(within) {
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (page.url() === 'about:blank') await open(''); // a blank page has no storage for the theme
       for (const [route, what] of PAGES) {
         await L((t) => localStorage.setItem('color-theme', t), theme);
         await open(route);
@@ -291,12 +339,15 @@ function measure(within) {
         await L((t) => localStorage.setItem('color-theme', t), theme);
         await open(route);
         if (route.endsWith('app/')) {
-          if (await page.isVisible('#sidebar')) await page.click('#fm-layout');
+          if (await page.isVisible('#receiver #hearing')) await page.click('#fm-layout');
           await page.waitForSelector('#frame-spectrum #hearing');
-          assert.ok(await page.isHidden('#sidebar'));
-          assert.ok((await L(measure)).over <= 0, what + ' FM');
+          assert.ok(await page.isVisible('#sidebar #bands-list'), what + ' FM: the tree of bands in view');
+          const fm = await L(measure);
+          assert.ok(fm.over <= 0, what + ' FM');
+          assert.ok(fm.footerColumns >= 2, `${what} FM: ${fm.footerColumns} footer columns side by side`);
           await audit(what + ' FM');
-          await pane(page, 'tune');
+          await page.click('#fm-layout');
+          await page.waitForSelector('#receiver #hearing');
         }
         const m = await L(measure);
         assert.ok(m.over <= 0, `${what}: scrolls sideways by ${m.over} px`);

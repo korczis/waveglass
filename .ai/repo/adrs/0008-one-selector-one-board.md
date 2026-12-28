@@ -55,3 +55,11 @@ it, so a radio opened there gets the low-latency path without a TLS proxy.
 ## Since
 
 - The rendezvous no longer waits for another project: it runs at home behind a gate (ADR 0013).
+- A page without a radio of its own asks the rendezvous once when it loads and says how many real radios can
+  be heard. It connects none, and an empty or failed answer is not mentioned.
+- **Find a radio on this computer** asks `127.0.0.1` at the server's default port, by a click only, so the
+  browser's question about the local network follows an act of the reader. A page hears no UDP, so the
+  announcements of the servers on a network stay out of its reach, and the page says so.
+- A radio that only its key tunes keeps its own frequency. The page names the one that was asked for, and
+  tunes it once the key is verified.
+- A page is no longer held to one radio: several run, one is shown and one is heard (ADR 0028).

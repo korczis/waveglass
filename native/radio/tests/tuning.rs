@@ -26,6 +26,8 @@ fn the_defaults_are_the_records_and_are_answered_in_both_forms() {
     assert!(rtl.shown(&rtl.defaults(&Registry::shipped()), &Registry::shipped())["tuner"].is_null(), "a name of its own is in `gains` alone");
     let limits = rtl.limits(&Registry::shipped());
     assert_eq!(limits["gains"][0], json!({ "id": "tuner", "label": "Tuner gain", "min": 0, "max": 49, "step": 1, "default": 30 }));
+    assert_eq!(limits["switches"], json!([{ "id": "biastee", "label": "Bias tee (4.5 V on the antenna)", "default": false, "powers_antenna": true }]));
+    assert_eq!(hackrf.limits(&Registry::shipped())["switches"][0]["powers_antenna"], false, "said of every switch");
     assert_eq!((&limits["freq"], &limits["modes"]["nfm"]["step"]), (&json!([24_000_000, 1_766_000_000]), &json!(500)));
 }
 
@@ -51,12 +53,31 @@ fn each_refusal_says_what_would_be_taken() {
         json!({ "listen": 90_000_000 })]), [
         "body must be a JSON object", "unknown parameter: nope", "freq must be within 1000000..6000000000 Hz", "freq must be a number", "freq must be a number",
         "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000", "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000",
-        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", "mode must be one of wfm, nfm, am, waveglass.profile.analysis.spectrum",
+        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", "mode must be one of wfm, nfm, am, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum",
         "width must be 100000..260000 Hz", "gains must be an object", "this radio's gains are lna, vga, not amp", "this radio's switches are amp, not lna",
         "lna must be 0..40 in steps of 8 dB", "listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)"]);
     assert_eq!(all(&rtl, &rtl.defaults(&Registry::shipped()), &[json!({ "lna": 8 }), json!({ "gains": { "tuner": 50 } })]), ["unknown parameter: lna", "tuner must be 0..49 in steps of 1 dB"]);
     let bare = Record { gains: Vec::new(), ..record("hackrf") };
     assert_eq!(all(&bare, &Tuning { gains: Vec::new(), ..r.defaults(&Registry::shipped()) }, &[json!({ "gains": { "lna": 1 } })]), ["this radio's gains are none, not lna"]);
+}
+
+#[test]
+fn a_job_begins_from_what_the_radio_starts_with_and_never_with_a_voltage() {
+    let (all, r) = (Registry::shipped(), record("rtlsdr"));
+    let volts = |t: &Tuning| r.front_end(t)["biastee"] == true;
+    let start = json!({ "freq": 90_000_000, "gains": { "tuner": 20 }, "switches": { "biastee": true } });
+    assert!(volts(&r.tune(&r.defaults(&all), &start, &all).unwrap()), "its owner may start it so");
+    let t = r.begins(&start, &json!({ "freq": 433_920_000 }), &all).unwrap();
+    assert_eq!((t.freq, t.rate, r.front_end(&t)["tuner"].clone(), volts(&t)), (433_920_000, r.defaults(&all).rate, json!(20), false));
+    let own = r.begins(&start, &json!({ "gains": { "tuner": 8 }, "switches": { "biastee": false } }), &all).unwrap();
+    assert_eq!((own.freq, r.front_end(&own)["tuner"].clone()), (90_000_000, json!(8)), "the job's own word counts");
+    // a start that no longer holds leaves the driver's own
+    assert_eq!(r.begins(&json!({ "profile": "gone" }), &json!({}), &all).unwrap().freq, r.defaults(&all).freq);
+    let on = json!({ "switches": { "biastee": true } });
+    assert_eq!(r.begins(&json!({}), &on, &all).unwrap_err().why, "Bias tee (4.5 V on the antenna): no job switches this on, it can damage what is connected");
+    for unknown in [json!({ "switches": { "renamed": true } }), json!({ "biastee": true })] {
+        assert!(r.begins(&json!({}), &unknown, &all).is_err(), "what this radio does not know by that name: {unknown}");
+    }
 }
 
 #[test]
@@ -112,5 +133,5 @@ fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     assert_eq!(r.tune(&n, &json!({ "freq": 97_000_000 }), &gone).unwrap_err().refusals[0].code, "unknown_profile");
     assert!(r.tune(&n, &json!({ "mode": "am" }), &gone).is_ok());
     let limits = r.limits(&all);
-    assert_eq!((limits["modes"].as_object().unwrap().len(), limits["profiles"].as_array().unwrap().len(), &limits["registry"]["authority"]), (3, 5, &json!("test")));
+    assert_eq!((limits["modes"].as_object().unwrap().len(), limits["profiles"].as_array().unwrap().len(), &limits["registry"]["authority"]), (3, waveglass_profile::shipped().len() + 1, &json!("test")));
 }

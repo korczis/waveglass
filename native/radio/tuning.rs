@@ -58,6 +58,10 @@ pub struct Switch {
     pub id: String,
     pub label: String,
     pub default: bool,
+    /// It puts a voltage on the antenna. Told of every switch, so that a page and the relay can tell "no" from
+    /// a program that does not know the word.
+    #[serde(default)]
+    pub powers_antenna: bool,
     #[serde(skip_serializing)]
     pub gain: Option<Amplifier>,
     #[serde(skip_serializing)]
@@ -139,6 +143,22 @@ impl Record {
         Tuning {
             freq: 98_000_000.clamp(self.freq.min, self.freq.max), rate: self.default_rate, fft: 4096, listen: 0, plan, choice,
             gains: self.gains.iter().map(|g| g.default).collect(), switches: self.switches.iter().map(|s| s.default).collect(),
+        }
+    }
+
+    /// The tuning a radio's job begins with: the driver's defaults, what the radio itself starts with, then the job's
+    /// own. Whatever somebody tuned before is gone, and no switch puts a voltage on the antenna, whoever turned one
+    /// on: nobody may be there to turn it off. A start that no longer holds is left out.
+    pub fn begins(&self, start: &Value, job: &Value, all: &Registry) -> Result<Tuning, Wrong> {
+        let plain = self.defaults(all);
+        let mut from = self.tune(&plain, start, all).unwrap_or(plain);
+        for (switch, on) in self.switches.iter().zip(&mut from.switches) {
+            *on &= !switch.powers_antenna;
+        }
+        let t = self.tune(&from, job, all)?;
+        match self.switches.iter().zip(&t.switches).find(|(switch, on)| switch.powers_antenna && **on) {
+            Some((switch, _)) => Err(format!("{}: no job switches this on, it can damage what is connected", switch.label).into()),
+            None => Ok(t),
         }
     }
 

@@ -15,6 +15,7 @@
     { "id": "topology", "audience": ["connect", "integrate"], "figure": "topology" },
     { "id": "architecture", "audience": ["integrate", "learn"], "figure": "dag" },
     { "id": "hardware", "audience": ["connect"], "figure": "gain", "opens": "band:fm-broadcast" },
-    { "id": "bands", "audience": ["listen", "integrate"], "figure": "panels", "opens": "band:pmr446" }
+    { "id": "bands", "audience": ["listen", "integrate"], "figure": "panels", "opens": "band:pmr446" },
+    { "id": "jobs", "audience": ["connect", "integrate"], "figure": "jobs" }
   ]
 }

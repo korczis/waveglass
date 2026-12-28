@@ -3,27 +3,43 @@
 // times what a workstation does: a loaded runner passes, and a loss of an order does not.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { JSDOM } from 'jsdom';
 import '../src/auto-gain.js';
 import '../src/bands.js';
 import '../src/band-list.js';
+import '../src/carrier.js';
+import '../src/band-gain.js';
+import '../src/aircraft.js';
 import '../src/allocations.js';
+import '../src/modules.js';
+import '../src/auto-receiver.js';
+import '../src/modulations.js';
+import '../src/band-editor.js';
+import '../src/band-path.js';
 import '../src/tree.js';
 import '../src/band-tree.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/air.js';
+import '../src/gear/params.js';
+import '../src/gear/types.js';
+import '../src/gear/own.js';
+import '../src/gear/local.js';
 import '../src/flipper/view.js';
-import '../src/pan.js';
 import '../src/ramp.js';
+import '../src/gear/state.js';
+import '../src/gear/params.js';
+import '../src/gear/page.js';
 import '../src/remote-keys.js';
-import '../src/rows.js';
 import '../src/bands.js';
+import '../src/pan.js';
+import '../src/patience.js';
+import '../src/rows.js';
 import '../src/survey.js';
 import '../src/profiles.js';
 import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
-import '../src/patience.js';
 import '../src/order.js';
 import '../src/steady.js';
 import '../src/hush.js';
@@ -65,6 +81,9 @@ const wall = rows();
 const STAGES = [{ id: 'lna', min: 0, max: 40, step: 8 }, { id: 'vga', min: 0, max: 62, step: 2 }];
 const shown = { classList: { remove() { sink += 1; } } };
 const arrived = new Function('document', readFileSync(fileURLToPath(new URL('../src/arrived.js', import.meta.url)), 'utf8'));
+const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassFlipperView: view, WaveglassDrivers: [handheld], WaveglassGear: gear, WaveglassParams: params, WaveglassDevicesPage: devices, WaveglassLocal: local } = globalThis;
+globalThis.window = globalThis;
+await import('../src/panels/kit.js');
 const memory = await globalThis.WaveglassSurvey({ wasm: readFileSync(fileURLToPath(new URL('../src/wasm/survey.wasm', import.meta.url))), bands: [] });
 const LOOK = { t: 1, freq: 98e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90.5), peaks: Array.from({ length: 32 }, (_, k) => ({ hz: 98.1e6 + k * 1e5, db: -40 })) };
 const model = globalThis.WaveglassSetupModel;
@@ -73,7 +92,6 @@ const BAND = { freq: 1e8, rate: 8e6, rbw: 1000, floor: -90, simulated: true, pea
 const TONE = Float64Array.from({ length: 1024 }, (_, i) => Math.cos(i / 3));
 const RADIOS = Array.from({ length: 32 }, (_, n) => ({ id: n ? `attic-${n + 1}` : 'attic', name: 'Attic', driver: 'sim', revision: n, start: { freq: 98e6 + n, gains: { lna: 24 } } }));
 const TAKEN = RADIOS.map((r) => r.id);
-const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassFlipperView: view } = globalThis;
 const SCREEN = wire.main(1, wire.KIND.frame, wire.block(1, new Uint8Array(1024)));
 const RECORDING = new TextEncoder().encode(`Frequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: RAW\n${'RAW_Data: 97 -2250 65\n'.repeat(2000)}`);
 const flipper = globalThis.fakeFlipper();
@@ -82,21 +100,41 @@ const link = await open(flipper.port);
 const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
+const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {} };
+const DEVICES = Array.from({ length: 20 }, (_, i) => ({ id: `a:${i}`, name: `Radio ${i}`, can: [gear.SPECTRUM] }));
+const KNOWN = gear.next(gear.next(gear.START, { type: 'seen', way: 'a', devices: DEVICES }), { type: 'open', id: 'a:7' });
+const list = devices.make();
+list.way('a', { choose() {} });
+list.gear.send({ type: 'seen', way: 'a', devices: DEVICES });
+const GAIN = { key: 'gain', kind: 'range', min: 0, max: 62, step: 0.5 };
+const { WaveglassTypes: types, WaveglassOwnDrivers: ownDrivers } = globalThis;
+const SHIPPED = Object.fromEntries(['hackrf', 'rtlsdr', 'sim', 'flipper'].map((id) => [id, JSON.parse(readFileSync(fileURLToPath(new URL(`../drivers/${id}.json`, import.meta.url)), 'utf8'))]));
+const TYPES = types.all({ shipped: SHIPPED });
+const WHERE = { codes: [handheld], browser: { serial: true }, served: ['hackrf'] };
+const HERE = { gear: list.gear, put() {}, kinds: { get: () => ({}), set() {} }, drivers: () => types.drivers(TYPES, [handheld]), browser: { serial: { getPorts: async () => [flipper.port], addEventListener() {} } }, context: PANE, say: (t) => t, word: (t) => t, heard: (t) => t, tell() {} };
+const here = local(HERE);
 const recorder = globalThis.WaveglassRecorder;
 const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
 const control = () => Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
 const CLIP = { $: control, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
-const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, menu() {},
-  serial: flipper.serial };
 const part = (f) => async () => readFileSync(fileURLToPath(new URL(`../src/wasm/${f}.wasm`, import.meta.url)));
+const interpreter = await globalThis.WaveglassBands.interpreter(readFileSync(fileURLToPath(new URL('../src/wasm/rhai.wasm', import.meta.url))));
+const MINE = Array.from({ length: 20 }, (_, i) => ({ file: `mine-${i}.rhai`, source: 'compose([base("rtlsdr"), #{ label: "Attic" }])' }));
+const mine = ownDrivers({ board: { get: () => MINE, set: () => true }, shipped: SHIPPED, rhai: async () => interpreter });
+await mine.read();
+if (mine.list().some((d) => d.wrong)) throw new Error('a driver of one\'s own was refused');
 const receivers = await globalThis.WaveglassProfiles.local({ wasm: part('profile'), rhai: part('rhai'), storage: { getItem: () => null, setItem() {} } });
 const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
 const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/voice-narrow.rhai', import.meta.url)), 'utf8');
 await receivers.install(PACKAGE);
 const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
-const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
+const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' }, 'waveglass.profile.analog.fm.citizens-band': { label: 'CB FM' } }, limits: [24e6, 1766e6] };
+const BAND_SCHEMA = JSON.parse(readFileSync(fileURLToPath(new URL('../server/band.schema.json', import.meta.url)), 'utf8'));
+const SAID = { label: 'Own', mhz: 446.1, mode: 'nfm', parts: [{ from: 446, to: 446.2, name: 'PMR' }], plan: Array.from({ length: 16 }, (_, i) => ({ name: `PMR ${i}`, mhz: 446.00625 + i / 80 })), panels: ['channels', 'log'] };
+const { protocols: PROTOCOLS } = JSON.parse(readFileSync(fileURLToPath(new URL('../server/protocols.json', import.meta.url)), 'utf8'));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
-const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds)];
+const EVERY_MODULATION = JSON.parse(readFileSync(new URL('../server/modulations.json', import.meta.url), 'utf8')).modulations;
+const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds, PROTOCOLS)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
 const TREE_WORDS = { esc: (t) => t, row: (leaf) => globalThis.WaveglassBandList.rows([leaf.item], BAND_WORDS) };
@@ -104,8 +142,8 @@ const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 
 
 // The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
 // own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
-const mapEl = () => { const p = { style: {}, setAttribute() {} };
-  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
+const mapEl = () => { const p = { style: {}, setAttribute() {}, classList: { toggle() {} } };
+  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, closest: () => null, style: {},
     setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
     querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
 let mapMarkers = 0;
@@ -113,15 +151,21 @@ const mapMl = (() => {
   function MapBox() { const m = { on: () => m, addControl: () => m, addSource() {}, addLayer() {},
     getSource: () => undefined, setPaintProperty() {}, fitBounds() {}, resize() {} }; return m; }
   function Marker() { mapMarkers += 1; const k = { setLngLat: () => k, setPopup: () => k, addTo: () => k, remove() {} }; return k; }
-  function Popup() { return { setHTML() {}, remove() {} }; }
+  function Popup() { const p = { setHTML: () => p, on: () => p, remove() {} }; return p; }
   return { Map: MapBox, Marker, Popup, NavigationControl: class {}, LngLatBounds: class { extend() {} } };
 })();
-const mapWin = { WaveglassPanelKit: { node: () => mapEl() }, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
+const mapKit = { node: () => mapEl(), reader: () => ({ value: (k, v) => `${v}`, order: (names) => names }), because: () => ({ root: mapEl(), set() {} }), ago: () => '' };
+const mapWin = { WaveglassPanelKit: mapKit, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
 const mapDoc = { createElement: () => mapEl(), head: { append() {} }, documentElement: { lang: 'en' }, addEventListener() {}, removeEventListener() {} };
+const EXPLORED = { WaveglassI18n: { say: String } };
+new Function('window', readFileSync(fileURLToPath(new URL('../src/explorer.js', import.meta.url)), 'utf8'))(EXPLORED);
+const EXPLORER = EXPLORED.WaveglassExplorer;
+const DOCUMENTS = ['entities', 'radio'].map((explore) => ({ dataset: { explore } }));
 new Function('window', 'document', 'location', 'requestAnimationFrame',
   readFileSync(fileURLToPath(new URL('../src/panels/map.js', import.meta.url)), 'utf8'))(
   mapWin, mapDoc, { pathname: '/app/', hash: '' }, (f) => f());
-const mapPanel = mapWin.WaveglassPanels.map.make({ root: mapEl(), say: (s) => s, esc: (s) => s, tokens: () => ({ series: '#ef4444', muted: '#64748b' }) });
+const mapPanel = mapWin.WaveglassPanels.map.make({ root: mapEl(), say: (s) => s, word: (s) => s, esc: (s) => s, tokens: () => ({ series: '#ef4444', muted: '#64748b' }),
+  kinds: {}, protocol: () => ({ says: [] }), aircraft: { why: () => null, mend() {} } });
 await new Promise((r) => setTimeout(r, 0)); // the (faked) library resolves: the map is made
 const plane = (device, longitude) => ({ device,
   trend: [{ values: { latitude: 49, longitude } }, { values: { latitude: 50, longitude } }],
@@ -130,7 +174,36 @@ const MAPFRAMES = [0, 1].map((n) => ({ devices: { devices: [plane(1, 13 + n), pl
 mapPanel.paint({ frame: MAPFRAMES[0] });
 if (mapMarkers !== 3) throw new Error('the benchmark must draw all three markers');
 
+// The panel of devices in jsdom, a full table of them (native/devices.rs keeps 64), each saying something new.
+const at = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
+const { protocols: RECORDS } = JSON.parse(readFileSync(at('server/protocols.json'), 'utf8'));
+const { kinds: KINDS } = JSON.parse(readFileSync(at('server/kinds.json'), 'utf8'));
+const dom = new JSDOM('<html lang="en"><main></main></html>').window;
+for (const file of ['src/panels/kit.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
+const devicesPanel = dom.WaveglassPanels.devices.make({ root: dom.document.querySelector('main'), say: (s, ...v) => s + v, word: (s) => s, listen() {}, kinds: KINDS, aircraft: { sent: () => true, why: () => null, mend() {} },
+  protocol: (id) => ({ title: id, href: '#', says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
+const TABLES = [0, 1].map((n) => ({ now: 1e12 + n * 1000, frame: { devices: { bursts: 64 + n, read: 64, devices: Array.from({ length: 64 }, (_, i) => ({ device: i, protocol: 'mode-s', hz: 1090e6,
+  level_db: -40 - n, snr_db: null, last: 1e9, readings: 5 + n, values: { callsign: `SIM${i}`, altitude: 30000 + n * 25, speed: 400, track: 90 } })) } } }));
+devicesPanel.paint(TABLES[0]);
+if (dom.document.querySelectorAll('li').length !== 64) throw new Error('the benchmark must list all the devices');
+const carrier = globalThis.WaveglassCarrier;
+const aircraft = globalThis.WaveglassAircraft;
+const AIRCRAFT = RECORDS.find((p) => p.id === 'mode-s');
+const DEVICE_RADIOS = RECORDS.map((p) => p.radio);
+const ADSB = BAND_ROWS.find((b) => b.id === 'ads-b');
+const NARROW = { rates: [1.2e6, 1.6e6, 2e6, 2.4e6], rate: 2.4e6, freq: [24e6, 1766e6] };
+
 export const FIGURES = [
+  // each click on a band and each move of the dial into another
+  { module: 'src/band-gain.js', name: 'the gain of a band', bound: 50000, run: (i) => { sink += globalThis.WaveglassBandGain.change({ band: ADSB, stages: STAGES, now: { lna: 24, vga: i % 62 }, kept: null }).gains.vga; }, rounds: 20000 },
+  // each frame, ten a second, with a full table
+  { module: 'src/aircraft.js', name: 'who is still there', bound: 500000, run: (i) => { sink += aircraft.present({ t: 1e9 + 59 + (i % 3), devices: TABLES[0].frame.devices }, RECORDS).devices.length; }, rounds: 2000 },
+  { module: 'src/aircraft.js', name: 'why there is none', bound: 100000, run: (i) => { sink += aircraft.why({ devices: null, rate: 2.4e6, freq: 1091e6 + i }, AIRCRAFT, NARROW).text.length; }, rounds: 20000 },
+  // each click on a band, and each frame of a radio of this page
+  { module: 'src/carrier.js', name: 'a band placed', bound: 15000, run: (i) => { sink += carrier.place({ freq: 1092e6 + i, listen: 1090e6 }, ADSB, DEVICE_RADIOS, NARROW).freq; }, rounds: 20000 },
+  { module: 'src/carrier.js', name: 'what a band lacks', bound: 2000, run: (i) => { sink += carrier.needs(DEVICE_RADIOS, 2.4e6, 1091e6 + (i % 1000)).hz; }, rounds: 20000 },
+  // about three times a second while the panel is open
+  { module: 'src/panels/devices.js', name: 'sixty-four devices painted', bound: 500e6, run: (i) => { devicesPanel.paint(TABLES[i & 1]); sink += 1; }, rounds: 20 },
   // each drag of the width, 60 a second
   { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
   // each paint of a station
@@ -139,8 +212,18 @@ export const FIGURES = [
   { module: 'src/profiles.js', name: 'a package put in', bound: 100e6, run: () => receivers.install(PACKAGE), rounds: 10 },
   // each change of the frequency
   { module: 'src/allocations.js', name: 'what one frequency is for', bound: 200000, run: (i) => { sink += globalThis.WaveglassAllocations.ask(PLAN, 1e6 + (i * 7919e3) % 5.9e9, 6250).uses.length; }, rounds: 5000 },
+  // each frame, a few times
+  { module: 'src/modules.js', name: 'the module of a frequency', bound: 500000, run: (i) => { sink += globalThis.WaveglassModules.resolve(EVERY_BAND, { freq: 1e6 + (i * 7919e3) % 5.9e9, listen: 0, rate: 8e6 }).by.length; }, rounds: 5000 },
+  { module: 'src/auto-receiver.js', name: 'whether the receiver changes with the band', bound: 20000, run: (i) => { const at = { hand: false, now: 'nfm', band: EVERY_BAND[i % EVERY_BAND.length] }; sink += (globalThis.WaveglassAutoReceiver.next(at, kinds) || '').length + globalThis.WaveglassAutoReceiver.silent(at, kinds); }, rounds: 50000 },
+  { module: 'src/modulations.js', name: 'the menu of every modulation', bound: 5000000, run: () => { sink += globalThis.WaveglassModulations.menu(EVERY_MODULATION, kinds, { esc: String, word: String, say: String }).length; }, rounds: 200 },
+  // twice a second
+  { module: 'src/band-path.js', name: 'the steps to the view', bound: 100000, run: (i) => { sink += globalThis.WaveglassBandPath.steps({ hz: 121.5e6 + i, by: 'channel', name: 'Emergency', band: BAND_ROWS[2], receiver: 'AM', own: '', hears: true, decoders: ['Mode S'], panels: ['Activity', 'Log'], open: 'Log' }, { say: (t) => t, word: (t) => t }).length; }, rounds: 5000 },
+  // each time a script is applied
+  { module: 'src/bands.js', name: 'a script\'s answer held against the contract and filled in', bound: 200000, run: () => { sink += globalThis.WaveglassBands.check(SAID, BAND_SCHEMA).length + globalThis.WaveglassBands.complete('own', SAID, kinds).panels.length; }, rounds: 5000 },
+  // each press of New module
+  { module: 'src/band-editor.js', name: 'a script to start from, and its id', bound: 100000, run: (i) => { sink += globalThis.WaveglassBandEditor.template({ hz: 1e8 + i, mode: 'nfm', label: 'My module' }).length + globalThis.WaveglassBandEditor.idOf(`Stanice ${i}`).length; }, rounds: 20000 },
   // once, as the page starts
-  { module: 'src/allocations.js', name: 'a view for every band of the plan', bound: 60e6, run: () => { sink += globalThis.WaveglassAllocations.views(PLAN, 'en', BAND_ROWS, kinds).length; }, rounds: 20 },
+  { module: 'src/allocations.js', name: 'a view for every band of the plan', bound: 60e6, run: () => { sink += globalThis.WaveglassAllocations.views(PLAN, 'en', BAND_ROWS, kinds, PROTOCOLS).length; }, rounds: 20 },
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
@@ -169,6 +252,8 @@ export const FIGURES = [
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
   // once a search
   { module: 'src/auto-gain.js', name: 'the levels of two stages', bound: 60000, run: () => { sink += gain.levels(STAGES).length; }, rounds: 2000 },
+  // once an attempt to reach a radio, twelve seconds apart
+  { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // each look, 10 a second, and what the open panel asks once a second
   { module: 'src/survey.js', name: 'a look remembered', bound: 10e6, run: () => memory.see(LOOK), rounds: 100 },
   { module: 'src/survey.js', name: 'the signals of a band', bound: 20e6, run: () => { sink += memory.ask('emissions', { limit: 100 }).emissions.length; }, rounds: 50 },
@@ -204,11 +289,23 @@ export const FIGURES = [
   // three times a second while the board of stations is open
   { module: 'src/order.js', name: 'forty stations put in order', bound: 1000000, run: () => { sink += order.arrange(AIR, 'name').length; }, rounds: 500 },
   // once a page
-  { module: 'src/flipper/view.js', name: 'the pane made ready', bound: 200000, run: () => { view(PANE); sink += 1; }, rounds: 2000 },
   // each step of a slider: the wave asked for, computed and made into a drawing
   { module: 'src/wave.js', name: 'the wave of AIS, computed and laid out', bound: 60e6, run: () => { sink += wave.option(wave.ask(waves, GMSK, 40), DRAWN, { colours: ['a', 'b', 'c'] }, { width: 900, height: 576 }).series.length; }, rounds: 40 },
   // once an attempt to reach a radio, twelve seconds apart
   { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
+  { module: 'src/flipper/view.js', name: 'the driver made ready', bound: 200000, run: () => { handheld.make(PANE); sink += 1; }, rounds: 2000 },
+  // each frame of the spectrum, ten a second, and each second of the clock
+  { module: 'src/gear/state.js', name: 'a second of twenty devices', bound: 100000, run: () => { sink += gear.next(KNOWN, { type: 'tick' }).devices.length; }, rounds: 5000 },
+  // each move of a slider
+  { module: 'src/gear/params.js', name: 'a value put on its step', bound: 5000, run: (i) => { sink += params.snap(GAIN, (i % 700) / 10); } },
+  // each change of a device
+  { module: 'src/gear/page.js', name: 'the picture of twenty devices', bound: 500000, run: () => { sink += list.picture().groups.length; }, rounds: 2000 },
+  // each time something is plugged in
+  { module: 'src/gear/local.js', name: 'the devices of this computer read', bound: 500000, run: () => here.refresh(), rounds: 2000 },
+  // each choice of a type
+  { module: 'src/gear/types.js', name: 'the types, their ways and their settings', bound: 500000, run: () => { for (const t of types.all({ shipped: SHIPPED })) sink += types.settings(t, types.first(types.ways(t, WHERE))).length; }, rounds: 2000 },
+  // once a page
+  { module: 'src/gear/own.js', name: 'twenty drivers of one\'s own read and checked', bound: 500e6, run: () => mine.read(), rounds: 3 },
   // once a page
   { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },
@@ -217,6 +314,7 @@ export const FIGURES = [
   { module: 'src/labs/kit.js', name: 'a spectrum of 1024 samples', bound: 5e6, run: () => { sink += globalThis.WaveglassLabKit.spectrum(TONE, TONE)[1]; }, rounds: 50 },
   ...[['src/labs/modesplace.js', 20e6], ['src/labs/modesparity.js', 20e6], ['src/labs/modeswave.js', 400e6], ['src/labs/nexusrange.js', 10e6], ['src/labs/nexusair.js', 10e6], ['src/labs/nexusword.js', 5e6], ['src/labs/htpcounter.js', 5e6], ['src/labs/htpguard.js', 20e6], ['src/labs/htpcut.js', 100e6], ['src/labs/htneighbours.js', 10e6], ['src/labs/htpilot.js', 5e6], ['src/labs/htword.js', 5e6], ['src/labs/evtwins.js', 60e6], ['src/labs/evrepeat.js', 20e6], ['src/labs/evword.js', 400e6], ['src/labs/deemphasis.js', 10e6], ['src/labs/folding.js', 20e6], ['src/labs/budget.js', 20e6], ['src/labs/ways.js', 5e6], ['src/labs/voice.js', 100e6], ['src/labs/carrier.js', 100e6], ['src/labs/treble.js', 10e6], ['src/labs/bargain.js', 20e6], ['src/labs/lock.js', 60e6], ['src/labs/share.js', 10e6], ['src/labs/block.js', 60e6], ['src/labs/letters.js', 20e6], ['src/labs/hush.js', 60e6], ['src/labs/breath.js', 60e6], ['src/labs/images.js', 20e6], ['src/labs/ratio.js', 10e6], ['src/labs/turn.js', 5e6], ['src/labs/echo.js', 20e6], ['src/labs/cut.js', 20e6], ['src/labs/width.js', 400e6], ['src/labs/stages.js', 5e6], ['src/labs/mixer.js', 60e6], ['src/labs/drift.js', 200e6], ['src/labs/butterfly.js', 5e6], ['src/labs/patience.js', 200e6], ['src/labs/shades.js', 5e6], ['src/labs/dwell.js', 200e6], ['src/labs/taper.js', 10e6], ['src/labs/between.js', 10e6], ['src/labs/glimpse.js', 20e6], ['src/labs/alarm.js', 60e6], ['src/labs/calls.js', 10e6], ['src/labs/headroom.js', 400e6], ['src/labs/cascade.js', 10e6], ['src/labs/recall.js', 60e6], ['src/labs/uplink.js', 10e6], ['src/labs/readers.js', 50e6], ['src/labs/cushion.js', 60e6], ['src/labs/leakage.js', 30e6], ['src/labs/sampling.js', 10e6], ['src/labs/stereo.js', 5e6], ['src/labs/threshold.js', 100e6], ['src/labs/horizon.js', 100e6], ['src/labs/parcel.js', 100e6], ['src/labs/fit.js', 100e6], ['src/labs/rival.js', 100e6], ['src/labs/pair.js', 100e6], ['src/labs/hollow.js', 100e6], ['src/labs/guise.js', 100e6], ['src/labs/rhythm.js', 100e6]]
     .map(([module, bound]) => { const lab = labs[module.slice(9, -3)]; return { module, name: 'the lab run once', bound, run: () => { sink += Object.keys(lab.run(settings(lab)).out).length; }, rounds: 10 }; }),
+  { module: 'src/explorer.js', name: 'the document an address names', bound: 50000, run: () => { sink += EXPLORER.chosen(DOCUMENTS, '?api=radio').dataset.explore.length; }, rounds: 20000 },
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
   // each new frame placed on the map, some three a second
   { module: 'src/panels/map.js', name: 'a paint placed on the map', bound: 200000, run: (i) => { mapPanel.paint({ frame: MAPFRAMES[i & 1] }); sink += 1; }, rounds: 2000 },

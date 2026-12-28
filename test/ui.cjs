@@ -110,6 +110,7 @@ async function use(page, el, kind) {
   const origin = new URL(site.url).origin;
   // another site is not this one's to test: it answers with an empty page, and the click still leaves for it
   await context.route((u) => u.origin !== origin, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'elsewhere' }));
+  await require('./panes.cjs').nobodyWaits(context); // the app asks once, on its own, whether a real radio waits
   const record = require('./ui-record.cjs');
   const first = await context.newPage();
   await record.watch(first);
@@ -139,6 +140,8 @@ async function use(page, el, kind) {
     await page.goto('about:blank');
     await page.goto(site.url + route);
     await page.waitForLoadState('load');
+    // with its first frame the radio takes the layout of its band, which shows some controls on a phone alone
+    await page.waitForFunction(() => !('__sdr' in window) || !!window.__sdr.last, null, { timeout: 20000 });
   };
   // a followed link asks for its page and gets 204, which leaves the reader where they were: that the
   // page is there was seen above, and one load of a page serves all its controls
@@ -251,21 +254,39 @@ async function use(page, el, kind) {
   for (const k of left) { const [page, name] = k.split(' '); byPage.set(page, [...(byPage.get(page) || []), name]); }
   await each([...byPage], async ([kind, names], n) => {
     const page = pages[n];
-    const route = [...controls.values()].find((c) => c.key.startsWith(`${kind} `)).route;
+    const own = [...controls.values()].find((c) => c.key.startsWith(`${kind} `)).route;
+    // each page of a kind asks for what its own figure has: the next one is opened until all were asked
+    const asks = kind.endsWith('/*') ? all.filter((r) => r.startsWith(kind.slice(0, -1)) && r !== own) : [];
     const errors = [];
     const note = (e) => errors.push(e.message);
     page.on('pageerror', note);
     try {
-      await fresh(page, route);
-      const title = await page.textContent('h1');
-      await page.goto('about:blank');
-      await page.goto(`${site.url}${route}#?${names.map((x) => `${x}=nothing`).join('&')}`); // where these pages keep their state
-      await page.waitForTimeout(400);
-      assert.equal(await page.textContent('h1'), title);
-      assert.deepEqual(errors, []);
+      for (const route of [own, ...asks]) {
+        const open = names.filter((x) => !record.seen.address[`${kind} ${x}`]);
+        if (!open.length) break;
+        await fresh(page, route);
+        const title = await page.textContent('h1');
+        await page.goto('about:blank');
+        await page.goto(`${site.url}${route}#?${open.map((x) => `${x}=nothing`).join('&')}`); // where these pages keep their state
+        await page.waitForTimeout(400);
+        assert.equal(await page.textContent('h1'), title);
+        assert.deepEqual(errors, []);
+      }
     } catch (e) { failed.push(`${kind} ${names.join(' ')}: ${e.message.split('\n')[0]}`); }
     page.off('pageerror', note);
   });
+
+  // a page of another build, which a link to the published site may open, is not judged with this one's
+  const revision = fs.readFileSync(path.join(DIST, 'revision.txt'), 'utf8').trim();
+  for (const [name, commit] of [['another-build', 'f'.repeat(40)], ['this-build', revision]]) {
+    const at = `https://${name}.test/`;
+    await context.route(at, (r) => r.fulfill({ contentType: 'text/html', body: `<meta name="waveglass-revision" content="${commit}"><button id="${name}">x</button>` }));
+    await first.goto(at);
+    await first.waitForTimeout(400); // the probe looks 150 ms after a change, and once the page is parsed
+    const key = Object.keys(record.seen.control).find((k) => k.endsWith(`#${name}`));
+    if (!!key !== (name === 'this-build')) failed.push(`${name}: its controls are ${key ? '' : 'not '}counted`);
+    delete record.seen.control[key]; // it was here to be seen, not to be tried
+  }
   await browser.close();
   site.close();
   for (const f of failed) console.log(`FAIL ${f}`);

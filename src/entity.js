@@ -435,6 +435,9 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRevision(); });
 
+  // ---- the page of the API: Swagger UI, loaded where it stands
+  if (document.querySelector('[data-explorer]')) loadAsset(root, 'explorer.js').then(() => window.WaveglassExplorer.mount({ root, loadAsset }));
+
   // ---- the view the address carries
   drawAll();
   const start = state();

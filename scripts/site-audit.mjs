@@ -122,7 +122,7 @@ export async function main(argv, env = process.env) {
   console.log(`site-audit: ${url} as ${site}`);
   // Asynchronous: the server above answers the audit from this process.
   const run = await new Promise((ok) => {
-    spawn(process.execPath, args, { cwd: root, env: { ...env, HOME: home }, stdio: 'inherit' })
+    spawn(process.execPath, ['--require', join(ROOT, 'test/nobody-waits.cjs'), ...args], { cwd: root, env: { ...env, HOME: home }, stdio: 'inherit' })
       .on('close', (code) => ok(code));
   });
   if (server) server.close();

@@ -17,6 +17,9 @@
   each: [],
   // what names one row of a list: a control of the row is the same control in every row
   rows: ["data-radio"],
+  // a list one piece of code writes on every page, for a moment and with whatever it found: its links
+  // are one control, whichever page they stand on and wherever they lead
+  lists: ["#entity-search-results"],
   // a control, address parameter or page that cannot be tried says why; one that is tried must leave
   untried: #{},
 }

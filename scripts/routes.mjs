@@ -30,6 +30,7 @@
 //                                                   live API and WebMCP answer from it)
 //   node scripts/routes.mjs [--root <dir>] --check  exit 1 when the committed file is stale
 import { modes } from './rust.mjs';
+import { esc } from './escape.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { KNOWLEDGE, loadKnowledge } from './knowledge.mjs';
 import { dirname, join } from 'node:path';
@@ -38,11 +39,11 @@ import { features as registry, matrix } from './existence.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
 import { prefix } from './i18n.mjs';
 
+export { esc };
+
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const ENTITIES = 'server/entities.json';
 
-export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;');
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const mhzSlug = (mhz) => `${String(mhz).replace('.', '-')}-mhz`;
 const firstSentence = (s) => String(s).split(/(?<=\.)\s/)[0];
@@ -133,7 +134,7 @@ export const appQuery = (q) => `app/?${Object.entries(q).map(([k, v]) => `${k}=$
 export const KINDS = [
   {
     kind: 'guide', plural: 'guides', name: 'Guides', source: 'docs/guides',
-    about: 'How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware and the bands.',
+    about: 'How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware, the bands and a radio\'s job.',
     items: (d) => d.guides,
     id: (g) => g.meta.id,
     title: (g) => g.meta.title,
@@ -176,7 +177,7 @@ export const KINDS = [
     items: (d) => [...d.bands].sort((a, b) => a.mhz - b.mhz),
     id: (b) => slug(b.label),
     title: (b) => b.label,
-    summary: (b) => `${b.label}: centred on ${b.mhz} MHz, ${b.audible ? `demodulated as ${b.mode.toUpperCase()}` : 'looked at, not listened to'}, tuned in steps of ${khz(b.step)}.`,
+    summary: (b, d) => `${b.label}: centred on ${b.mhz} MHz, ${b.audible ? `demodulated as ${modeOf(b, d).short}` : 'looked at, not listened to'}, tuned in steps of ${khz(b.step)}.`,
     row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step, span_mhz: b.rate / 1e6, channels: b.plan.length, panels: b.panels.join(', ') }),
     relations: (b, d) => ({
       mode: [modeOf(b, d).id],
@@ -295,7 +296,7 @@ export function routes(root = ROOT, data = load(root)) {
     items.forEach((item) => {
       const id = k.id(item);
       const e = { kind: k.kind, plural: k.plural, id, key: `${k.kind}:${id}`, path: `${k.plural}/${id}/`,
-        title: k.title(item), name: !!k.names, quoted: !!k.quoted, summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
+        title: k.title(item), name: !!k.names, quoted: !!k.quoted, summary: k.summary(item, data), row: k.row(item), relations: k.relations(item, data),
         app: k.app(item, data), source: k.source, data: item };
       e.description = description(e.summary, `${e.title}: one of the ${inSentence(k.name)} of waveglass, with its own page.`);
       const up = k.above && byKey.get(`${k.kind}:${k.above(item, data)}`); // the tree is in order, so a family is there before its members
@@ -349,7 +350,7 @@ export function href(r, path, from) {
 }
 
 /** Is `path` a page each language has (the landing, a catalogue, an entity, a figure with words in it), not a file they share? */
-const isPage = (r, path) => /^(?:$|#|app\/(?:$|[?#])|figures\/)/.test(path) || (path.endsWith('/') && r.byKey.has(path.split('/')[0]));
+const isPage = (r, path) => /^(?:$|#|(?:app|api)\/(?:$|[?#])|figures\/)/.test(path) || (path.endsWith('/') && r.byKey.has(path.split('/')[0]));
 
 /** The same routes as the pages of `lang` link them: page to page within it, and up to what every language shares. */
 export const inLanguage = (r, lang) => ({ ...r, lang });

@@ -59,7 +59,7 @@ impl Default for Times {
     }
 }
 
-/// A radio's answer when it does not do what was asked: 400 the request is wrong, 401 it needs a credential,
+/// A radio's answer when it does not do what was asked: 400 the request is wrong, 401 it needs a credential, 403 not from here,
 /// 429 too many, 503 the radio or the bridge to it does not answer now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refused {
@@ -133,7 +133,7 @@ impl Bridge {
             return Ok(said);
         }
         let mut no = self.silent();
-        if matches!(status, 400 | 401 | 429) {
+        if matches!(status, 400 | 401 | 409 | 429) {
             no.status = status;
         }
         if let Some(why) = said["error"].as_str().filter(|e| !e.is_empty()) {

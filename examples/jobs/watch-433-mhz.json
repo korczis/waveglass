@@ -1,0 +1,4 @@
+{
+  "kind": "watch",
+  "tuning": { "freq": 433920000, "rate": 2000000 }
+}

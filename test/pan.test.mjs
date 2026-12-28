@@ -4,13 +4,19 @@ import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import '../src/pan.js';
 
-const { reach, placed, centred, aimed, along, inZoom, paced, gestures } = globalThis.WaveglassPan;
+const { reach, placed, kept, centred, aimed, along, inZoom, paced, gestures, presses } = globalThis.WaveglassPan;
 const BASE = { rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 0, dir: 1 };
 
 test('the station stays while the receiver reaches it, then goes along on the grid', () => {
   assert.deepEqual(along({ ...BASE, centre: 99.7e6 }), { view: 99.7e6, freq: 99.7e6, listen: 99.2e6 });
   assert.deepEqual(along({ ...BASE, centre: 101e6 }), { view: 101e6, freq: 101e6, listen: 100e6 });
   assert.deepEqual(along({ ...BASE, centre: 97e6, dir: -1 }), { view: 97e6, freq: 97e6, listen: 98e6 });
+});
+test('a station stays when only the centre moves, for as long as it is reached', () => {
+  assert.equal(kept({ freq: 100e6, listen: 99.1e6, rate: 8e6 }), 99.1e6);
+  assert.equal(kept({ freq: 99.1e6 + reach(8e6), listen: 99.1e6, rate: 8e6 }), 99.1e6);
+  assert.equal(kept({ freq: 99.1e6 + reach(8e6) + 1, listen: 99.1e6, rate: 8e6 }), 0);
+  assert.equal(kept({ freq: 100e6, listen: 0, rate: 8e6 }), 0);
 });
 test('a channel the receiver takes keeps its widest filter inside the band', () => {
   // 90.9 MHz from 91.963 at 2.4 MS/s: 45 % of the rate allows it, the receiver does not
@@ -35,10 +41,17 @@ test('any move the page may make is one the server takes', () => {
   for (let i = 0; i < 50000; i++) {
     const rate = [1200000, 2000000, 2400000, 8000000, 20000000][r(5)];
     const listen = 24e6 + r(1742000000);
-    const a = along({ ...BASE, rate, listen, step: [500, 12500, 25000, 100000][r(4)], guard: [0, 30000, 150000][r(3)],
+    const a = along({ ...BASE, rate, listen, step: [500, 12500, 25000, 100000][r(4)], from: [0, 250, 5000][r(3)], guard: [0, 30000, 150000][r(3)],
       dir: r(2) ? 1 : -1, centre: listen + (r(4e7) - 2e7) });
     assert.ok(Math.abs(a.listen - a.freq) <= reach(rate) && a.freq >= 24e6 && a.freq <= 1766e6 && a.listen >= 24e6 && a.listen <= 1766e6, JSON.stringify(a));
   }
+});
+test('the station taken along stays on the channels of its band', () => {
+  const a = along({ ...BASE, rate: 2000000, listen: 26965000, step: 10000, from: 5000, centre: 28.5e6 });
+  assert.equal((a.listen - 5000) % 10000, 0);
+  assert.ok(a.freq - a.listen <= reach(2000000));
+  const b = along({ ...BASE, rate: 2000000, listen: 26965000, step: 10000, from: 5000, centre: 25e6, dir: -1 });
+  assert.equal((b.listen - 5000) % 10000, 0);
 });
 test('a zoomed window moves first, and the radio takes what is left', () => {
   assert.deepEqual(inZoom([0, 100], 0.25), { zoom: [0, 100], rest: 0.25 });
@@ -115,6 +128,23 @@ test('a press on the channel\'s edge is the edge\'s', () => {
   s.to(10);
   s.frame();
   assert.deepEqual(s.moved, []);
+});
+test('a press that ends where it began is one, whatever is under it by then; a drag, a pinch and a key are none', () => {
+  const el = {}; const at = [];
+  presses({ addEventListener: (type, fn) => { el[type] = fn; }, getBoundingClientRect: () => ({ left: 10, top: 20 }) }, (x, y) => at.push([x, y]));
+  const go = (type, x, y, e) => el[type]({ isPrimary: true, button: 0, clientX: x, clientY: y, ...e });
+  go('pointermove', 5, 5);
+  go('pointerdown', 100, 100); go('pointermove', 102, 102); go('click', 103, 102);
+  assert.deepEqual(at, [[93, 82]], 'a hand may tremble');
+  go('click', 103, 102);
+  assert.equal(at.length, 1, 'one press is one click');
+  go('pointerdown', 100, 100); go('pointermove', 160, 100); go('pointermove', 100, 100); go('click', 100, 100);
+  go('pointerdown', 100, 100); go('click', 100, 105);
+  go('pointerdown', 100, 100, { button: 2 }); go('click', 100, 100);
+  go('pointerdown', 100, 100); go('pointerdown', 140, 100, { isPrimary: false }); go('click', 100, 100);
+  assert.equal(at.length, 1);
+  go('pointerdown', 100, 100); go('pointermove', 180, 100, { isPrimary: false }); go('click', 100, 100);
+  assert.equal(at.length, 2, 'another finger does not move this one');
 });
 test('a station is asked for with a centre that reaches it: the one asked for, or the nearest', () => {
   const at = { rate: 2400000, lo: 24e6, hi: 1766e6 };

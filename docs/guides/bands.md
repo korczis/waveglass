@@ -277,6 +277,18 @@ answers, so a wrong mode or a misspelt key is refused with its name instead of b
 A script reads no file and no network, and ends after a set number of operations. Every key and its
 default is in [`bands/README.md`](file:bands/README.md).
 
+## The frequency finds it
+
+The frequency on the dial leads to the band, and the band brings its receiver, its decoders and its
+panels. The closest hold wins: a channel, then a part, then the whole band. The way is drawn
+under the band's name in five steps: frequency, module, receiver, decoder, view. Point at a step and it says
+what it did; press it to go elsewhere, change the script, take the band's receiver, see what was decoded or
+turn to the next panel.
+
+A link may name a band, as in [`?module=ads-b`](site:app/?module=ads-b), or give only a frequency, as in
+[`?f=125&listen=121.5`](site:app/?f=125&listen=121.5); the band fills in the rest. The rules are in
+[`bands/README.md`](file:bands/README.md).
+
 ## Add a panel
 
 A panel is one file, `src/panels/<name>.js`: a title and a function that paints what it is given. A
@@ -288,6 +300,10 @@ A panel may also ask for something outside. The map of the aircraft gets its gro
 when it is opened; without it the aircraft stand on an empty map, and the sky panel needs nothing.
 
 ## Change one now
+
+Where no module has the frequency, **Write a module** starts one that already works there. It stays in this
+browser, stands in the list with the others, and wins over a shipped band that holds the frequency no closer.
+Its script can be saved to a file and opened elsewhere; an address never carries one.
 
 Open a band in [the radio](site:app/?f=446.100&sr=2&m=nfm) and press **Edit this view**. The same
 interpreter, compiled to WebAssembly, runs in the page: it names the line that is wrong, shows your

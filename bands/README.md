@@ -30,6 +30,7 @@ Everything left out follows a convention:
 | `audible` | whether there is anything to hear | `true`; `false` puts the band's pulse in place of the listening controls |
 | `card` | the card beside the dial: `station`, `channel` or `traffic` | `traffic` when not audible, `station` for `wfm`, else `channel` |
 | `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
+| `gain` | dB for the gain stages the band needs, by their ids in [`drivers/`](../drivers/): `#{ lna: 32, vga: 50, tuner: 100 }` | the gain stays as it is |
 | `stay` | how long a scan stays on one that never stops, seconds | 8 for `wfm`, 30 otherwise |
 
 The list in the radio is a tree ([how it works](../docs/tree.md); `src/tree.js`, `src/band-tree.js`): kinds by the
@@ -38,6 +39,13 @@ neither), and with what one does there: listen in its mode, read `data` (a view 
 panel) or `view` the spectrum. A band the chosen radio does not receive carries a crossed circle. Where the radio
 looks, a number says how many signals stand in the band; a band out of view gets none, because
 nobody looked.
+
+The `gain` is set when you open the band, by a click, a link or the dial, within what the radio offers: more
+than it has means its most, and a stage it has not is left out. The sliders show it and change it, a gain in
+the link wins, and when you go to a band without a `gain`, what stood before comes back, also after the page
+is loaded again, unless you moved the slider. On a shared radio that another page left in such a band, the gain
+the radio starts with comes back: what stood before is known to that page alone
+([`src/band-gain.js`](../src/band-gain.js)). It names stages only: no band switches an amplifier or a bias tee.
 
 A script has the whole of [Rhai](https://rhai.rs) and three helpers: `channels(#{ from, to, step,
 first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name)`. It has no files,
@@ -51,6 +59,37 @@ spectrum. The cards beside the dial live the same way under `src/cards/`.
 Two more things come from the plan alone. A channel with an `about` is a preset: it gets a button in
 the tuning bar and a key, Shift+1 to Shift+9. The scan walks from the lowest to the highest of
 `plan` and `parts`, one window after another when the band is wider than the radio sees at once.
+
+## A band is a module
+
+A frequency leads to a module: the band's record, with its receiver, its decoders, its card and its
+panels ([`src/modules.js`](../src/modules.js), ADR 0029). The receiver has no say in which one, so
+121.5 MHz is the airband in NFM too, and the page offers its receiver, AM. The order is:
+
+1. the module the address names, `?module=airband`, until the step **Module** is pressed;
+2. the band you opened, until the dial leaves it;
+3. the closest hold on the frequency: a channel of `plan`, then one of `parts`, then the span between
+   them. A script comes before a band made from the frequency plan;
+4. a script whose centre is in view.
+
+The steps under the band's name (frequency, module, receiver, decoder, view) show it, and each says why
+when you point at it. A link needs only what differs from the module:
+`?f=125&listen=121.5` takes the receiver and the step from the airband, and `?module=ads-b` opens it
+where it lies. A value the link does carry wins. One
+exception: in a band that is only read, such as ADS-B, a centre or a rate from which its decoder reads nothing is
+moved to the nearest that works ([`src/carrier.js`](../src/carrier.js)).
+
+The decoders are the records of [`protocols/`](../protocols/README.md) sent within the band; nobody
+lists them. A panel that shows readings (`devices`, `sky`, `map`) needs one of them, and the build
+refuses a script that asks for such a panel where nothing could fill it.
+
+A program asks the same at `/api/module?mhz=121.5`, an agent with the tool `module`.
+[`examples/module.mjs`](../examples/module.mjs) asks a running server and prints a line for each frequency.
+
+**New module** in that editor writes one of your own (id `own-<label>`), kept in the browser, saved to and
+opened from a `.rhai` file. It is asked before the shipped ones, so it wins a tie.
+A kept script that does not run stops neither the page nor the others: the page says how many there are, and
+the editor lists each with what is wrong, to be mended or deleted. A script the page cannot show is not kept.
 
 To try a change without a build, open the band in the radio and press **Edit this view**: the same
 interpreter runs in the page, says what is wrong and on which line, and keeps your version in your

@@ -11,10 +11,20 @@ const NETWORK: [&str; 7] = ["ureq", "tungstenite", "webrtc", "tokio", "std::net"
 fn native(path: &str) -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join(path)
 }
+/// Every module of a crate by its path in it, in each folder below too. Another crate's folder is its own, what is
+/// built is nobody's, and a test or an example may reach what the layer it stands beside may not.
 fn sources(dir: &str) -> Vec<(String, String)> {
-    let mut all: Vec<_> = fs::read_dir(native(dir)).unwrap().map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "rs") && !p.file_name().unwrap().to_str().unwrap().starts_with("bench"))
-        .map(|p| (p.file_name().unwrap().to_str().unwrap().to_owned(), fs::read_to_string(p).unwrap())).collect();
+    let (mut all, mut folders) = (Vec::new(), vec![native(dir)]);
+    while let Some(folder) = folders.pop() {
+        for path in fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()) {
+            let name = path.strip_prefix(native(dir)).unwrap().to_str().unwrap().replace('\\', "/");
+            if path.is_dir() {
+                if !["tests", "examples", "target"].contains(&name.as_str()) && !path.join("Cargo.toml").exists() { folders.push(path); }
+            } else if name.ends_with(".rs") && !name.starts_with("bench") {
+                all.push((name, fs::read_to_string(path).unwrap()));
+            }
+        }
+    }
     all.sort();
     all
 }
@@ -40,8 +50,22 @@ fn no_layer_reaches_up_or_sideways() {
     }
 }
 
+/// `println!` ends the thread that spoke once nobody reads: what serves speaks through log.rs.
+#[test]
+fn nothing_that_serves_dies_of_its_own_log() {
+    let found: Vec<String> = ["server", "radio", "core", "sigmf", "profile", "rhai", "survey", "json", "."].iter().flat_map(|dir| sources(dir)).flat_map(|(n, s)| reaches(&n, &s, &["print!(", "println!(", "dbg!("])).collect();
+    assert_eq!(found, Vec::<String>::new(), "say! and complain! are for the log");
+}
+
 #[test]
 fn the_check_refuses_what_it_must() {
+    let read: Vec<String> = sources("server").into_iter().map(|(n, _)| n).collect();
+    for name in ["main.rs", "jobs.rs", "jobs/decode.rs", "jobs/scan.rs", "jobs/watch.rs"] {
+        assert!(read.iter().any(|n| n == name), "{name} is not read");
+    }
+    assert!(!read.iter().any(|n| n.starts_with("tests/") || n.starts_with("examples/") || n == "bench.rs"), "{read:?}");
+    assert!(!HOLDS.contains(&"jobs/web.rs"), "a module in a folder is named by its whole path, so it is not taken for one that holds a radio");
     assert_eq!(reaches("gateway.rs", "// waveglass_radio is not for it\nuse waveglass_radio::engine::Radio;", &RADIO), ["gateway.rs reaches waveglass_radio"]);
+    assert_eq!(reaches("hub.rs", "eprintln!(\"gone\");", &["println!("]), ["hub.rs reaches println!("]);
     assert_eq!(reaches("engine.rs", "let s = std::net::TcpStream::connect(at);", &NETWORK), ["engine.rs reaches std::net", "engine.rs reaches TcpStream"]);
 }

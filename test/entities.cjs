@@ -19,8 +19,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { patient } = require('./request.cjs');
+const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
+const { APART, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -48,13 +49,16 @@ async function step(name, fn) {
 }
 
 (async () => {
+  await ours(URL);
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
-    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+    args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const consoleErrors = [];
   // a page of its own context, so its theme and its media are its own; its errors are kept
   const open = async (viewport = { width: 1440, height: 900 }) => {
-    const p = patient(await (await browser.newContext({ viewport })).newPage());
+    const context = await browser.newContext({ viewport });
+    await nobodyWaits(context); // the app asks once, on its own, whether a real radio waits
+    const p = patient(await context.newPage());
     p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${p.url()}: ${m.text()}`); });
     p.on('pageerror', (e) => consoleErrors.push(`${p.url()}: ${e.message}`));
     return p;
@@ -83,6 +87,7 @@ async function step(name, fn) {
   // the radio have their own tests), the first n of each kind with --sample.
   const sitemap = await (await page.request.get(at('sitemap.xml'))).text();
   const all = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, '')).filter((p) => p && p !== 'app/' && !p.startsWith('cs/'));
+  const entities = all.filter((p) => p !== 'api/'); // the API is a page and no entity: test/site.cjs reads it
   // the same pages in Czech, at the same paths under cs/
   const czech = (ps) => ps.map((p) => `cs/${p}`);
   const byKind = new Map();
@@ -92,7 +97,7 @@ async function step(name, fn) {
 
   await step('the sitemap lists a catalogue and the entities of every kind', async () => {
     const index = await (await page.request.get(at('api/index.json'))).json();
-    assert.deepEqual([...byKind.keys()].sort(), index.kinds.map((k) => `${k.api.split('/').pop().replace('.json', '')}`).sort());
+    assert.deepEqual([...byKind.keys()].filter((k) => k !== 'api').sort(), index.kinds.map((k) => `${k.api.split('/').pop().replace('.json', '')}`).sort());
     for (const k of index.kinds) {
       const plural = k.api.split('/').pop().replace('.json', '');
       assert.equal(byKind.get(plural).length, k.count + 1, `${plural}: a catalogue and ${k.count} pages`);
@@ -108,7 +113,7 @@ async function step(name, fn) {
     assert.ok(phone.length && phone.every((h) => index.kinds.some((k) => h.endsWith(`/${k.api.split('/').pop().replace('.json', '')}/`))), `catalogues: ${phone}`);
     const total = index.kinds.reduce((n, k) => n + k.count, 0);
     assert.equal(hrefs.length, total + index.kinds.length, 'a link per catalogue and per entity');
-    assert.deepEqual([...hrefs].sort(), all.map((p) => at(p)).sort(), 'the very routes the sitemap lists');
+    assert.deepEqual([...hrefs].sort(), entities.map((p) => at(p)).sort(), 'the very routes the sitemap lists');
   });
 
   await step('every route loads and mounts its components, with its canonical address, OpenGraph and JSON-LD', async () => {
@@ -269,6 +274,11 @@ async function step(name, fn) {
     assert.ok(await L(() => document.getElementById('entity-search-results').classList.contains('hidden')), 'Escape closes it');
     await page.fill('#entity-search', '');
     await page.waitForFunction(() => /Type to search/.test(document.getElementById('entity-search-results').textContent));
+    await page.fill('#entity-search', 'sim fm 3');
+    if (coverage) await coverage.keep(); // the page's counts, before it is left
+    await page.click('#entity-search-results a');
+    await page.waitForURL(at('stations/99-1-mhz/'));
+    await ready();
   });
 
   await step('in Czech the page is Czech where its scripts speak too: search, tables, a chart, a guide\'s figures; the switch keeps the page and its state', async () => {
@@ -282,12 +292,38 @@ async function step(name, fn) {
     await L(() => window.WaveglassEntity.find('zzz'));
     assert.match(await page.textContent('#entity-search-results'), /Nic neodpovídá/);
     // the switch: the same page in English, its filter kept, and back
+    const marked = () => L(() => { const e = document.getElementById('lang-button'); return [document.querySelector('#lang-menu [aria-current]').lang, e.getBoundingClientRect().height >= 44]; });
+    assert.deepEqual(await marked(), ['cs', true]);
+    // the menu: Escape closes it and gives the focus back, a click elsewhere closes it too
+    const menu = () => L(() => [document.getElementById('lang-button').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('lang-menu')).display !== 'none', document.activeElement.id]);
+    // said to be open and seen in one go: Tab at once after Enter leads in, though no frame was drawn between them
+    const noFrame = await L(async () => {
+      const [frame, button] = [window.requestAnimationFrame, document.getElementById('lang-button')];
+      const seen = async () => { button.click(); await new Promise((done) => setTimeout(done)); return [button.getAttribute('aria-expanded'), document.getElementById('lang-menu').checkVisibility()]; };
+      window.requestAnimationFrame = () => 0;
+      try { return [await seen(), await seen()]; } finally { window.requestAnimationFrame = frame; }
+    });
+    assert.deepEqual(noFrame, [['true', true], ['false', false]]);
+    await page.click('#language button');
+    await page.focus('#lang-switch');
+    assert.deepEqual(await menu(), ['true', true, 'lang-switch']);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.id === 'lang-button' && document.getElementById('lang-button').ariaExpanded === 'false');
+    assert.deepEqual(await menu(), ['false', false, 'lang-button']);
+    await page.click('#language button');
+    await page.click('h1');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('lang-menu')).display === 'none');
+    await page.click('#language button');
     await page.click('#lang-switch');
     await page.waitForURL(at('stations/#?q=99.1'));
     await ready(page);
     assert.equal(await page.textContent('[data-table-count]'), `1 of ${STATIONS} shown`);
     assert.equal(await L(() => document.documentElement.lang), 'en');
-    await page.click('#lang-switch');
+    assert.deepEqual(await marked(), ['en', true]);
+    await page.focus('#language button');
+    await page.keyboard.press('Enter'); // by the keyboard as by a click, and Tab at once
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await page.waitForURL(at('cs/stations/#?q=99.1'));
     // an ECharts figure and a node graph name what they draw in Czech
     await page.goto(at('cs/guides/principle/#?max=fm-frame'));
@@ -338,6 +374,7 @@ async function step(name, fn) {
     // the switch: the same radio in English, tuned as it was
     if (coverage) await coverage.keep();
     await L(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
+    await page.click('#language button');
     await page.click('#lang-switch');
     await page.waitForURL((u) => u.href.startsWith(at('app/?')) && u.searchParams.get('listen') === '97.7');
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
@@ -797,7 +834,7 @@ async function step(name, fn) {
     await page.keyboard.down('Control');
     await page.mouse.wheel(0, -120);
     await page.keyboard.up('Control');
-    await page.waitForFunction((z) => window.WaveglassEntity.figures[0].graph.cy.zoom() > z, was.zoom);
+    await page.waitForFunction((z) => window.WaveglassEntity.figures.find((f) => f.graph).graph.cy.zoom() > z, was.zoom);
     // the buttons, and the keys with the box in focus
     await page.click('[data-graph-act="fit"]');
     was = await view();
@@ -848,12 +885,12 @@ async function step(name, fn) {
     await page.waitForFunction(() => document.getElementById('topology').style.touchAction === 'pan-y');
     // a narrower page lays it out again; of two draws at once the later stands
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => window.WaveglassEntity.figures[0].graph.width < 390);
+    await page.waitForFunction(() => window.WaveglassEntity.figures.find((f) => f.graph).graph.width < 390);
     assert.equal(await graph((g) => g.dir), 'DOWN');
     assert.ok(await graph((g) => g.cy.edges().some((e) => / · /.test(e.data('label')))), 'parallel connections are one line on a phone');
     assert.deepEqual(await graph((g) => Promise.all([g.draw(g.view), g.draw(g.view)])), [false, true]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForFunction(() => window.WaveglassEntity.figures[0].graph.width > 390);
+    await page.waitForFunction(() => window.WaveglassEntity.figures.find((f) => f.graph).graph.width > 390);
     // a card opens its page: a real click, caught before it leaves
     if (coverage) await coverage.keep();
     await page.click('[data-graph-act="fit"]');
@@ -861,8 +898,8 @@ async function step(name, fn) {
     const isTarget = (u) => u.href === target;
     await page.route(isTarget, (r) => r.abort('aborted'));
     at2 = await spot('server');
-    const [req] = await Promise.all([page.waitForRequest((q) => q.url() === target, { timeout: 10000 }), page.mouse.click(at2.x, at2.y)]);
-    assert.equal(req.url(), target);
+    const [req] = await Promise.all([page.waitForEvent('requestfailed', { predicate: (q) => q.url() === target, timeout: 10000 }), page.mouse.click(at2.x, at2.y)]);
+    assert.equal(req.url(), target); // held back above: the page stays
     await page.unroute(isTarget);
     // what does not load is said, and tried again: a library, then the layout's worker
     for (const asset of ['cytoscape.min.js', 'elk-worker.min.js']) {
@@ -902,8 +939,9 @@ async function step(name, fn) {
           const f = window.WaveglassEntity.figures.find((y) => y.id === x);
           if (!f.graph) return null;
           const b = f.graph.cy.elements().renderedBoundingBox();
-          return { zoom: f.graph.cy.zoom(), in: b.x1 >= 0 && b.y1 >= 0 && b.x2 <= f.box.clientWidth && b.y2 <= f.box.clientHeight };
+          return { words: f.graph.cy.elements().map((e) => e.data('label')).filter(Boolean), zoom: f.graph.cy.zoom(), in: b.x1 >= 0 && b.y1 >= 0 && b.x2 <= f.box.clientWidth && b.y2 <= f.box.clientHeight };
         }, id);
+        if (g) assert.ok(!g.words.some((x) => /undefined/.test(x)), `${route} ${w}px: ${g.words}`); // two lines without a word become one without
         if (g) assert.ok(g.in && g.zoom >= (w === 390 ? 0.6 : 0.85), `${route} ${w}px: ${JSON.stringify(g)}`);
         await p.addScriptTag({ content: axe });
         assert.deepEqual(await axeOf(p), [], `${route} ${w}px ${theme}`);

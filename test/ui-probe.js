@@ -5,7 +5,13 @@
   if (window.top !== window || window.__uiProbe) return;
   window.__uiProbe = true;
   const told = new Set();
+  // a link may open the published site, which serves another build: what stands there is not this one's
+  const foreign = () => {
+    const m = document.getElementsByName('waveglass-revision')[0]; // not by querySelector: a test may break that one
+    return !!(m && rules.build && m.content !== rules.build);
+  };
   const tell = (what, key, how) => {
+    if (foreign()) return;
     const line = `${what} ${key} ${how}`;
     if (told.has(line)) return;
     told.add(line);
@@ -43,7 +49,10 @@
     if (kind.kind === 'link') return `${where} a>${target(el)}`;
     return `${where} ${el.localName}${data.length ? `[${data[0].name}]` : ''}`;
   }
-  const keyOf = (el, kind) => `${page()} ${kind.kind} ${name(el, kind)}`;
+  const keyOf = (el, kind) => {
+    const list = rules.lists.find((l) => el.closest(l));
+    return list ? `any ${kind.kind} ${list}` : `${page()} ${kind.kind} ${name(el, kind)}`;
+  };
   // for test/ui.cjs: the controls of this page by their key, and one that has a key, a shown one first
   window.__uiControls = () => [...document.querySelectorAll(any)].map((el) => ({ key: keyOf(el, kindOf(el)), kind: kindOf(el).kind, href: el.href || '' }));
   window.__uiFind = (key) => { const all = [...document.querySelectorAll(any)].filter((el) => keyOf(el, kindOf(el)) === key); return all.find((el) => el.checkVisibility()) || all[0] || null; };
