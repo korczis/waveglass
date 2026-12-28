@@ -54,7 +54,8 @@
       for (const k of s.required || []) if (!(k in v)) out.push(`${path(k)} is missing`);
       for (const [k, item] of Object.entries(v)) {
         if (s.additionalProperties === true) continue;
-        if (s.properties[k]) out.push(...check(item, s.properties[k], path(k)));
+        const its = (s.properties && s.properties[k]) || s.additionalProperties; // a schema for every other key
+        if (its) out.push(...check(item, its, path(k)));
         else out.push(`${path(k)} is not a key the contract knows: ${Object.keys(s.properties).join(', ')}`);
       }
     }
@@ -70,7 +71,7 @@
     const audible = v.audible !== false && gives.includes('audio');
     return { id, label: v.label, ...(v.kind ? { kind: v.kind } : {}), about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || usual.step,
       rate: v.rate || RATE, width: v.width || usual.occupied, plan, parts: v.parts || [], panels,
-      audible, card: v.card || (!audible ? 'traffic' : station ? 'station' : 'channel'), stay: v.stay || usual.stay, ...(v.hear ? { hear: v.hear } : {}), ...(v.start ? { start: v.start } : {}) };
+      audible, card: v.card || (!audible ? 'traffic' : station ? 'station' : 'channel'), stay: v.stay || usual.stay, ...(v.hear ? { hear: v.hear } : {}), ...(v.start ? { start: v.start } : {}), ...(v.gain ? { gain: v.gain } : {}) };
   }
   g.WaveglassBands = { asker, interpreter, check, complete };
 })(globalThis);

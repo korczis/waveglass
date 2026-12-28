@@ -21,7 +21,7 @@ radio works on one machine and fails between two, and one convenient `use` is en
 
 - `native/radio` and the DSP name no HTTP client, socket or runtime for them, and their manifests list exactly
   the crates the test names.
-- A module of `native/server` that is not in `HOLDS` names neither `waveglass_radio` nor `waveglass_dsp`.
+- A module of `native/server`, in whichever folder below it, that is not in `HOLDS` names neither `waveglass_radio` nor `waveglass_dsp`.
 - `waveglass web` runs with no radio and no SoapySDR on the machine: `native/server/tests/web.rs` starts it so.
 
 # Failure behaviour

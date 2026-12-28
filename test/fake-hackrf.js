@@ -18,7 +18,7 @@
   const STATION = 99.5e6;
   const TONE = 1000;
   const DEVIATION = 50e3;
-  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false, keys: null };
+  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false, keys: null, known: true };
   let made = 0; // samples since the page loaded, the clock of a keyed device
   const radio = { mode: 0, freq: 0, rate: 10e6, filter: 0, lna: 0, vga: 0, amp: 0 };
   const log = [];
@@ -149,7 +149,7 @@
       }
       return device;
     },
-    async getDevices() { return [device]; },
+    async getDevices() { return knobs.known ? [device] : []; },
     addEventListener(type, fn) { listeners[type].add(fn); },
     removeEventListener(type, fn) { listeners[type].delete(fn); },
   };

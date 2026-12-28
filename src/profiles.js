@@ -1,10 +1,11 @@
 // What can be received, as the page knows it: the profiles a radio offers (its status says them,
-// limits.profiles) and, for the radios of this page itself (the simulator, a HackRF over USB), the
+// limits.profiles) and, for the radios of this page itself (the simulator, one over USB), the
 // registry and the resolver of native/profile as wasm, with the packages kept in this browser. The
 // page holds no list of its own; the build and the tests run the same code.
 //
 //   WaveglassProfiles.of(list)                     lookups over what one radio offers
 //   WaveglassProfiles.offered(limits, shipped)     that list; a radio older than profiles names its modes
+//   WaveglassProfiles.stand(offered, shipped, name) how a radio without that profile receives it, if it can
 //   await WaveglassProfiles.local({...})           this page's own registry, resolver and packages
 //   WaveglassProfiles.chosen(local)                what is received on one radio of this page
 //   WaveglassProfiles.controls(profile, ...)       the markup of a profile's parameters
@@ -46,6 +47,15 @@
       const { bandwidth, min, max, step } = limits.modes[p.aliases[0]];
       return { ...p, parameters: { ...p.parameters, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
     });
+  }
+
+  /** What to ask a radio for that lacks the shipped profile `name`: the older name of the one with the same
+   *  receiver, at the width `name` means, kept to what the radio takes. Null where it has none like it. */
+  function stand(kinds, shipped, name) {
+    const like = shipped.kin(name);
+    if (!like || !kinds.has(like)) return null;
+    const [wish, takes] = [shipped.get(name).parameters.width, kinds.get(like).parameters.width];
+    return { mode: like, width: Math.min(takes.max, Math.max(takes.min, wish.default)) };
   }
 
   const wrong = ({ error, refusals = [] }) => Object.assign(new Error(typeof error === 'string' ? error : error.message),
@@ -160,5 +170,5 @@
     }
   }
 
-  g.WaveglassProfiles = { of, offered, local, chosen, parted, controls, valueOf, fill, ID, OLD };
+  g.WaveglassProfiles = { of, offered, stand, local, chosen, parted, controls, valueOf, fill, ID, OLD };
 })(globalThis);

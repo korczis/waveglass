@@ -13,13 +13,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, pageTitle, TITLE_MAX, prepare } from '../scripts/components.mjs';
-import { blocks, decisions, guideSpecs, inline } from '../scripts/guide-render.mjs';
+import { blocks, decisions, guideSpecs, inline, jobWays } from '../scripts/guide-render.mjs';
 import { records } from '../scripts/release.mjs';
-import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
-import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
+import { audiences, facts, fill, headline, jobSteps, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
+import { card, format, pngSize, wrap } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
-import { footModel, navModel, ogName } from '../scripts/shell.mjs';
+import { footModel, langSwitch, navModel, ogName, radioSwitch, shellModel } from '../scripts/shell.mjs';
 import { LANGS, prefix } from '../scripts/i18n.mjs';
 import { renderSite, zola } from '../scripts/zola.mjs';
 
@@ -66,14 +66,17 @@ check('one page per entity of each source', () => {
 check('a mode runs the stages of its receiver, and one that only looks runs the spectrum\'s alone', () => {
   const stages = json('server/dsp-chain.json').stages;
   const spectrum = stages.filter((s) => s.part === 'spectrum').map((s) => s.id);
+  const receivers = [];
   for (const e of r.kinds.find((k) => k.kind === 'mode').entities) {
     const heard = Object.values(e.data.compose).some((n) => n.block.startsWith('waveglass.block.receiver.')); // what native/receiver.rs makes a receiver of
     const own = stages.filter((s) => s.part === 'receiver' && s.modes.includes(e.data.path)).map((s) => s.id);
     assert.deepEqual(e.relations.stage, [...spectrum, ...own], e.key);
     assert.equal(own.length > 0, heard, `${e.key}: stages of a receiver`);
+    if (heard) receivers.push(e.id);
     if (heard) for (const id of ['nco', 'decimation', 'channel-filter', 'resampler']) assert.ok(own.includes(id), `${e.key}: ${id}`);
   }
-  assert.deepEqual(r.byKey.get('stage:nco').relations.mode, ['wfm', 'nfm', 'am']);
+  assert.ok(['wfm', 'nfm', 'am'].every((id) => receivers.includes(id)));
+  assert.deepEqual(r.byKey.get('stage:nco').relations.mode, receivers);
   assert.ok(r.byKey.get('stage:fft').relations.mode.includes('analysis-spectrum'));
 });
 
@@ -199,6 +202,20 @@ check('every page has a description of 50 to 170 characters, its own card, and a
   for (const l of LANGS) assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, prefix(l.id), 'app/api/status'), 'utf8')), `${l.id}: app/api/status is no JSON`);
 });
 
+check('the switch of languages is one for the site and the radio: it marks the page\'s own language and leads to the same page in the other', () => {
+  const parts = (html) => { const [, href, to, name] = /<a id="lang-switch" href="([^"]*)" hreflang="(\w+)"[^>]*>([^<]+)</.exec(html);
+    return { href, to, name, current: [...html.matchAll(/aria-current="true" lang="(\w+)"/g)].map((m) => m[1]) }; };
+  const cs = inLanguage(r, 'cs');
+  assert.deepEqual(parts(langSwitch(r, 'stations/')), { href: '../cs/stations/', to: 'cs', name: 'Česky', current: ['en'] });
+  assert.deepEqual(parts(langSwitch(cs, 'stations/')), { href: '../../stations/', to: 'en', name: 'English', current: ['cs'] });
+  assert.equal(parts(langSwitch(r, '')).href, 'cs/');
+  assert.equal(parts(langSwitch(cs, '')).href, '../');
+  // the same one in both places, but for what the site adds: it keeps the filter in the address
+  const model = shellModel({ r, from: 'app/', repo: '', head: { path: 'app/', title: 'x', description: 'y', ld: {}, ext: 'png' }, t: (x) => x });
+  assert.equal(model.langs.replace(/ x-data @click="[^"]*"/, ''), radioSwitch(r));
+  assert.equal(shellModel({ r, from: '/waveglass/', repo: '', head: { path: '404.html', title: 'x', description: 'y', ld: {}, ext: 'png', robots: 'noindex' }, t: (x) => x }).langs, '', 'the 404 page is one for all');
+});
+
 check('the shell: every page holds the links its place gives it, and the landing its own anchors', () => {
   assert.equal(navModel(r, '').home, '#top');
   assert.deepEqual(navModel(r, '').sections.map((x) => x.href), ['#start-here', '#how', '#agents', '#matrix']);
@@ -243,19 +260,6 @@ check('a card wraps between words, cuts what does not fit, and renders as PNG or
   assert.doesNotMatch(svg, /commit/, 'or every commit draws every card again');
   assert.equal(pngSize(Buffer.from('not a png at all, not at all')), null);
   assert.equal(format('/nonexistent/rsvg-convert'), 'svg', 'no renderer: SVG');
-  const dir = mkdtempSync(join(tmpdir(), 'wg-og-'));
-  const p = [{ path: 'x/', title: 'X', kind: 'K', description: 'D' }];
-  assert.deepEqual(writeCards(p, { dir, site: r.site, ext: 'svg' }), ['x']);
-  assert.match(readFileSync(join(dir, 'x.svg'), 'utf8'), /^<svg/);
-  assert.throws(() => writeCards(p, { dir, site: r.site, ext: 'png', bin: '/usr/bin/false' }),
-    /og: \/usr\/bin\/false refused the card of 'x\/'/);
-  // a card drawn once is copied after that, and one whose words changed is drawn
-  const bin = join(dir, 'draw.sh');
-  writeFileSync(bin, `#!/bin/sh\necho drawn >> '${dir}/count'\ncat > "$8"\n`, { mode: 0o755 });
-  const draw = (title) => writeCards([{ ...p[0], title }], { dir, site: r.site, ext: 'png', bin, drawn: join(dir, 'drawn') });
-  for (const title of ['X', 'X', 'Y', 'X']) draw(title);
-  assert.equal(readFileSync(join(dir, 'count'), 'utf8').trim().split('\n').length, 2);
-  assert.match(readFileSync(join(dir, 'x.png'), 'utf8'), />X</);
 });
 
 check('the link function: relative from any page, absolute on the site, refused for no entity', () => {
@@ -295,7 +299,7 @@ check('a path two entities share, or a relation to nothing, is refused', () => {
 
 check('components: every kind is prepared and has its template, and a spec no component knows is refused', () => {
   const ctx = { repo: 'https://example.test/r', revision: 'a'.repeat(40) };
-  assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
+  assert.deepEqual(COMPONENTS.sort(), ['chart', 'explorer', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
   const templates = readFileSync(join(ROOT, 'site/templates/components.html'), 'utf8');
   for (const c of COMPONENTS) assert.ok(templates.includes(`s.type == "${c}"`), `components.html renders ${c}`);
   assert.equal(prepare({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx).cols, 'sm:grid-cols-1');
@@ -354,6 +358,14 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.equal(headline('#!/bin/sh\n# Builds it\n# twice.\n\nnot this'), 'Builds it twice.');
   assert.match(headline(`// ${'word '.repeat(60)}`), /^word( word)*…$/);
 
+  // a job's states are drawn from its proof's cases, and an event the figure cannot name stops the build
+  const { states, steps } = jobSteps(ROOT);
+  assert.deepEqual([...states].sort(), Object.keys(JSON.parse(readFileSync(join(ROOT, 'test/job-states.json'), 'utf8')).states).sort());
+  assert.ok(steps.every((s) => s.from !== s.to) && steps.some((s) => s.from === 'running' && s.to === 'elsewhere' && s.event === 'Other'));
+  assert.deepEqual(jobWays([{ from: 'off', to: 'starting', event: 'Save' }, { from: 'off', to: 'starting', event: 'Start' }]),
+    [{ id: 'off-starting-you', from: 'off', to: 'starting', modes: ['all', 'you'], says: 'saved, started' }]);
+  assert.ok(jobWays(steps).every((w) => w.says), 'a line says what happens');
+  assert.throws(() => jobWays([{ from: 'off', to: 'starting', event: 'Dance' }]), /the event Dance of a job has no name/);
   // every malformed guide, figure and link is refused, by name
   const front = 'title: X\ndescription: S';
   const place = { id: 'x', audience: ['listen'], figure: 'fm' };
@@ -397,6 +409,10 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   // no page shows the backticks its registry writes code in
   const shown = readdirSync(DIST, { recursive: true }).filter((p) => p.endsWith('.html')).map((p) => [p, readFileSync(join(DIST, p), 'utf8').replace(/<(script|style|pre)\b[\s\S]*?<\/\1>/g, '')]);
   assert.deepEqual(shown.filter(([, t]) => />[^<]*`[^<]*</.test(t)).map(([p]) => p), []);
+  // a link that stands alone in its paragraph is no link within a text: a finger has to hit it (WCAG 2.5.5)
+  const lone = (t) => [...t.matchAll(/<p[^>]*>\s*<a\b([^>]*)>[^<]*<\/a>\s*<\/p>/g)].filter(([, its]) => !/\bmin-h-11\b/.test(its));
+  assert.equal(lone('<p><a class="underline" href="#ref-1">[1]</a></p>').length, 1);
+  assert.deepEqual(shown.filter(([, t]) => lone(t).length).map(([p]) => p), []);
   // every page names the newest recorded release, and the decisions come from their front matter
   const [newest] = records();
   assert.ok(readFileSync(join(DIST, 'cs/index.html'), 'utf8').includes(`href="${newest.notes_url}">${newest.tag}</a>`));

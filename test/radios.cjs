@@ -14,7 +14,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios, arrives } = require('./panes.cjs');
+const { ours } = require('./request.cjs');
+const { chooseBand, pane, radios, add, kind, press, row, arrives, MEETING, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -47,11 +48,13 @@ function serve(args, env = {}) {
 }
 
 (async () => {
+  await ours(APP);
   fs.mkdirSync(OUT, { recursive: true });
-  const [attic, shut] = await Promise.all([
+  const [attic, barn, shut] = await Promise.all([
     serve(['--page', PAGE, '--origins', SITE], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' }),
+    serve(['--origins', SITE], { WAVEGLASS_STATION: 'Barn' }),
     serve([], { WAVEGLASS_STATION: 'Shut' })]);
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
   if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
@@ -68,8 +71,10 @@ function serve(args, env = {}) {
   const allow = () => context.grantPermissions(['local-network-access'], { origin: SITE });
   const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
   const name = (n) => page.waitForFunction((x) => document.getElementById('radio-name').textContent === x, n, { timeout: 20000 });
-  const said = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('address-state').textContent), re.source, { timeout: 20000 });
-  const connect = async (text) => { await radios(page); await page.fill('#in-address', text); await page.press('#in-address', 'Enter'); };
+  // under Connect when it was asked for there, else over the lists
+  const said = (re) => page.waitForFunction((x) => ['add-state', 'address-state'].some((id) => new RegExp(x).test(document.getElementById(id).textContent)), re.source, { timeout: 20000 });
+  const connect = (text) => add(page, 'any', { fill: { 'radio-address': text } });
+  const gone = () => page.waitForSelector('#radio-panel', { state: 'hidden' }); // it closes once the radio is the page's
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.state')).data);
   const params = async (url) => (await fetch(`${url}/api/params`)).json();
 
@@ -102,6 +107,79 @@ function serve(args, env = {}) {
     await page.click('#btn-radio');
     await page.click('#radio-panel-close');
     assert.equal(await page.isVisible('#radio-panel'), false);
+  });
+
+  await step('the real radios that wait are told of once, and none is connected', async () => {
+    const one = (id, more) => ({ id, name: id, device: 'RTL-SDR', covers: [24, 1766], listen: 'all', simulated: false, ...more });
+    const all = [one('hill'), one('river'), one('play', { simulated: true }), one('private', { listen: 'key' })];
+    let asked = 0;
+    let answer = (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios: all } });
+    await context.route(`${MEETING}/**`, (r) => { asked += 1; return answer(r); });
+    const told = async (n, text) => {
+      await page.goto('about:blank'); // the page before may have its list open, and asks by itself
+      asked = 0;
+      await page.goto(APP);
+      await frames();
+      await page.waitForFunction((t) => document.getElementById('btn-waiting').textContent === t, text);
+      await page.waitForTimeout(1200); // the list is asked for by the second while it is looked at
+      assert.deepEqual([asked, await page.isVisible('#radio-waiting'), await page.isVisible('#btn-waiting'), await page.textContent('#waiting-count')], [1, !!n, !!n, n]);
+      await name('Simulated radio');
+    };
+    await told('2', '2 real radios can be heard: choose one');
+    assert.equal(await page.textContent('#waiting-said'), '2 real radios can be heard: choose one');
+    await page.click('#btn-waiting');
+    await page.waitForSelector('#remote-list [data-remote="hill"]:focus');
+    assert.equal(await page.locator('#remote-list button[data-remote]').count(), 4);
+    assert.equal(await page.evaluate(() => window.__sdr.src.simulated), true, 'the list is open, and nothing is called');
+    await page.evaluate(() => localStorage.setItem('waveglass.remote-key.private', 'its key'));
+    await told('3', '3 real radios can be heard: choose one');
+    await page.evaluate(() => localStorage.removeItem('waveglass.remote-key.private'));
+    all.splice(1);
+    await told('1', '1 real radio can be heard: choose it');
+    for (const quiet of [(r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios: [] } }), (r) => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, json: { error: 'no' } }), (r) => r.abort()]) {
+      answer = quiet;
+      await told('', '');
+      assert.equal(await page.textContent('#remote-state'), '', 'no answer is no news');
+    }
+    await context.unroute(`${MEETING}/**`);
+  });
+
+  await step('a radio on this computer is looked for by a click: none, refused, kept off and found are told apart', async () => {
+    const HERE = 'http://127.0.0.1:8073';
+    let to = '';
+    let looked = 0;
+    await context.route(`${HERE}/**`, (r) => { looked += 1; return to ? r.continue({ url: r.request().url().replace(HERE, to) }) : r.abort(); });
+    await page.goto(APP);
+    await frames();
+    await allow();
+    await page.click('#btn-radio');
+    assert.equal(looked, 0, 'not before the click');
+    const find = async (re) => {
+      await page.click('#btn-find');
+      await page.waitForFunction((x) => !document.getElementById('btn-find').disabled && new RegExp(x).test(document.getElementById('find-state').textContent), re.source, { timeout: 20000 })
+        .catch(async () => { throw new Error(`asked for ${re}, it says: ${await page.textContent('#find-state')}`); });
+    };
+    await find(/^No waveglass server answers on this computer, at 127\.0\.0\.1:8073\. Start one with the command waveglass serve, /);
+    to = shut;
+    await find(/^A server answers, but lets no page of this site in/);
+    const cdp = await context.newCDPSession(page);
+    await context.clearPermissions();
+    for (const name of ['loopback-network', 'local-network-access']) await cdp.send('Browser.setPermission', { origin: SITE, permission: { name }, setting: 'denied' }).catch(() => {}); // the first is unknown to an older Chrome
+    await find(/^The browser keeps this page off your network/);
+    await context.clearPermissions();
+    await allow();
+    to = attic;
+    await find(/^Attic answers on this computer: it is in the list above/);
+    assert.equal(await page.evaluate(() => window.__sdr.src.simulated), true, 'it is listed, not opened');
+    await page.click(`[data-address="${HERE}"]`);
+    await name('Attic');
+    assert.deepEqual((await kept()).radios, [{ url: HERE, name: 'Attic' }]);
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await radios(page);
+    await page.click(`li:has([data-address="${HERE}"]) [data-act="forget"]`);
+    await context.unroute(`${HERE}/**`);
   });
 
   await step('each reason a radio cannot be opened is said, and the page keeps the radio it had', async () => {
@@ -205,13 +283,20 @@ function serve(args, env = {}) {
     await page.click('[data-home="sim"]');
     await name('Simulated radio');
     await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6, null, { timeout: 10000 });
+    await gone();
     await radios(page);
     await page.click('#address-list button[data-address]');
     await name('Attic');
+    await gone();
     await radios(page);
     await page.click('#address-list button[aria-label^="Forget"]');
-    assert.equal(await page.$$eval('#address-list li', (l) => l.length), 0);
     assert.deepEqual((await kept()).radios, []);
+    await page.waitForFunction(() => document.querySelectorAll('#address-list li').length === 1 && !document.querySelector('#address-list [data-act]'), null, { timeout: 5000 }); // it is still the page's
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await gone();
+    await radios(page);
+    assert.equal(await page.$$eval('#address-list li', (l) => l.length), 0, 'left, it is gone');
     await page.keyboard.press('Escape');
   });
 
@@ -245,10 +330,11 @@ function serve(args, env = {}) {
     await page.goto(APP + new URL(href).hash);
     await frames();
     await page.waitForSelector('#radio-panel');
-    assert.equal(await page.inputValue('#in-address'), attic);
+    assert.equal(await page.inputValue('#add-radio-address'), attic);
     assert.equal(await page.evaluate(() => location.hash), '');
     await name('Simulated radio');
-    await page.click('#address-form button');
+    assert.equal(await page.isChecked('[data-type="any"] > label input'), true, 'the type a link needs is chosen');
+    await page.click('#add-connect');
     await name('Attic');
   });
 
@@ -275,7 +361,7 @@ function serve(args, env = {}) {
     await page.goto(APP);
     await frames();
     await radios(page);
-    const sizes = await page.$$eval('#radio-panel button, #radio-panel input:not([type=checkbox]), #radio-panel summary, #radio-panel a', (all) => all.filter((e) => e.offsetParent)
+    const sizes = await page.$$eval('#radio-panel button, #radio-panel input:not([type=checkbox], [type=radio]), #radio-panel label:has([type=radio]), #radio-panel summary, #radio-panel a', (all) => all.filter((e) => e.offsetParent)
       .map((e) => [e.id || e.textContent.trim().slice(0, 30), Math.round(e.getBoundingClientRect().height)]));
     assert.deepEqual(sizes.filter(([, h]) => h < 44), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -312,27 +398,27 @@ function serve(args, env = {}) {
     }, attic + '/api/status');
     await connect(attic);
     await page.waitForFunction(() => window.releaseStatus);
-    await page.click('#btn-usb');
-    await name('HackRF One');
+    await press(page, 'hackrf');
+    await name('HackRF');
     assert.ok(await page.evaluate(() => window.releaseStatus()));
     await said(/^$/);
     const n = await page.evaluate(() => window.__sdr.frames);
     await frames(n);
-    assert.equal(await page.textContent('#radio-name'), 'HackRF One');
+    assert.equal(await page.textContent('#radio-name'), 'HackRF');
     assert.equal(await page.evaluate(() => window.__fakeHackrf.radio.mode), 1);
     assert.deepEqual((await kept()).radios || [], []);
-    await radios(page);
-    await page.click('#btn-usb');
+    await press(page, 'hackrf', 'disconnect');
     await name('Simulated radio');
   });
 
   await step('a failed or superseded HackRF open releases its handle', async () => {
+    const word = (w) => page.waitForFunction((x) => document.querySelector('[data-local^="hackrf-"]').closest('li').querySelector('[data-word]').textContent === x, w);
     const open = () => page.evaluate(async () => (await navigator.usb.getDevices())[0].opened);
     await radios(page);
     await page.evaluate(() => window.__fakeHackrf.set({ noBulk: true }));
-    await page.click('#btn-usb');
-    await page.waitForSelector('#btn-usb:enabled');
-    assert.match(await page.textContent('#usb-state'), /could not open/);
+    await press(page, 'hackrf');
+    await word('stopped');
+    assert.match((await row(page, 'hackrf')).why, /could not open/);
     assert.equal(await open(), false);
     await page.evaluate(async () => {
       window.__fakeHackrf.set({ noBulk: false });
@@ -343,13 +429,13 @@ function serve(args, env = {}) {
         await new Promise((done) => { window.releaseClaim = done; });
       };
     });
-    await page.click('#btn-usb');
+    await press(page, 'hackrf');
     await page.waitForFunction(() => window.releaseClaim);
     assert.ok(await open());
     await connect(attic);
     await name('Attic');
     await page.evaluate(() => window.releaseClaim());
-    await page.waitForFunction(() => !document.getElementById('btn-usb').disabled);
+    await word('available');
     assert.equal(await open(), false);
     assert.equal(await page.evaluate(() => window.__fakeHackrf.radio.mode), 0);
     assert.equal(await page.textContent('#radio-name'), 'Attic');
@@ -395,6 +481,288 @@ function serve(args, env = {}) {
     assert.doesNotMatch(await page.textContent('#page-title'), /Attic/);
     assert.equal(await page.isVisible('#token-form'), false);
     assert.equal((await kept()).radio, 'sim');
+  });
+
+  await step('the radio that plays stays the page\'s while another is called', async () => {
+    await connect(attic);
+    await name('Attic');
+    await gone();
+    // from now on no radio that is called answers
+    await page.evaluate(() => {
+      const { fetch } = window;
+      window.calls = [];
+      window.answerAgain = () => { window.fetch = fetch; };
+      window.fetch = (target, options) => (options && options.signal && /\/api\/status$/.test(target)
+        ? new Promise((_, no) => {
+          const call = { target, over: false };
+          window.calls.push(call);
+          options.signal.addEventListener('abort', () => { call.over = true; no(options.signal.reason); });
+        })
+        : fetch(target, options));
+    });
+    // the page asks the radio it shows by itself too, so only the calls to the other one are counted
+    const called = (made, over) => page.waitForFunction(([u, m, o]) => {
+      const its = window.calls.filter((c) => c.target.startsWith(u));
+      return its.length === m && its.filter((c) => c.over).length === o;
+    }, [shut, made, over]);
+    const attics = () => page.evaluate((url) => {
+      const row = document.querySelector(`[data-address="${url}"]`);
+      return { top: document.getElementById('radio-name').textContent, word: row.closest('li').querySelector('[data-word]').textContent, pressed: row.getAttribute('aria-pressed') };
+    }, attic);
+    await connect(shut);
+    await called(1, 0);
+    assert.deepEqual(await attics(), { top: 'Attic', word: 'in use', pressed: 'true' });
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+    assert.deepEqual(await attics(), { top: 'Attic', word: 'in use', pressed: 'true' });
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await called(1, 1);
+    await page.evaluate(() => window.answerAgain());
+  });
+
+  await step('chosen again while another takes its place, the radio that plays plays on', async () => {
+    await radios(page);
+    await page.click(`[data-address="${attic}"]`);
+    await name('Attic');
+    await gone();
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await page.evaluate(() => { // the sound takes its time to stop
+      const { player } = window.__sdr;
+      const stop = player.stop.bind(player);
+      player.stop = () => new Promise((done) => { window.stopNow = () => done(stop()); });
+    });
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await page.waitForFunction(() => !!window.stopNow);
+    await page.click(`[data-address="${attic}"]`);
+    await name('Attic');
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.src.address);
+    await page.evaluate(() => window.stopNow());
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+    const row = await page.evaluate((u) => { const b = document.querySelector(`[data-address="${u}"]`); return [b.closest('li').querySelector('[data-word]').textContent, b.getAttribute('aria-pressed'), window.__sdr.src.address]; }, attic);
+    assert.deepEqual(row, ['in use', 'true', attic]);
+  });
+
+  await step('what is set with an address reaches the radio there', async () => {
+    await radios(page);
+    if (await page.isVisible('#in-token')) { await page.fill('#in-token', 'opensesame'); await page.click('#token-form button'); }
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    const before = await params(attic);
+    await add(page, 'sim', { way: 'address', fill: { 'radio-address': attic, 'lna-number': before.lna === 8 ? '16' : '8' } });
+    await name('Attic');
+    await page.waitForFunction((was) => window.__sdr.params.lna !== was, before.lna, { timeout: 20000 });
+    const lna = before.lna === 8 ? 16 : 8;
+    assert.deepEqual(await params(attic), { ...before, lna, gains: { ...before.gains, lna } }, 'and nothing else is changed');
+  });
+
+  await step('what was set for a radio at one address, its bias tee too, is not sent to the next one', async () => {
+    // what is sent is kept here and answered with the tuning as it was: the simulated radios have no such switch
+    const sent = [];
+    const tunes = async (route) => {
+      const { origin } = new URL(route.request().url());
+      sent.push([origin, JSON.parse(route.request().postData())]);
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: await params(origin) });
+    };
+    await page.route('**/api/tune', tunes);
+    const stands = () => page.evaluate(() => ['add-radio-address', 'add-start-rate', 'add-tuner', 'add-biastee'].map((id) => { const e = document.getElementById(id); return e.type === 'checkbox' ? e.checked : e.value; }));
+    const write = async (address) => {
+      await kind(page, 'rtlsdr', 'address');
+      await page.fill('#add-radio-address', address);
+      await page.selectOption('#add-start-rate', '1200000');
+      await page.fill('#add-tuner-number', '10');
+      await page.click('label:has(#add-biastee)');
+      assert.deepEqual(await stands(), [address, '1200000', '10', true]);
+    };
+    const reaches = async (n) => { for (let i = 0; i < 100 && sent.length < n; i += 1) await page.waitForTimeout(50); };
+    // it does not answer: what was written stays, and no voltage waits in it
+    await write(shut);
+    await page.click('#add-connect');
+    await said(/^a server answers, but lets no page of this site in/);
+    await page.waitForFunction(() => !document.getElementById('add-connect').disabled);
+    assert.deepEqual(await stands(), [shut, '1200000', '10', false]);
+    // another address is another radio
+    await page.fill('#add-radio-address', attic);
+    await page.press('#add-radio-address', 'Tab');
+    assert.deepEqual(await stands(), [attic, '2400000', '30', false]);
+    await write(attic);
+    await page.click('#add-connect');
+    await name('Attic');
+    await reaches(1);
+    assert.deepEqual(sent, [[attic, { rate: 1200000, gains: { tuner: 10 }, switches: { biastee: true } }]]);
+    await gone();
+    await kind(page, 'rtlsdr', 'address');
+    assert.deepEqual(await stands(), ['', '2400000', '30', false]);
+    await page.fill('#add-radio-address', barn);
+    await page.fill('#add-tuner-number', '20');
+    await page.click('#add-connect');
+    await name('Barn');
+    await reaches(2);
+    await page.waitForTimeout(300);
+    assert.deepEqual(sent.slice(1), [[barn, { gains: { tuner: 20 } }]], 'no switch, and no rate');
+    await gone();
+    await page.unroute('**/api/tune', tunes);
+  });
+
+  await step('a HackRF on USB is added at a rate that does not reach the station, and is not set twice', async () => {
+    await page.goto(APP); // an earlier step holds this page's device
+    await frames();
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 99.2 }));
+    assert.deepEqual(await page.evaluate(() => [window.__sdr.params.freq, window.__sdr.params.listen]), [98e6, 99.2e6]);
+    await kind(page, 'hackrf', 'usb');
+    await page.selectOption('#add-start-rate', '2000000');
+    await page.click('#add-connect');
+    await name('HackRF').catch(async () => { throw new Error(await page.textContent('#add-state')); });
+    await page.waitForFunction(() => window.__sdr.src.usb && window.__sdr.params.rate === 2e6);
+    assert.deepEqual(await page.evaluate(() => { const { radio } = window.__fakeHackrf; return [radio.mode, radio.rate, radio.freq, window.__sdr.params.listen]; }), [1, 2e6, 98e6, 0]);
+    // the only one is on: what is written for it is not taken for set
+    const lna = await page.evaluate(() => window.__fakeHackrf.radio.lna);
+    await kind(page, 'hackrf', 'usb');
+    await page.fill('#add-lna-number', lna === 8 ? '16' : '8');
+    await page.press('#add-lna-number', 'Tab');
+    await page.click('#add-connect');
+    await said(/^HackRF is in use already, and nothing was set: /);
+    assert.deepEqual([await page.isVisible('#radio-panel'), await page.inputValue('#add-lna'), await page.evaluate(() => window.__fakeHackrf.radio.lna)], [true, lna === 8 ? '16' : '8', lna]);
+    await press(page, 'hackrf', 'disconnect');
+    await name('Simulated radio');
+    await page.keyboard.press('Escape');
+  });
+
+  /** Every tuning the page sends to the radio in the attic from now on, until `all()` is asked for. */
+  const tunings = () => {
+    const sent = [];
+    const note = (q) => { if (q.method() === 'POST' && q.url().startsWith(`${attic}/api/tune`)) sent.push(q.postData()); };
+    page.on('request', note);
+    return { async all() { await page.waitForTimeout(1000); page.off('request', note); return sent; } };
+  };
+  await step('a radio chosen while the page starts is not tuned by the link', async () => {
+    const before = await params(attic);
+    const sent = tunings();
+    let answer;
+    const held = new Promise((done) => { answer = done; });
+    const slow = async (route) => { await held; await route.fulfill({ status: 404, body: '' }); };
+    await page.route(`${SITE}/app/api/status`, slow);
+    await page.goto(`${APP}?f=105.000&listen=105.1&m=wfm`);
+    await radios(page);
+    const answered = page.waitForResponse(`${attic}/api/status`);
+    await page.click(`[data-address="${attic}"]`);
+    await (await answered).finished();
+    await page.waitForTimeout(500); // the radio has answered and the page's own server has not: whoever does not wait has the page now
+    answer();
+    await name('Attic');
+    await frames();
+    assert.deepEqual(await sent.all(), []);
+    assert.deepEqual(await params(attic), before);
+    await page.unroute(`${SITE}/app/api/status`, slow);
+  });
+
+  await step('a radio chosen while modules of one\'s own are read is not tuned by the link', async () => {
+    const before = await params(attic);
+    const sent = tunings();
+    let read;
+    const held = new Promise((done) => { read = done; });
+    const slow = async (route) => { await held; await route.fallback(); };
+    await page.evaluate(() => localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-mine': '#{ label: "Mine", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Mine")] }' })));
+    await page.route('**/rhai.wasm*', slow);
+    const asked = page.waitForRequest('**/rhai.wasm*');
+    await page.goto(`${APP}?f=105.000&listen=105.1&m=wfm`);
+    await asked; // the page has a source by now, and its link is not tuned yet
+    await radios(page);
+    const answered = page.waitForResponse(`${attic}/api/status`).catch(() => null);
+    await page.click(`[data-address="${attic}"]`);
+    await page.waitForTimeout(500);
+    read();
+    await answered;
+    await name('Attic');
+    await frames();
+    assert.deepEqual(await sent.all(), []);
+    assert.deepEqual(await params(attic), before);
+    await page.unroute('**/rhai.wasm*', slow);
+    await page.evaluate(() => localStorage.removeItem('waveglass.bands'));
+  });
+
+  await step('a radio is chosen all the same when the page\'s own never answers, or its start fails', async () => {
+    const status = await (await fetch(`${attic}/api/status`)).json();
+    const ends = [];
+    const never = (route) => new Promise((done) => { ends.push(() => route.abort().catch(() => {}).then(done)); });
+    const choose = async (address) => {
+      await page.goto(address);
+      await radios(page);
+      await page.click(`[data-address="${attic}"]`);
+      await name('Attic');
+      await frames();
+    };
+    // its server says what radio it has and goes quiet: the link's tuning gets no answer
+    const says = (route) => route.fulfill({ json: status });
+    await page.route(`${SITE}/app/api/status`, says);
+    await page.route(`${SITE}/app/api/tune`, never);
+    await choose(`${APP}?f=105.000&listen=105.1&m=wfm`);
+    // nor does the list of its radios, nor what reads the modules of one's own
+    await page.route(`${SITE}/app/api/bridges*`, never);
+    await page.route('**/rhai.wasm*', never);
+    await page.evaluate(() => localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-mine': '#{ label: "Mine", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Mine")] }' })));
+    await choose(`${APP}?f=105.000`);
+    await page.evaluate(() => localStorage.removeItem('waveglass.bands'));
+    // it never says a word: the page gives it ten seconds
+    await page.unroute(`${SITE}/app/api/status`, says);
+    await page.route(`${SITE}/app/api/status`, never);
+    await choose(APP);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('slow-server').matches('.hidden'), document.querySelectorAll('[data-needs-radio][inert]').length]), [true, 0], 'the page waits for its own no more, and the chosen one can be used');
+    await Promise.all(ends.map((end) => end()));
+    for (const at of [`${SITE}/app/api/status`, `${SITE}/app/api/tune`, `${SITE}/app/api/bridges*`, '**/rhai.wasm*']) await page.unroute(at, never);
+    // the start itself breaks
+    await page.addInitScript(() => {
+      if (new URLSearchParams(location.search).has('breaks')) performance.getEntriesByType = () => { throw new Error('the start broke here'); };
+    });
+    await choose(`${APP}?breaks=1`);
+    assert.match(errors.pop(), /the start broke here/);
+  });
+
+  await step('the radio of last time comes back by itself, and the list opened meanwhile stays open', async () => {
+    let answer;
+    const held = new Promise((done) => { answer = done; });
+    const waits = async (route) => { await held; await route.continue(); };
+    assert.equal((await kept()).radio, `at:${attic}`);
+    await page.route(`${attic}/api/status`, waits);
+    await page.goto(APP);
+    await radios(page);
+    answer();
+    await name('Attic');
+    await page.waitForFunction((u) => document.querySelector(`[data-address="${u}"]`).getAttribute('aria-pressed') === 'true', attic);
+    await page.unroute(`${attic}/api/status`, waits);
+    assert.deepEqual([await page.isVisible('#radio-panel'), await page.isVisible('#add-device')], [true, true]);
+    await page.keyboard.press('Escape');
+    await gone();
+  });
+
+  await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
+    await page.addInitScript(() => {
+      if (!new URLSearchParams(location.search).has('refuses')) return;
+      window.asked = [];
+      navigator.usb.getDevices = async () => { window.asked.push(location.hash); throw new Error('no list today'); };
+    });
+    await page.goto(`${APP}?refuses=1&f=98.000&m=wfm#key=letmein`);
+    await frames();
+    assert.deepEqual(await page.evaluate(() => [[...new Set(window.asked)], location.hash]), [[''], '']);
+    await page.click('[data-pane-open="radio"]');
+    await page.waitForFunction(() => document.getElementById('local-state').textContent.includes('no list today'));
+  });
+
+  await step('a link to an FM station, opened on a radio that stands elsewhere: the footer is in the sidebar', async () => {
+    const tuned = await fetch(`${attic}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer opensesame' }, body: JSON.stringify({ freq: 433.92e6, mode: 'nfm' }) });
+    assert.equal(tuned.status, 200, await tuned.text());
+    await page.goto(`${attic}/?f=98.000&m=wfm`);
+    await frames();
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.classList.contains('fm-desk'), document.querySelector('footer').parentElement.id]), [false, 'sidebar']);
+    await page.goto(`${APP}?f=98.000&listen=99.1&m=wfm`);
+    await frames();
+    await page.waitForSelector('.fm-desk #sidebar footer'); // and in the FM view it stands beside the page too
   });
 
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));

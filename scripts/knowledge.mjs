@@ -34,7 +34,9 @@ const bibliographic = (s) => `${s.publisher}${s.year ? `, ${s.year}` : ''}: ${s.
 /** The signals by where they are on the air, for the page of the radio: { places: [[from, to, id]], names: { id: { en, cs } } }. */
 export function onTheAir(k) {
   const some = k.records.filter((r) => r.kind === 'signal' && r.frequencies);
-  return { places: some.flatMap((r) => r.frequencies.map((f) => [f.from, f.to, r.id])), names: Object.fromEntries(some.map((r) => [r.id, r.name])) };
+  return { places: some.flatMap((r) => r.frequencies.map((f) => [f.from, f.to, r.id])), names: Object.fromEntries(some.map((r) => [r.id, r.name])),
+    uses: Object.fromEntries(some.map((r) => [r.id, r.modulation || []])), // the modulations of each signal, and their short names
+    modulations: Object.fromEntries(k.records.filter((r) => r.kind === 'modulation' && r.short && some.some((s) => (s.modulation || []).includes(r.id))).map((r) => [r.id, r.short])) };
 }
 
 /** What scripts/i18n.mjs is given: each text by its translation, and a source by itself, since a reference reads the same everywhere. */

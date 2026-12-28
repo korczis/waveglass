@@ -5,7 +5,8 @@
 //     --named   the page is told this checkout's server/remote.json: before the site is built with it
 //     --local   the radio is on this machine (test/remote.cjs): no STUN server, the page names its address, and may
 //               ask a gate here: a page whose text is put in its place counts as one from outside
-//     --within <ms>  how long the page may take (60000)
+//     --within <ms>  how long the page may take to connect, its own further calls included (60000)
+//     --spectrum <ms>  how long a connected radio may take to send its spectrum (as --within)
 //
 // The gate is the one server/remote.json names. Exit 0 it works, 1 with what does not.
 'use strict';
@@ -47,21 +48,32 @@ async function ask(at, good, why) {
         await route.fulfill({ response: res, body: (await res.text()).replace(/(<script id="remote-spec"[^>]*>)[^<]*/, (_, tag) => tag + spec) });
       });
     }
+    let calls = 0; // a call without an answer is made again by the page itself
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/call$/.test(new URL(r.url()).pathname)) calls += 1; });
     await page.goto(`${SITE}app/?remote=${RADIO}`);
     // the frame the simulator drew last stays on the page while the radio joins: only one that comes after it is the
     // radio's own (the page closes the old source before it takes the new one)
     const { simulated } = radios.find((r) => r.id === RADIO);
-    await page.waitForFunction(({ id, sim }) => {
+    const within = Number(flag('--within', 60000));
+    const failed = async () => { throw new Error(`the page did not get the radio's spectrum: ${await page.textContent('#remote-state')} (calls: ${calls})`); };
+    const joined = (id) => {
       // untested-begin: it runs in the page, where Node's coverage does not see; test/remote.cjs proves both its answers
       const s = window.__sdr;
       if (!s || !s.src || s.src.remote !== id) return false;
       if (!window.__before) window.__before = { frame: s.last };
+      return /^connected/.test(document.getElementById('remote-state').textContent);
+      // untested-end
+    };
+    await page.waitForFunction(joined, RADIO, { timeout: within }).catch(failed);
+    await page.waitForFunction(({ id, sim }) => {
+      // untested-begin: it runs in the page, where Node's coverage does not see; test/remote.cjs proves both its answers
+      const s = window.__sdr;
+      if (!s || !s.src || s.src.remote !== id) return false;
       return s.last && s.last !== window.__before.frame && s.last.simulated === sim
         && /^connected/.test(document.getElementById('remote-state').textContent);
       // untested-end
-    }, { id: RADIO, sim: simulated }, { timeout: Number(flag('--within', 60000)) })
-      .catch(async () => { throw new Error(`the page did not get the radio's spectrum: ${await page.textContent('#remote-state')}`); });
-    console.log(`ok   the page shows it: ${await page.textContent('#remote-state')}, ${JSON.stringify(await page.evaluate(() => window.__sdr.src.way()))}`);
+    }, { id: RADIO, sim: simulated }, { timeout: Number(flag('--spectrum', within)) }).catch(failed);
+    console.log(`ok   the page shows it: ${await page.textContent('#remote-state')}, calls: ${calls}, ${JSON.stringify(await page.evaluate(() => window.__sdr.src.way()))}`);
     if (flag('--out')) { mkdirSync(flag('--out'), { recursive: true }); await page.screenshot({ path: path.join(flag('--out'), 'gate-check.png') }); }
   } finally { await browser.close(); }
 })().catch((e) => { console.log(`FAIL ${e.message}`); process.exitCode = 1; });

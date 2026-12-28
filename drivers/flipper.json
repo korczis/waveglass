@@ -1,0 +1,8 @@
+{
+ "schema": "waveglass-driver/1",
+ "kind": "device",
+ "label": "Flipper Zero",
+ "about": "screen, buttons, card, remotes nearby",
+ "tested": true,
+ "browser": [{ "api": "serial", "code": "flipper", "ids": [{ "vendor": 1155, "product": 22336 }] }]
+}

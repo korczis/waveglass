@@ -55,6 +55,14 @@ its example is `frames`, whole messages in hexadecimal, with what the first airc
 build turns the frames into pulses and reads them back with the receiver of the page
 ([ADR 0011](../.ai/repo/adrs/0011-aircraft-are-devices.md)).
 
+`within` of `radio` is how much of the span, in MHz, must lie on each side of the carrier for its receiver to work.
+The page centres a band by it (`src/carrier.js`), the server says by it what a tuning lacks
+(`native/profile/carrier.rs`), and a test holds it to what algoglyph's receiver takes at every rate.
+
+`silent_s` is how long a device may say nothing before it leaves the list and the map: a minute for aircraft. The
+page (`src/aircraft.js`) and the receiver (`native/devices.rs`) both read it here. Without it a device stays until
+its place is needed for another.
+
 ## Levels
 
 | Folder of `base/` | What it may state |
