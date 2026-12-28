@@ -46,6 +46,7 @@ import Waveglass.Pan
 import Waveglass.RemoteKeys
 import Waveglass.Profile
 import Waveglass.Raster
+import Waveglass.RasterCount
 import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Recording

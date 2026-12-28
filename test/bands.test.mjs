@@ -50,6 +50,9 @@ test('server/bands.json is what the scripts say, one band for each', () => {
     assert.ok(!b.start || b.plan.some((c) => c.mhz === b.start && (c.about || !jobs)), `${b.id}: and on a channel the plan gives a job`);
   }
 });
+test('a raster too fine to count is refused in the page too, never answered with no channel', () => {
+  assert.match(rhai('channels(#{ from: 1, to: 2, step: 1e-10 })').error?.message || '', /10000000001 channels, more than 1024/);
+});
 test('the shortest band works: conventions fill the rest', () => {
   const { ok } = rhai('#{ label: "CB radio", mhz: 27.205, mode: "am" }');
   assert.deepEqual(check(ok, schema), []);
