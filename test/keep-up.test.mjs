@@ -52,4 +52,6 @@ test('a turn that failed is over, and what waits for a stream that was left is d
   pace.stop();
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(took, [{ n: 2 }, { n: 3 }]);
+  pace.hear({ n: 5 });
+  assert.deepEqual(took.at(-1), { n: 5 }, 'a stream that comes back after a loss is heard');
 });
