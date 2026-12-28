@@ -6,6 +6,7 @@ import { guards } from './guards.mjs';
 
 const GREY = ['#000000', '#ffffff']; // colour i of 256 is i itself
 globalThis.window = globalThis;
+await import('../src/ramp.js');
 await import('../src/signals.js');
 await import('../src/waterfall.js');
 

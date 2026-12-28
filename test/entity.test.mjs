@@ -283,6 +283,12 @@ test('a lab runs its own model, marks a task its settings solve, and shows an an
   assert.ok(c.charts[0].drawn.length >= 3);
   assert.equal(went.at(-1), 'auto');
 });
+test('the page of the API brings its explorer and mounts it', async () => {
+  const w = open({ explorer: true });
+  await settle();
+  assert.deepEqual([w.assets, w.explored], [['../explorer.js'], '../']);
+  assert.equal(open().explored, undefined);
+});
 test('a decoder that does not load is asked for again', async () => {
   const w = open({ protocol: PROTOCOLS.find((p) => p.id === 'ev1527') });
   const [f] = w.page.figures;

@@ -42,12 +42,12 @@ function frame(p) {
   return figure('frame', 'frame', { record, names }, `${p.fields.filter((f) => f.name).map((f) => (f.bits === 1 ? `<input type="checkbox" data-fig-control="${f.name}">` : range(f.name, 1))).join('')}${range('clock', 0)}${range('lost', 0, p.frame.repeats)}${outs('raw', 'rows', 'reading')}`);
 }
 
-export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], lab, protocol, charts = {}, table = [], second = [], few = false, echarts: there = true } = {}) {
+export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], lab, protocol, charts = {}, table = [], second = [], few = false, explorer = false, echarts: there = true } = {}) {
   const tabled = (id, rows) => (rows.length ? `<section data-table="${id}">${few ? '' : `<input data-table-search="${id}">`}<table id="${id}"><thead><tr>${rows[0].map((_, i) => `<th aria-sort="none"><button data-sort="${i}"></button></th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td data-sort-value="${v}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>${few ? '' : `<p data-table-count="${id}"></p>`}</section>` : '');
   const p = visit(`<html lang="${lang}"><meta name="waveglass-root" content="../"><meta name="waveglass-revision" content="${revision}"><body><p id="entity-newer" class="hidden"></p><input id="entity-search"><ul id="entity-search-results"></ul>
     ${Object.entries(charts).map(([id, props]) => chart(id, props)).join('')}
     ${tabled('t', table)}${tabled('u', second)}
-    ${figures.map((k) => FIGURES[k]()).join('')}${lab ? placed(lab) : ''}${protocol ? frame(protocol) : ''}</body></html>`, { hash, reduce });
+    ${figures.map((k) => FIGURES[k]()).join('')}${lab ? placed(lab) : ''}${protocol ? frame(protocol) : ''}${explorer ? '<div data-explorer></div>' : ''}</body></html>`, { hash, reduce });
   const w = { ...p, charts: [], assets: [], fetched: [], mounted: [], resized: 0, broken: '', served: { 'revision.txt': 'abc\n' } };
   Object.assign(p.window, { WaveglassI18n: globalThis.WaveglassI18n, WaveglassTheme: { chart: 'light' } });
   const echarts = { init: (box, theme, how) => {
@@ -57,7 +57,7 @@ export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures
       on: (type, fn) => { c.on[type] = fn; return api; }, off: (type) => { delete c.on[type]; return api; } };
     return api;
   } };
-  const arrives = { 'echarts.min.js': () => { globalThis.echarts = p.window.echarts = echarts; }, 'bands.js': () => { p.window.WaveglassBands = globalThis.WaveglassBands; }, 'wave.js': () => { p.window.WaveglassWave = globalThis.WaveglassWave; },
+  const arrives = { 'explorer.js': () => { p.window.WaveglassExplorer = { mount: (how) => { w.explored = how.root; } }; }, 'echarts.min.js': () => { globalThis.echarts = p.window.echarts = echarts; }, 'bands.js': () => { p.window.WaveglassBands = globalThis.WaveglassBands; }, 'wave.js': () => { p.window.WaveglassWave = globalThis.WaveglassWave; },
     'labs/kit.js': () => { p.window.WaveglassLabKit = globalThis.WaveglassLabKit; }, 'ramp.js': () => { p.window.WaveglassRamp = globalThis.WaveglassRamp; }, [`labs/${lab}.js`]: () => { p.window.WaveglassLabs = globalThis.WaveglassLabs; } };
   delete globalThis.echarts;
   if (there) arrives['echarts.min.js']();
