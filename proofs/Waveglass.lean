@@ -45,6 +45,7 @@ import Waveglass.Hub
 import Waveglass.Hush
 import Waveglass.JobForm
 import Waveglass.Jobs
+import Waveglass.KeepUp
 import Waveglass.Kit
 import Waveglass.Knowledge
 import Waveglass.Landing

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import '../src/cushion.js';
 import '../src/patience.js';
+import '../src/keep-up.js';
 import '../src/pan.js';
 import '../src/stations.js';
 import '../src/remote-keys.js';
@@ -52,7 +53,7 @@ check('a proof with a hole, or without a theorem, is refused', () => {
   refused(lean('def a := 1'), /proves nothing/);
 });
 await check('an answer other than the proven one is named', async () => {
-  const page = { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience };
+  const page = { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience, keepUp: globalThis.WaveglassKeepUp };
   page.stations = globalThis.WaveglassStations;
   assert.equal(await differs(['["raster",5000,10000,26970000,26975000,26965000,26975000]'], page), '');
   assert.match(await differs(['["raster",5000,10000,26970000,26980000,26965000,26975000]'], page), /the page says 26975000,26965000,26975000/);
@@ -76,6 +77,8 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
   assert.equal(await differs(['["pause",0,999,1001]'], page), '');
   assert.match(await differs(['["pause",9,0,16000]'], page), /the page says 15000/);
+  assert.equal(await differs(['["rest",40,40]', '["stands",[1,2,3],2]'], page), '');
+  assert.match(await differs(['["stands",[1,2,3],3]'], page), /the page says 2/);
   Object.assign(page, { gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams });
   assert.equal(await differs(['["snap",0,40,8,13,16]', '["gear",[["seen",1],["open",1],["show",1],["unseen",1],["tick",0]],"- opening74 - 1"]', '["gear",[["seen",2],["open",2],["show",2]],"- - opening75 -"]'], page), '');
   assert.match(await differs(['["snap",0,40,8,13,8]'], page), /the page says 16/);
