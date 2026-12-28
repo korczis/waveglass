@@ -16,7 +16,6 @@
 
     function pick(kind, focus) {
       open = kind;
-      if (band.id) board.set('panels', { ...board.get('panels'), [band.id]: kind });
       painted = 0;
       for (const b of tabs.children) {
         const on = b.dataset.panel === kind;
@@ -33,6 +32,11 @@
       root.setAttribute('aria-labelledby', `tab-${kind}`);
       body.append(root);
       made.set(kind, { root, panel: window.WaveglassPanels[kind].make({ root, say, word, board, ...tools }) });
+    }
+    /** The reader's own choice, the only one that is remembered: a band that came by itself writes nothing. */
+    function choose(kind, focus) {
+      if (band.id) board.set('panels', { ...board.get('panels'), [band.id]: kind });
+      pick(kind, focus);
     }
     function show(next) {
       const text = JSON.stringify(next); // the editor changes a band in place, so its text is compared
@@ -54,17 +58,17 @@
       const kept = board.get('panels')[band.id];
       pick(keep ? open : band.panels.includes(kept) ? kept : band.panels[0]);
     }
-    tabs.addEventListener('click', (e) => { const b = e.target.closest('[role="tab"]'); if (b) pick(b.dataset.panel); });
+    tabs.addEventListener('click', (e) => { const b = e.target.closest('[role="tab"]'); if (b) choose(b.dataset.panel); });
     tabs.addEventListener('keydown', (e) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (!step) return;
       e.preventDefault();
       e.stopPropagation(); // the page's own arrows move the dial
       const i = band.panels.indexOf(open) + step;
-      pick(band.panels[(i + band.panels.length) % band.panels.length], true);
+      choose(band.panels[(i + band.panels.length) % band.panels.length], true);
     });
     /** Opens a panel of the band, or the next one. */
-    const go = (kind) => pick(band.panels.includes(kind) ? kind : band.panels[(band.panels.indexOf(open) + 1) % band.panels.length]);
+    const go = (kind) => choose(band.panels.includes(kind) ? kind : band.panels[(band.panels.indexOf(open) + 1) % band.panels.length]);
     /** Once a frame. */
     function frame(f, signals, dial, settled) {
       act.read(f, band, signals);

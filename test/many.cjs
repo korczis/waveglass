@@ -605,7 +605,12 @@ function site() {
       await p.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 25000 });
       assert.equal(await p.locator('#scan-switch').isVisible(), false, 'without a job and without the key there is nothing to choose');
       await p.evaluate((key) => sessionStorage.setItem('waveglass.admin', key), env.WAVEGLASS_ADMIN_KEY);
-      await p.locator('#scan-switch [data-view="job"]').click({ timeout: 25000 });
+      await p.locator('#scan-switch [data-view="job"]').click({ timeout: 25000 }).catch(async (e) => {
+        // a wait that ran out says only that the button stayed away: say whose radio the page shows, and what its server says of it
+        const there = await p.evaluate(async () => ({ demo: window.__sdr.demo, says: document.getElementById('radio-name').textContent, keyed: !!sessionStorage.getItem('waveglass.admin'),
+          radios: await fetch('api/bridges?bridge=loft').then((r) => r.json()).then((j) => j.bridges.map((b) => [b.id, b.online, b.chosen]), (x) => x.message) })).catch((x) => x.message);
+        throw new Error(`${JSON.stringify(there)}: ${e.message}`);
+      });
       const form = p.locator('#job-set form');
       await form.waitFor({ timeout: 25000 });
       await p.selectOption('#job-here-kind', 'decode');
@@ -825,11 +830,7 @@ function site() {
 
     await step('no page errors', async () => assert.deepEqual(errors, []));
     if (coverage) {
-      const lines = await coverage.stop();
-      for (const [f, { covered, uncovered }] of others.flatMap((o) => Object.entries(o))) {
-        const ran = new Set([...((lines[f] || {}).covered || []), ...covered]);
-        lines[f] = { covered: [...ran], uncovered: uncovered.filter((n) => !ran.has(n)) };
-      }
+      const lines = require('./browser-coverage.cjs').join([await coverage.stop(), ...others]);
       fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(lines));
     }
   } finally {

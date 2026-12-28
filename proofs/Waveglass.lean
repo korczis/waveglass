@@ -70,6 +70,7 @@ import Waveglass.Query
 import Waveglass.Radios
 import Waveglass.Rail
 import Waveglass.Raster
+import Waveglass.RasterCount
 import Waveglass.Rds
 import Waveglass.Reading
 import Waveglass.Readings
@@ -98,6 +99,7 @@ import Waveglass.Tips
 import Waveglass.Tree
 import Waveglass.Tuning
 import Waveglass.Turn
+import Waveglass.Typed
 import Waveglass.Types
 import Waveglass.Usb
 import Waveglass.Watch
