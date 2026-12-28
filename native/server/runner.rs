@@ -298,8 +298,9 @@ impl Runner {
         lock(&self.shifts).get(id).is_some_and(|s| lock(&s.seen).at == At::Paused && s.tell.send(Order::Give).is_ok())
     }
 
-    /// How a radio's job fares: `{ "state", "since", "code", "why", "last", "held" }`, a reason with its code, the
-    /// last result when there is one, and who took the radio over and until when at most they have it.
+    /// How a radio's job fares: `{ "state", "since", "code", "why", "last", "held", "receiver" }`, a reason with its
+    /// code, the last result when there is one, who took the radio over and until when at most they have it, and for a
+    /// job that holds a station its receiver with every setting, also those that the job does not name.
     pub fn told(&self, id: &str) -> Option<Value> {
         let shifts = lock(&self.shifts);
         let shift = shifts.get(id)?;
@@ -311,6 +312,9 @@ impl Runner {
         }
         if let Some((by, until)) = seen.held.filter(|_| seen.at == At::Paused) {
             told["held"] = json!({ "by": by, "until": until });
+        }
+        if let Some(its) = seen.station.as_ref().filter(|its| its.is_object()) {
+            told["receiver"] = json!({ "profile": its["profile"], "parameters": its["parameters"] });
         }
         if let Some(last) = seen.kept.as_ref().and_then(|k| k.last(unix())) {
             told["last"] = last;

@@ -33,27 +33,30 @@ fn main() {
         let id = r["id"].as_str().expect("a record has a name");
         let runs: Vec<f32> = protocol::encode(r, &r["example"]["values"]).expect("an example encodes")["runs"]
             .as_array().expect("runs").iter().filter_map(Value::as_f64).map(|x| x as f32).collect();
-        let mut band = Keyers::new(f64::from(RATE));
-        // 12 dB over the noise of the 200 kHz about it, the receiver's own floor for a weak device
-        assert!(band.add(Keyer { hz: -80_000.0, level_db: -40.0, runs, first_s: 0.05, every_s: EVERY_S }));
-        band.set_noise(-42.0, 5);
-        let mut d = Devices::new(RATE, records.clone()).expect("the rate is taken");
-        let (mut took, mut read, mut heard, mut iq) = (0.0, 0, 0, Vec::new());
-        for _ in 0..SECONDS {
-            iq.clear();
-            band.process(RATE as usize, &mut iq);
-            let t = Instant::now();
-            for b in iq.chunks(65_536) {
-                heard += b.len(); // the clock of the samples
-                read += d.process(&part(RATE, CENTRE, heard, b), b, heard as f64 / f64::from(RATE));
+        // 12 dB over the noise of the 200 kHz about it, the receiver's own floor for a weak device; and for the chip
+        // with the longest press 3 dB, where noise breaks many bursts: one splinter took its clock and the whole press
+        for (db, least) in [(12, 0.9), (3, 0.8)].into_iter().take(if id == "ht6p20" { 2 } else { 1 }) {
+            let mut band = Keyers::new(f64::from(RATE));
+            assert!(band.add(Keyer { hz: -80_000.0, level_db: -40.0, runs: runs.clone(), first_s: 0.05, every_s: EVERY_S }));
+            band.set_noise(-30.0 - f64::from(db), 5);
+            let mut d = Devices::new(RATE, records.clone()).expect("the rate is taken");
+            let (mut took, mut read, mut heard, mut iq) = (0.0, 0, 0, Vec::new());
+            for _ in 0..SECONDS {
+                iq.clear();
+                band.process(RATE as usize, &mut iq);
+                let t = Instant::now();
+                for b in iq.chunks(65_536) {
+                    heard += b.len(); // the clock of the samples
+                    read += d.process(&part(RATE, CENTRE, heard, b), b, heard as f64 / f64::from(RATE));
+                }
+                took += t.elapsed().as_secs_f64();
             }
-            took += t.elapsed().as_secs_f64();
+            // the frame a WH2 and a WH5 share is heard and left open: that is what is right to do with it
+            read += d.report()["ambiguous"].as_u64().unwrap_or(0) as usize;
+            let sent = (SECONDS as f64 / EVERY_S).floor();
+            figure(&format!("{id}, read at {db} dB"), 100.0 * read as f64 / sent, "%", read as f64 >= least * sent);
+            figure(&format!("{id}, share of one core at 2 MS/s, {db} dB"), 100.0 * took / SECONDS as f64, "%", took < 0.6 * SECONDS as f64);
         }
-        // the frame a WH2 and a WH5 share is heard and left open: that is what is right to do with it
-        read += d.report()["ambiguous"].as_u64().unwrap_or(0) as usize;
-        let sent = (SECONDS as f64 / EVERY_S).floor();
-        figure(&format!("{id}, read at 12 dB"), 100.0 * read as f64 / sent, "%", read as f64 >= 0.9 * sent);
-        figure(&format!("{id}, share of one core at 2 MS/s"), 100.0 * took / SECONDS as f64, "%", took < 0.6 * SECONDS as f64);
     }
     // a file of ten seconds of a radio's quiet, and a Flipper's of twenty thousand pulses
     let quiet: Vec<u8> = (0..20_000_000u32).map(|i| 126 + (i.wrapping_mul(2_654_435_761) >> 30) as u8).collect();

@@ -12,6 +12,7 @@ import '../src/gear/state.js';
 import '../src/gear/params.js';
 import '../src/bands.js';
 import '../src/setup-model.js';
+import '../src/job-model.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
@@ -81,4 +82,8 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
   assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
   assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
+  // a receiver the job names is not the saved one's: 8000 is what the radio is saved with
+  page.jobs = globalThis.WaveglassJobModel;
+  assert.equal(await differs(['["setting",true,null,8000,12000,12000]', '["setting",true,6000,8000,12000,6000]', '["setting",false,null,8000,12000,8000]', '["setting",false,null,null,12000,12000]'], page), '');
+  assert.match(await differs(['["setting",true,null,8000,12000,8000]'], page), /the page says 12000/);
 });

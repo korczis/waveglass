@@ -69,6 +69,16 @@ test('a form begins with the job, then with what the radio starts with, then wit
   assert.equal(M.values(listen, { job: null, start: { profile: 'am', mode: 'nfm' } })['tuning-profile'], 'am');
 });
 
+test('a receiver that the job names stands in the form as the job has it, not as the radio is saved', () => {
+  const params = M.fields(kind('listen'), sources(drivers.hackrf));
+  const nfm = profiles.find((p) => p.aliases.includes('nfm'));
+  const width = params.find((d) => d.at === 'tuning.parameters.width' && d.needs.is[0] === nfm.id);
+  const start = { profile: nfm.id, parameters: { width: 8000 } };
+  const of = (job) => M.values(params, { job, start })[width.key];
+  const tuning = { listen: 446056250, profile: nfm.id };
+  assert.deepEqual([of({ kind: 'listen', tuning }), of({ kind: 'listen', tuning: { ...tuning, parameters: { width: 6000 } } }), of(null)], [nfm.parameters.width.default, 6000, 8000]);
+});
+
 test('what a form writes is the job it was made from, and what is left empty is not said', () => {
   for (const f of readdirSync(new URL('../examples/jobs', import.meta.url))) {
     const job = json(`examples/jobs/${f}`);
