@@ -47,8 +47,9 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     let times = Times { look: Duration::from_millis(100), pause: (Duration::from_millis(100), Duration::from_secs(1)), ..Times::default() };
     let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
     let profiles = Arc::new(Profiles::open(dir.0.join("profiles")).unwrap());
-    let set = Settings { profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
-    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers, profiles));
+    let protocols = Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.0.join("protocols")));
+    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers, profiles, protocols));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
         let s = server.clone();

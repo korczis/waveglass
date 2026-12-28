@@ -669,7 +669,7 @@ function site() {
       await p.fill('#in-admin-key', env.WAVEGLASS_ADMIN_KEY);
       await p.click('#setup-key button');
       const its = p.locator('#setup-list [data-radio="loft"]');
-      await p.waitForFunction(() => /Listen to a station · 99\.1 MHz · runs/.test(document.querySelector('[data-radio="loft"] [data-job-now]').textContent), null, { timeout: 25000 });
+      await p.waitForFunction(() => /Listen to a station · 99\.1 MHz · runs/.test(document.querySelector('[data-radio="loft"] [data-job-now]')?.textContent), null, { timeout: 25000 });
       // the same form stands on its card, and says a refusal there
       await its.locator('[data-do="job"]').click();
       await p.fill('#job-loft-tuning-listen', '9000');
@@ -710,7 +710,7 @@ function site() {
       /** Presses a button of the form and waits for the server's answer. */
       const send = async (button) => {
         const [answer] = await Promise.all([p.waitForResponse((r) => r.request().method() === 'PATCH'), its_job.locator(button).click()]);
-        await p.waitForFunction((i) => !document.querySelector(`[data-radio="${i}"] [data-job] [type="submit"]`).disabled, id);
+        await p.waitForFunction((i) => document.querySelector(`[data-radio="${i}"] [data-job] [type="submit"]`)?.disabled === false, id);
         return answer.status();
       };
       return { p, id: `job-${id}`, form: its_job, kinds, now, send, done: async () => { await p.close(); radio('remove', id); } };
@@ -812,7 +812,7 @@ function site() {
           await p.fill('#job-garden-to', '108');
           await garden.locator('[data-job] [type="submit"]').click();
           await garden.locator('[data-job-second]').click();
-          await p.waitForFunction(() => /87\.5–108 MHz/.test(document.querySelector('[data-radio="garden"] [data-job-now]').textContent));
+          await p.waitForFunction(() => /87\.5–108 MHz/.test(document.querySelector('[data-radio="garden"] [data-job-now]')?.textContent));
           const file = { schema: 'waveglass-radios/1', radios: [{ id: 'garden', name: 'Garden', driver: 'rtlsdr', job: { kind: 'watch', tuning: { freq: 446e6 } } }] };
           await p.setInputFiles('#setup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
           await p.waitForFunction(() => /446 MHz/.test(document.getElementById('setup-side').textContent));

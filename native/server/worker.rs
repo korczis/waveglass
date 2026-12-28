@@ -7,6 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
+use waveglass_dsp::recording;
+pub use waveglass_dsp::recording::Given;
 use sigmf::About;
 use waveglass_radio::engine::{CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
@@ -18,6 +20,7 @@ use waveglass_radio::tuning::{inside, Record, Wrong};
 use crate::http::{Answer, Asked, Server};
 use crate::modules::automatic;
 use crate::profiles::{self, told as refusals, Own, Profiles};
+use crate::protocols::{self, Protocols};
 use crate::supervisor::{SECRET_ENV, SECRET_HEADER};
 
 /// The driver's record, whole: the server read it, shipped or one's own.
@@ -113,6 +116,22 @@ pub fn found() -> Result<Value, String> {
     Ok(told(Soapy::load(&std::env::var(soapy::ENV).unwrap_or_default())?.find("")?, &["driver", "label", "serial"]))
 }
 
+/// The protocol records a radio starts with: the installation's, and one's own where the server says they are.
+fn protocols(env: &dyn Fn(&str) -> String, root: &Path) -> Result<Vec<Value>, String> {
+    let all = Protocols::new(root.into(), env(protocols::DIR_ENV).into()).read()?;
+    all.left_out.iter().for_each(|why| crate::complain!("waveglass: a protocol is left out: {why}"));
+    Ok(all.records)
+}
+/// What the recording in `file` holds (native/recording.rs): no radio, no server, nothing leaves the machine.
+pub fn recorded(file: &Path, given: Given, with: &Protocols) -> Result<Value, String> {
+    let says = |e: io::Error| format!("{}: {e}", file.display());
+    let mut bytes = Vec::new();
+    // one byte past the longest is enough for the reader to refuse it
+    std::fs::File::open(file).and_then(|f| f.take(recording::LONGEST as u64 + 1).read_to_end(&mut bytes)).map_err(says)?;
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(recording::read(&bytes, &name, given, &with.read()?.records))
+}
+
 /// Seconds of the channel kept, so that what is over can still be cut out: 1.6 MB each.
 const KEEP_S: f64 = 30.0;
 /// The bytes of so many seconds of the channel, in words from the environment.
@@ -132,14 +151,13 @@ fn installed(env: &dyn Fn(&str) -> String) -> Registry {
 }
 
 /// The radio of `waveglass worker`: `arguments` are SoapySDR's of the device.
-pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String) -> Result<(Radio, Record), String> {
+pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path) -> Result<(Radio, Record), String> {
     let record = serde_json::from_str(&env(RECORD_ENV)).map_err(|e| format!("{RECORD_ENV}: {e}"))?;
     let record = Record::read(&record)?;
-    let protocols: Value = serde_json::from_str(include_str!("../../server/protocols.json")).map_err(|e| e.to_string())?;
     let (open, find) = device(&record, arguments, &env(soapy::ENV));
     let set = Settings {
         id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), profiles: installed(env), open, find, scout: env("WAVEGLASS_SCOUT") != "0",
-        protocols: protocols["protocols"].as_array().cloned().unwrap_or_default(), keep: room(&env("WAVEGLASS_KEEP_S")), times: Default::default(),
+        protocols: protocols(env, root)?, keep: room(&env("WAVEGLASS_KEEP_S")), times: Default::default(),
     };
     Ok((Radio::new(set), record))
 }
@@ -279,7 +297,7 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
     if secret.is_empty() {
         return Err(format!("a worker is started by `waveglass serve`, which gives it {SECRET_ENV}"));
     }
-    let ((radio, record), host) = (radio(id, arguments, env)?, Host::of(env, root));
+    let ((radio, record), host) = (radio(id, arguments, env, root)?, Host::of(env, root));
     let server = Arc::new(Server::bind("127.0.0.1:0").map_err(|e| e.to_string())?);
     writeln!(out, "{}", json!({ "waveglass": "worker/1", "port": server.addr().port() })).and_then(|()| out.flush()).map_err(|e| e.to_string())?;
     let (ends, leaves) = (server.clone(), radio.clone());

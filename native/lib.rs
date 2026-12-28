@@ -10,6 +10,7 @@ pub mod aside;
 pub mod devices;
 pub mod rds_code;
 pub mod receiver;
+pub mod recording;
 pub mod replay;
 pub mod sim;
 pub mod spectrum;

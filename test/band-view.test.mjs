@@ -3,6 +3,7 @@
 // Run: node --test test/band-view.test.mjs
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<h2 id="band-title"></h2><button id="btn-band-edit"></button><div id="band-tabs"></div><div id="band-panels"></div><div id="now-playing"></div>');
@@ -91,4 +92,13 @@ test('each frame is heard and read, and the open panel painted three times a sec
   assert.deepEqual(asked[2][1], { frame: 'f1', band: AIR, signals: 'signals', channels: 'channels', log: 'log', dial: 1e6, now: 10000, settled: true });
   view.dialCard({ snr: 3 });
   assert.deepEqual(asked.at(-1), ['channel', { band: AIR, channels: 'channels', log: 'log', pulse: 'pulse', now: 10300, snr: 3 }]);
+});
+test('a long list of devices scrolls in its own rows and takes no height from the panels under it', () => {
+  // jsdom lays nothing out: the box is held here, the height of the panel in test/e2e.cjs
+  const { document: page } = new JSDOM(readFileSync(new URL('../src/index.html', import.meta.url), 'utf8')).window;
+  const list = page.getElementById('band-devices');
+  const has = (el, ...names) => assert.deepEqual(names.filter((n) => !el.classList.contains(n)), []);
+  has(list, 'shrink-0', 'max-h-28', 'lg:max-h-14', 'overflow-y-auto');
+  has(page.getElementById('band-panels'), 'lg:flex-1');
+  assert.equal(list.parentElement, page.getElementById('band-panels').parentElement, 'they share one column');
 });
