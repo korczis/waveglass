@@ -27,8 +27,9 @@ static void arrives(void) {
     for (int i = 0; i < LENGTH; i++) to[i] = ++number;
     if (count == BUFFERS) head = (head + 1) % BUFFERS; else count++;
 }
-static int ring_read(float *to, size_t n) {
+static int ring_read(float *to, size_t n, long wait) {
     if (half < 0) {
+        if (count == 0 && !wait) return -1;
         if (count == 0) arrives();
         half = head, offset = 0;
         head = (head + 1) % BUFFERS;
@@ -86,6 +87,7 @@ void *SoapySDRDevice_setupStream(void *d, int dir, const char *f, const size_t *
     say("stream", f, dir);
     return strcmp(fail, "stream") ? (void *)fail : NULL;
 }
+size_t SoapySDRDevice_getStreamMTU(void *d, void *s) { return 131072; }
 int SoapySDRDevice_closeStream(void *d, void *s) { say("close", "", 0); left = 0;
 #ifdef RING
     half = -1, count = head = 0;
@@ -101,7 +103,7 @@ int SoapySDRDevice_deactivateStream(void *d, void *s, int f, long long t) { say(
  * is, and all that is asked for comes, at 2.4 MS/s: a page's test needs whole blocks (test/bridges.cjs) */
 int SoapySDRDevice_readStream(void *d, void *s, void *const *to, size_t n, int *f, long long *t, long wait) {
 #ifdef RING
-    return ring_read(to[0], n);
+    return ring_read(to[0], n, wait);
 #endif
 #ifdef STEADY
     usleep(n * 10 / 24);
