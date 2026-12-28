@@ -5,7 +5,9 @@
 //! [`block::Block`] says which samples are which, for all that keeps state between them;
 //! [`ring::Ring`] keeps the last of them, and [`pace::Pace`] tells a source that gives old ones again.
 pub mod block;
+pub mod even_row;
 pub mod follow;
+pub mod interference;
 pub mod ledger;
 pub mod pace;
 pub mod plan;

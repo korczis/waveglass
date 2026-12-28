@@ -113,6 +113,15 @@ def main : IO Unit := do
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
   for n in List.range 10 do
     IO.println s!"[\"stay\",{n},{Steady.stay 15000 n}]"
+  for (d, tol, r, xs) in [((960 : Int), (30 : Int), (125 : Int), ([0, 960, 1920, 2880, 3840] : List Int)), (960, 30, 125, [0, 960, 1920, 2880]),
+      (960, 30, 125, [0, 975, 1900, 2890, 4810]), (960, 30, 125, [0, 960, 1920, 2880, 5760]), (1000, 30, 125, [0, 1000, 2000, 3000, 4000]),
+      (960, 30, 480, [7, 967, 1927, 2887, 3847]), (1000, 30, 125, [31, 1031, 2031, 3031, 4031, 5031]),
+      (500, 30, 1250, (List.range 6).map (fun (k : Nat) => 500 * (k : Int))), (500, 30, 1250, (List.range 7).map (fun (k : Nat) => 500 * (k : Int))),
+      (500, 30, 1250, (List.range 11).map (fun (k : Nat) => 500 * (k : Int))), (500, 30, 1250, (List.range 12).map (fun (k : Nat) => 500 * (k : Int))),
+      (960, 30, 1250, (List.range 11).map (fun (k : Nat) => 960 * (k : Int)))] do
+    for who in ["even", "server-even"] do
+      for among in [xs.length, 6, 7, 12, 13, 42] do
+        IO.println s!"[\"{who}\",{d},{tol},{r},{xs},{among},{EvenRow.isRow d tol xs.head! xs.getLast! [r] xs among}]"
   for was in [(0 : Int), 7, 30] do
     for k in List.range 13 do
       let now := was + (k : Int) - 6

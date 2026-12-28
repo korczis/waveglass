@@ -42,6 +42,8 @@ import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/order.js';
 import '../src/steady.js';
+import '../src/even-row.js';
+import '../src/interference.js';
 import '../src/hush.js';
 import '../src/flac.js';
 import '../src/recorder.js';
@@ -74,6 +76,16 @@ async function cost(fn, rounds = ROUNDS) {
 let sink = 0;
 const order = globalThis.WaveglassOrder.create();
 const steady = globalThis.WaveglassSteady();
+// a row of sixteen lines and eight more beside it, as they stand after a minute: every fifth look searches
+const LINES = globalThis.WaveglassInterference.create();
+const EVEN = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60, simulated: false, db: new Array(1024).fill(-60) };
+const TEETH = [...Array.from({ length: 16 }, (_, k) => 20 + k * 41), 31, 77, 183, 290, 411, 777, 852, 940];
+for (const i of TEETH) EVEN.db[i] = -45;
+const SORTED = TEETH.map((i) => Math.round(149.8e6 + ((i + 0.5) * 2.4e6) / 1024)).sort((a, b) => a - b);
+let dice = 7;
+const RANDOM = Array.from({ length: 42 }, () => { dice = (Math.imul(dice, 1664525) + 1013904223) >>> 0; return Math.round(26e6 + (dice / 2 ** 32) * 2e6); }).sort((a, b) => a - b);
+const LOOKED = { bands: [], step: 12500, occupied: 12000, named: () => false };
+for (let i = 0; i < 100; i++) LINES.read(EVEN, LOOKED);
 const hush = globalThis.WaveglassHush({ rate: 48000 });
 const SOUND = new Float32Array(1920).fill(0.5);
 const AIR = Array.from({ length: 40 }, (_, i) => ({ hz: 87500000 + ((i * 17) % 40) * 200000, name: i % 5 ? `Radio ${i % 9}` : '', level: i % 13 }));
@@ -274,6 +286,9 @@ export const FIGURES = [
     } },
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // each row of the list, ten times a second
+  { module: 'src/even-row.js', name: 'a row of 16 among 24 lines', rounds: 500, bound: 2e7, run: () => { sink += globalThis.WaveglassEvenRow.find(SORTED, 2930, [12500, 25000, 100000]).at.length; } },
+  { module: 'src/even-row.js', name: 'no row among 42 lines at random', rounds: 200, bound: 2e7, run: () => { sink += globalThis.WaveglassEvenRow.find(RANDOM, 2441, [10000, 12500, 25000, 100000]) ? 1 : 0; } },
+  { module: 'src/interference.js', name: 'a look at 24 lines, 16 of them a row', rounds: 2000, bound: 4e6, run: () => { LINES.read(EVEN, LOOKED); sink += LINES.rows().length; } },
   { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },
   // each 20 ms of sound
   { module: 'src/hush.js', name: 'a block let through', bound: 20000, run: () => { sink += hush.pass(SOUND)[0]; } },
