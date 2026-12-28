@@ -122,15 +122,16 @@ After a restart of the server, or of the radio's process, the job begins again, 
 
 ## Who comes first
 
-A job that is saved takes the radio from nobody: it starts when nobody has read it for {{job_left_s}} s.
-**start** does not wait, and tunes the radio at once.
+A job that is saved takes the radio from nobody: it starts when nobody has used it for {{job_left_s}} s.
+**start** does not wait, and tunes the radio at once. A program that takes only what is received anyway reads
+`/api/stream?holds=0`, and no job waits for it. The tools of an agent do so until the agent takes the radio over.
 
 A radio at work stays on its band. Whoever may tune can listen to any channel **inside** that band and set the gain,
 and the job goes on; only a job that listens keeps its channel too. A tuning that would leave the band is refused with the job's name, and the page asks whether to
 **take over**. So is one that puts a voltage on the antenna, even with the admin key: a job keeps the device open with
 nobody there, and the voltage would stay on. Then the job is paused and everybody sees by whom.
 
-The radio goes back to its job when you press **Give back**, when nobody has read or tuned it for {{job_gone_s}} s, or
+The radio goes back to its job when you press **Give back**, when nobody has used or tuned it for {{job_gone_s}} s, or
 {{job_hold_min}} minutes after the last tuning, even if you still listen: a tab left open must not end a job for good. The
 page counts the minutes, marks the last five, and **Keep it** begins them again.
 

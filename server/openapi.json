@@ -63,6 +63,10 @@
                       },
                       "description": "What else this server speaks: /api/ws and /mcp; absent from one that speaks neither"
                     },
+                    "now": {
+                      "type": "number",
+                      "description": "The server's time in seconds since 1970, by which `since` and `until` of a job are said: count an age from it, not from your own clock. Left out by a server without jobs"
+                    },
                     "bridges": {
                       "type": "array",
                       "items": {
@@ -490,6 +494,10 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "now": {
+                      "type": "number",
+                      "description": "The server's time in seconds since 1970, by which `since` and `until` of a job are said: count an age from it, not from your own clock. Left out by a server without jobs"
+                    },
                     "radio": {
                       "type": "object",
                       "properties": {
@@ -1546,6 +1554,9 @@
         },
         "parameters": [
           {
+            "$ref": "#/components/parameters/holds"
+          },
+          {
             "$ref": "#/components/parameters/bridge"
           }
         ]
@@ -1571,6 +1582,9 @@
               "const": "1"
             },
             "description": "Two more spectra after each frame, marked `between`: only to draw, with no peaks, stations, devices or channel"
+          },
+          {
+            "$ref": "#/components/parameters/holds"
           },
           {
             "$ref": "#/components/parameters/bridge"
@@ -1732,6 +1746,15 @@
   },
   "components": {
     "parameters": {
+      "holds": {
+        "name": "holds",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "const": "0"
+        },
+        "description": "Take only what the radio receives anyway: a job that waits for the radio starts meanwhile, and a radio taken over from its job goes back as if nobody read it. Without it you use the radio, and its job waits for you"
+      },
       "bridge": {
         "name": "bridge",
         "in": "query",
