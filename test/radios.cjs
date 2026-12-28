@@ -353,6 +353,11 @@ function serve(args, env = {}) {
     await page.click('#board-forget');
     assert.deepEqual(await kept(), {});
     assert.match(await page.textContent('[data-key="volume"]'), /not yet/);
+    // the next visit opens a band, and nobody chose a panel there: none is noted
+    await page.goto(APP);
+    await frames();
+    await page.waitForSelector('#band-tabs [aria-selected="true"]', { state: 'attached' });
+    assert.equal('panels' in await kept(), false, 'what was forgotten came back by itself');
   });
 
   await step('on a phone it is a sheet over the page, every target 44 px, in Czech and in the dark', async () => {
