@@ -405,6 +405,35 @@ fn a_radio_that_listens_on_citizens_band_keeps_the_receiver_of_that_band() {
     assert_eq!((stands(), job_of(&s.base, "a")["state"].clone()), (its, json!("running")));
 }
 
+/// What a job does not name of its receiver is that receiver's own default: not what the radio is saved with, and not
+/// what somebody had there.
+#[test]
+fn a_job_that_names_only_its_receiver_has_that_receivers_defaults_whoever_was_there() {
+    let listen = json!({ "kind": "listen", "tuning": { "freq": 446_250_000, "listen": 446_056_250, "profile": "nfm", "rate": 2_000_000 } });
+    let start = json!({ "profile": "nfm", "parameters": { "width": 8000, "deviation": 2000 } });
+    let s = site("job-defaults", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "start": start, "job": listen }]), "", &digest(KEY));
+    let nfm = "waveglass.profile.analog.fm.voice";
+    let own: serde_json::Map<String, Value> = waveglass_profile::Registry::shipped().profile(nfm).unwrap().parameters.iter().map(|(name, p)| (name.clone(), p.default.clone())).collect();
+    let its = json!({ "profile": nfm, "parameters": own });
+    let stands = || {
+        let p = &get(&format!("{}/api/status?bridge=a", s.base)).1["params"];
+        json!({ "profile": p["profile"], "parameters": p["parameters"] })
+    };
+    assert_eq!((&job_is(&s.base, "a", "running")["receiver"], stands()), (&its, its.clone()), "not as the radio is saved");
+    let tune = |body: Value| post(&format!("{}/api/tune?bridge=a", s.base), &[], body);
+    for theirs in [json!({ "take": true, "mode": "nfm", "parameters": { "width": 6000, "deviation": 3000 } }),
+                   json!({ "take": true, "mode": "am", "parameters": { "width": 6000 } }),
+                   json!({ "take": true, "mode": "wfm", "stereo": false, "deemph": 75 })] {
+        let (code, now) = tune(theirs.clone());
+        let job = job_of(&s.base, "a");
+        assert_eq!((code, &job["state"], &job["receiver"], &job["tuning"]), (200, &json!("paused"), &its, &listen["tuning"]), "{now}");
+        assert_ne!(stands(), its, "{theirs}");
+        assert_eq!(tune(json!({ "give": true })).0, 200);
+        job_is(&s.base, "a", "running");
+        assert_eq!(stands(), its, "after {theirs}");
+    }
+}
+
 #[test]
 fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over() {
     let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });

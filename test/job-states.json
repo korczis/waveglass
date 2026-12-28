@@ -71,7 +71,8 @@
    "tuning": { "listen": 99100000, "profile": "wfm" },
    "state": "running",
    "since": 1766700000.25,
-   "last": { "at": 1766700000.5, "hz": [98350000, 100350000], "station": { "hz": 99100000, "dbfs": -40.5, "name": "Test FM" }, "floor_dbfs": -81.2 }
+   "last": { "at": 1766700000.5, "hz": [98350000, 100350000], "station": { "hz": 99100000, "dbfs": -40.5, "name": "Test FM" }, "floor_dbfs": -81.2 },
+   "receiver": { "profile": "waveglass.profile.analog.fm.broadcast", "parameters": { "blend": true, "deemph": 50, "stereo": true, "width": 220000 } }
   }
  },
  "decode": {
