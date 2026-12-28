@@ -133,4 +133,16 @@ async function record(page) {
   };
 }
 
-module.exports = { record, absorb };
+/** The readings of several pages as one: a line that ran in any of them ran. */
+function join(readings) {
+  const all = {};
+  for (const [f, { covered, uncovered }] of readings.flatMap((r) => Object.entries(r))) {
+    const of = all[f] || (all[f] = { covered: new Set(), uncovered: new Set() });
+    for (const n of covered) of.covered.add(n);
+    for (const n of uncovered) of.uncovered.add(n);
+  }
+  const sorted = (set) => [...set].sort((a, b) => a - b);
+  return Object.fromEntries(Object.entries(all).map(([f, { covered, uncovered }]) => [f, { covered: sorted(covered), uncovered: sorted(uncovered).filter((n) => !covered.has(n)) }]));
+}
+
+module.exports = { record, absorb, join };
