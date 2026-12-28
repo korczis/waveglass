@@ -27,10 +27,12 @@ const tokens = () => ({ series: '#0a141e', muted: 'grey', grid: 'line' });
 // What the page answers about lines that look like interference (src/interference.js): of an even row at
 // BARE Hz, perhaps one at PERHAPS Hz, and nothing about any other.
 const [BARE, PERHAPS] = [7e6, 8e6];
+let standing = 0; // how many lines the page counts
 const LINES = {
   lineAt: ({ hz }) => (hz === BARE ? { coarse: false } : hz === PERHAPS ? { coarse: true } : null),
   lineWords: (n) => (n.coarse ? 'cannot tell' : 'interference'), lineBrief: (n) => (n.coarse ? 'perhaps one of a row' : 'one of a row'), lineWhy: (n) => (n.coarse ? 'too coarse' : 'an even row'),
   split: (all) => ({ air: all.filter((x) => x.hz !== BARE), lines: all.filter((x) => x.hz === BARE) }),
+  lineCount: () => standing,
 };
 /** A panel in the page, with what it asked the page for: the dial, its chart, the board. */
 function open(kind, more = {}) {
@@ -139,8 +141,9 @@ test('occupancy: the bars, the sentence under them and the tooltip agree', () =>
   assert.deepEqual([tip([{ dataIndex: 0 }]), tip([{ dataIndex: 1 }])], ['&lt;B<br>942.400 MHz<br>97 % on air', '<br>943.000 MHz<br>50 % on air']);
   on.click({ dataIndex: 1 });
   assert.deepEqual(heard, [943e6]);
+  standing = 3; // the list folds them into one entry: the lines are counted, not the entries
   paint({ channels: [...channels, { hz: BARE, name: '', duty: 1 }] });
-  assert.equal(root.lastChild.textContent, '1 of 2 channels in this span are on the air more than half the time. Grey and not counted: 1 that look like interference.');
+  assert.equal(root.lastChild.textContent, '1 of 2 channels in this span are on the air more than half the time. Grey and not counted: the channels of 3 lines that look like interference.');
   assert.deepEqual([drawn.at(-1).series[0].data[2], tip([{ dataIndex: 2 }])], [{ value: 100, itemStyle: { color: 'grey' } }, '<br>7.000 MHz<br>interference']);
 });
 
