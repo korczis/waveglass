@@ -19,6 +19,8 @@ It describes devices that send short bursts at 433.92 MHz: thermometers, hygrome
 
 In the 433 MHz view the Devices tab lists those the radio hears, each with what it last said, its level and its age. algoglyph's burst receiver finds them anywhere in the span; the same Rust runs in the server and in the page.
 
+A weak remote or alarm contact is read although noise breaks its signal: a pulse or a gap too short for its protocol is joined again to the times around it. Noise as long as a real pulse cannot be told from one and costs the row it fell into.
+
 Two kinds of device can send the same frame. A check of eight bits or more decides where the frame has one; where nothing decides, the tab names both and shows no value.
 
 A burst no protocol reads is listed under the devices: its frequency, level, pulse and gap lengths, how a bit is likely told, and which protocols it looks like. That is a guess from its shape and never a device.
@@ -45,6 +47,7 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: a protocol says on its page whether it was ever tried on a real device
 - test: a_burst_nobody_read_is_never_kept_as_a_device_whatever_it_looks_like
 - test: noise is no device
+- test: a_weak_press_is_read_though_noise_breaks_it
 - test: a Nexus-TH and a Rubicson share a frame
 - test: recordings are read from their samples, counted by protocol, and a false reading is counted too
 - test: the 433 MHz view names the devices it knows

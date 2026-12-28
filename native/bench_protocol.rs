@@ -64,6 +64,10 @@ fn main() {
     assert_eq!(examine(&wheels, &burst).expect("a burst")["reading"]["values"], v);
     figure("native/rhai/protocol/states.rs, twelve pins: a burst read", least(&|| { let _ = examine(&wheels, &burst); }), 2000.0);
     figure("native/rhai/protocol/states.rs, twelve pins: a burst made", least(&|| { let _ = encode(&wheels[0], &v); }), 2000.0);
+    // the longest burst the decoder takes, every third run of it a splinter: joined, and its unit found
+    let worst: Vec<f64> = (0..1365).flat_map(|i| [300.0 + f64::from(i % 7), 500.0, 60.0]).chain([300.0]).collect();
+    let burst = json!({ "runs": worst });
+    figure("native/rhai/protocol/coding/pairs.rs, 4096 runs full of splinters: a burst read", least(&|| { let _ = examine(&wheels, &burst); }), 5000.0);
     if wrong > 0 && std::env::args().any(|a| a == "--check") {
         std::process::exit(1);
     }

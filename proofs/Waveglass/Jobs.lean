@@ -163,6 +163,22 @@ theorem station_stays (sent : List (Option Int × Option Int)) (station : Int ×
       rw [passed_leaves_the_station u.1 u.2 station.1 station.2 (by simpa using h)]
       exact ih
 
+/-- One setting of the receiver a job begins with: what the job says of it, or that receiver's own default. Only for a
+receiver the job does not name (`named` is false) does what the radio is saved with count between the two. -/
+def setting (named : Bool) (job saved : Option Int) (own : Int) : Int :=
+  job.getD (if named then own else saved.getD own)
+
+/-- However the radio is saved, a job that names its receiver begins with the same settings. -/
+theorem a_named_receiver_is_its_own (job saved other : Option Int) (own : Int) :
+    setting true job saved own = setting true job other own := rfl
+
+/-- And what it does not say is that receiver's default. -/
+theorem unsaid_is_the_default (saved : Option Int) (own : Int) : setting true none saved own = own := rfl
+
+/-- What the job says counts, whatever else there is. -/
+theorem the_jobs_word_counts (named : Bool) (said own : Int) (saved : Option Int) :
+    setting named (some said) saved own = said := rfl
+
 /-- A job whose radio was tuned elsewhere stays there and never tunes by itself: only somebody who asks for it,
 a process that starts anew, or who took the radio over and gave it back, brings it back. -/
 theorem elsewhere_stays (events : List Event)
