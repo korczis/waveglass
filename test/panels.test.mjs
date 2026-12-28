@@ -1,7 +1,7 @@
 // The panels of a band's view (src/panels/) in jsdom, over a band the test holds: what each says,
 // what it draws and what a click does. What they compute answers the cases of proofs/Waveglass/Kit.lean,
 // Panels.lean and Sky.lean. The same panels in a real browser: test/e2e.cjs. src/panels/found.js has a
-// test of its own, and src/panels/devices.js is older than the rule (scripts/proven-baseline.json). Run: node --test test/panels.test.mjs
+// test of its own, and so has src/panels/devices.js. Run: node --test test/panels.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -22,6 +22,7 @@ const word = (w) => w.toUpperCase();
 const esc = (t) => t.replace(/</g, '&lt;');
 const NAMES = { 99100000: 'Vltava' };
 const NOW = 1.7667e12;
+const aircraft = { sent: () => true, why: () => null, mend() {} };
 const tokens = () => ({ series: '#0a141e', muted: 'grey', grid: 'line' });
 /** A panel in the page, with what it asked the page for: the dial, its chart, the board. */
 function open(kind, more = {}) {
@@ -34,7 +35,7 @@ function open(kind, more = {}) {
   const chart = (box, option) => { base = option; base(); return { on: (e, fn) => { on[e] = fn; }, setOption: (o) => drawn.push(o), getWidth: () => 688, getHeight: () => 176 }; };
   const kept = {};
   const board = { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } };
-  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), saved: () => [98500000], ...more });
+  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, aircraft, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), saved: () => [98500000], ...more });
   return { root, heard, drawn, on, kept, base: () => base(), panel, paint: (view) => panel.paint({ now: NOW, dial: 0, ...view }), rows: () => [...root.querySelectorAll('li')], text: (el, part) => kit.part(el, part).textContent };
 }
 /** What a canvas was asked to draw; jsdom draws nothing. */
@@ -52,6 +53,12 @@ test('kit: how long and since when, as proven', () => {
   for (const [ms, ...is] of cases('Kit', 'lasted')) assert.equal(kit.lasted(ms, say), told(is), `${ms} ms`);
   for (const [ms, is] of cases('Kit', 'since')) assert.equal(kit.ago(ms, say), `${kit.lasted(is, say)} ago`, `${ms} ms ago`);
   assert.equal(kit.mhz(446006250), '446.006');
+});
+test('kit: what a device said has its unit, its words and its order', () => {
+  const { value, order } = kit.reader({ temperature: { type: 'number', unit: '°C', digits: 1, order: 2 }, id: { type: 'number', order: 9 }, battery: { type: 'boolean', order: 3 }, state: { type: 'string', words: { on: 'lit' }, order: 1 }, name: { type: 'string', order: 0 } }, say, word);
+  assert.deepEqual([value('temperature', 21), value('id', 7), value('battery', true), value('battery', false), value('state', 'on'), value('state', 'odd'), value('name', 'box')],
+    ['21.0 °C', '7', 'good', 'low', 'LIT', 'ODD', 'BOX']);
+  assert.deepEqual(order(['id', 'battery', 'state']), ['state', 'battery', 'id']);
 });
 test('kit: rows stand in the order asked for whatever stood there, and one that keeps its place is not touched', () => {
   const root = document.createElement('ul');
@@ -113,7 +120,6 @@ test('constellation: a dot stands where it is, inside the drawing, as proven', (
 });
 test('constellation: the points, the places and the words agree, locked or not', () => {
   const dots = [];
-  window.devicePixelRatio = 2;
   window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() { dots.length = 0; }, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() { dots.at(-1).push('dot'); }, arc: (x, y, r) => dots.push([x, y, r]) });
   Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, value: 150 });
   const profile = { label: 'qpsk', table: [[707, 707], [-707, 707], [-707, -707], [707, -707]] };
@@ -235,13 +241,23 @@ test('activity: a line for each channel heard in the last two minutes, every tra
 test('sky: each aircraft at its place on one scale, also across the date line', () => {
   for (const [a, b, is] of cases('Sky', 'near')) assert.equal(Math.round(panels.sky.near(a / 1e4, b / 1e4) * 1e4), is, `${a} from ${b}`);
   for (const [reach, wide, high, ...is] of cases('Sky', 'axes')) assert.deepEqual(panels.sky.axes(reach, wide, high), is);
-  const { root, drawn, base, paint } = open('sky');
+  let why = { kind: 'rate', text: 'too slow', fix: true };
+  let mended = 0;
+  const { root, drawn, base, paint } = open('sky', { aircraft: { why: () => why, mend: () => { mended += 1; } } });
   assert.equal(panels.sky.title(say), 'Sky');
   const note = root.lastChild;
   const plane = (device, values, trend = []) => ({ device, values, trend: [...trend, values].map((v) => ({ values: v })) });
   const show = (...devices) => { paint({ frame: { devices: { devices } } }); return drawn.at(-1); };
   paint({ frame: {} });
-  assert.match(note.textContent, /^No aircraft/);
+  assert.equal(note.textContent, '');
+  const said = root.querySelector('[data-why]');
+  assert.deepEqual([said.dataset.why, said.firstChild.textContent, said.classList.contains('hidden')], ['rate', 'too slow', false]);
+  said.querySelector('[data-mend]').click();
+  assert.equal(mended, 1, 'its button puts it right');
+  why = { text: 'a silent sky' };
+  paint({ frame: { devices: { devices: [] } } });
+  assert.deepEqual([said.dataset.why, said.lastChild.classList.contains('hidden')], ['', true]);
+  why = null;
   assert.deepEqual(drawn[0].series.map((s) => s.id), ['aircraft']);
   const [low, high] = [{ latitude: 50, longitude: 14, callsign: 'A<', altitude: 36000, speed: 450, track: 80 }, { latitude: 51, longitude: 14 }];
   const map = show(plane(7, high), plane(2, low, [{ altitude: 1 }, { latitude: 49.9, longitude: 14 }]), plane(9, { callsign: 'X' }));

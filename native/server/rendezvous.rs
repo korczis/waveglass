@@ -24,8 +24,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
+use waveglass_rhai::contract::check;
 
-use crate::contract::check;
 use crate::http::{digest, refused, Asked, Held, Said, Server, Unread, ANY_PAGE};
 
 const BODY_MAX: usize = 32 * 1024;

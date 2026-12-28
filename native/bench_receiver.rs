@@ -111,7 +111,7 @@ fn main() {
     let message = Message::new("qam-64", 40_000, 0.5).expect("a message");
     let mut air = vec![C32::new(0.0, 0.0); RATE as usize];
     let t = Instant::now();
-    air.chunks_mut(65_536).enumerate().for_each(|(k, b)| add(&message, OFFSET, 0.1, (k * 65_536) as i64, b, i64::from(RATE), |_| true));
+    air.chunks_mut(65_536).enumerate().for_each(|(k, b)| add(&message, OFFSET, 0.1, (k * 65_536) as i64, b, i64::from(RATE), |_| 1.0));
     let share = t.elapsed().as_secs_f64();
     figure("native/symbols.rs: a station of 40000 symbols a second sent at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
     let fastest = |id: &str| Some(match id { "symbol-rate" => 40_000.0, "rolloff" => 0.5, _ => 1.0 });
@@ -127,7 +127,7 @@ fn main() {
     let share = t.elapsed().as_secs_f64();
     figure("native/receiver.rs: one sideband at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0 && x.len() > 47_000);
     // native/voice.rs beside the bare receiver: a voice with its squelch, its AFC and its tone
-    let voice = Voice { squelch: 6, afc: 2_000, ctcss: true };
+    let voice = Voice { squelch: 6, hang: 250, afc: 2_000, ctcss: true };
     for (what, voice) in [("bare", Voice::default()), ("with squelch, AFC and CTCSS", voice)] {
         let mut r = Receiver::new(RATE, OFFSET as f64, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice }).expect("a receiver");
         let mut x = Vec::new();

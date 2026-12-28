@@ -9,7 +9,7 @@ import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
 import { load } from './load.mjs';
 import { cases } from './lean-cases.mjs';
-import { how, kinds } from './receivers.mjs';
+import { how, kinds, registry } from './receivers.mjs';
 import { sent } from './symbols-air.mjs';
 
 globalThis.window = globalThis;
@@ -118,6 +118,17 @@ test('every modulation of symbols is locked to and its points stand on its own t
     rx.free();
   }
 });
+test('the example of a TETRA carrier is a receiver of its own, and holds such a carrier 60 Hz off the dial', async () => {
+  const all = await registry();
+  const tetra = await all.install(readFileSync(new URL('../docs/examples/profiles/tetra-carrier.rhai', import.meta.url), 'utf8'));
+  const mine = globalThis.WaveglassProfiles.of(all.registry.profiles);
+  assert.deepEqual([mine.draws(tetra.id), mine.hears(tetra.id), mine.wide({ mode: tetra.id }), tetra.table], [true, false, 24300, kinds.get('dqpsk-pi4').table]);
+  const rx = Dsp.receiver(x, mine.how({ mode: tetra.id }), RATE, 0);
+  const { bandwidth, symbols: s } = points(rx, sent({ row: 'dqpsk-pi4', table: tetra.table, rate: RATE, seconds: 0.5, symbolRate: 18000, off: 60 }));
+  rx.free();
+  assert.ok(bandwidth === 24300 && s.locked && s.evm < 0.05 && Math.abs(s.rate - 18000) < 20 && Math.abs(s.carrier - 60) < 5, JSON.stringify({ ...s, points: 0 }));
+  assert.throws(() => all.choose(undefined, { profile: tetra.id, parameters: { 'symbol-rate': 9600 } }, { rate: RATE, offset: 0 }), /symbol-rate/, 'its rate is the system\'s');
+});
 test('a receiver of symbols takes the sender\'s rate and roll-off, and does not lock to another rate or to noise', () => {
   const { table } = kinds.get('qpsk');
   const air = { row: 'qpsk', table, rate: RATE, seconds: 1, symbolRate: 9600, rolloff: 0.2 };
@@ -128,6 +139,8 @@ test('a receiver of symbols takes the sender\'s rate and roll-off, and does not 
   assert.equal(run({}, sent({ ...air, level: 0 })).symbols.locked, false);
   const none = Dsp.receiver(x, how('qpsk'), RATE, 0);
   assert.deepEqual(none.symbols(), { bandwidth: 6480, symbols: { rate: 4800, locked: false, evm: 1, carrier: 0, points: [] } });
+  none.status = () => ({ rate: 4800, locked: false, evm: NaN, carrier: NaN });
+  assert.deepEqual([none.symbols().symbols.evm, none.symbols().symbols.carrier], [null, null], 'what is not known is no number');
   none.free();
   const usb = Dsp.receiver(x, how('usb'), RATE, 0);
   assert.deepEqual(usb.symbols(), {}, 'one that gives sound says nothing of points');
@@ -315,6 +328,27 @@ test('the demo\'s air sends symbols too: its receiver answers with points and no
   assert.equal(frames, null);
   assert.deepEqual([quality.listen, quality.bandwidth, quality.symbols.locked, quality.rds], [1296.2e6, 6480, true, null]);
   kept = 0;
+});
+test('Listen on the public page: its first dial sounds, an empty voice channel is silent until it is opened, a sender is heard', async () => {
+  await import('../src/demo.js');
+  const { stations } = JSON.parse(readFileSync(new URL('../sim/stations.json', import.meta.url), 'utf8'));
+  const demo = window.WaveglassDemo.createDemo(stations.filter((s) => !s.protocol), [], await registry());
+  let plan;
+  mock.method(Dsp, 'receive', (p) => { plan = p; return () => new Promise(() => {}); });
+  demo.audioSource()(() => {}, null);
+  const hear = async (tuning) => {
+    await demo.tune(tuning);
+    const w = worker();
+    await w.tell({ module, plan: { ...plan(), block: 40000, lead: 0.3 } });
+    for (let i = 0; i < 15; i++) w.next();
+    const { frames, quality } = w.said.at(-1);
+    return [Math.sqrt(frames.reduce((sum, v) => sum + v * v, 0) / frames.length) > 0.01, quality.open];
+  };
+  const { freq } = window.WaveglassDemo.DEFAULTS;
+  assert.deepEqual(await hear({ listen: freq }), [true, undefined], 'what a first visitor hears');
+  assert.deepEqual(await hear({ freq: 434e6, listen: 434e6, mode: 'nfm' }), [false, false]);
+  assert.deepEqual(await hear({ parameters: { squelch: 0 } }), [true, null], 'opened by hand');
+  assert.deepEqual(await hear({ freq: 446e6, listen: 446.05625e6, parameters: { squelch: 4 } }), [true, true]);
 });
 test('a module of another ABI is said, and a message without one starts nothing', async () => {
   const w = worker();

@@ -1,5 +1,5 @@
 // What can be received, as the page knows it: the profiles a radio offers (its status says them,
-// limits.profiles) and, for the radios of this page itself (the simulator, a HackRF over USB), the
+// limits.profiles) and, for the radios of this page itself (the simulator, one over USB), the
 // registry and the resolver of native/profile as wasm, with the packages kept in this browser. The
 // page holds no list of its own; the build and the tests run the same code.
 //
@@ -17,6 +17,21 @@
 
   /** Where the channel lies beside the dial, Hz: on both sides, or on the one its receiver listens to. */
   const span = (p, width) => (p.side === 'upper' ? [0, width] : p.side === 'lower' ? [-width, 0] : [-width / 2, width / 2]);
+  const VOICE = 500; // Hz from a sideband's missing carrier to where a voice is strongest, about
+  const APART = 700; // Hz from the dial within which a signal is the one that is tuned: half of the narrowest two voices' distance
+  /** The dial that hears a signal { hz, at }: its own frequency, and on a sideband the place beside its peak
+   *  where the carrier is to be expected, on 100 Hz. A guess: a voice's peak wanders with what is said. */
+  const dialFor = (p, s) => (p.side ? Math.round((s.at + (p.side === 'upper' ? -VOICE : VOICE)) / 100) * 100 : s.hz);
+  /** The signal the dial stands at, or undefined. */
+  const tuned = (p, signals, dial) => signals.find((s) => (p.side ? Math.abs(dialFor(p, s) - dial) <= APART : s.hz === dial));
+  /** The dial of the next signal above (dir > 0) or below, round the ends; null where there is none. */
+  function following(p, signals, dial, dir) {
+    const here = tuned(p, signals, dial);
+    const all = signals.filter((s) => s !== here || signals.length === 1).map((s) => dialFor(p, s));
+    if (dir < 0) all.reverse();
+    const next = all.find((hz) => (dir > 0 ? hz > dial : hz < dial));
+    return next !== undefined ? next : all.length ? all[0] : null;
+  }
   const nameOf = (p) => p.aliases[0] || p.id;
   // The block that makes something to hear or to show of the band: the first of a profile.
   const receiverOf = (p) => p.compose[p.order[0]].block;
@@ -41,7 +56,7 @@
       wide(params) {
         if (!this.draws(params.profile || params.mode)) return 0;
         const { values } = this.how(params);
-        return Math.round(values['symbol-rate'] * (1 + values.rolloff)) || 0;
+        return Math.round(values['symbol-rate'] * (1 + values.rolloff));
       },
       name: (name) => (by.has(name) ? nameOf(by.get(name)) : name),
       /** What a receiver in this page is built from: the block, and every value it takes. */
@@ -57,7 +72,9 @@
     if (limits.profiles) return limits.profiles;
     return shipped.filter((p) => limits.modes[p.aliases[0]]).map((p) => {
       const { bandwidth, min, max, step } = limits.modes[p.aliases[0]];
-      return { ...p, parameters: { ...p.parameters, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
+      // such a radio has no squelch by noise and follows no carrier: a control for them would do nothing
+      const { squelch, hang, afc, ctcss, ...known } = p.parameters;
+      return { ...p, parameters: { ...known, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
     });
   }
 
@@ -187,5 +204,5 @@
     }
   }
 
-  g.WaveglassProfiles = { of, span, offered, missing, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
+  g.WaveglassProfiles = { of, span, dialFor, tuned, following, offered, missing, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
 })(globalThis);

@@ -176,7 +176,7 @@ fn every_block_builds_at_the_ends_of_its_contract() {
         assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32, voice: Voice::default() }).is_ok());
     }
     let most = |name: &str| range(name).1 as u32;
-    let voices = Voice { squelch: most("squelch"), afc: most("afc"), ctcss: true };
+    let voices = Voice { squelch: most("squelch"), hang: most("hang"), afc: most("afc"), ctcss: true };
     assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice: voices }).is_ok());
     assert!(Receiver::new(2_000_000, 0.0, How::AmVoice { width: 10_000, voice: voices }).is_ok());
     let look: Request = serde_json::from_value(serde_json::json!({ "profile": "waveglass.profile.analysis.spectrum", "rate": 2_000_000, "target": "native" })).unwrap();
@@ -197,7 +197,8 @@ fn the_shipped_profiles_sound_as_the_modes_did() {
             _ => AmReceiver::new(2_000_000, 300e3, 10e3).map(|mut r| r.process(&iq, &mut old)),
         }.unwrap();
         let mut how = how(&Registry::shipped(), mode);
-        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { voice.squelch = 0; }
+        // the modes had neither a squelch nor an AFC: what is left without them is their sound
+        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { (voice.squelch, voice.afc) = (0, 0); }
         Receiver::new(2_000_000, 300e3, how).unwrap().process(&iq, &mut new);
         assert!(!old.is_empty() && old == new, "{mode}: not one sample differs");
     }
@@ -231,7 +232,7 @@ fn a_profile_that_no_build_knew_is_received() {
         "parameters": { "width": { "min": 4000, "max": 10000, "default": 6000 }, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 30000 } });
     let all = Registry::new("test", vec![waveglass_profile::Package { origin: "test".into(), file: "narrow".into(), record: Ok(package) }]).unwrap();
     let narrow = how(&all, "local.profile.analog.fm.voice-narrow");
-    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { ctcss: true, ..Voice::default() } });
+    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { hang: 250, ctcss: true, ..Voice::default() } });
     // 1 kHz at 1.25 kHz of deviation is half of the narrow profile's scale and a quarter of the shipped one's
     let sent: Vec<C32> = (0..1_000_000).map(|n| {
         let t = f64::from(n) / 2e6;
@@ -272,7 +273,7 @@ fn a_sideband_is_heard_and_the_other_one_is_not() {
         };
         let ((own, tone, level), (other, _, beside)) = (heard(side), heard(-side));
         assert!(own > 0.05 && tone > 0.95 && level > beside + 30.0, "{mode}: {own} {tone} {level} {beside}");
-        assert!(other < own, "{mode}: {other} of {own}");
+        assert!(other < own * 0.01, "{mode}: the other side is heard {:.1} dB below its own", 20.0 * (own / other).log10());
         let mut r = Receiver::new(2_000_000, 300_000.0, how(&Registry::shipped(), mode)).unwrap();
         assert!(r.set_width(9_000).err().unwrap().starts_with(&format!("the {mode} receiver refused a width of 9000 Hz")));
     }
@@ -287,7 +288,7 @@ fn a_sideband_is_heard_and_the_other_one_is_not() {
 fn symbols(row: &str, rate: u32, rolloff: f64, off: i64, seconds: f64) -> Vec<C32> {
     let mut iq = vec![C32::new(0.0, 0.0); (2e6 * seconds) as usize];
     let m = Message::new(row, rate, rolloff).unwrap_or_else(|| panic!("{row} is not sent"));
-    add(&m, 300_000 + off, 0.1, 0, &mut iq, 2_000_000, |_| true);
+    add(&m, 300_000 + off, 0.1, 0, &mut iq, 2_000_000, |_| 1.0);
     add_noise(&mut iq, -45.0, 5);
     iq
 }
@@ -296,24 +297,26 @@ fn rows() -> Vec<String> {
     Registry::shipped().offered().iter().filter(|p| p.gives.contains(&"symbols".into())).map(|p| p.mode().to_owned()).collect()
 }
 /// Every row of algoglyph's that gives points, as a profile's plan builds it: locked on its own station, the
-/// points beside the places its block names, and no sound.
+/// points beside the places its block names, and no sound. At its own settings the station stands at the dial;
+/// 20 Hz beside it a table of many places is found by a wider carrier loop, as the page advises.
 #[test]
 fn every_row_of_symbols_locks_on_its_own_station() {
     assert_eq!(rows().len(), 15);
+    let all = Registry::shipped();
     for row in rows() {
-        let all = Registry::shipped();
-        let how = how(&all, &row);
-        assert!(!how.sounds() && how.width() == 6_480 && how.at(9_000) == how, "{row}");
-        let (mut r, mut sound) = (Receiver::new(2_000_000, 300_000.0, how).unwrap(), Vec::new());
-        assert!(!r.symbols().unwrap().locked, "{row}: nothing was received yet");
-        symbols(&row, 4_800, 0.35, 20, 3.0).chunks(65_536).for_each(|b| r.process(b, &mut sound));
-        let s = r.symbols().unwrap();
-        assert!(s.locked && s.evm.unwrap() < 0.1 && (s.rate - 4_800.0).abs() < 5.0 && (s.carrier.unwrap() - 20.0).abs() < 15.0, "{row}: {:?} {:?} {}", s.evm, s.carrier, s.rate);
-        assert!(sound.is_empty() && s.points.len() == 2 * MOST && r.channels() == 1 && r.said().is_none() && r.quality().is_none(), "{row}");
-        let table = all.profile(&row).unwrap().table.clone().unwrap();
-        for p in s.points.chunks(2) {
-            let near = table.iter().map(|t| (f64::from(p[0]) - f64::from(t[0]) / 1e3).hypot(f64::from(p[1]) - f64::from(t[1]) / 1e3)).fold(9.0, f64::min);
-            assert!(near < 0.35, "{row}: a point {near} from every place");
+        for (off, how) in [(0, how(&all, &row)), (20, set(&all, &row, serde_json::json!({ "carrier-loop": 25 })))] {
+            assert!(!how.sounds() && how.width() == 6_480 && how.at(9_000) == how, "{row}");
+            let (mut r, mut sound) = (Receiver::new(2_000_000, 300_000.0, how).unwrap(), Vec::new());
+            assert!(!r.symbols().unwrap().locked, "{row}: nothing was received yet");
+            symbols(&row, 4_800, 0.35, off, 2.0).chunks(65_536).for_each(|b| r.process(b, &mut sound));
+            let s = r.symbols().unwrap();
+            assert!(s.locked && s.evm.unwrap() < 0.1 && (s.rate - 4_800.0).abs() < 5.0 && (s.carrier.unwrap() - off as f64).abs() < 5.0, "{row} {off}: {:?} {:?} {}", s.evm, s.carrier, s.rate);
+            assert!(sound.is_empty() && s.points.len() == 2 * MOST && r.channels() == 1 && r.said().is_none() && r.quality().is_none(), "{row}");
+            let table = all.profile(&row).unwrap().table.clone().unwrap();
+            for p in s.points.chunks(2) {
+                let near = table.iter().map(|t| (f64::from(p[0]) - f64::from(t[0]) / 1e3).hypot(f64::from(p[1]) - f64::from(t[1]) / 1e3)).fold(9.0, f64::min);
+                assert!(near < 0.35, "{row}: a point {near} from every place");
+            }
         }
     }
 }
@@ -375,15 +378,18 @@ fn points_and_stations_do_not_depend_on_blocks() {
     }
     let m = Message::new("qam-16", 12_000, 0.25).unwrap();
     let mut whole = vec![C32::new(0.0, 0.0); 9_001];
-    add(&m, 123_456, 0.1, 70_001, &mut whole, 2_000_000, |_| true);
+    add(&m, 123_456, 0.1, 70_001, &mut whole, 2_000_000, |_| 1.0);
     let mut parts = vec![C32::new(0.0, 0.0); 9_001];
     let mut from = 0;
-    for n in [1, 7, 4_000, 4_993] { add(&m, 123_456, 0.1, 70_001 + from as i64, &mut parts[from..from + n], 2_000_000, |_| true); from += n; }
+    for n in [1, 7, 4_000, 4_993] { add(&m, 123_456, 0.1, 70_001 + from as i64, &mut parts[from..from + n], 2_000_000, |_| 1.0); from += n; }
     assert!(whole.iter().zip(&parts).all(|(a, b)| (*a - *b).norm_sqr() < 1e-10));
     let power = whole.iter().map(|z| f64::from(z.norm_sqr())).sum::<f64>() / whole.len() as f64;
     assert!((power / 0.01 - 1.0).abs() < 0.3, "{power}");
-    add(&m, 0, 1.0, 0, &mut parts, 2_000_000, |k| k < 100);
-    assert_eq!(parts[5_000], { let mut again = vec![C32::new(0.0, 0.0); 1]; add(&m, 123_456, 0.1, 70_001 + 5_000, &mut again, 2_000_000, |_| true); again[0] }, "off the air it adds nothing");
+    add(&m, 0, 1.0, 0, &mut parts, 2_000_000, |k| f32::from(u8::from(k < 100)));
+    assert_eq!(parts[5_000], { let mut again = vec![C32::new(0.0, 0.0); 1]; add(&m, 123_456, 0.1, 70_001 + 5_000, &mut again, 2_000_000, |_| 1.0); again[0] }, "off the air it adds nothing");
+    let mut half = vec![C32::new(0.0, 0.0); 9_001];
+    add(&m, 123_456, 0.1, 70_001, &mut half, 2_000_000, |_| 0.5);
+    assert!(whole.iter().zip(&half).all(|(a, b)| (*a * C32::new(0.5, 0.0) - *b).norm_sqr() < 1e-10), "an edge inside a sample sends its share of it");
     for (row, rate, rolloff) in [("nfm", 4_800, 0.35), ("oqpsk", 4_800, 0.35), ("none", 4_800, 0.35), ("qpsk", 999, 0.35), ("qpsk", 4_800, 0.6)] {
         assert!(Message::new(row, rate, rolloff).is_none(), "{row} {rate} {rolloff}");
     }

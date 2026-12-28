@@ -24,7 +24,7 @@
     function levels(low, high, spike) {
       return history.map((frame) => {
         const peak = window.WaveglassSignals.level(frame, low, high, spike);
-        return [frame.t - history.at(-1).t, peak === null ? null : peak - window.WaveglassFloor.at(frame, (low + high) / 2)];
+        return [frame.t - history.at(-1).t, peak === null ? null : peak - globalThis.WaveglassFloor.at(frame, (low + high) / 2)];
       });
     }
     // Average power in the linear domain. A peak that appeared just once stays in the maximum.

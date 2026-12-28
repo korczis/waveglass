@@ -16,6 +16,9 @@
     return Math.max(lo, Math.min(hi, Math.max(listen - far, Math.min(listen + far, freq))));
   };
 
+  /** The station that is left when only the centre goes to `freq`: the same while it is reached, else none. */
+  const kept = ({ freq, listen, rate }) => (listen && Math.abs(listen - freq) <= reach(rate) ? listen : 0);
+
   /** The centre for a station picked in the view, so that the picture stays under the pointer: where the radio
    *  is, unless the receiver does not reach the station from there or the radio's own spike lies on it. Then it
    *  moves by the least that will do. A station outside the view gets a view of its own, `beside` its centre. */
@@ -47,7 +50,7 @@
    *  stays as long as the receiver reaches it; then it is taken along,
    *  on the tuning grid, by the edge. `guard` keeps it off the radio's own spike at the centre: the
    *  radio goes past it the way the view moves (`dir`), while the view itself moves on evenly. */
-  function along({ centre, rate, listen, lo, hi, step, guard, dir }) {
+  function along({ centre, rate, listen, lo, hi, step, from = 0, guard, dir }) {
     const within = (x) => Math.max(lo, Math.min(hi, x));
     const view = within(Math.round(centre / 1000) * 1000);
     if (!listen) return { view, freq: view, listen: 0 };
@@ -55,8 +58,8 @@
     let freq = view;
     if (Math.abs(view - listen) < guard) freq = within(listen + (dir < 0 ? -guard : guard));
     let at = listen;
-    if (freq - at > far) at = Math.ceil((freq - far) / step) * step;
-    else if (at - freq > far) at = Math.floor((freq + far) / step) * step;
+    if (freq - at > far) at = Math.ceil((freq - far - from) / step) * step + from;
+    else if (at - freq > far) at = Math.floor((freq + far - from) / step) * step + from;
     return { view, freq, listen: within(at) };
   }
 
@@ -141,5 +144,5 @@
 
   // A new intent invalidates all older replies, even while the dial is still debouncing.
   const accepted = (latest, ticket, dial, echo) => ticket === latest ? echo : dial;
-  g.WaveglassPan = { accepted, reach, placed, centred, aimed, along, inZoom, paced, gestures, presses };
+  g.WaveglassPan = { accepted, reach, placed, kept, centred, aimed, along, inZoom, paced, gestures, presses };
 })(globalThis);

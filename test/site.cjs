@@ -23,7 +23,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
-const { pane } = require('./panes.cjs');
+const { pane, APART, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -127,8 +127,9 @@ function measure(within) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}${BASE_PATH}`;
   const local = (u) => (u.startsWith(SITE) ? base + u.slice(SITE.length) : u);
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox'] });
   const page = patient(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
+  await nobodyWaits(page.context()); // the app asks once, on its own, whether a real radio waits
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
@@ -284,6 +285,9 @@ function measure(within) {
             for (const el of document.querySelectorAll('body *')) el.style.fontFamily = 'Verdana, "DejaVu Sans", sans-serif';
             document.getElementById('conn-badge').textContent = 'reconnecting: the server ended the IQ stream';
             document.getElementById('squelch-state').textContent = document.documentElement.lang === 'cs' ? 'otevřený' : 'closed';
+            // the receiver's own squelch, shut: it says why and has a button
+            for (const id of ['squelch-why', 'btn-unsquelch']) document.getElementById(id).hidden = false;
+            document.getElementById('squelch-said').hidden = true;
             const over = document.documentElement.scrollWidth - innerWidth;
             return { over, wide: over <= 0 ? [] : [...document.querySelectorAll('main *')].filter((x) => x.getBoundingClientRect().right > innerWidth).map((x) => `${x.id || x.tagName} ${Math.round(x.getBoundingClientRect().right)}`),
               cut: [...document.querySelectorAll('nav.fixed a, nav.fixed button')].filter((x) => x.getBoundingClientRect().right > innerWidth).map((x) => x.id) };

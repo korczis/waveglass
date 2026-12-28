@@ -131,6 +131,18 @@ theorem the_dial_is_never_outside (s : Side) (w : Int) (h : 0 ≤ w) : (span s w
 theorem sidebands_share_only_the_dial (w v x : Int) (up : (span .upper w).1 ≤ x) (low : x ≤ (span .lower v).2) : x = 0 := by
   simp only [span] at up low; omega
 
+/-- The dial for a peak on a sideband (dialFor, src/profiles.js), before its 100 Hz: `voice` beside the peak, on
+the side where the carrier stands. -/
+def beside : Side → Int → Int → Int
+  | .both, _, peak => peak
+  | .upper, voice, peak => peak - voice
+  | .lower, voice, peak => peak + voice
+
+/-- The peak it was taken from is inside the channel then heard, whenever that is at least as wide as `voice`. -/
+theorem the_peak_is_heard (s : Side) (voice w peak : Int) (h : 0 ≤ voice ∧ voice ≤ w) :
+    (span s w).1 ≤ 2 * (peak - beside s voice peak) ∧ 2 * (peak - beside s voice peak) ≤ (span s w).2 := by
+  cases s <;> simp only [span, beside] <;> omega
+
 /-- The same by the word a block says of its side. -/
 def edges : String → Int → Int × Int
   | "upper", w => span .upper w

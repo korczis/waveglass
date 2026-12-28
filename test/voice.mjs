@@ -157,11 +157,75 @@ test('a shut squelch gives zeros, and it opens and shuts without a click', () =>
     for (const edge of [gated.slice(opens, opens + 48), gated.slice(shuts - 47, shuts + 1)]) assert.ok(loudest(edge) < 0.2 * loudest(free), `${kind}: ${loudest(edge)}`);
   }
 });
+test('a squelch stays open for as long as it is told, and a fade shorter than that cuts nothing', () => {
+  const tail = [speech('noise', 0, 6), speech('noise', 0, 7)];
+  for (const [kind, squelch] of [['fm', 4], ['am', 2]]) {
+    const gone = (hang) => (sound(HOW[kind]({ squelch, hang }), speech(kind, 0), ...tail).findLastIndex((v) => v !== 0) - 48000) / 48;
+    const atOnce = gone(0);
+    assert.ok(atOnce >= 0 && atOnce < 100, `${kind}: ${atOnce} ms`);
+    const longer = gone(1000) - atOnce;
+    assert.ok(Math.abs(longer - 1000) < 25, `${kind}: ${longer} ms`);
+    const cut = (hang) => sound(HOW[kind]({ squelch, hang }), speech(kind, 0), tail[0].subarray(0, 2 * RATE / 5), speech(kind, 0)).slice(24000).filter((v) => v === 0).length;
+    assert.ok(cut(0) > 2400 && cut(250) < 48, `${kind}: ${cut(0)} and ${cut(250)} samples of silence`);
+  }
+});
 test('naming a tone only listens: not one sample of the voice changes', () => {
   const of = (ctcss) => sound(HOW.fm({ squelch: 4, afc: 2500, ctcss }), sent('fm', 800));
   const heardWith = of(true);
   assert.ok(loudest(heardWith) > 0.05);
   assert.deepEqual(heardWith, of(false));
+});
+
+// ---- beside other channels, and what is changed while somebody speaks ---------------------------------
+/** A second of a voice that comes and goes, `off` Hz beside the channel at `db` dBFS, over noise of -80 dBFS in 12 kHz. */
+function beside(off, dev, db) {
+  const iq = new Float32Array(2 * RATE);
+  const roll = dice(31);
+  const noise = 10 ** ((-80 + 10 * Math.log10(RATE / 12000)) / 20) / Math.SQRT2;
+  let phase = 0;
+  for (let i = 0; i < RATE; i++) {
+    const t = (2 * Math.PI * i) / RATE;
+    const sound = 0.33 * (Math.sin(520 * t) + Math.sin(1130 * t) + Math.sin(2370 * t)) * (0.5 + 0.5 * Math.sin(4 * t));
+    phase += (2 * Math.PI * (off + dev * sound)) / RATE;
+    iq[2 * i] = 10 ** (db / 20) * Math.cos(phase) + noise * roll();
+    iq[2 * i + 1] = 10 ** (db / 20) * Math.sin(phase) + noise * roll();
+  }
+  return iq;
+}
+test('a neighbour 10 or 12.5 kHz away does not pull the channel to itself', () => {
+  for (const [off, dev, db] of [[10000, 2000, -30], [-10000, 2500, -40], [12500, 5000, -30]]) {
+    for (const squelch of [4, 0]) {
+      const rx = Dsp.receiver(x, HOW.fm({ squelch, hang: 250, afc: 2500 }), RATE, 0);
+      assert.equal(heard(rx, beside(off, dev, db)).said.moved, 0, `${off} Hz away, squelch ${squelch}`);
+      const { moved } = heard(rx, beside(1200, 2500, -60)).said;
+      assert.ok(Math.abs(moved - 1200) < 100, `the next call is followed: ${moved}`);
+      rx.free();
+    }
+  }
+});
+test('the reach and the tone are changed in a call without a hole in the voice', () => {
+  const voice = { squelch: 4, hang: 250, afc: 2000, ctcss: true };
+  for (const other of [{ afc: 1500 }, { ctcss: false }]) {
+    const rx = Dsp.receiver(x, HOW.fm(voice), RATE, 0);
+    heard(rx, speech('fm', 0));
+    rx.setVoice({ ...voice, ...other });
+    const after = blocks(speech('fm', 0)).slice(0, 10).flatMap((b) => Array.from(rx.process(b)));
+    let quiet = 0; let run = 0;
+    for (const v of after) { run = Math.abs(v) < 1e-3 ? run + 1 : 0; quiet = Math.max(quiet, run); }
+    assert.ok(quiet < 48, `${JSON.stringify(other)}: ${quiet} samples of silence`);
+    rx.free();
+  }
+  // a squelch put in where only the carrier was followed is no longer held open
+  const rx = Dsp.receiver(x, HOW.fm({ squelch: 0, hang: 250, afc: 2000 }), RATE, 0);
+  rx.setVoice({ squelch: 6, hang: 250, afc: 2000 });
+  assert.equal(heard(rx, sent('noise')).said.open, false);
+  rx.free();
+});
+test('a rule that is gone decides no longer', () => {
+  const rx = Dsp.receiver(x, HOW.fm({ squelch: 6 }), RATE, 0);
+  assert.equal(heard(rx, sent('fm'), (name) => (name === 'squelch' ? { value: false } : null)).said.open, false);
+  assert.equal(heard(rx, sent('fm')).said.open, true);
+  rx.free();
 });
 
 // ---- the Worker, and the page that gives it the interpreter ------------------------------------------

@@ -22,7 +22,7 @@ description: How waveglass is built: the processes, the one receiver written onc
 ## The server's layers
 
 Each layer is a module that knows only the contract of the next
-([native/server/contract.rs](file:native/server/contract.rs)), and a test reads the imports and refuses one that
+([native/rhai/contract.rs](file:native/rhai/contract.rs)), and a test reads the imports and refuses one that
 reaches further ([ADR 0005](file:.ai/repo/adrs/0005-radio-web-and-bridges.md)).
 
 - **The radio**, [native/radio/engine.rs](file:native/radio/engine.rs): the device, its one thread, the tuning
@@ -31,8 +31,8 @@ reaches further ([ADR 0005](file:.ai/repo/adrs/0005-radio-web-and-bridges.md)).
   [server/driver.schema.json](file:server/driver.schema.json): the sample rates, the tuning range, the gain
   stages and switches, the filter's share of the rate, whether there is a spike at the centre. Another
   SoapySDR radio is another record, or a script of yours. The RTL-SDR's record has run on the hardware, a
-  dongle with the R820T tuner: every sample rate, stereo and RDS. The page draws its gain sliders and toggles
-  from the same record.
+  dongle with the R820T tuner: every sample rate, stereo and RDS. The page's list of radio types, the ways to connect each and
+  its settings come from the same record ([src/gear/types.js](file:src/gear/types.js)).
 - **The web**, [native/server/web.rs](file:native/server/web.rs) for one radio and
   [native/server/front.rs](file:native/server/front.rs) for several: the page, the HTTP API and its streams,
   over any radio that keeps the contract. Neither knows a device or a DSP kernel.

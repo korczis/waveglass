@@ -470,7 +470,7 @@ impl Life {
         std::thread::spawn(move || {
             for line in BufReader::new(err).split(b'\n').map_while(Result::ok) {
                 let line = String::from_utf8_lossy(&line);
-                eprintln!("{line}"); // the server's log is the worker's too
+                crate::complain!("{line}"); // the server's log is the worker's too
                 let mut kept = lock(&keep);
                 *kept += &format!("{}\n", line.trim_end());
                 if let Some(cut) = kept.len().checked_sub(SAID_MAX) {

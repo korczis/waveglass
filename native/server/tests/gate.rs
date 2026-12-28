@@ -251,12 +251,12 @@ fn the_two_programs_meet() {
     let (home, _) = rendezvous();
     let mut gate = Running(program("gate", &[("PORT", "0"), ("WAVEGLASS_GATE_UPLINK", &digest(SECRET))]).spawn().unwrap());
     let mut line = String::new();
-    let mut out = BufReader::new(gate.0.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    let mut out = BufReader::new(gate.0.stdout.take().unwrap());
     out.read_line(&mut line).unwrap();
     let base = format!("http://127.0.0.1:{}", line.trim().rsplit(':').next().unwrap());
     let mut up = Running(program("uplink", &[("WAVEGLASS_GATE", &base), ("WAVEGLASS_GATE_SECRET", SECRET), ("WAVEGLASS_GATE_HOME", &home)]).spawn().unwrap());
     let (mut said, began) = (String::new(), Instant::now());
-    let mut tells = BufReader::new(up.0.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    let mut tells = BufReader::new(up.0.stdout.take().unwrap());
     tells.read_line(&mut said).unwrap();
     assert_eq!(said.trim(), format!("uplink: connected to {base}"));
     assert!(began.elapsed() < Duration::from_secs(5)); // said when it stands, not when the first hold ends

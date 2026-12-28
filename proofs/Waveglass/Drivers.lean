@@ -1,4 +1,4 @@
-/-! What a driver of one's own may not hide: `sound` and `honest` of native/server/drivers.rs, and the
+/-! What a driver of one's own may not hide: `sound` and `honest` of native/rhai/driver.rs, and the
 guard `powers` of front.rs. A setting is its key and what it writes for on and for off. -/
 namespace Waveglass.Drivers
 
@@ -17,30 +17,49 @@ structure Switch where
 /-- No switch that powers the antenna is on by default. -/
 def sound (own : List Switch) : Bool := own.all fun s => !(s.powers && s.default)
 
-/-- What the shipped record guards, the own record guards by the same setting. -/
-def honest (known own : List Switch) : Bool :=
-  own.all fun s => match known.find? (fun k => k.powers && k.setting.key = s.setting.key) with
-    | some k => s.powers && decide (s.setting = k.setting)
-    | none => true
+/-- What a record it stands on guards by its setting, the own record guards by one of the settings they guard it with. -/
+def bySetting (known own : List Switch) : Bool :=
+  own.all fun s => !(known.any fun k => k.powers && decide (k.setting.key = s.setting.key)) ||
+    (s.powers && known.any fun k => k.powers && decide (s.setting = k.setting))
+
+/-- And the id of a guarded switch is one of a guarded switch, whatever it sets: a server elsewhere is sent the id. -/
+def byId (known own : List Switch) : Bool :=
+  own.all fun s => !(known.any fun k => k.powers && decide (k.id = s.id)) || s.powers
+
+def honest (known own : List Switch) : Bool := byId known own && bySetting known own
 
 /-- The guard: whether turning the switch `id` on needs the admin key. -/
 def asksKey (record : List Switch) (id : Nat) : Bool := record.any fun s => s.powers && s.id = id
 
-/-- Whatever an accepted driver calls it, the switch the shipped record guards needs the key, writes
-what the shipped one writes, and is off until somebody with the key turns it on. -/
+/-- Whatever an accepted driver calls it, a switch that any record it stands on guards needs the key, writes
+what a guarded one writes, and is off until somebody with the key turns it on. -/
 theorem guarded_stays_guarded {known own : List Switch} (h : honest known own = true) (d : sound own = true)
     {s : Switch} (hs : s ∈ own) (hk : ∃ k ∈ known, k.powers = true ∧ k.setting.key = s.setting.key) :
-    asksKey own s.id = true ∧ s.default = false ∧ ∃ k ∈ known, s.setting = k.setting := by
-  have hh := List.all_eq_true.mp h s hs
+    asksKey own s.id = true ∧ s.default = false ∧ ∃ k ∈ known, k.powers = true ∧ s.setting = k.setting := by
+  have hh := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 s hs
   have dd := List.all_eq_true.mp d s hs
   obtain ⟨k, km, kp, kk⟩ := hk
-  cases f : known.find? (fun k => k.powers && k.setting.key = s.setting.key) with
-  | none => exact absurd (List.find?_eq_none.mp f k km) (by simp [kp, kk])
-  | some k' =>
-    rw [f] at hh
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hh
-    refine ⟨List.any_eq_true.mpr ⟨s, hs, by simp [hh.1]⟩, ?_, k', List.mem_of_find?_eq_some f, hh.2⟩
-    simpa [hh.1] using dd
+  have guarded : (known.any fun k => k.powers && decide (k.setting.key = s.setting.key)) = true :=
+    List.any_eq_true.mpr ⟨k, km, by simp [kp, kk]⟩
+  rw [guarded] at hh
+  simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true] at hh
+  obtain ⟨k', km', e⟩ := List.any_eq_true.mp hh.2
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at e
+  refine ⟨List.any_eq_true.mpr ⟨s, hs, by simp [hh.1]⟩, ?_, k', km', e.1, e.2⟩
+  simpa [hh.1] using dd
+
+/-- A switch by the id of a guarded one says that it powers the antenna, needs the key, and is off. -/
+theorem guarded_id_stays_guarded {known own : List Switch} (h : honest known own = true) (d : sound own = true)
+    {s : Switch} (hs : s ∈ own) (hk : ∃ k ∈ known, k.powers = true ∧ k.id = s.id) :
+    s.powers = true ∧ asksKey own s.id = true ∧ s.default = false := by
+  have hh := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).1 s hs
+  have dd := List.all_eq_true.mp d s hs
+  obtain ⟨k, km, kp, kk⟩ := hk
+  have guarded : (known.any fun k => k.powers && decide (k.id = s.id)) = true :=
+    List.any_eq_true.mpr ⟨k, km, by simp [kp, kk]⟩
+  rw [guarded] at hh
+  simp only [Bool.not_true, Bool.false_or] at hh
+  exact ⟨hh, List.any_eq_true.mpr ⟨s, hs, by simp [hh]⟩, by simpa [hh] using dd⟩
 
 /-- A default the check accepts is one of the steps a slider can stand on. -/
 def onStep (min max step default : Int) : Bool := !(default < min || default > max || (default - min) % step != 0)

@@ -208,7 +208,7 @@ pub extern "C" fn wg_symbols_run(handle: u32, n: usize) -> *const f32 {
         s.iq.clear();
         s.iq.resize(n, C32::default());
         if let Some(m) = &s.message {
-            symbols::add(m, s.offset, s.level, s.next, &mut s.iq, s.rate, |_| true);
+            symbols::add(m, s.offset, s.level, s.next, &mut s.iq, s.rate, |_| 1.0);
         }
         s.next += n as i64;
         s.iq.as_ptr().cast()

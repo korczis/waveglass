@@ -107,8 +107,9 @@ impl Message {
 const GRID_HZ: i64 = 400_000;
 
 /// Adds samples `from`.. of a message to `out`, `offset` Hz from the centre of a band sampled at `rate`, its
-/// mean level `level` of full scale, where `on` says it is on the air. Each sample is a function of its number alone.
-pub fn add(message: &Message, offset: i64, level: f64, from: i64, out: &mut [C32], rate: i64, on: impl Fn(i64) -> bool) {
+/// mean level `level` of full scale, times the share of a sample that `on` says it is on the air for. Each sample is a
+/// function of its number alone.
+pub fn add(message: &Message, offset: i64, level: f64, from: i64, out: &mut [C32], rate: i64, on: impl Fn(i64) -> f32) {
     let step = (1..=(rate / GRID_HZ).max(1)).rev().find(|d| rate % d == 0).unwrap_or(1);
     let level = level as f32;
     let (s1, c1) = (std::f64::consts::TAU * (offset as f64 / rate as f64)).sin_cos();
@@ -119,9 +120,9 @@ pub fn add(message: &Message, offset: i64, level: f64, from: i64, out: &mut [C32
         let next = message.at(j + step, rate);
         let (mut s, mut c) = (std::f64::consts::TAU * crate::sim::turn(offset, j, rate)).sin_cos();
         for i in 0..step {
-            if let Some(o) = usize::try_from(j + i - from).ok().and_then(|at| out.get_mut(at)).filter(|_| on(j + i)) {
+            if let Some(o) = usize::try_from(j + i - from).ok().and_then(|at| out.get_mut(at)) {
                 let part = i as f32 / step as f32;
-                *o += (now.scale(1.0 - part) + next.scale(part)) * C32::new(c as f32, s as f32).scale(level);
+                *o += (now.scale(1.0 - part) + next.scale(part)) * C32::new(c as f32, s as f32).scale(level * on(j + i));
             }
             (c, s) = (c * c1 - s * s1, c * s1 + s * c1);
         }

@@ -100,7 +100,7 @@ fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     let t = r.tune(&r.defaults(&all), &json!({ "deemph": 75, "width": 200_000 }), &all).unwrap();
     let n = r.tune(&t, &json!({ "profile": "local.profile.narrow", "parameters": { "audio_cut": 2_980 } }), &all).unwrap();
     let said = r.shown(&n, &all);
-    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "afc": 0, "audio_cut": 3000, "ctcss": true, "deviation": 2500, "squelch": 0, "width": 6000 })));
+    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "afc": 0, "audio_cut": 3000, "ctcss": true, "deviation": 2500, "hang": 250, "squelch": 0, "width": 6000 })));
     // de-emphasis is nothing to this one and is still there for the next station
     assert_eq!((&said["deemph"], &said["stereo"]), (&json!(75), &json!(true)));
     assert_eq!(r.shown(&r.tune(&n, &json!({ "mode": "wfm" }), &all).unwrap(), &all)["parameters"], json!({ "width": 220_000, "deemph": 75, "blend": true, "stereo": true }));
@@ -118,5 +118,5 @@ fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     assert_eq!(r.tune(&n, &json!({ "freq": 97_000_000 }), &gone).unwrap_err().refusals[0].code, "unknown_profile");
     assert!(r.tune(&n, &json!({ "mode": "am" }), &gone).is_ok());
     let limits = r.limits(&all);
-    assert_eq!((limits["modes"].as_object().unwrap().len(), limits["profiles"].as_array().unwrap().len(), &limits["registry"]["authority"]), (5, 7, &json!("test")));
+    assert_eq!((limits["modes"].as_object().unwrap().len(), limits["profiles"].as_array().unwrap().len(), &limits["registry"]["authority"]), (5, waveglass_profile::shipped().len() + 1, &json!("test")));
 }

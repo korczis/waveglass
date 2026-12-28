@@ -104,6 +104,45 @@ fn a_device_heard_is_in_the_frames_of_its_band_and_stays_over_a_retune() {
     until(&frames, "the new rate", |f| f["rate"] == 4_000_000 && f["devices"].is_object());
 }
 
+/// A profile's own floor is what the frame stands on, and a rule that is not followed is said with its reason.
+#[test]
+fn the_rules_of_a_profile_decide_and_a_wrong_one_is_said() {
+    use waveglass_profile::{shipped, Package, Registry};
+    let own = json!({ "schema": 1, "host": 1, "id": "local.profile.ruled", "version": "1.0.0", "label": "Ruled voice", "short": "R", "about": "Voice.", "group": [],
+        "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "squelch": { "default": 4 } }, "rules": { "floor": "-20", "squelch": "broken" }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 0 } });
+    let all = shipped().into_iter().map(|(file, v)| Package { origin: "shipped".into(), file, record: Ok(v) })
+        .chain([Package { origin: "test".into(), file: "own".into(), record: Ok(own) }]).collect();
+    let mut how = set("sim", Times::default(), || Ok(Box::new(Air::shipped()?)));
+    how.profiles = Registry::new("test", all).unwrap();
+    how.rules = |texts| {
+        let floor: f64 = texts.get("floor")?.parse().ok()?;
+        Some(Box::new(move |name, given| match name {
+            "floor" => Some((json!(vec![floor; given["usual"].as_array()?.len()]), None)),
+            "squelch" => Some((json!(true), Some("nobody knows broken".into()))),
+            _ => None,
+        }))
+    };
+    let radio = Radio::new(how);
+    let (frames, _audio) = (radio.read(Kind::Frames), radio.read(Kind::Audio));
+    tune(&radio, json!({ "freq": 446_000_000, "rate": 2_000_000, "listen": 446_056_250, "mode": "nfm" }));
+    let f = until(&frames, "the shipped one", |f| f["mode"] == "nfm" && f["channel"].is_object());
+    assert!(f["rules"].is_null() && f["floor"].as_f64() < Some(-30.0), "{}", f["floor"]);
+    tune(&radio, json!({ "profile": "local.profile.ruled" }));
+    let f = until(&frames, "the reason", |f| f["rules"]["wrong"] == "nobody knows broken");
+    assert_eq!((&f["rules"]["for"], &f["floor"], &f["floors"]), (&json!(["floor", "squelch"]), &json!(-20.0), &json!(vec![-20.0; 33])));
+}
+
+#[test]
+fn a_frame_says_what_the_band_lacks_for_its_aircraft_to_be_read() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 1_090_500_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    let f = frame(&frames);
+    assert_eq!((&f["devices"], &f["devices_need"]), (&Value::Null, &json!({ "hz": 1_090_000_000, "rates": [2_000_000, 10_000_000], "centre": [1_090_000_000, 1_090_000_000] })));
+    tune(&radio, json!({ "freq": 1_090_000_000 }));
+    until(&frames, "an aircraft", |f| f["devices_need"].is_null() && f["devices"]["devices"].as_array().is_some_and(|d| !d.is_empty()));
+}
+
 /// What a made-up device does at each read, and what was done to it.
 #[derive(Clone, Default)]
 struct Fake {
@@ -286,6 +325,20 @@ fn it_says_who_it_is_and_what_is_plugged_in() {
     assert_eq!(Radio::new(named).about()["name"], "Attic");
 }
 
+/// A tuning asks this first, so it must not wait for the look at what is plugged in, which a status does.
+#[test]
+fn the_switches_are_said_without_looking_anything_up() {
+    let looks = Arc::new(AtomicUsize::new(0));
+    let n = looks.clone();
+    let mut s = set("rtlsdr", quick(), || Err("never".into()));
+    s.find = Box::new(move || { n.fetch_add(1, SeqCst); Ok(json!([{ "driver": "rtlsdr" }])) });
+    let radio = Radio::new(s);
+    let said = radio.switches();
+    assert_eq!((looks.load(SeqCst), &said["driver"]["id"]), (0, &json!("rtlsdr")));
+    assert!(said["limits"]["switches"].as_array().is_some_and(|all| !all.is_empty()), "{said}");
+    assert_eq!(said["limits"]["switches"], radio.status()["limits"]["switches"], "the same as the status says");
+}
+
 #[test]
 fn without_the_scout_only_the_station_listened_to_is_named() {
     let mut s = set("sim", Times::default(), || Ok(Box::new(Air::shipped()?)));
@@ -371,9 +424,9 @@ fn points_go_with_the_frames_and_make_no_sound() {
     let radio = air(Times::default());
     tune(&radio, json!({ "freq": 1_296_500_000_i64, "rate": 2_000_000, "listen": 1_296_200_000_i64, "mode": "qpsk" }));
     let frames = radio.read(Kind::Frames);
-    let f = until(&frames, "a locked receiver", |f| f["channel"]["symbols"]["locked"] == true && f["channel"]["symbols"]["points"].as_array().unwrap().len() == 512);
+    let f = until(&frames, "a receiver that holds: the first frame that says locked is still finding the points", |f| f["channel"]["symbols"]["locked"] == true && f["channel"]["symbols"]["evm"].as_f64().is_some_and(|e| e < 0.15) && f["channel"]["symbols"]["points"].as_array().unwrap().len() == 512);
     let s = &f["channel"]["symbols"];
-    assert!(s["evm"].as_f64().unwrap() < 0.15 && (s["rate"].as_f64().unwrap() - 4_800.0).abs() < 5.0 && s["carrier"].as_f64().unwrap().abs() < 20.0, "{s}");
+    assert!((s["rate"].as_f64().unwrap() - 4_800.0).abs() < 5.0 && s["carrier"].as_f64().unwrap().abs() < 20.0, "{s}");
     assert_eq!((&f["mode"], &f["channel"]["bandwidth"]), (&json!("qpsk"), &json!(6_480)));
     let audio = radio.read(Kind::Audio);
     assert!(audio.next(ms(400)).is_none(), "points are not sound");

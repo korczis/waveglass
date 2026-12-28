@@ -35,6 +35,7 @@
     "card": { "enum": ["station", "channel", "traffic"] },
     "audible": { "type": "boolean" },
     "start": { "type": "number", "minimum": 1, "maximum": 6000 },
+    "gain": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 100 }, "$comment": "dB for gain stages of drivers/*.json by their ids, set when the band is opened; more than a radio has is its most (src/band-gain.js). A switch has no place here" },
     "stay": { "type": "integer", "minimum": 1, "maximum": 3600 }
   }
 }

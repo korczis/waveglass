@@ -30,6 +30,7 @@ Everything left out follows a convention:
 | `audible` | whether there is anything to hear | `true`; `false` puts the band's pulse in place of the listening controls |
 | `card` | the card beside the dial: `station`, `channel` or `traffic` | `traffic` when not audible, `station` for `wfm`, else `channel` |
 | `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
+| `gain` | dB for the gain stages the band needs, by their ids in [`drivers/`](../drivers/): `#{ lna: 32, vga: 50, tuner: 100 }` | the gain stays as it is |
 | `stay` | how long a scan stays on one that never stops, seconds | 8 for `wfm`, 30 otherwise |
 
 The list in the radio is a tree ([how it works](../docs/tree.md); `src/tree.js`, `src/band-tree.js`): kinds by the
@@ -38,6 +39,13 @@ neither), and with what one does there: listen in its mode, read `data` (a view 
 panel) or `view` the spectrum. A band the chosen radio does not receive carries a crossed circle. Where the radio
 looks, a number says how many signals stand in the band; a band out of view gets none, because
 nobody looked.
+
+The `gain` is set when you open the band, by a click, a link or the dial, within what the radio offers: more
+than it has means its most, and a stage it has not is left out. The sliders show it and change it, a gain in
+the link wins, and when you go to a band without a `gain`, what stood before comes back, also after the page
+is loaded again, unless you moved the slider. On a shared radio that another page left in such a band, the gain
+the radio starts with comes back: what stood before is known to that page alone
+([`src/band-gain.js`](../src/band-gain.js)). It names stages only: no band switches an amplifier or a bias tee.
 
 A script has the whole of [Rhai](https://rhai.rs) and three helpers: `channels(#{ from, to, step,
 first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name)`. It has no files,
@@ -68,7 +76,9 @@ panels ([`src/modules.js`](../src/modules.js), ADR 0029). The receiver has no sa
 The steps under the band's name (frequency, module, receiver, decoder, view) show it, and each says why
 when you point at it. A link needs only what differs from the module:
 `?f=125&listen=121.5` takes the receiver and the step from the airband, and `?module=ads-b` opens it
-where it lies. A value the link does carry always wins.
+where it lies. A value the link does carry wins. One
+exception: in a band that is only read, such as ADS-B, a centre or a rate from which its decoder reads nothing is
+moved to the nearest that works ([`src/carrier.js`](../src/carrier.js)).
 
 The decoders are the records of [`protocols/`](../protocols/README.md) sent within the band; nobody
 lists them. A panel that shows readings (`devices`, `sky`, `map`) needs one of them, and the build

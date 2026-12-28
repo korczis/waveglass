@@ -35,7 +35,7 @@
     root.append(box);
 
     function draw(points, table) {
-      const px = window.devicePixelRatio || 1;
+      const px = devicePixelRatio;
       const w = Math.max(1, Math.round(canvas.clientWidth * px));
       if (canvas.width !== w || canvas.height !== w) { canvas.width = w; canvas.height = w; }
       const ctx = canvas.getContext('2d');

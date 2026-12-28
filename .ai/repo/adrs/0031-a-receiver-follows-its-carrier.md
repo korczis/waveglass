@@ -47,7 +47,12 @@ later.
    where it silences the sound the page says so and offers to open it, since a weak station may still be understood.
 3. The AFC follows a carrier within a bound the reader sets, 0 holds the channel on the dial.
 4. The settings open beside the list of receivers. There is one set of controls, which moves there and back. A
-   station is kept with all of its receiver's settings, and a recall brings back those the radio has.
+   station is kept with its receiver's settings, and a recall brings back those the radio has.
+5. A station says whether its receiver was picked by hand. Picked, the receiver comes back with every setting. Kept
+   under Auto, the frequency says the receiver, as everywhere under Auto, and only the settings moved off its own
+   were kept and come back with it. A station kept before this says neither: a receiver other than the frequency's
+   own was picked.
+6. A recall turns no switch that puts a voltage on the antenna. It says which was on when the station was kept.
 
 ## Consequences
 
@@ -58,5 +63,6 @@ later.
 ## Evidence
 
 - `proofs/Waveglass/Memories.lean` and `test/memories.test.mjs`: a station kept again stands there once, with the
-  settings it has now, and no other is touched
+  settings it has now, and no other is touched; a recall brings the receiver of decision 5, after which the page
+  asks for no other one there, every setting as it was, and no value the radio refuses
 - `test/profiles.cjs`: the settings opened, set, kept, reset and recalled in a real browser

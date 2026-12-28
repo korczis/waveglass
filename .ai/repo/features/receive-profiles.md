@@ -28,7 +28,7 @@ It adds no new kind of demodulation: a profile sets a compiled receiver and cann
 - test: on the public page the browser keeps it, receives with it, and the server says it has none
 - test: a_package_put_in_while_the_radios_run_is_received_everywhere
 - doc: **Receivers of your own.**
-- explained: Every other receiver this radio has
+- explained: what this radio receives can be chosen
 - ui: btn-profiles
 - api: /api/profiles
 - mcp: receiver_apply

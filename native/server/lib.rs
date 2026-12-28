@@ -1,7 +1,6 @@
 //! waveglass's programs in Rust. `native/` beside this crate is the DSP the server and the page load.
 #![deny(missing_docs)]
 
-pub mod contract;
 pub mod discovery;
 pub mod drivers;
 pub mod front;
@@ -10,6 +9,7 @@ pub mod gateway;
 pub mod guests;
 pub mod http;
 pub mod hub;
+pub mod log;
 pub mod manage;
 pub mod profiles;
 pub mod mcp;

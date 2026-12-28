@@ -361,7 +361,7 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
         assert_eq!(lines.next().unwrap().unwrap(), format!("waveglass on http://127.0.0.1:{port} (every radio)"));
         assert!(lines.next().unwrap().unwrap().ends_with("(a)"));
-        (Running(child), lines) // its output is held: a program whose reader left dies of its next line
+        (Running(child), lines)
     };
     let radio = |args: &[&str]| text(run(&[&["radio"], args].concat(), &key, &root));
     assert!(!radio(&["list"]).0, "no server runs yet");
@@ -464,14 +464,82 @@ fn a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why() {
     until("the radio says what is wrong with its driver", || get("/api/radios")["radios"][1]["state"]["error"].as_str().is_some_and(|e| e.contains("typo.rhai:1:")));
     assert_eq!(tune("{\"freq\": 100000000}").0, 200);
     write("fm-only", "nonsense(");
-    let (code, _, mut why) = tune("{\"freq\": 101000000}");
-    assert_eq!(code, 409);
-    assert!(why.read_to_string().unwrap().contains("not readable"));
+    // the radio that runs was started by the driver as it was, and goes on by it
+    assert_eq!(tune("{\"freq\": 101000000}").0, 200);
+    let (code, _, mut why) = tune("{\"switches\": {\"mast\": true}}");
+    assert_eq!(code, 403);
+    assert!(why.read_to_string().unwrap().contains("this radio has no switch mast"));
     // an import that names such a driver keeps nothing of its start-up tuning
     let body = json!({ "revision": all["revision"], "radios": [{ "id": "bad", "name": "Bad", "driver": "typo", "start": { "switches": { "biastee": true } } }] });
     let (code, _, mut said) = send("PUT", &format!("{}/api/radios", s.base), &[("Authorization", &auth), ("Content-Type", "application/json")], &body.to_string());
     assert_eq!(code, 200, "{}", said.read_to_string().unwrap());
     assert!(get("/api/radios")["radios"][0]["start"].as_object().is_none_or(|m| m.is_empty()));
+}
+
+/// Which types of radio there are is told to everybody, what is wrong with a file only to who runs the server.
+#[test]
+fn the_types_are_told_to_all_and_a_broken_file_to_the_admin_alone() {
+    let s = site("types", json!([]), "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("shed.rhai"), "compose([base(\"sim\"), #{ label: \"Shed\" }])").unwrap();
+    std::fs::write(own.join("typo.rhai"), "#{ label: }").unwrap();
+    let key = format!("Bearer {KEY}");
+    let ask = |base: &str, headers: &[(&str, &str)]| said(send("GET", &format!("{base}/api/drivers"), headers, ""));
+    let (status, all) = ask(&s.base, &[]);
+    assert_eq!((status, &all["schema"], &all["drivers"]["shed"]["label"]), (200, &json!("waveglass-drivers/1"), &json!("Shed")));
+    assert_eq!((&all["drivers"]["typo"], &all["broken"]), (&Value::Null, &Value::Null), "{all}");
+    let (status, mine) = ask(&s.base, &[("Authorization", &key)]);
+    assert_eq!((status, &mine["drivers"]), (200, &all["drivers"]));
+    assert!(mine["broken"]["typo"].as_str().unwrap().contains("typo.rhai:1:"), "{mine}");
+    // a wrong key, and a page of another site that holds the right one
+    for headers in [&[("Authorization", "Bearer no")][..], &[("Authorization", &key), ("Origin", SITE)]] {
+        assert_eq!(ask(&s.base, headers), (200, all.clone()));
+    }
+    assert_eq!(ask(&s.only, &[("Authorization", &key)]).0, 404, "an address that is one radio offers no types");
+}
+
+/// The radio that runs has the switches it was started with, whatever its driver's file says since.
+#[test]
+fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {
+    let s = site("renamed", json!([{ "id": "a", "name": "Attic", "driver": "mast", "enabled": true }]), "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("mast.rhai"), "compose([base(\"sim\"), #{ label: \"Mast\", switches: [#{ id: \"volts\", label: \"Mast supply\", powers_antenna: true, \"default\": false, gain: #{ element: \"AMP\", on: 14, off: 0 } }] }])").unwrap();
+    up(&s, &["a"]);
+    let (url, key) = (format!("{}/api/tune", s.base), format!("Bearer {KEY}"));
+    let volts = || get(&format!("{}/api/status", s.base)).1["params"]["switches"]["volts"].clone();
+    assert_eq!(volts(), json!(false));
+    std::fs::write(own.join("mast.rhai"), "compose([base(\"sim\"), #{ label: \"Mast\", switches: [#{ id: \"supply\", label: \"Mast supply\", powers_antenna: true, \"default\": false, gain: #{ element: \"AMP\", on: 14, off: 0 } }] }])").unwrap();
+    // the switch by itself or among the others
+    for body in [json!({ "switches": { "volts": true } }), json!({ "switches": { "volts": 1 } }), json!({ "volts": true })] {
+        let (code, why) = post(&url, &[], body);
+        assert_eq!((code, volts()), (401, json!(false)), "{why}");
+        assert!(why["error"].as_str().unwrap().starts_with("Mast supply: only with the admin key"), "{why}");
+    }
+    // the name in the file is none of this run's: refused among the switches, unknown to the radio by itself
+    assert_eq!(post(&url, &[], json!({ "switches": { "supply": true } })).0, 403);
+    let (code, why) = post(&url, &[], json!({ "supply": true }));
+    assert_eq!((code, volts()), (400, json!(false)), "{why}");
+    assert!(why["error"].as_str().unwrap().contains("unknown parameter: supply"), "{why}");
+    assert_eq!((post(&url, &[("Authorization", &key)], json!({ "switches": { "volts": true } })).0, volts()), (200, json!(true)));
+    assert_eq!((post(&url, &[], json!({ "switches": { "volts": false } })).0, volts()), (200, json!(false)), "off is anybody's");
+}
+
+/// A radio that does not say what its switches do is not switched, and nobody waits long to hear that.
+#[test]
+fn a_radio_that_stopped_answering_is_not_switched() {
+    let s = site("mute", json!([{ "id": "mute", "name": "Attic", "driver": "sim", "enabled": true }]), "", &digest(KEY));
+    up(&s, &["mute"]);
+    // only this test's radio, among the programs that this process started
+    let tell = |signal: &str| std::process::Command::new("pkill").args([signal, "-P", &std::process::id().to_string(), "-f", "worker mute "]).status().unwrap().success();
+    assert!(tell("-STOP"));
+    let asked = Instant::now();
+    let (code, why) = post(&format!("{}/api/tune", s.base), &[], json!({ "switches": { "amp": true } }));
+    let waited = asked.elapsed();
+    assert!(tell("-CONT"));
+    assert_eq!((code, &why["error"]), (503, &json!("the radio Attic did not say what its switches do, so nothing was changed")));
+    assert!(waited < Duration::from_secs(8), "{waited:?}");
 }
 
 /// Two drivers for one device: the second radio is refused it, and what is found names a driver.
@@ -573,8 +641,9 @@ fn an_agent_uses_the_radios_over_http_with_its_own_token() {
     assert_eq!((code, &hello["result"]["serverInfo"]["name"]), (200, &json!("waveglass")));
     assert_eq!(post(&url, &[], r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).0, 202);
     let (wrong, seen) = tool(&[], "watch", json!({ "seconds": 1 }));
+    assert!(!wrong, "watch: {seen}"); // a refusal is a sentence, no JSON
     let seen: Value = serde_json::from_str(&seen).unwrap();
-    assert!(!wrong && seen["frames"].as_u64() > Some(1) && seen["centre_mhz"] == 99.6 && seen["streams"]["websocket"] == "/api/ws", "{seen}");
+    assert!(seen["frames"].as_u64() > Some(1) && seen["centre_mhz"] == 99.6 && seen["streams"]["websocket"] == "/api/ws", "{seen}");
     let (wrong, why) = tool(&[], "tune", json!({ "freq_mhz": 101 }));
     assert!(wrong && why.contains("bearer token"), "{why}");
     let bearer = format!("Bearer {TOKEN}");
@@ -605,7 +674,7 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
         if answer["result"]["isError"] == true { Err(text) } else { Ok(serde_json::from_str::<Value>(&text).unwrap()) }
     };
     let before = installed("a");
-    assert_eq!((before["profiles"].as_array().unwrap().len(), before["authority"].as_str().unwrap().starts_with("server-")), (6, true));
+    assert_eq!((before["profiles"].as_array().unwrap().len(), before["authority"].as_str().unwrap().starts_with("server-")), (waveglass_profile::shipped().len(), true));
 
     // who may: the server's own page with the admin key, and nobody on the address of one radio
     assert_eq!(post(&format!("{}/api/profiles", s.base), &[("Content-Type", "application/json")], json!({ "source": NARROW })).0, 401);
@@ -658,6 +727,14 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
     assert_eq!(get(&format!("{}/api/plan", s.base)).1["plan"], agent("receiver_plan", json!({})).unwrap()["plan"]);
     until("the frames say so", || frame(&format!("{}/api/stream", s.base))["profile"] == NARROW_ID);
 
+    // an agent sets what a voice receiver does beside demodulating, and is told what does not fit
+    let voice = json!({ "squelch": 5, "hang": 500, "afc": 1_500, "ctcss": false });
+    let took = agent("receiver_apply", json!({ "profile": "nfm", "parameters": voice })).unwrap();
+    for (name, v) in voice.as_object().unwrap() { assert_eq!(&took["parameters"][name], v, "{name}: {took}"); }
+    let states = agent("receiver_profile", json!({ "profile": "nfm" })).unwrap();
+    assert_eq!((&states["parameters"]["hang"]["max"], &states["parameters"]["squelch"]["default"]), (&json!(3000), &json!(4)));
+    assert!(agent("receiver_apply", json!({ "profile": "nfm", "parameters": { "hang": 9_000 } })).unwrap_err().contains("hang must be 0..3000 ms"));
+    assert_eq!(agent("receiver_apply", wish.clone()).unwrap()["parameters"]["width"], 7_000);
     // it cannot go while a radio runs on it; another radio's choice is not touched
     let (status, e) = package("DELETE", &format!("/{NARROW_ID}"), Value::Null);
     assert_eq!((status, e["refusals"][0]["code"].as_str()), (409, Some("unknown_profile")), "{e}");
@@ -696,7 +773,7 @@ fn a_radio_whose_receiver_is_gone_starts_without_it_and_says_so() {
 fn what_can_be_received_is_known_before_a_radio_runs() {
     let s = site("idle", json!([{ "id": "off", "name": "Shelf", "driver": "sim" }]), "", "");
     let (status, all) = get(&format!("{}/api/profiles", s.base));
-    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, 6), "{all}");
+    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, waveglass_profile::shipped().len()), "{all}");
 }
 
 /// A package that no longer holds is left out by itself when a server starts, and said.
