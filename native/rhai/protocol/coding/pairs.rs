@@ -1,6 +1,6 @@
 //! A symbol is an on-off pair, which covers both ways cheap transmitters send a bit: by the length of the
 //! gap (PPM) or of the pulse (PWM). The proof over this reader is proofs/Waveglass/Decoder.lean, that of
-//! its rows proofs/Waveglass/Framing.lean.
+//! its rows proofs/Waveglass/Framing.lean, that of its splinters and its unit proofs/Waveglass/Splinter.lean.
 use super::super::pair;
 use super::Air;
 use serde_json::Value;
@@ -8,6 +8,12 @@ use serde_json::Value;
 /// How far the gap of a mark may be off, at most, whatever a record allows its bits. A sender counts that gap by its
 /// own clock, and it is many units long, so what a receiver does to the edges of a pulse is nothing beside it.
 const MARK_GAP: f64 = 0.25;
+
+/// How many pulses of a burst have to be alike before their length is taken for its unit.
+const ALIKE: usize = 3;
+/// A burst that loses more than one run in so many to its splinters was not broken by noise: it is a device with
+/// shorter times than this record's, and joining those would make a burst nobody sent.
+const BROKEN: usize = 4;
 
 /// How a record's bits stand on the air.
 pub(in super::super) struct Line {
@@ -42,13 +48,41 @@ impl Line {
             gap_first: l["first"].as_str() == Some("gap"),
         }
     }
+    /// The shortest pulse and the shortest gap that are any symbol's of this record, at the fastest clock
+    /// it allows and at the edge of its tolerance.
+    fn least(&self) -> [f64; 2] {
+        let fastest = self.unit.map_or(1.0, |[low, _]| low) * (1.0 - self.tolerance);
+        let of = |i: usize| [self.zero[i], self.one[i], self.mark[i]].into_iter().filter(|x| *x > 0.0).fold(f64::INFINITY, f64::min) * fastest;
+        if self.gap_first { [of(1), of(0)] } else { [of(0), of(1)] }
+    }
+    /// The burst without its splinters. Noise in a gap that stays over the cut for a moment is a pulse too
+    /// short for any symbol, and it breaks the gap in two; a pulse is broken the same way. Such a run and
+    /// the one after it are given back to the one before (proofs/Waveglass/Splinter.lean).
+    fn whole(&self, runs: &[f64]) -> Vec<f64> {
+        let least = self.least();
+        let mut out: Vec<f64> = Vec::with_capacity(runs.len());
+        let mut given = false; // whether the run before this one was given back
+        for (i, r) in runs.iter().enumerate() {
+            match out.last_mut() {
+                Some(before) if given || *r < least[i % 2] => {
+                    *before += r;
+                    given = !given;
+                }
+                _ => out.push(*r),
+            }
+        }
+        out
+    }
     /// One time unit in microseconds. A transmitter clocked by a resistor states its times as
-    /// multiples of a unit nobody knows beforehand: the shortest pulses of the burst are one unit.
+    /// multiples of a unit nobody knows beforehand: the shortest pulses of the burst are one unit. The
+    /// shortest that are alike: a single one is noise where three agree on another length.
     fn unit(&self, runs: &[f64]) -> Option<f64> {
         let Some([low, high]) = self.unit else { return Some(1.0) };
-        let on = || runs.iter().step_by(2).copied();
-        let shortest = on().fold(f64::INFINITY, f64::min);
-        let (sum, n) = on().filter(|r| *r < shortest * 1.6).fold((0.0, 0), |(s, n), r| (s + r, n + 1));
+        let mut on: Vec<f64> = runs.iter().step_by(2).copied().collect();
+        on.sort_by(f64::total_cmp);
+        let alike = |s: &[f64]| s[ALIKE - 1] < s[0] * 1.6;
+        let shortest = on.windows(ALIKE).find(|s| alike(s)).map_or(*on.first()?, |s| s[0]);
+        let (sum, n) = on.iter().filter(|r| (shortest..shortest * 1.6).contains(*r)).fold((0.0, 0), |(s, n), r| (s + r, n + 1));
         let unit = sum / f64::from(n.max(1));
         (unit >= low && unit <= high).then_some(unit)
     }
@@ -84,6 +118,8 @@ impl Line {
     /// `bits`; they are taken off, so a preamble that lost its first pulse is no other frame.
     pub(super) fn rows(&self, runs: &[f64], bits: usize, lead: Option<[usize; 2]>, tail: usize) -> Vec<Vec<bool>> {
         let marked = self.mark[0] > 0.0;
+        let mended = self.whole(runs);
+        let runs = if (runs.len() - mended.len()) * BROKEN > runs.len() { runs } else { &mended[..] };
         let Some(unit) = self.unit(runs) else { return Vec::new() };
         let mut rows = Vec::new();
         let mut row = Vec::new();
@@ -179,8 +215,116 @@ impl Line {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::samples::{gapfob, heard, remote, sent};
-    use serde_json::json;
+    use super::super::super::samples::{gapfob, heard, remote, sent, switch, thermometer};
+    use super::Line;
+    use serde_json::{json, Value};
+
+    /// Numbers by chance, the same in every run.
+    struct Chance(u64);
+    impl Chance {
+        fn below(&mut self, n: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 11) % n
+        }
+    }
+    /// Every device of these tests that reads pairs, with a value it sends.
+    fn devices() -> [(Value, Value); 4] {
+        let hot = json!({ "ok": true, "temperature": -1.2, "channel": 3 });
+        [(remote(), json!({ "id": 165 })), (gapfob(), json!({ "id": 163 })), (switch(), json!({ "id": 165 })), (thermometer(), hot)]
+    }
+    /// The burst with one run in `every` broken by up to two splinters, too short for this line, where there is room.
+    fn broken(line: &Line, runs: &[f64], every: usize, chance: &mut Chance) -> Vec<f64> {
+        let least = line.least();
+        let mut out = Vec::new();
+        for (i, r) in runs.iter().enumerate() {
+            let (own, other) = (least[i % 2].ceil(), least[1 - i % 2].ceil());
+            let mut left = *r;
+            for _ in 0..if (i + 1) % every == 0 { chance.below(3) } else { 0 } {
+                // a first piece long enough, a splinter, and something after it
+                let splinter = 1.0 + chance.below(other as u64 - 1) as f64;
+                if left - own - splinter >= 1.0 {
+                    let first = own + chance.below((left - own - splinter) as u64) as f64;
+                    out.extend([first, splinter]);
+                    left -= first + splinter;
+                    // the last piece may be of any length; one that breaks again starts long enough
+                    if left <= own {
+                        break;
+                    }
+                }
+            }
+            out.push(left);
+        }
+        out
+    }
+
+    #[test]
+    fn a_burst_full_of_splinters_is_the_burst_that_was_sent() {
+        let mut chance = Chance(7);
+        for (r, v) in devices() {
+            let (line, runs) = (Line::of(&r), sent(&r, v.clone()));
+            assert_eq!(line.whole(&runs), runs, "a clean burst is not touched");
+            for _ in 0..500 {
+                let received = broken(&line, &runs, 1, &mut chance);
+                let mended = line.whole(&received);
+                let same = mended.len() == runs.len() && mended.iter().zip(&runs).all(|(a, b)| (a - b).abs() < 1e-6);
+                assert!(same, "{}: {received:?}", r["id"]);
+            }
+            // broken here and there it is read as it was sent
+            let received = broken(&line, &runs, 20, &mut chance);
+            assert!(received.len() > runs.len());
+            assert_eq!(heard(&r, &received), heard(&r, &runs), "{}: {received:?}", r["id"]);
+        }
+        assert_eq!(Line::of(&remote()).whole(&[]), Vec::<f64>::new());
+    }
+
+    #[test]
+    fn a_burst_of_shorter_times_is_not_joined_into_one_of_longer() {
+        // the remote's own burst, each of its pulses and gaps cut in three by another device's short ones
+        let runs = sent(&remote(), json!({ "id": 165 }));
+        let other: Vec<f64> = runs.iter().flat_map(|r| [r - 100.0, 40.0, 60.0]).collect();
+        assert_eq!(Line::of(&remote()).whole(&other).len(), runs.len(), "it could be joined");
+        assert_eq!(heard(&remote(), &other), json!([]));
+    }
+
+    #[test]
+    fn no_time_a_symbol_may_take_is_a_splinter() {
+        for (r, v) in devices() {
+            let (line, runs) = (Line::of(&r), sent(&r, v));
+            // the encoder's clock is the middle one: from there to the fastest, and to the edge of the tolerance
+            let fastest = line.unit.map_or(1.0, |[low, high]| low / (low * high).sqrt());
+            let least: Vec<f64> = runs.iter().map(|x| x * fastest * (1.0 - line.tolerance) * 1.01).collect();
+            assert_eq!(line.whole(&least), least, "{}", r["id"]);
+        }
+    }
+
+    #[test]
+    fn the_unit_is_a_length_that_three_pulses_share() {
+        let line = Line::of(&remote());
+        let on = |pulses: &[f64]| pulses.iter().flat_map(|p| [*p, 900.0]).collect::<Vec<f64>>();
+        assert_eq!(line.unit(&on(&[300.0, 310.0, 900.0, 290.0, 900.0])), Some(300.0));
+        // one pulse, and two, that noise made shorter than the record's symbols but not too short for them
+        assert_eq!(line.unit(&on(&[300.0, 310.0, 170.0, 900.0, 290.0])), Some(300.0));
+        assert_eq!(line.unit(&on(&[300.0, 310.0, 170.0, 165.0, 290.0])), Some(300.0));
+        // where no three are alike the shortest is the unit, as before
+        assert_eq!(line.unit(&on(&[300.0, 900.0])), Some(300.0));
+        assert_eq!((line.unit(&on(&[100.0, 101.0, 102.0])), line.unit(&on(&[700.0, 700.0, 700.0])), line.unit(&[])), (None, None, None));
+        assert_eq!(Line::of(&thermometer()).unit(&on(&[500.0])), Some(1.0), "a clock that is known is not measured");
+    }
+
+    #[test]
+    fn one_splinter_does_not_spoil_a_press() {
+        let mut runs = sent(&remote(), json!({ "id": 165 }));
+        let pause = runs[1];
+        runs.splice(1..2, [pause - 1000.0, 60.0, 940.0]);
+        assert_eq!(heard(&remote(), &runs)[0]["count"], 4, "it lies in the pause before the first word");
+        // one as long as a pulse of the fastest clock cannot be told from a pulse: its word is lost, the others are not
+        let mut runs = sent(&remote(), json!({ "id": 165 }));
+        assert_eq!(runs[5], 900.0, "the gap of a zero");
+        runs.splice(5..6, [400.0, 150.0, 350.0]);
+        assert_eq!(heard(&remote(), &runs)[0]["count"], 3);
+    }
 
     #[test]
     fn a_gap_first_record_reads_the_air() {
