@@ -137,6 +137,9 @@ test('a receiver of symbols takes the sender\'s rate and roll-off, and does not 
   assert.ok(right.symbols.locked && right.bandwidth === 11520, JSON.stringify(right.symbols));
   assert.equal(run({ 'symbol-rate': 7000, rolloff: 20 }, sent(air)).symbols.locked, false);
   assert.equal(run({}, sent({ ...air, level: 0 })).symbols.locked, false);
+  // a bare carrier holds the loops as well: one place has all the points, as the feature's record says
+  const bare = run({}, Float32Array.from({ length: 2 * RATE }, (_, i) => (i % 2 ? 0 : 0.1) + 0.002 * Math.sin(i * i))).symbols;
+  assert.ok(bare.locked && bare.points.every((v, i) => Math.abs(v - bare.points[i % 2]) < 0.05), JSON.stringify(bare.evm));
   const none = Dsp.receiver(x, how('qpsk'), RATE, 0);
   assert.deepEqual(none.symbols(), { bandwidth: 6480, symbols: { rate: 4800, locked: false, evm: 1, carrier: 0, points: [] } });
   none.status = () => ({ rate: 4800, locked: false, evm: NaN, carrier: NaN });

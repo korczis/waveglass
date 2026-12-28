@@ -1921,7 +1921,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => /dots stand around the 4 places/.test((document.querySelector('[data-reading]') || {}).textContent));
     assert.match(await page.getAttribute('#band-panels canvas[role="img"]', 'aria-label'), /^Constellation: QPSK\. locked$/);
     assert.deepEqual([await page.isDisabled('#btn-play'), await page.evaluate(() => !!window.__sdr.player), await page.textContent('#hear-none')], [true, false, 'Points, not sound: see the constellation.']);
-    await at('124.45', () => page.click('#mode-group [data-mode="am"]'));
+    await at('124.45', async () => { // the receiver stays for a moment where nobody sends symbols, and lets go
+      await page.waitForFunction(() => { const c = window.__sdr.last.channel; return c && c.symbols && !c.symbols.locked && window.__sdr.last.listen === 124450000; }, null, { timeout: 30000 });
+      await page.click('#mode-group [data-mode="am"]');
+    });
     await page.waitForFunction(() => window.__sdr.params.mode === 'am' && !document.getElementById('btn-play').disabled);
     await page.click('#btn-play');
     await page.waitForFunction(() => !!window.__sdr.player);

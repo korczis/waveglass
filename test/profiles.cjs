@@ -184,7 +184,14 @@ async function serve() {
     await drawn(page);
     await assert.rejects(mcp('listen', { seconds: 0.5 }), /gives points and no sound/);
     await page.click('#btn-settings');
-    for (const k of ['symbol-rate', 'rolloff', 'carrier-loop']) assert.equal(await page.locator(`#receiver-settings #in-${k}`).count(), 1, k);
+    assert.equal(await page.locator('#receiver-settings #in-symbol-rate').count(), 1);
+    // a wider loop and a near roll-off hold it too
+    for (const [k, v] of [['carrier-loop', 25], ['rolloff', 30]]) {
+      await page.fill(`#receiver-settings #in-${k}`, String(v));
+      await page.press(`#receiver-settings #in-${k}`, 'Tab');
+      await page.waitForFunction(([name, x]) => window.__sdr.params.parameters[name] === x, [k, v]);
+      await drawn(page);
+    }
     // at another rate it lets go, and says what to try
     await page.fill('#receiver-settings [data-parameter="symbol-rate"]', '7000');
     await page.press('#receiver-settings [data-parameter="symbol-rate"]', 'Enter');
@@ -205,6 +212,16 @@ async function serve() {
     await pane(page, 'tune');
     await page.click('#mode-group [data-mode="nfm"]');
     await page.waitForFunction(() => !document.querySelector('#band-panels [data-advice]') && !document.getElementById('btn-play').disabled);
+  });
+  await step('where the channel does not reach this browser, the points come from the server\'s receiver, and the page says so', async () => {
+    const gone = (route) => route.abort();
+    await context.route('**/api/iq', gone);
+    await open(`${digital(at)}&rx=browser`);
+    await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && /^the receiver stopped: /.test(document.getElementById('radio-state').textContent), null, { timeout: 30000 });
+    await context.unroute('**/api/iq', gone);
+    await drawn(page);
+    await page.click('#mode-group [data-mode="nfm"]');
+    await receives('waveglass.profile.analog.fm.voice');
   });
   await step('the public page draws a digital signal by itself, and the drawing fits a phone', async () => {
     const p = await context.newPage();
