@@ -546,9 +546,12 @@ function serve(args, env = {}) {
     await page.click(`[data-address="${attic}"]`);
     await name('Attic');
     await gone();
+    // on a station: where it stood before there is none, and beside the radio's own centre an empty channel is silent
+    await fetch(`${attic}/api/tune`, { method: 'POST', headers: { Authorization: 'Bearer opensesame' }, body: JSON.stringify({ freq: 99.5e6, listen: 99.1e6, mode: 'wfm' }) });
+    await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6, null, { timeout: 20000 });
     await page.click('#btn-play');
     await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 }).catch(async (e) => {
-      // it was missed once in two runs: what the page and the radio said then is the failure's text
+      // what the page and the radio said then is the failure's text
       throw new Error(`${e.message}\n${JSON.stringify([await page.evaluate(() => { const s = window.__sdr; return { player: !!s.player, stats: s.player && s.player.stats, rms: s.audioRms, frames: s.frames, params: s.params, says: document.getElementById('radio-state').textContent, play: document.getElementById('btn-play').disabled }; }), await params(attic)])}`);
     });
     await page.evaluate(() => { // the sound takes its time to stop
