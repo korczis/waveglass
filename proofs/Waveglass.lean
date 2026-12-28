@@ -56,11 +56,8 @@ import Waveglass.Setup
 import Waveglass.Sigmf
 import Waveglass.Signals
 import Waveglass.Spectrum
-<<<<<<< HEAD
 import Waveglass.EvenRow
-=======
 import Waveglass.States
->>>>>>> origin/main
 import Waveglass.Steady
 import Waveglass.Supervisor
 import Waveglass.Tuning
