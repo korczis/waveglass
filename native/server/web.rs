@@ -14,10 +14,11 @@ use waveglass_radio::engine::Radio;
 use waveglass_radio::tuning::Record;
 
 use crate::discovery::{beacon, routes, Announcer, Listener, Table, EVERY, HERE};
-use crate::drivers::Drivers;
+use crate::drivers::{may_switch, Drivers};
 use crate::front::{body, document, no, own_page, page, query, said, same, say, No, TUNE_MAX};
 use crate::gateway::{self, Bridge, Gateway, Kind, Refused, Stream};
 use crate::http::{Answer, Asked, Server};
+use crate::remote::kept_off;
 use crate::worker::{self, Host};
 
 /// One radio of this process.
@@ -26,6 +27,7 @@ pub struct Own {
     record: Record,
     host: Host,
     token: String,
+    antenna_power: bool,
 }
 impl Own {
     /// The radio of `device`, SoapySDR's arguments with the driver first; an empty `id` is one for this start.
@@ -35,9 +37,13 @@ impl Own {
         let record = drivers.record(&known)?.to_string();
         let id = if id.is_empty() { crate::supervisor::secret().map_err(|e| e.to_string())?[..12].to_owned() } else { id.to_owned() };
         let (radio, record) = worker::radio(&id, device, &|name| if name == worker::RECORD_ENV { record.clone() } else { env(name) })?;
-        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN") };
+        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN"), antenna_power: false };
         beacon(&own.about(), 8073)?; // an id or a name no web server would take is refused here, not there
         Ok(own)
+    }
+    /// Whether who may tune may also turn on a switch that puts a voltage on the antenna: whoever starts the program says so.
+    pub fn antenna_power(self, allowed: bool) -> Self {
+        Self { antenna_power: allowed, ..self }
     }
     pub fn about(&self) -> Value {
         let mut about = self.radio.about();
@@ -48,17 +54,31 @@ impl Own {
         if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
             return Err((401, "tuning needs the bearer token".into()));
         }
-        if asked.path.split('?').next() == Some("/api/switches") {
-            return Err((404, "not found".into())); // between a server of many radios and its radio; the status says it here
+        match (asked.method.as_str(), asked.path.split('?').next().unwrap_or_default()) {
+            (_, "/api/status") => Ok(say(200, &self.status())),
+            // between a server of many radios and its radio; the status says it here
+            (_, "/api/switches") => Err((404, "not found".into())),
+            ("POST", "/api/tune") => match worker::wish(asked, worker::BODY) {
+                // who asks cannot be told: a tunnel or a proxy beside this program calls from this machine too
+                Ok(update) if may_switch(&update) && !self.antenna_power => {
+                    let why = |label: &str| format!("{label}: off until this radio's program is started with --antenna-power, it can damage what is connected");
+                    let mut said = self.radio.switches(); // not the status: that one starts other programs
+                    said["params"] = self.radio.tuning();
+                    let update = kept_off(&said, &update, why).map_err(|no| (no.status, no.error))?;
+                    Ok(worker::tune(&self.radio, update))
+                }
+                Ok(update) => Ok(worker::tune(&self.radio, update)),
+                Err(no) => Ok(worker::refused(no)),
+            },
+            _ => Ok(worker::answer(&self.radio, &self.record, &self.host, asked)),
         }
-        if asked.path.split('?').next() == Some("/api/status") {
-            let mut status = self.radio.status();
-            let simulated = status["simulated"] == true;
-            status.as_object_mut().into_iter().for_each(|s| s.extend(self.host.about(&self.record, simulated)));
-            status["tune_needs_token"] = json!(!self.token.is_empty());
-            return Ok(say(200, &status));
-        }
-        Ok(worker::answer(&self.radio, &self.record, &self.host, asked))
+    }
+    fn status(&self) -> Value {
+        let mut status = self.radio.status();
+        let simulated = status["simulated"] == true;
+        status.as_object_mut().into_iter().for_each(|s| s.extend(self.host.about(&self.record, simulated)));
+        status["tune_needs_token"] = json!(!self.token.is_empty());
+        status
     }
 }
 
