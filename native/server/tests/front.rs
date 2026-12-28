@@ -434,6 +434,35 @@ fn a_job_that_names_only_its_receiver_has_that_receivers_defaults_whoever_was_th
     }
 }
 
+/// Whoever says `holds=0` takes what the radio receives anyway: a job that waits for the radio starts beside them.
+#[test]
+fn a_job_waits_for_who_uses_the_radio_and_not_for_who_only_looks() {
+    let s = site("holds", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }]), "", &digest(KEY));
+    up(&s, &["a"]);
+    let read = |query: &str| {
+        let mut one = send("GET", &format!("{}/api/stream?{query}", s.base), &[], "").2.into_reader();
+        one.read_exact(&mut [0; 2000]).unwrap();
+        one
+    };
+    let (page, looks) = (read("smooth=1"), read("holds=0"));
+    assert_eq!(get(&format!("{}/api/status", s.base)).1["radio"]["viewers"], 2, "both are readers");
+    let job = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": 0, "job": job })).0, 200);
+    until("it waits for the page", || job_of(&s.base, "a")["code"] == "in-use");
+    drop(page);
+    // a spectrum asked for in the same way keeps it waiting no longer either
+    until("it runs beside who only looks", || {
+        assert_eq!(get(&format!("{}/api/spectrum?holds=0", s.base)).0, 200);
+        job_of(&s.base, "a")["state"] == "running"
+    });
+    drop(looks);
+    // an age is counted from the server's own clock, which stands beside the jobs
+    let all = get(&format!("{}/api/bridges", s.base)).1;
+    let status = get(&format!("{}/api/status", s.base)).1;
+    let since = status["job"]["since"].as_f64().unwrap();
+    assert!((0.0..60.0).contains(&(status["now"].as_f64().unwrap() - since)) && (0.0..60.0).contains(&(all["now"].as_f64().unwrap() - since)), "{status}");
+}
+
 #[test]
 fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over() {
     let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });

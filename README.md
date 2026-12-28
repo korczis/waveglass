@@ -556,7 +556,9 @@ the newest reading, `/api/readings` all of them, and an agent asks the tool `rea
 job gave it, never its own.
 
 The job comes back after a restart of the server or of the radio's process, unless you stopped it. A job saved
-while somebody uses the radio waits until they have been gone for 5 seconds; `start` does not wait. Anybody may listen
+while somebody uses the radio waits until they have been gone for 5 seconds; `start` does not wait. An open page and a
+listener use it. An agent that only looks does not, unless it took the radio over: its tools read `/api/stream?holds=0` and
+`/api/spectrum?holds=0`, as any program may that takes what is received anyway. Anybody may listen
 inside its band. A tuning that would leave the band, or put a voltage on the antenna, is answered 409 with the job's name until it says `"take": true`:
 then the job is `paused`, `held` says by whom and until when, and it goes on after `{"give": true}`, after 60 seconds with
 nobody there, or an hour after the last tuning. The page asks with a card, an agent has `take_over` and `give_back`. A job
@@ -565,7 +567,7 @@ them are jobs, so equal numbers mean that nobody watches. A job begins from the 
 of who had it stays, and every switch that powers an antenna is off. A receiver it names has its own defaults for all the job does not say, and `receiver` of a `listen` job says them all. No job transmits or puts a voltage on
 an antenna: one that says so is refused when it is saved and again before it runs
 ([the proof for the antenna](proofs/Waveglass/Jobs.lean)). In the API a job is `job` of a radio, set with `PATCH /api/radios/<id>`
-and the admin key; anybody who sees the radio reads it and its state in `/api/bridges` and `/api/status`, an agent
+and the admin key; anybody who sees the radio reads it and its state in `/api/bridges` and `/api/status`, with `now`, the server's time, from which its ages are counted, an agent
 with the tools `bridges` and `jobs`, which change nothing. A job as a file: [listen](examples/jobs/listen-fm.json), [watch](examples/jobs/watch-433-mhz.json), [decode](examples/jobs/decode-433-mhz.json), [scan](examples/jobs/scan-fm.json); [an example of each state](test/job-states.json), and [why it is built
 so](.ai/repo/adrs/0028-a-radio-has-a-job.md).
 
