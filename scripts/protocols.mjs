@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
-import { OWNS, complete, proven, runs, wrong } from './protocol-contract.mjs';
+import { OWNS, complete, proven, runs, usual, wrong } from './protocol-contract.mjs';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check } = globalThis.WaveglassBands;
@@ -32,6 +32,7 @@ export async function evaluate(root) {
   const json = (f) => JSON.parse(readFileSync(join(here, f), 'utf8'));
   const [schema, { kinds }] = [json('server/protocol.schema.json'), json('server/kinds.json')];
   const [bases, findings, protocols] = [levels(root), [], []];
+  const panels = {}; // the panel of each category, for a device that has none of its own
   const said = (file, e) => `${file}:${e.line || 1}:${e.column || 1}: ${e.message}`;
   for (const [name, source] of Object.entries(bases)) {
     const file = `protocols/base/${name}.rhai`;
@@ -39,12 +40,14 @@ export async function evaluate(root) {
     const owned = OWNS[name.split('/')[0]];
     if (error) findings.push(said(file, error));
     else if (!owned) findings.push(`${file}: base/ has the folders ${Object.keys(OWNS).join(', ')}`);
+    else if (name.startsWith('panel/')) panels[name.slice('panel/'.length)] = ok;
     else for (const k of Object.keys(ok)) if (!owned.includes(k)) findings.push(`${file}: states ${k}, and may state only ${owned.join(', ')}`);
   }
   for (const name of scripts(join(root, 'protocols'))) {
     const [file, id] = [`protocols/${name}`, name.slice(0, -'.rhai'.length)];
     const { ok, error } = host.call({ op: 'record', source: readFileSync(join(root, file), 'utf8'), bases });
     if (error) { findings.push(said(file, error)); continue; }
+    if (!ok.panel && panels[ok.category]) { const fits = usual(panels[ok.category], ok, kinds); if (fits) ok.panel = fits; }
     let found = check(ok, schema, 'the protocol').map((f) => f.replace('the protocol.', ''));
     if (!found.length) {
       const slug = ok.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -56,15 +59,9 @@ export async function evaluate(root) {
     findings.push(...found.map((f) => `${file}: ${f}`));
     if (whole && !found.length) protocols.push(whole);
   }
+  for (const p of protocols) p.example = { ...p.example, runs: runs(host, p) }; // what the simulated radio sends
   // an example two records read is one a listener could not name
-  for (const p of protocols) {
-    const sent = runs(host, p);
-    p.example = { ...p.example, runs: sent }; // what the simulated radio sends
-    if (p.radio.kind !== 'ook') continue; // no burst: no record of bursts is asked about it
-    for (const r of host.call({ op: 'decode', records: protocols, burst: { runs: sent, hz: p.radio.mhz * 1e6 } }).ok) {
-      if (r.protocol !== p.id) findings.push(`protocols/${p.id}.rhai: its example is read by ${r.protocol} too`);
-    }
-  }
+  for (const [id, why] of host.call({ op: 'collides', records: protocols }).ok) findings.push(`protocols/${id}.rhai: ${why}`);
   return { protocols, findings };
 }
 const text = (all) => `{\n "about": ${JSON.stringify(about)},\n "protocols": [\n${all.map((p) => `  ${JSON.stringify(p)}`).join(',\n')}\n ]\n}\n`;
