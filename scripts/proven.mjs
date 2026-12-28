@@ -84,9 +84,10 @@ export async function differs(lines, {
       const [n, u, ms] = c;
       said = patience.pause(n, u); proven = ms;
     } else if (kind === 'rest') {
-      said = keepUp.rest(c[0]); proven = c[1];
-    } else if (kind === 'stands') {
-      said = c[0].map((n) => ({ n, between: n % 2 === 1 })).reduce(keepUp.stands, null).n; proven = c[1];
+      const owed = keepUp.owes(c[0], c[1], c[2]);
+      said = [owed, keepUp.rest(owed)]; proven = c.slice(3);
+    } else if (kind === 'waits') {
+      said = c[0].map((n) => ({ n, between: n % 2 === 1 })).reduce(keepUp.held, []).map((x) => x.n); proven = c[1];
     } else if (kind === 'climb') {
       const [seen, k, why] = c;
       const at = (g) => { const [floor, top] = seen[g.g] || [0, 0]; return { floor, top }; };
