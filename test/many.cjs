@@ -27,9 +27,12 @@ const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVE
   WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
 
 let failures = 0;
+const mine = new Set(); // the counted pages of the step that runs
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 12).join(' ')}`); }
+  // a page a failed step left open draws on, and on a slow machine the next steps fail for it
+  for (const page of [...mine]) await page.close().catch((e) => console.log(`a page did not close: ${e.message}`));
 }
 
 /** SoapySDR as the look for devices uses it: no radio is plugged in where this runs. */
@@ -68,7 +71,8 @@ function site() {
     else if (count && process.env.WG_COVERAGE) {
       const read = await require('./browser-coverage.cjs').record(page);
       const close = page.close.bind(page);
-      page.close = async () => { others.push(await read.stop()); await close(); };
+      mine.add(page);
+      page.close = async () => { mine.delete(page); others.push(await read.stop()); await close(); };
     }
     await page.goto(`${url}/${query}`);
     return page;
@@ -631,13 +635,6 @@ function site() {
       await p.setViewportSize({ width: 1600, height: 1000 });
       const told = await p.evaluate(() => window.WaveglassApp.AGENT.jobs({}));
       assert.ok(told.kinds.length === 4 && told.radios.some((r) => r.bridge === 'loft' && r.job.kind === 'decode'), JSON.stringify(told.radios));
-      // a reading leads to the page of its device: followed in a page of its own, as what ran before a link is not counted
-      const leaves = await counted('?bridge=loft');
-      await leaves.locator('#scan-switch [data-view="job"]').click({ timeout: 25000 });
-      const link = leaves.locator('#job-readings a').first();
-      await link.waitFor({ timeout: 25000 });
-      await arrives(leaves, link);
-      await leaves.close();
       await form.locator('[data-job-second]').click();
       await p.waitForFunction(() => /is stopped/.test(document.getElementById('job-said').textContent), null, { timeout: 25000 });
       // with a key that is no longer the one the state is still told, and the way to the key
@@ -645,6 +642,18 @@ function site() {
       await p.locator('#job-key').click({ timeout: 25000 });
       await p.waitForSelector('#setup-key:not(.hidden)');
       await p.close();
+      // a reading leads to the page of its device: followed in a page of its own, as what ran before a link is not counted,
+      // and once the first page is closed, as two that draw at once leave a slow machine no time for a click
+      const { revision, job } = (await configured()).radios.find((r) => r.id === 'loft');
+      assert.equal(job.on, false);
+      delete job.on;
+      assert.equal((await manage('PATCH', 'loft', { revision, job })).status, 200);
+      const leaves = await counted('?bridge=loft');
+      await leaves.locator('#scan-switch [data-view="job"]').click({ timeout: 25000 });
+      const link = leaves.locator('#job-readings a').first();
+      await link.waitFor({ timeout: 60000 });
+      await arrives(leaves, link);
+      await leaves.close();
     });
 
     await step('a radio that listens is heard by whoever opens it, and keeps its station until it is taken over', async () => {
