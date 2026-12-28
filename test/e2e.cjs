@@ -21,7 +21,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { ours } = require('./request.cjs');
-const { own, join } = require('./own-page.cjs');
+const { own, shared, join } = require('./own-page.cjs');
 const { chooseBand, showBand, pane, forget, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -99,11 +99,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP', ...APART] });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const gate = []; // what the page asked the rendezvous, and who answered
-  page.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
-  // a page that is left while it asks drops the request (net::ERR_ABORTED): nobody failed to answer
-  page.on('requestfailed', (r) => { if (r.url().startsWith(MEETING) && r.failure().errorText !== 'net::ERR_ABORTED') gate.push(r.failure().errorText); });
+  const consoleErrors = [];
   // what every page of the suite has around it, before its first load
   const furnish = async (p) => {
     await nobodyWaits(p.context()); // on production too: an outage of the rendezvous is no fault of the page
@@ -112,15 +109,29 @@ const audioProbe = async (page) => page.evaluate(async () => {
     if (MODE !== 'live') await p.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
     if (MODE !== 'live') await p.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') }); // and a Flipper Zero, over Web Serial
   };
-  await furnish(page);
-  // WG_COVERAGE=<file>: the page's and its Workers' coverage of src/*.js, for scripts/coverage.mjs
-  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
-  const beside = []; // what ran in pages of a step's own
-  const consoleErrors = [];
-  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
-  page.on('pageerror', (e) => consoleErrors.push(e.message));
-  page.on('response', (r) => {
-    if (r.url().includes('api/tune')) r.text().then((t) => tunes.push(`${r.status()} ${t.slice(0, 140)}`), () => {});
+  // WG_COVERAGE=<file>: what the pages and their Workers ran of src/*.js, for scripts/coverage.mjs
+  const readings = process.env.WG_COVERAGE ? [] : null;
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  // The page of the steps, opened afresh at fixed points: one page for all of them had no memory left after some 45
+  // loads. None comes near half of that, and where steps bring more loads the suite asks for one more point.
+  const suite = shared(context, { most: 20, readings, prepare: async (p) => { await furnish(p); listen(p); } });
+  const listen = (p) => {
+    p.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
+    // a page that is left while it asks drops the request (net::ERR_ABORTED): nobody failed to answer
+    p.on('requestfailed', (r) => { if (r.url().startsWith(MEETING) && r.failure().errorText !== 'net::ERR_ABORTED') gate.push(r.failure().errorText); });
+    p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+    p.on('pageerror', (e) => consoleErrors.push(e.message));
+    p.on('response', (r) => {
+      if (r.url().includes('api/tune')) r.text().then((t) => tunes.push(`${r.status()} ${t.slice(0, 140)}`), () => {});
+    });
+  };
+  let page = await suite.open();
+  /** Between two steps, where the one before leaves the page as a load of its address does. */
+  const afresh = (where) => step(`a new page goes on ${where}`, async () => {
+    const next = await suite.afresh();
+    page = next.page;
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });
+    if (next.fault) throw next.fault;
   });
   const simulated = MODE !== 'live';
   // with a server: the WebMCP agent's two bad tunes (a frequency, a width), the form's, and the
@@ -1465,7 +1476,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
             .then((module) => w.postMessage({ module }));
         }));
         assert.match(why, /ag_dsp_abi/);
-        if (coverage) await coverage.keep();
+        await suite.keep();
         await thread.evaluate(() => importScripts(location.href));
         const frames = await radio.evaluate((w) => new Promise((resolve, reject) => {
           const timer = setTimeout(() => reject(Error('no buffered IQ')), 10000);
@@ -1481,7 +1492,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
           window.WaveglassDsp.module().then((module) => w.postMessage({ plan, module }));
         }));
         assert.ok(frames > 0);
-        if (coverage) await coverage.keep();
+        await suite.keep();
       } finally {
         await radio.evaluate((w) => w.terminate());
         await radio.dispose();
@@ -2117,6 +2128,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
   });
 
+  await afresh('with the links of a squelch');
   await step('a link without a squelch keeps the reader\'s own, and one that says it is off opens with it off', async () => {
     const back = page.url();
     const opened = async (q, value) => {
@@ -2234,6 +2246,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await afresh('with the zoom');
   if (simulated) await step('another span of the same centre begins its peaks anew: none stands where nothing sends', async () => {
     const was = await page.evaluate(() => window.__sdr.params.rate);
     const other = was === 10000000 ? 8000000 : 10000000;
@@ -2834,6 +2847,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
   });
 
+  await afresh('with the choice of a receiver');
   await step('the receiver follows the dial until one is picked by hand, and what cannot be heard plays no noise', async () => {
     const origin = await page.evaluate(() => location.href);
     const keep = ['demo', 'lang'].filter((k) => new URLSearchParams(new (require('node:url').URL)(origin).search).has(k)).map((k) => `&${k}=${new (require('node:url').URL)(origin).searchParams.get(k)}`).join('');
@@ -4116,6 +4130,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.keyboard.press('Escape');
   });
 
+  await afresh('with deep links');
   await step('a deep link opens maximized', async () => {
     await page.goto(URL + '?f=1090.000&sr=8&m=am&max=1');
     await page.waitForFunction(() => document.getElementById('frame-spectrum').classList.contains('viz-max'));
@@ -4899,6 +4914,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await afresh('with two listeners');
   if (MODE === 'sim') await step('one radio for two listeners: the receiver one of them picks stays when the other plays, until Auto is pressed', async () => {
     const other = await browser.newPage();
     try {
@@ -5011,6 +5027,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await afresh('with a protocol of its own');
   if (MODE === 'sim') await step('a device of a protocol the page was not built with is drawn by the panel its server gives', async () => {
     await page.goto(URL + '?f=433.920&sr=2&m=nfm');
     await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.last.devices && window.__sdr.last.freq > 433e6 && window.__sdr.last.freq < 435e6);
@@ -5154,6 +5171,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await afresh('with a missing radio');
   if (MODE === 'sim') await step('a missing radio: the page says so, with the cause and what to check, and shows the spectrum by itself when the radio is back', async () => {
     try {
       // the server's own words without a device (native/server/tests/worker.rs)
@@ -5254,7 +5272,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await pane(page, 'tune'); // the list and its note stand there
     };
     // a few loads each: this many in the suite's one page left it without memory
-    const inPage = (run) => own(browser, { viewport: { width: 1280, height: 800 }, errors: consoleErrors, readings: coverage && beside,
+    const inPage = (run) => own(browser, { viewport: { width: 1280, height: 800 }, errors: consoleErrors, readings,
       prepare: async (p) => { await furnish(p); await answerSite(p.context()); await answerBasemap(p.context()); await withLines(p); },
       // a wait that ran out says only that nothing matched: what stood there, and how long the page had looked
       there: () => ({ '#signals-lines': document.getElementById('signals-lines')?.textContent, looks: window.__sdr?.looks, link: location.search }) }, run);
@@ -5459,6 +5477,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('no page had more loads than it has memory for', async () => suite.bounded());
+
   await step('no console errors', async () => {
     // The static demo site answers api/status with a file that is no JSON: no 404, and the page
     // runs its own simulator.
@@ -5478,8 +5498,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE !== 'demo') {
     await page.evaluate(() => fetch('api/tune', { method: 'POST', body: JSON.stringify({ freq: 98e6, rate: 8e6, listen: 0, mode: 'wfm' }) }));
   }
-  if (coverage) {
-    const reading = join([await coverage.stop(), ...beside]);
+  console.log(`loads of each page of the suite: ${suite.loads.join(', ')}`);
+  if (readings) {
+    await suite.read();
+    const reading = join(readings);
     fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(reading));
     console.log(`coverage: ${Object.keys(reading).join(', ')} -> ${process.env.WG_COVERAGE}`);
   }
