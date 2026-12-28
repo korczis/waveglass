@@ -557,6 +557,41 @@ const pages = () => new Promise((resolve) => {
     before = '';
   });
 
+  await step('a channel that opens before the page hears that its answer was taken is asked, and one that never opens is named as that', async () => {
+    // the browser's own order of the two is a matter of milliseconds, so it is made here
+    await page.addInitScript(() => {
+      const how = sessionStorage.getItem('test.open');
+      const Real = window.RTCPeerConnection;
+      if (!how) return;
+      window.RTCPeerConnection = function (config) {
+        const pc = new Real(config);
+        const channel = pc.createDataChannel.bind(pc);
+        const take = pc.setRemoteDescription.bind(pc);
+        let open;
+        pc.createDataChannel = (label, ...more) => {
+          const ch = channel(label, ...more);
+          if (label !== 'api') return ch;
+          open = new Promise((r) => { ch.addEventListener('open', () => setTimeout(r, 50)); });
+          if (how === 'never') Object.defineProperty(ch, 'onopen', { set() {} }); // the page is not told
+          return ch;
+        };
+        if (how === 'early') pc.setRemoteDescription = async (answer) => { await take(answer); await open; };
+        return pc;
+      };
+    });
+    const opens = (how) => page.evaluate((h) => h ? sessionStorage.setItem('test.open', h) : sessionStorage.removeItem('test.open'), how);
+    try {
+      await opens('early');
+      await page.goto(`${APP}?remote=attic`);
+      await state(/^connected directly/);
+      assert.doesNotMatch(await said(), /could not connect/, 'the first call stands');
+      await opens('never');
+      await page.goto(`${APP}?remote=attic`);
+      await state(/^could not connect yet: the radio did not answer\. It is called again until it answers\.$/, 40000);
+      await page.click('#btn-remote-leave');
+    } finally { await opens(''); }
+  });
+
   await step('a link with the key lets whoever opens it tune, and the key goes to no server', async () => {
     const sent = [];
     const note = (r) => sent.push(`${r.url()} ${r.postData() || ''}`);

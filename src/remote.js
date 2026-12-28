@@ -20,10 +20,11 @@
     const mac = await crypto.subtle.sign('HMAC', k, enc.encode(`waveglass ${side}\n${fingerprints(sdp)}`));
     return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
-  /** `promise`, or an error saying `why` after `ms`. */
+  const silent = () => new Error('the radio did not answer');
+  /** `promise`, or after `ms` the error `why()` gives then. */
   function within(promise, ms, why) {
     let timer;
-    return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(why)), ms); })]).finally(() => clearTimeout(timer));
+    return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(why()), ms); })]).finally(() => clearTimeout(timer));
   }
   const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -46,6 +47,13 @@
   async function link(config, id, key) {
     const pc = new RTCPeerConnection({ iceServers: config.stun.length ? [{ urls: config.stun }] : [] });
     const api = pc.createDataChannel('api');
+    // Both are listened for from the start. The browser can open the channel, or have found every way, while the
+    // page still waits to be told that its own step is done; an event nobody listened for does not come again.
+    const opened = new Promise((r) => { api.onopen = r; });
+    const gathered = new Promise((r) => { pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); }; });
+    let stood = false; // a way between the two was found: what fails after that is not the networks' doing
+    pc.oniceconnectionstatechange = () => { stood ||= /^(connected|completed)$/.test(pc.iceConnectionState); };
+    const unmet = () => (stood ? silent() : new Error('no direct way to that radio: both networks keep it closed'));
     const waiting = new Map();
     let n = 0;
     let end;
@@ -73,7 +81,7 @@
       n += 1;
       waiting.set(n, { yes, no });
       api.send(JSON.stringify({ n, do: what, ...more }));
-    }), ASK_MS, 'the radio did not answer');
+    }), ASK_MS, silent);
     /** A stream of the radio, item by item; what is late is dropped, not queued. */
     const open = (kind, onItem, onClose) => {
       const ch = pc.createDataChannel(kind, { ordered: true, maxPacketLifeTime: 1000 });
@@ -91,7 +99,6 @@
     }
     try {
       await pc.setLocalDescription(await pc.createOffer());
-      const gathered = new Promise((r) => { pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); }; });
       await Promise.race([pause(GATHER_MS), gathered]);
       if (!/ typ srflx/.test(pc.localDescription.sdp)) await Promise.race([pause(NAMELESS_MS - GATHER_MS), gathered]);
       const { sdp } = pc.localDescription;
@@ -99,8 +106,7 @@
       // the radio proves the key too: whoever stands between the two could not
       if (said.proof && said.proof !== await proof(key, 'radio', said.sdp)) throw new Error(NOT_IT);
       await pc.setRemoteDescription({ type: 'answer', sdp: said.sdp });
-      await within(Promise.race([new Promise((r) => { api.onopen = r; }), over.then(() => { throw new Error('no direct way to that radio: both networks keep it closed'); })]),
-        OPEN_MS, 'no direct way to that radio: both networks keep it closed');
+      await within(Promise.race([opened, over.then(() => { throw unmet(); })]), OPEN_MS, unmet);
       return { ask, open, way, close, over, verified: !!said.proof };
     } catch (e) {
       close();

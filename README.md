@@ -1093,6 +1093,7 @@ shrinks.
 | One server with many radios in Chrome: two readers at two radios, an operator who changes one while the other plays, the set-up view, its export and import | `node test/many.cjs` | a server it starts itself, with `driver=sim` |
 | A radio behind NAT in Chrome: the rendezvous, its gate and uplink, WebRTC, the key, a radio that goes away | `node test/remote.cjs` | programs it starts itself, with `driver=sim` |
 | What counts as one WebRTC connection too many: one that was lost is closed and replaced by one, and a second without a loss is a fault; the test above prints what became of each | `node test/connections.test.mjs` | written logs |
+| How a call to a radio over the internet comes to stand: a channel that opens, or ways that are found, before the page is told that its own step is done; which reason is given when nothing comes of it | `node test/remote-open.test.mjs` | a connection played by the test |
 | The parts the page loads beside itself: the check of the published page finds every one by the pattern it uses, and a part of another kind is refused | `node test/parts.test.mjs` | the sources and the workflow |
 | A guest's link, from the command that prints it until it is revoked | `node test/guest.cjs` | programs it starts itself, with `driver=sim` |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
