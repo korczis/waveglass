@@ -21,6 +21,7 @@
   "native/core/follow.rs": { "test": "native/core/tests/follow.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/core/ledger.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Evidence.lean" },
   "native/core/lib.rs": { "test": "native/core/tests/pure.rs", "bench": "native/core/bench.rs", "proof": { "none": "it only names the modules; the test holds them to no dependency, clock, thread, file or network" } },
+  "native/core/settle.rs": { "test": "native/core/tests/settle.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Settle.lean" },
   "native/core/pace.rs": { "test": "native/core/tests/pace.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Pace.lean" },
   "native/core/plan.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/core/even_row.rs": { "test": "native/core/tests/even_row.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/EvenRow.lean" },
