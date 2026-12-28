@@ -240,7 +240,7 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
     r.onBlock = (...x) => read.push(x);
     await d.give(4096);
     const posted = [];
-    onWorker({ postMessage: (m, give) => { assert.equal(give[0], m.iq.buffer); posted.push(m.iq.length); } });
+    onWorker({ postMessage: (m, give) => { assert.equal(give[0], m.iq.buffer); assert.ok(m.at > 0 && m.at <= performance.now()); posted.push(m.iq.length); } });
     for (let i = 0; i < a; i++) await d.give(4096);
     for (let i = 0; i < b; i++) onBlock('q', 'p');
     for (let i = 0; i < c; i++) await d.give(4096);
