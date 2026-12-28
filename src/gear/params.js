@@ -1,18 +1,23 @@
 // What a device can be set to, said by the device or its driver as data. One descriptor is one control:
 //   { key, name, kind, … default, unit, group, advanced, guest }
 //     kind 'range'    min, max, step      a number
+//          'number'   min, max, scale     a number that is written, in a unit of its own: `scale` of what is held, MHz
+//                                         for Hz; left empty there is none. It is held as it was written when it is
+//                                         no number: whoever takes it says so
 //          'switch'                       on or off
-//          'choice'   options [{ value, name }]
+//          'choice'   options [{ value, name, also: [older names of the value] }]
+//          'many'     options               any of them, or none
 //          'action'                       a button; it keeps no value
 //          'text'     hint, secret, needed   words: an address, a name; `needed`: not without one
 //     powers     true: a switch that puts a voltage on the antenna. It is said beside it, and it starts off
 //     confirm    a sentence the reader says yes to first: for an action that cannot be taken back
+//     help       a sentence under it
 //     needs      { key, is: [values] }: it works only while an earlier switch or choice holds one of these
 //     advanced   folded away at first      guest   safe for somebody the device was shared with
 // No page and no product here. proofs/Waveglass/Params.lean proves what `snap` and
 // `allowed` promise.
 (function (g) {
-  const KINDS = ['range', 'switch', 'choice', 'action', 'text'];
+  const KINDS = ['range', 'number', 'switch', 'choice', 'many', 'action', 'text'];
   const text = (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 80;
   const flag = (v) => v === undefined || typeof v === 'boolean';
   const digits = (n) => { const [, d = ''] = String(n).split('.'); return d.length; };
@@ -27,7 +32,7 @@
   /** What is wrong with a descriptor, or ''. */
   function wrong(d) {
     if (!d || typeof d !== 'object') return 'a descriptor is an object';
-    if (!/^[a-z][\w-]{0,31}$/i.test(d.key)) return `key: ${d.key}`;
+    if (!/^[a-z][\w-]{0,63}$/i.test(d.key)) return `key: ${d.key}`;
     if (!text(d.name)) return `${d.key}: no name`;
     if (!KINDS.includes(d.kind)) return `${d.key}: kind ${d.kind}`;
     if (!flag(d.advanced) || !flag(d.guest)) return `${d.key}: advanced and guest are true or false`;
@@ -38,9 +43,13 @@
       if (!(d.min < d.max && d.step > 0 && d.step <= d.max - d.min + 1e-9)) return `${d.key}: no value between ${d.min} and ${d.max} by ${d.step}`;
       if (d.default !== undefined && d.default !== snap(d, d.default)) return `${d.key}: its default ${d.default} is no value of it`;
     }
+    if (d.kind === 'number') {
+      if (![d.min ?? 0, d.max ?? 0, d.default ?? 0].every(Number.isFinite) || !((d.scale ?? 1) > 0)) return `${d.key}: min, max, scale and default are numbers`;
+      if (d.min > d.max || d.default < d.min || d.default > d.max) return `${d.key}: no value between ${d.min} and ${d.max}, or its default is none`;
+    }
     if (d.kind === 'switch' && !flag(d.default)) return `${d.key}: its default is on or off`;
     if (d.kind === 'text' && !(d.default === undefined || typeof d.default === 'string')) return `${d.key}: its default is words`;
-    if (d.kind === 'choice') {
+    if (d.kind === 'choice' || d.kind === 'many') {
       if (!Array.isArray(d.options) || !d.options.length || !d.options.every((o) => o && text(o.name) && ['string', 'number'].includes(typeof o.value))) return `${d.key}: no options`;
       const values = d.options.map((o) => String(o.value));
       if (new Set(values).size < values.length) return `${d.key}: an option twice`;
@@ -53,7 +62,19 @@
     if (d.kind === 'range') return snap(d, Number(value));
     if (d.kind === 'switch') return value === true || value === 1;
     if (d.kind === 'text') return String(value ?? '').trim().slice(0, 300);
-    return (d.options.find((o) => String(o.value) === String(value)) || d.options[0]).value;
+    if (d.kind === 'number') return value ?? undefined;
+    if (d.kind === 'many') {
+      const its = d.options.map((o) => o.value).filter((v) => Array.isArray(value) && value.includes(v));
+      return its.length ? its : undefined;
+    }
+    return (d.options.find((o) => String(o.value) === String(value) || (o.also || []).includes(value)) || d.options[0]).value;
+  }
+  /** A number as it is written, and what is held of what was written: a comma counts as a point. */
+  const written = (d, value) => (typeof value === 'number' ? String(Number((value / (d.scale ?? 1)).toFixed(9))) : value ?? '');
+  function typed(d, text) {
+    const said = text.trim();
+    const n = Number(said.replace(',', '.'));
+    return said === '' ? undefined : Number.isFinite(n) ? Math.round(n * (d.scale ?? 1)) : said;
   }
   const initial = (d) => fit(d, d.powers ? false : d.default);
 
@@ -97,5 +118,5 @@
     for (const [d, value] of changes) u[d.via] = { ...u[d.via], [d.key]: value };
     return u;
   }
-  g.WaveglassParams = { snap, wrong, allowed, fit, initial, of, held, update, KINDS };
+  g.WaveglassParams = { snap, wrong, allowed, fit, written, typed, initial, of, held, update, KINDS };
 })(globalThis);

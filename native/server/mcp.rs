@@ -322,6 +322,13 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
     match name {
         "status" => api.get("/api/status"),
         "bridges" => api.get("/api/bridges"),
+        "jobs" => {
+            known(name, args.as_object().unwrap_or(&Map::new()))?;
+            let bridges = api.get("/api/bridges")?;
+            let work: Vec<Value> = bridges["bridges"].as_array().into_iter().flatten().filter(|b| !b["job"].is_null())
+                .map(|b| json!({ "bridge": b["id"], "name": b["name"], "job": b["job"] })).collect();
+            Ok(json!({ "radios": work, "kinds": crate::jobs::SPEC["kinds"], "tuning": crate::jobs::SPEC["tuning"] }))
+        }
         "readings" => {
             known(name, args.as_object().unwrap_or(&Map::new()))?;
             api.get(&format!("/api/readings?limit={}", args["limit"].as_u64().unwrap_or(100).clamp(1, 1000)))

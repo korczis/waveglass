@@ -15,8 +15,8 @@
   ],
   // an attribute whose every value is a control of its own; any other data-* names one control a list repeats
   each: [],
-  // what names one row of a list: a control of the row is the same control in every row
-  rows: ["data-radio"],
+  // what names one row of a list, or one place of a form that stands in several: its controls are the same there
+  rows: ["data-radio", "data-of"],
   // a list one piece of code writes on every page, for a moment and with whatever it found: its links
   // are one control, whichever page they stand on and wherever they lead
   lists: ["#entity-search-results"],
