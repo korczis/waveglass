@@ -98,6 +98,15 @@ def main : IO Unit := do
   for n in List.range 9 do
     for u in [(0 : Nat), 1, 250, 499, 998, 999] do
       IO.println s!"[\"pause\",{n},{u},{Patience.pause n u}]"
+  for took in [(0 : Nat), 1, 28, 33, 40, 99, 100, 101, 5000] do
+    for owed in [(-100 : Int), -7, 0] do
+      let o := KeepUp.owes owed took 33
+      IO.println s!"[\"rest\",{owed},{took},33,{o},{KeepUp.rest o}]"
+  -- what waits after some frames came: each is a look (an even one) or only to draw
+  for seed in List.range 40 do
+    let came := (List.range (1 + seed % 6)).map (fun k => (seed * 7 + k * k * 5 + k * seed) % 20)
+    let waits := (came.map (fun k => (k % 2 == 0, k))).foldl KeepUp.held []
+    IO.println s!"[\"waits\",{came},{waits.map (fun p => p.2)}]"
   let mut t := 28800
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t

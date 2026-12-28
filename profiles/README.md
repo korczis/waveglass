@@ -79,6 +79,8 @@ package says only what differs. `default` is a word of Rhai's own, so it stands 
 | `waveglass.block.sink.audio` | what you hear | none |
 
 Their contracts are in [`blocks.json`](../native/profile/blocks.json) and in the answer of `GET /api/profiles`.
+`server/mcp.json` and `server/openapi.json` repeat some of their limits, and `node test/profiles.test.mjs`
+refuses a difference.
 A receiver is one block: a profile sets it and cannot change its inside. Another kind of demodulation needs
 a kernel in [algoglyph](https://github.com/korczis/algoglyph), a contract here, its two bindings
 (`native/receiver.rs`, `src/dsp.js`) and a new build.

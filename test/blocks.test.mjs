@@ -6,6 +6,7 @@ import test from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const json = (path) => JSON.parse(read(path));
+await import('../src/carrier.js');
 await import('../src/devices.js');
 globalThis.window = globalThis; // dsp.js is the page's
 await import('../src/dsp.js');
@@ -98,4 +99,55 @@ test('a saved cut opened in the page says what the stream itself said', () => {
   assert.deepEqual(near(again), near(live));
   assert.deepEqual([recording.parts.length, recording.rate], [2, d.rate]);
   assert.throws(() => globalThis.WaveglassDevices.replay(exports, new Uint8Array(600), records), /not a tar archive/);
+});
+
+/** The receiver's Worker (src/devices.js `apart`) in this process: its own program, its messages one after another. */
+function worker(t) {
+  const made = [];
+  t.mock.method(globalThis.URL, 'createObjectURL', (blob) => blob);
+  t.mock.method(globalThis.URL, 'revokeObjectURL', () => {});
+  globalThis.Worker = class {
+    constructor(blob) {
+      const self = {};
+      made.push(this);
+      const say = (data) => this.onmessage({ data: structuredClone(data) });
+      this.ready = blob.text().then((text) => { new Function('self', 'postMessage', `with (self) { ${text} }`)(Object.assign(self, { onmessage: null }), say); return self; });
+    }
+    postMessage(data) { this.ready = this.ready.then(async (self) => { try { await self.onmessage({ data }); } catch { /* a rejection in a Worker reaches no onerror */ } return self; }); }
+    terminate() { this.ended = true; }
+  };
+  t.after(() => { delete globalThis.Worker; });
+  return made;
+}
+const module = new WebAssembly.Module(read('src/wasm/agdsp.wasm'));
+/** With one more that asks for no width around its carrier: the page hands over a span no receiver works at. */
+const narrow = [...records, { ...records.find((r) => r.id === d.record), id: 'narrow', radio: { kind: 'ook', mhz: 400, within: 0 } }];
+test('a block its receiver cannot take is answered with the reason, and the ones after it are heard', async (t) => {
+  const [made, hz] = [worker(t), d.centre];
+  const ear = globalThis.WaveglassDevices.apart(module, narrow);
+  const block = iq.subarray(0, 2 * d.block);
+  assert.equal(ear.heard(d.rate, 1e6), null, 'nobody sends there');
+  ear.offer(block, d.rate, 1e6);
+  const at = 400e6;
+  for (let k = 0; k < 20; k += 1) { ear.offer(block, 2, at); await made[0].ready; } // no receiver works at two samples a second
+  const failed = ear.heard(2, at);
+  assert.deepEqual([failed.lost, failed.error, failed.devices], [0, 'no device receiver at 2 samples a second', []]);
+  for (let k = 0; k < d.blocks; k += 1) { ear.offer(iq.subarray(2 * k * d.block, 2 * (k + 1) * d.block), d.rate, hz); await made[0].ready; }
+  const well = ear.heard(d.rate, hz);
+  assert.ok(well.devices.length > 0 && !('error' in well) && well.lost === 0, JSON.stringify(well));
+  ear.offer(block, 2 * d.rate, hz); // another rate: another receiver, and what it says is its own
+  await made[0].ready;
+  assert.deepEqual(ear.heard(d.rate, hz).devices, []);
+  ear.close();
+  assert.equal(made[0].ended, true);
+});
+test('a Worker that does not start is said, and the blocks it never takes are counted as lost', (t) => {
+  const [made, at] = [worker(t), d.centre];
+  const ear = globalThis.WaveglassDevices.apart(module, records);
+  made[0].postMessage = () => {};
+  for (let k = 0; k < 10; k += 1) ear.offer(iq.subarray(0, 32), d.rate, at);
+  for (const [message, is] of [['', 'the Worker did not start'], ['blocked by the page\'s policy', 'blocked by the page\'s policy']]) {
+    made[0].onerror({ message });
+    assert.deepEqual([ear.heard(d.rate, at).error, ear.heard(d.rate, at).lost], [is, 2]);
+  }
 });

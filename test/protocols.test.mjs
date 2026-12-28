@@ -193,11 +193,20 @@ check('noise made of the right pulses is a reading as seldom as the check allows
     assert.ok(read / tries < 1 / 256 / 8, `${read} of ${tries}`); // the eight bits of the sum, and the constant bits
   }
 });
-check('benchmark: one burst against every protocol in under 5 ms, half of 200 tries', () => {
+check('benchmark: one burst against every protocol costs no more than a measured share of plain work on the same machine', () => {
+  // GitHub's machines differ by half: the same code took 2.5 to 5.0 ms there. So it is measured against work that does
+  // not change, each try beside its own piece of it, and a machine's speed falls out.
   const sent = bursts.map((p) => encode(p, p.example.values));
-  const took = Array.from({ length: 200 }, (_, i) => { const t = performance.now(); decode(sent[i % sent.length]); return performance.now() - t; }).sort((a, b) => a - b);
-  console.log(`     median ${took[100].toFixed(2)} ms, 95th percentile ${took[190].toFixed(2)} ms`);
-  assert.ok(took[100] < 5, `${took[100]} ms`);
+  const plain = () => { let n = 0; for (let k = 0; k < 400; k += 1) n += Array.from({ length: 64 }, (_, i) => (i * 7919 + k) % 641).map((x) => Math.abs(x - 320)).filter((x) => x < 160).reduce((x, y) => x + y, 0); return n; };
+  const time = (fn) => { const t = performance.now(); fn(); return performance.now() - t; };
+  const half = (all) => all.sort((x, y) => x - y)[all.length >> 1];
+  for (let i = 0; i < 50; i += 1) { decode(sent[i % sent.length]); plain(); } // compiled first
+  const tries = Array.from({ length: 200 }, (_, i) => [time(() => decode(sent[i % sent.length])), time(plain)]);
+  const [took, work] = [half(tries.map((x) => x[0])), half(tries.map((x) => x[1]))];
+  const lasts = Math.min(...sent.map((runs) => runs.reduce((x, y) => x + Math.abs(y), 0))) / 1000;
+  console.log(`     half of the tries within ${took.toFixed(2)} ms, ${(took / work).toFixed(2)} of the plain work; the shortest burst lasts ${lasts.toFixed(1)} ms`);
+  assert.ok(took / work < 4, `${took} ms is ${took / work} of the plain work`);
+  assert.ok(took < lasts, 'a burst is read before the next one can have come');
 });
 check('a record says in one sentence what is wrong with it', () => {
   const p = protocols.find((x) => x.id === 'nexus-th');

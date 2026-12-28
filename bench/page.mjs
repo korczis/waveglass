@@ -16,7 +16,9 @@ import '../src/auto-receiver.js';
 import '../src/modulations.js';
 import '../src/band-editor.js';
 import '../src/band-path.js';
+import '../src/activity.js';
 import '../src/tree.js';
+import '../src/typed.js';
 import '../src/band-tree.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
@@ -34,6 +36,7 @@ import '../src/remote-keys.js';
 import '../src/bands.js';
 import '../src/pan.js';
 import '../src/patience.js';
+import '../src/keep-up.js';
 import '../src/rows.js';
 import '../src/survey.js';
 import '../src/profiles.js';
@@ -53,6 +56,7 @@ import '../src/watch.js';
 import '../src/wave.js';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
+const paced = globalThis.WaveglassKeepUp(() => { sink += 1; });
 const wave = globalThis.WaveglassWave;
 const waves = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(fileURLToPath(new URL('../src/wasm/waves.wasm', import.meta.url))))).exports;
 const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
@@ -147,6 +151,13 @@ const SAID = { label: 'Own', mhz: 446.1, mode: 'nfm', parts: [{ from: 446, to: 4
 const { protocols: PROTOCOLS } = JSON.parse(readFileSync(fileURLToPath(new URL('../server/protocols.json', import.meta.url)), 'utf8'));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
 const EVERY_MODULATION = JSON.parse(readFileSync(new URL('../server/modulations.json', import.meta.url), 'utf8')).modulations;
+// every channel of GSM in use at once, and a Wi-Fi sender as wide as its channel
+const crowd = globalThis.WaveglassActivity.create();
+const gsm = BAND_ROWS.find((b) => b.id === 'gsm-900');
+const FULL = { freq: 947e6, rate: 20e6, fft: 4096, bins: 1024, floor: -90, simulated: true, peaks: [], db: Array.from({ length: 1024 }, (_, i) => -90 + (i % 10 < 7 ? 40 : 12)) };
+const overlap = globalThis.WaveglassActivity.create();
+const wifi = BAND_ROWS.find((b) => b.id === 'wi-fi-2-4-ghz');
+const SENDER = { ...FULL, freq: 2437e6, db: Array.from({ length: 1024 }, (_, i) => -90 + (Math.abs(i - 512) < 450 ? 25 + (i % 5) : 0)) };
 const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds, PROTOCOLS)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
@@ -236,6 +247,11 @@ export const FIGURES = [
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
+  { module: 'src/activity.js', name: 'a frame of a full GSM band', bound: 12e6, rounds: 100, run: () => crowd.read(FULL, gsm, []) },
+  { module: 'src/activity.js', name: 'its channels told, with their share of the time', bound: 6e6, rounds: 100, run: () => { sink += crowd.channels().length; } },
+  { module: 'src/activity.js', name: 'a frame with a Wi-Fi sender', bound: 6e6, rounds: 100, run: () => overlap.read(SENDER, wifi, []) },
+  // each tuning: the form filled and the address written
+  { module: 'src/typed.js', name: 'a frequency shown and read', bound: 25000, run: (i) => { sink += globalThis.WaveglassTyped.frequency(globalThis.WaveglassTyped.shown(446006250 + i)); } },
   { module: 'src/tree.js', name: 'the tree of every band', bound: 20e6, run: () => { sink += TREE.branches(EVERY_BAND).length; }, rounds: 50 },
   { module: 'src/tree.js', name: 'the tree drawn', bound: 20e6, run: () => { sink += globalThis.WaveglassTree.html(BRANCHES, TREE_WORDS).length; }, rounds: 100 },
   { module: 'src/tree.js', name: 'a search as it is typed', bound: 20e6, run: () => { sink += TREE.search(EVERY_BAND, 'letectvi 124').length; }, rounds: 50 },
@@ -253,6 +269,7 @@ export const FIGURES = [
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each frame, 30 a second
+  { module: 'src/keep-up.js', name: 'a frame heard', bound: 2000, run: (i) => { paced.hear({ between: i % 3 !== 0 }); } },
   { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },

@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use serde_json::{json, Value};
-use waveglass_rhai::call;
+use waveglass_rhai::{call, raster};
 
 const ITERATIONS: usize = 2_000;
 
@@ -51,6 +51,15 @@ fn main() {
     }
     let encode_us = t.elapsed().as_secs_f64() * 1e6 / ITERATIONS as f64;
     figure("encode one 8-bit frame, 4 rows", encode_us, "us", encode_us < 500.0);
+
+    // native/rhai/raster.rs, once for each raster of a script
+    let t = Instant::now();
+    let mut channels = 0;
+    for i in 0..ITERATIONS {
+        channels += raster::count(446.0, 447.0 + std::hint::black_box(i as f64), 0.0125, usize::MAX).unwrap_or(0);
+    }
+    let count_ns = t.elapsed().as_secs_f64() * 1e9 / ITERATIONS as f64;
+    figure("count the channels of a raster", count_ns, "ns", count_ns < 1_000.0 && channels > ITERATIONS);
 
     if wrong > 0 && std::env::args().any(|a| a == "--check") {
         std::process::exit(1);

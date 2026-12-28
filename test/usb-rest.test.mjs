@@ -50,7 +50,7 @@ globalThis.Worker = class {
     if (data.plan) plans.push(data.plan);
     if (!data.iq) return;
     if ('first' in data) sent.push(data.first); else heard.push(data.iq);
-    setImmediate(() => this.onmessage({ data: 'first' in data ? null : { frames: new Float32Array(0), quality: null, perf: null } }));
+    setImmediate(() => this.onmessage({ data: 'first' in data ? { said: null } : { frames: new Float32Array(0), quality: null, perf: null } }));
   }
   terminate() {}
 };

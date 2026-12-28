@@ -26,6 +26,7 @@ import Waveglass.Decoder
 import Waveglass.Demo
 import Waveglass.Door
 import Waveglass.Drivers
+import Waveglass.EvenRow
 import Waveglass.Evidence
 import Waveglass.Fan
 import Waveglass.Fields
@@ -43,6 +44,7 @@ import Waveglass.Hub
 import Waveglass.Hush
 import Waveglass.JobForm
 import Waveglass.Jobs
+import Waveglass.KeepUp
 import Waveglass.Kit
 import Waveglass.Knowledge
 import Waveglass.Landing
@@ -67,6 +69,7 @@ import Waveglass.Query
 import Waveglass.Radios
 import Waveglass.Rail
 import Waveglass.Raster
+import Waveglass.RasterCount
 import Waveglass.Rds
 import Waveglass.Reading
 import Waveglass.Readings
@@ -84,7 +87,6 @@ import Waveglass.Sigmf
 import Waveglass.Signals
 import Waveglass.Sky
 import Waveglass.Spectrum
-import Waveglass.EvenRow
 import Waveglass.Splinter
 import Waveglass.States
 import Waveglass.Stations
@@ -95,6 +97,7 @@ import Waveglass.Tips
 import Waveglass.Tree
 import Waveglass.Tuning
 import Waveglass.Turn
+import Waveglass.Typed
 import Waveglass.Types
 import Waveglass.Usb
 import Waveglass.Watch

@@ -14,16 +14,22 @@
   /** The Worker's whole program: made of this text, so it uses nothing from around it. */
   // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
   function program(receiver) {
-    let x = null; let records = null; let rx = null; let at = 0;
+    let module = null; let records = null; let ready = null; let rx = null; let at = 0;
   // untested-end
     onmessage = async ({ data }) => {
-      if (data.module) { records = data.records; x = (await WebAssembly.instantiate(data.module, {})).exports; return; }
+      if (data.module) { ({ module, records } = data); return; }
       const { iq, rate, freq, now, first } = data;
-      if (x) {
-        if (rate !== at) { if (rx) rx.free(); rx = receiver(x, rate, records); at = rate; }
+      // whatever fails is answered: a rejection in here would reach nobody, and the page would wait for ever
+      try {
+        ready = ready || WebAssembly.instantiate(module, {});
+        const x = (await ready).exports;
+        if (!rx || rate !== at) { if (rx) rx.free(); rx = null; rx = receiver(x, rate, records); at = rate; }
         rx.feedBytes(iq, freq, now, first);
+        postMessage({ said: rx.report() });
+      } catch (e) {
+        ready = rx = null; // what is left of it is not to be trusted: the next block begins anew
+        postMessage({ error: e.message });
       }
-      postMessage(rx && rx.report());
     };
   }
   function apart(module, records) {
@@ -31,8 +37,9 @@
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     worker.postMessage({ module, records });
-    let waiting = 0; let lost = 0; let count = 0; let latest = null;
-    worker.onmessage = ({ data }) => { waiting -= 1; latest = data || latest; };
+    let waiting = 0; let lost = 0; let count = 0; let latest = null; let error = '';
+    worker.onmessage = ({ data }) => { waiting -= 1; latest = data.said || latest; error = data.error || ''; };
+    worker.onerror = (e) => { error = e.message || 'the Worker did not start'; };
     const radios = records.map((r) => r.radio);
     const receives = (rate, freq) => radios.some((r) => g.WaveglassCarrier.reads(r, rate, freq));
     return {
@@ -47,8 +54,8 @@
       },
       /** `n` samples nobody is to hear: they are missing, as the server counts them after a retune. */
       skip(n) { count += n; },
-      /** What a frame says of this band: null where no record has a device. */
-      heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost } : null),
+      /** What a frame says of this band: null where no record has a device; `error` while its receiver fails. */
+      heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost, ...(error && { error }) } : null),
       /** What the band lacks for its devices to be read: null where it lacks nothing. */
       needs: (rate, freq) => g.WaveglassCarrier.needs(radios, rate, freq),
       close() { worker.terminate(); },

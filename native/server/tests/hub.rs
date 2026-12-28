@@ -95,6 +95,17 @@ fn a_source_that_ends_or_panics_ends_its_readers_and_the_next_one_starts_another
 }
 
 #[test]
+fn who_takes_only_what_is_received_is_a_reader_and_holds_nothing() {
+    let (hub, tell, _, _) = told(BOUNDS);
+    let (one, passing) = (hub.join().unwrap(), hub.join_passing().unwrap());
+    assert_eq!((hub.readers(), hub.holders()), (2, 1));
+    tell.send(Some(7)).unwrap();
+    assert_eq!((item(&one).0, item(&passing).0), (7, 7), "it hears what everybody hears");
+    drop(one);
+    assert_eq!((hub.readers(), hub.holders()), (1, 0));
+}
+
+#[test]
 fn a_full_hub_takes_nobody_until_one_leaves() {
     let (hub, _tell, _, _) = told(Bounds { readers: 1, ..BOUNDS });
     let one = hub.join().unwrap();

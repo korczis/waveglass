@@ -307,7 +307,7 @@ impl Host {
             keys.iter().filter_map(|k| Some(((*k).to_owned(), of.get(k)?.clone()))).collect()
         }
         let said = self.bridge.status()?;
-        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits", "job"]);
+        let mut out = kept(&said, &["name", "revision", "simulated", "driver", "versions", "radio", "params", "limits", "job", "now"]);
         if let Some(limits) = out.get_mut("limits").and_then(Value::as_object_mut) {
             limits.remove("iq_rate");
         }
