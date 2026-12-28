@@ -2,21 +2,29 @@
 use algoglyph_kernels::dsp::spectrum::{bin_centre, PeakRules, SpectrumAnalyzer};
 use algoglyph_kernels::dsp::C32;
 
+/// How many levels a frame carries. A longer block is reduced to as many.
 pub const BINS: usize = 1024;
 /// A broadcast band shows more than ten stations in 8 MHz.
-pub const RULES: PeakRules = PeakRules { count: 16, min_separation: 8, margin_db: 6.0 };
+const RULES: PeakRules = PeakRules { count: 16, min_separation: 8, margin_db: 6.0 };
 
+/// A carrier that stands above the noise.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Peak {
+    /// Its place in [`Look::db`].
     pub bin: usize,
     /// The top of the peak, between the bins of the transform; at the band's edge the middle of its bin.
     pub hz: f64,
+    /// Its level, dBFS.
     pub db: f32,
 }
+/// One averaged spectrum and what stands out in it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
+    /// Levels in dBFS over the whole band, lowest frequency first; [`BINS`] of them, or the block's size when that is less.
     pub db: Vec<f32>,
+    /// How many blocks went into it.
     pub averages: u32,
+    /// The noise floor: the median of `db`, dBFS.
     pub floor: f32,
     /// Strongest first.
     pub peaks: Vec<Peak>,

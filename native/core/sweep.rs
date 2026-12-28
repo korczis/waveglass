@@ -48,6 +48,7 @@ impl Windows {
 
 /// Which window next.
 pub trait Tour {
+    /// The number of the next window.
     fn pick(&mut self, windows: &Windows, seen: &Ledger) -> usize;
     /// `mine` picks of this, then `theirs` of the other, over and over.
     fn mixed<B: Tour>(self, mine: u32, theirs: u32, other: B) -> Mixed<Self, B>
@@ -76,6 +77,7 @@ impl Tour for Stalest {
         (0..windows.count()).min_by_key(|n| seen.at(point(*n)).last).unwrap_or(0)
     }
 }
+/// Two tours that take turns; made by [`Tour::mixed`].
 pub struct Mixed<A, B> {
     a: A,
     b: B,
@@ -93,6 +95,7 @@ impl<A: Tour, B: Tour> Tour for Mixed<A, B> {
 
 /// Looks at each window for a while and goes on.
 pub struct Sweep<T> {
+    /// The windows it goes through.
     pub windows: Windows,
     look: i64,
     tour: T,

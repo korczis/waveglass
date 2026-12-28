@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import '../src/activity.js';
+import { guards } from './guards.mjs';
 
 const { create, density, HANG_MS, KEPT } = globalThis.WaveglassActivity;
 let failed = 0;
@@ -121,6 +122,30 @@ check('the simulated band without a station is quiet for five minutes: its noise
     w.act.read({ freq: p.freq, rate: p.rate, bins: 1024, simulated: true, db, ...findPeaks(db, p.freq, p.rate) }, FREE, []);
   }
   assert.deepEqual(w.act.log().map((e) => e.snr), []);
+});
+check('a channel opens and closes as it is proven to, and its share of the time is the proven one', () => {
+  const hz = 446056250;
+  for (const [[levels], open, line] of guards('Activity', 'opened')) {
+    const w = watched(PMR);
+    const seen = levels.map((up) => { w.see(up ? [[hz, up]] : []); return w.act.channels().find((c) => c.hz === hz).open; });
+    assert.deepEqual(seen, open, line);
+  }
+  for (const [[since, log], used, line] of guards('Activity', 'used')) {
+    const w = watched(PMR);
+    w.t = 0;
+    const end = (log[0] ? log[0][1] : 3000) + 500;
+    while (w.t < end) w.see(log.some(([a, b]) => w.t + 100 >= a && w.t + 100 < b) ? [[hz, 30]] : []);
+    assert.deepEqual(w.act.log().map((e) => [e.from, e.to]), log, line);
+    const from = Math.max(w.act.since(), w.t - globalThis.WaveglassActivity.WINDOW_MS);
+    assert.equal(from, since, line);
+    assert.equal(Math.round(w.act.channels().find((c) => c.hz === hz).duty * (w.t - from)), used, line);
+  }
+});
+check('the page\'s own clock and measures, and a band without words for its channels', () => {
+  const act = create();
+  act.read(frame([[446006250, 30]]), PMR, []);
+  assert.deepEqual([act.channels()[0].open, act.channels()[1].about, act.log().length], [true, '', 1]);
+  assert.equal(density().cells.length, 256 * 48);
 });
 console.log(failed ? `activity: ${failed} failed` : `activity: ${held} cases held`);
 process.exitCode = failed ? 1 : 0;

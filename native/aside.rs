@@ -9,6 +9,22 @@ use std::time::Duration;
 /// What a thread does with each item.
 pub type Work<T> = Box<dyn FnMut(T) + Send>;
 
+/// The producer's end of the queue, with the thread behind it. Dropping it closes the queue: the thread
+/// finishes what still waits there and ends by itself; nothing waits for that.
+///
+/// ```
+/// use std::{sync::mpsc::channel, time::Duration};
+/// use waveglass_dsp::aside::Aside;
+///
+/// let (told, heard) = channel();
+/// let mut beside = Aside::new(4, Duration::from_secs(1), move || {
+///     let told = told.clone();
+///     Box::new(move |n: u32| told.send(n * 2).unwrap())
+/// });
+/// assert!(beside.offer(21));
+/// assert_eq!(heard.recv(), Ok(42));
+/// assert_eq!(beside.lost(), 0);
+/// ```
 pub struct Aside<T> {
     room: usize,
     idle: Duration,
@@ -49,6 +65,7 @@ impl<T: Send + 'static> Aside<T> {
         self.lost += u64::from(sent.is_err());
         sent.is_ok()
     }
+    /// How many items found the queue full since `new`, over every thread it has started.
     pub fn lost(&self) -> u64 {
         self.lost
     }

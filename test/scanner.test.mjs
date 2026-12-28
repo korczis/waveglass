@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import '../src/pan.js';
 import '../src/scanner.js';
+import { guards } from './guards.mjs';
 
 const { create, windows, HANG_MS, LOOK_MS } = globalThis.WaveglassScanner;
 let failed = 0;
@@ -116,6 +117,36 @@ check('a window\'s edge, where the scan starts, is one the receiver takes at eve
       for (const w of windows({ parts: [{ from: 87.5, to }], plan: [] }, rate)) assert.ok(Math.abs(w.freq - w.from) <= reach(rate), `${rate}: ${JSON.stringify(w)}`);
     }
   }
+});
+check('a signal heard on a planned channel is that channel, not a second stop beside it', () => {
+  const r = radio();
+  r.open = [446.006e6, 446.031e6];
+  r.signals = [446.007e6];
+  r.pass(31000);
+  assert.deepEqual(r.moves.map((m) => m.listen), [446.006e6, 446.031e6]);
+});
+check('the windows and the next one heard are the proven ones', () => {
+  const { reach } = globalThis.WaveglassPan;
+  for (const [[lo, w, near], all, line] of guards('Scanner', 'windows')) {
+    globalThis.WaveglassPan.reach = () => near;
+    try { assert.deepEqual(windows({ plan: [], parts: [{ from: lo / 1e6, to: (lo + w) / 1e6 }] }, 8e6).map((x) => [x.freq, x.from]), all, line); } finally { globalThis.WaveglassPan.reach = reach; }
+  }
+  for (const [[open, pos], hz, line] of guards('Scanner', 'next')) {
+    const r = radio();
+    r.open = [pos];
+    r.pass(100);
+    assert.equal(r.dial, pos);
+    r.open = open;
+    r.pass(HANG_MS + 100);
+    assert.equal(r.dial, hz, line);
+  }
+});
+check('on the page\'s own clock, with nothing started and with a scan that has not found anybody', () => {
+  const scan = create();
+  assert.equal(scan.step({}), null);
+  scan.start({ ...BAND, plan: [] });
+  assert.equal(scan.step({ channels: [], signals: [{ hz: 446.1e6, live: false }], dial: 446.1e6, freq: 446.1e6, rate: 2e6, settled: true }), null);
+  assert.deepEqual(scan.step({ channels: [], signals: [{ hz: 446.1e6, live: true }], dial: 446.1e6, freq: 446.1e6, rate: 2e6, settled: true }), { listen: 446.1e6 });
 });
 console.log(failed ? `${failed} FAILED` : 'scanner: ok');
 process.exitCode = failed ? 1 : 0;

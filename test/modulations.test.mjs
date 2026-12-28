@@ -27,17 +27,17 @@ test('every modulation is in the menu once, under its family, and only what the 
   assert.match(html, /<option value="waveglass\.profile\.analysis\.spectrum"/, 'a receiver that is no modulation stays');
 });
 test('a row opens by itself once a profile brings its block, and one receiver is offered once', () => {
-  const usb = { ...profiles[0], id: 'x.upper', aliases: [], compose: { receiver: { block: 'waveglass.block.algoglyph.usb' } }, presentation: { ...profiles[0].presentation, quick: undefined } };
-  const more = globalThis.WaveglassProfiles.of([...profiles, usb]);
+  const own = { ...profiles[0], id: 'x.phase', aliases: [], compose: { receiver: { block: 'waveglass.block.algoglyph.qpsk' } }, presentation: { ...profiles[0].presentation, quick: undefined } };
+  const more = globalThis.WaveglassProfiles.of([...profiles, own]);
   const at = (k, id) => families(modulations, k).flatMap((g) => g.rows).find((r) => r.id === id);
-  assert.deepEqual([at(kinds, 'usb').state, at(more, 'usb').state, at(more, 'usb').receiver], ['live', 'here', 'x.upper']);
+  assert.deepEqual([at(kinds, 'qpsk').state, at(more, 'qpsk').state, at(more, 'qpsk').receiver], ['live', 'here', 'x.phase']);
   assert.equal(at(kinds, 'ofdm').state, 'read');
   const heard = families(modulations, kinds, json('server/protocols.json').protocols).flatMap((g) => g.rows).filter((r) => r.state === 'devices').map((r) => r.id);
   assert.deepEqual(heard, ['ook', 'ppm'], 'remotes and aircraft are read without choosing a receiver');
   const bare = families(modulations, { list: [{ id: 'x.bare' }] }).flatMap((g) => g.rows);
   assert.ok(bare.every((r) => r.receiver === null && r.state !== 'here'), 'a profile that names no modulation and no block opens no row');
-  const twice = [{ id: 'usb', name: 'A', family: 'f', family_name: 'F' }, { id: 'usb', name: 'B', family: 'f', family_name: 'F' }];
-  assert.equal(menu(twice, more, plain).match(/value="x\.upper"/g).length, 1);
+  const twice = [{ id: 'qpsk', name: 'A', family: 'f', family_name: 'F' }, { id: 'qpsk', name: 'B', family: 'f', family_name: 'F' }];
+  assert.equal(menu(twice, more, plain).match(/value="x\.phase"/g).length, 1);
 });
 
 test('what is used at a frequency stands first, with the receiver of the band there', () => {

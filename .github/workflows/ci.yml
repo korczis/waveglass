@@ -251,6 +251,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/entities.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/labs.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/papers.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/formula.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/i18n.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/stations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/og.test.mjs
@@ -443,7 +444,7 @@ jobs:
           readings="$(cat "$RUNNER_TEMP/readings") $rust--node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
-          # and the page's code whole, not only what the change touches
+          # and the page's code and the Rust whole, not only what the change touches
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs --whole $readings
 
   deploy:

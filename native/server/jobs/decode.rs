@@ -31,8 +31,10 @@ pub const READINGS_MAX: u64 = 4_000;
 pub const AGE_MAX_S: u64 = 604_800;
 /// What it keeps when it does not say.
 pub const READINGS: u64 = 1_000;
+/// How long it keeps one when it does not say: a day.
 pub const AGE_S: u64 = 86_400;
 
+/// The kind `decode`.
 pub static KIND: Kind = Kind {
     id: "decode",
     about: "stands on a band and keeps what its devices said: thermometers, contacts, remotes, aircraft",
@@ -128,8 +130,10 @@ fn check(job: &Job) -> Result<(), String> {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Table {
+    /// Every device it heard, as the radio lists them.
     pub devices: Vec<Device>,
 }
+/// One device, with what it said last.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Device {

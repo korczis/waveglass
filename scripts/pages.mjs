@@ -200,7 +200,8 @@ const SPECS = {
       ['Name', esc(m.label)], ['What it is for', esc(m.about)], ['Profile', code(m.id_full)], ['Version', esc(m.version)], ['Gives', esc(m.gives.join(', '))],
       ['Blocks', m.order.map((n) => code(m.compose[n].block)).join(', ')],
       ['In the address', `${code(`m=${m.name}`)}${m.width ? `, the width as ${code('bw=')} kHz` : ''}`]] },
-    ...(Object.keys(m.parameters).length ? [{ type: 'table', id: 'mode-parameters', wide: true, title: 'What a listener can set', source: 'native/profile/blocks.json',
+    ...(Object.keys(m.parameters).length ? [{ type: 'table', id: 'mode-parameters', wide: true, title: 'What a listener can set',
+      source: `native/profile/${Object.values(m.compose).some((n) => n.block.startsWith('waveglass.block.algoglyph.')) ? 'live' : 'blocks'}.json`, // algoglyph's own list, or the blocks declared here
       columns: ['Parameter', 'Takes', 'Starts at', 'What it does'],
       rows: Object.entries(m.parameters).map(([k, p]) => [cell(`${esc(p.label)} ${code(k)}`), cell(esc(takes(p))), cell(esc(unit(p.default, p))), cell(esc(p.help))]) }] : []),
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
@@ -443,7 +444,7 @@ export function writeSite(ctx, { dist, css, explorerCss, nm }) {
     write(join(dist, at, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: t(k.title), k: t('catalogue'), s: t(k.about), p: at + k.path })),
       ...r.entities.map((e) => ({ t: title(e), k: t(e.kind), s: t(e.summary), p: at + e.path }))])}\n`);
   }
-  write(join(dist, 'llms.txt'), `# waveglass\n\n> A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM and AM receiver `
+  write(join(dist, 'llms.txt'), `# waveglass\n\n> A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM, AM and SSB receiver `
     + `with stereo and RDS. Every entity its data holds has a page and a JSON file; the radio is at ${r.site}app/.\n\n`
     + `- [JSON API](${r.site}api/index.json): every kind and entity, described by [OpenAPI](${r.site}api/openapi.json), to try in [Swagger UI](${r.site}api/)\n`
     + `- [The radio's own HTTP API](${r.site}openapi.json), and the MCP tool \`entity\` over the same data\n`

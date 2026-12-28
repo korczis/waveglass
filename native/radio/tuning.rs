@@ -6,7 +6,8 @@ use waveglass_dsp::receiver::{reach, AUDIO_RATE, COMPOSITE_RATE};
 use waveglass_profile::choice::{chooses, Choice, Place};
 use waveglass_profile::{Plan, Profile, Registry};
 
-pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
+/// The transform sizes a request may ask for, in samples.
+const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 /// Tunings a second: a knob turned by hand; the page puts them together to about 8.
 pub const TUNES_PER_SECOND: usize = 20;
 /// The request fields older than `gains` and `switches`: a radio with a stage or a switch of that name
@@ -14,35 +15,59 @@ pub const TUNES_PER_SECOND: usize = 20;
 const FLAT: [&str; 3] = ["lna", "vga", "amp"];
 pub use waveglass_profile::choice::Wrong;
 
+/// What a radio can do, as its driver's file says. The fields are server/driver.schema.json's.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Record {
+    /// The hardware's name for people.
     pub label: String,
+    /// Whether waveglass has run on this hardware; false is a record nobody has proven.
     pub tested: bool,
+    /// `match` in the file: SoapySDR's arguments that open the device, `driver` among them.
     #[serde(rename = "match")]
     pub matches: Map<String, Value>,
+    /// The sample rates offered, samples a second: each a multiple of [`COMPOSITE_RATE`].
     pub rates: Vec<u32>,
+    /// The one it starts with, one of `rates`.
     pub default_rate: u32,
+    /// What the centre may be tuned to.
     pub freq: Span,
+    /// The width of the filter before the converter, as a share of the sample rate, 0.1 to 1.
     pub usable_bandwidth: f64,
+    /// Whether the hardware leaves a carrier of its own at the centre, which is then no peak.
     pub dc_spike: bool,
+    /// Whether the tuner has a gain control of its own, which is switched off when the device opens.
     pub agc: bool,
+    /// The gain stages, antenna first. [`Tuning::gains`] has the same order.
     pub gains: Vec<Gain>,
+    /// What is only on or off. [`Tuning::switches`] has the same order.
     pub switches: Vec<Switch>,
+    /// The vendor's library whose version the station card shows; None when there is none to ask.
     pub library: Option<Library>,
 }
+/// A range of frequencies, both ends in it.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Span {
+    /// The lowest, Hz.
     pub min: i64,
+    /// The highest, Hz.
     pub max: i64,
 }
+/// One gain stage.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Gain {
+    /// What a request and a frame name it by.
     pub id: String,
+    /// What a listener reads beside the control.
     pub label: String,
+    /// The least it takes, dB.
     pub min: i64,
+    /// The most, dB.
     pub max: i64,
+    /// Values stand this far apart, dB, counted from `min`.
     pub step: i64,
+    /// What it starts with, dB: one of its steps.
     pub default: i64,
+    /// SoapySDR's name of the stage; not shown to a page.
     #[serde(skip_serializing)]
     pub element: String,
 }
@@ -55,50 +80,70 @@ impl Gain {
 /// A switch is an amplifier SoapySDR sets as a gain, or a setting of the device.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Switch {
+    /// What a request and a frame name it by.
     pub id: String,
+    /// What a listener reads beside it.
     pub label: String,
+    /// Whether it is on at the start.
     pub default: bool,
     /// It puts a voltage on the antenna. Told of every switch, so that a page and the relay can tell "no" from
     /// a program that does not know the word.
     #[serde(default)]
     pub powers_antenna: bool,
+    /// Set when it is an amplifier. A record has either this or `setting`.
     #[serde(skip_serializing)]
     pub gain: Option<Amplifier>,
+    /// Set when it is a setting of the device.
     #[serde(skip_serializing)]
     pub setting: Option<Setting>,
 }
+/// An amplifier that is switched by the gain of its stage.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Amplifier {
+    /// SoapySDR's name of the stage.
     pub element: String,
+    /// Its gain when switched on, dB.
     pub on: i64,
+    /// Its gain when switched off, dB.
     pub off: i64,
 }
+/// A setting of the device that has two values.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Setting {
+    /// The driver's name of the setting.
     pub key: String,
+    /// The value that switches it on, as the driver spells it.
     pub on: String,
+    /// The value that switches it off.
     pub off: String,
 }
 /// The vendor's library: `command` prints `<name> version: <version>`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Library {
+    /// The word its line of output begins with.
     pub name: String,
+    /// The program and its arguments. It is run at each request for the station card.
     pub command: Vec<String>,
 }
 
 /// Everything a request can set.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tuning {
+    /// The centre of the band, Hz.
     pub freq: i64,
+    /// Samples a second, and so the width of the band in Hz.
     pub rate: u32,
+    /// Samples in one transform: more of them tell nearer carriers apart, and average less.
     pub fft: usize,
     /// The channel listened to, Hz; 0 for none.
     pub listen: i64,
     /// What is received and how, with nothing left open.
     pub plan: Plan,
+    /// What was asked for: the profile and the wishes the plan was made from.
     pub choice: Choice,
     /// In the record's order.
     pub gains: Vec<i64>,
+    /// Whether each is on, in the record's order.
     pub switches: Vec<bool>,
 }
 
@@ -123,10 +168,31 @@ pub fn inside(listen: i64, freq: i64, rate: u32) -> bool {
 }
 
 impl Record {
+    /// Reads a driver's file. An error when a field is missing or of another type, a rate is no multiple of
+    /// [`COMPOSITE_RATE`], or a default is not among what is offered. It does not hold the record to its schema:
+    /// whoever takes a record from outside does that first.
+    ///
+    /// ```
+    /// use serde_json::json;
+    /// use waveglass_profile::Registry;
+    /// use waveglass_radio::tuning::Record;
+    ///
+    /// let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../drivers/hackrf.json"));
+    /// let hackrf = Record::read(&serde_json::from_str(text).unwrap()).unwrap();
+    /// let profiles = Registry::shipped();
+    /// let now = hackrf.defaults(&profiles);
+    ///
+    /// let new = hackrf.tune(&now, &json!({ "freq": 100e6, "listen": 99_100_000 }), &profiles).unwrap();
+    /// assert_eq!((new.freq, new.listen, new.rate), (100_000_000, 99_100_000, now.rate));
+    /// assert!(hackrf.tune(&now, &json!({ "gains": { "lna": 3 } }), &profiles).is_err()); // no step of that stage
+    /// ```
     pub fn read(record: &Value) -> Result<Self, String> {
         let r = Self::deserialize(record).map_err(|e| format!("the driver's record: {e}"))?;
         if !r.rates.contains(&r.default_rate) || r.rates.iter().any(|rate| *rate == 0 || rate % COMPOSITE_RATE != 0) {
             return Err(format!("the driver's record: rates are multiples of {COMPOSITE_RATE}, default_rate one of them"));
+        }
+        if r.freq.min > r.freq.max {
+            return Err("the driver's record: freq.min is above freq.max".into());
         }
         match r.gains.iter().find(|g| !g.takes(g.default)) {
             Some(g) => Err(format!("the driver's record: the default of {} is no step of its range", g.id)),
@@ -137,6 +203,7 @@ impl Record {
     pub fn driver(&self) -> &str {
         self.matches.get("driver").and_then(Value::as_str).unwrap_or_default()
     }
+    /// What a radio starts with: 98 MHz or the nearest it tunes, the first profile of `all`, listening to nothing.
     pub fn defaults(&self, all: &Registry) -> Tuning {
         let choice = all.first();
         let plan = all.plan(&choice, place(self.default_rate, 0, 0)).expect("the first profile runs as it is");

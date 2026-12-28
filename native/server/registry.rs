@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::jobs::Job;
 
+/// The schema the file names; one of another is refused whole.
 pub const SCHEMA: &str = "waveglass-radios/1";
 /// More than a machine has USB ports for; a bound on what one file can start.
 pub const RADIOS_MAX: usize = 32;
@@ -27,6 +28,7 @@ const ID_MAX: usize = 32;
 pub struct Radio {
     /// Its name in addresses: small letters, digits and dashes. It never changes.
     pub id: String,
+    /// What people read, 1 to 64 characters.
     pub name: String,
     /// The driver record that says what it can do.
     pub driver: String,
@@ -53,7 +55,9 @@ pub struct Radio {
 /// A job as the file has it, kept there word for word, and why it does not run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lost {
+    /// What the file says.
     pub raw: Value,
+    /// Why it does not run.
     pub why: String,
 }
 
@@ -91,8 +95,11 @@ pub enum From<'a> {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Radios {
+    /// Always [`SCHEMA`].
     pub schema: String,
+    /// One more with each change; 0 before the first.
     pub revision: u64,
+    /// In the order they were added. The first that is switched on is the server's default.
     pub radios: Vec<Radio>,
 }
 
@@ -107,7 +114,9 @@ impl Default for Radios {
 pub enum Refused {
     /// Somebody changed the radios since: the revision in force.
     Stale(u64),
+    /// The radios would not stand after it: which one, and why.
     Invalid(String),
+    /// No radio has this id.
     Unknown(String),
     /// The file cannot be read or written.
     Storage(String),
@@ -123,7 +132,8 @@ impl std::fmt::Display for Refused {
     }
 }
 
-pub fn is_id(id: &str) -> bool {
+/// Whether it may name a radio or a driver: 1 to 32 small letters, digits and dashes, no dash at either end.
+pub(crate) fn is_id(id: &str) -> bool {
     let inside = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     !id.is_empty() && id.len() <= ID_MAX && id.chars().all(inside) && !id.starts_with('-') && !id.ends_with('-')
 }
@@ -168,9 +178,11 @@ impl Radios {
         Ok(())
     }
 
+    /// The radio of this id, or [`Refused::Unknown`].
     pub fn find(&self, id: &str) -> Result<&Radio, Refused> {
         self.radios.iter().find(|r| r.id == id).ok_or_else(|| Refused::Unknown(id.into()))
     }
+    /// The same, to be changed inside [`Registry::change`].
     pub fn find_mut(&mut self, id: &str) -> Result<&mut Radio, Refused> {
         self.radios.iter_mut().find(|r| r.id == id).ok_or_else(|| Refused::Unknown(id.into()))
     }
@@ -198,6 +210,7 @@ impl Registry {
         self.now.lock().unwrap_or_else(PoisonError::into_inner) // a change is swapped in whole
     }
 
+    /// A copy of the radios in force; [`Refused::Storage`] when the file was damaged at the start.
     pub fn radios(&self) -> Result<Radios, Refused> {
         self.lock().clone().map_err(Refused::Storage)
     }

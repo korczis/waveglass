@@ -11,7 +11,9 @@ pub const NO_LEVEL: i16 = i16::MIN;
 /// What is known of one piece. Two of the same piece add up in any order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Evidence {
+    /// Looks at it.
     pub visits: u32,
+    /// Looks that heard something in it.
     pub hits: u32,
     /// How long it was looked at, ms.
     pub time: u64,
@@ -25,14 +27,25 @@ impl Default for Evidence {
         Self { visits: 0, hits: 0, time: 0, last: i64::MIN, top: NO_LEVEL }
     }
 }
+/// What may be said of how much a piece is used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Use {
+    /// Nobody has looked.
     Unseen,
     /// Seen, never heard, and too seldom to say more.
     TooFewLooks(u32),
     /// Never heard: with 95 % confidence in use for less than this many thousandths of the time.
-    Quiet { under: u32 },
-    Heard { hits: u32, visits: u32 },
+    Quiet {
+        /// Thousandths of the time, rounded up.
+        under: u32,
+    },
+    /// Heard at least once.
+    Heard {
+        /// Looks that heard something.
+        hits: u32,
+        /// Looks in all.
+        visits: u32,
+    },
 }
 impl Evidence {
     /// Both together (proofs/Waveglass/Evidence.lean).
@@ -58,11 +71,15 @@ impl Evidence {
 
 /// One look at a window.
 pub struct Look<'a> {
+    /// The centre of the window.
     pub centre: i64,
     /// How far from the centre it counts, and how far it does not (the radio's own spike).
     pub half: i64,
+    /// How far from the centre it does not count.
     pub hole: i64,
+    /// When it ended.
     pub at: i64,
+    /// How long it lasted, ms.
     pub time: u64,
     /// Where signals stood: each the piece of spectrum it takes.
     pub hits: &'a [Range<i64>],
@@ -75,14 +92,19 @@ pub struct Point {
     pub from: i64,
     /// Pieces in it, and those of them ever looked at.
     pub pieces: u32,
+    /// Pieces ever looked at.
     pub seen: u32,
     /// The best looked at and the busiest of them.
     pub visits: u32,
+    /// The most hits any one piece has.
     pub hits: u32,
+    /// When any of them was last looked at; `i64::MIN`: never.
     pub last: i64,
+    /// The highest level in it, in tenths of a dB.
     pub top: i16,
 }
 
+/// The memory of what was looked at, piece by piece.
 pub struct Ledger {
     cell: i64,
     cells: BTreeMap<i64, Evidence>,
@@ -92,6 +114,7 @@ impl Ledger {
     pub fn new(cell: i64) -> Self {
         Self { cell: cell.max(1), cells: BTreeMap::new() }
     }
+    /// What is known of the piece that holds `hz`.
     pub fn at(&self, hz: i64) -> Evidence {
         self.cells.get(&hz.div_euclid(self.cell)).copied().unwrap_or_default()
     }

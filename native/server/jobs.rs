@@ -31,7 +31,9 @@ pub static KINDS: &[&Kind] = &[&watch::KIND, &decode::KIND, &scan::KIND];
 
 /// A kind of job: what it takes, and what it keeps of what its radio receives.
 pub struct Kind {
+    /// Its name in the record of a radio.
     pub id: &'static str,
+    /// What it does, as a caller reads it.
     pub about: &'static str,
     /// What its tuning may name. A name that is not here is refused, and with it anything that transmits.
     pub tuning: &'static [&'static str],
@@ -68,6 +70,7 @@ pub trait Keep: Send {
 /// A radio's job as it is configured.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Job {
+    /// The name of its kind.
     pub kind: String,
     /// What the radio is tuned to when the job starts, in the words of POST /api/tune.
     pub tuning: Map<String, Value>,
@@ -86,6 +89,7 @@ fn strange(given: &Map<String, Value>, known: &[&str]) -> Option<String> {
 }
 
 impl Job {
+    /// Its kind, or why this server knows none of that name.
     pub fn kind(&self) -> Result<&'static Kind, String> {
         // the word that was sent is not said again: it may be anything
         KINDS.iter().find(|k| k.id == self.kind).copied()
@@ -176,11 +180,15 @@ pub fn returns(tuned: Duration, quiet: Option<Duration>, gone: Duration, hold: D
 pub struct Frame {
     /// When it was received, in seconds since 1970.
     pub t: f64,
+    /// The middle of its band, Hz.
     pub freq: f64,
+    /// How wide the band is, Hz.
     pub rate: f64,
     /// The number of the tuning it was received with.
     pub configuration: Option<u64>,
+    /// The level of the noise, dBFS.
     pub floor: Option<f64>,
+    /// What stands above the noise.
     pub peaks: Vec<Peak>,
     /// It only draws: its peaks were left out, which is not the same as having none.
     pub between: bool,
@@ -191,9 +199,12 @@ pub struct Frame {
     /// Why there is no spectrum.
     pub error: Option<String>,
 }
+/// A signal in a frame.
 #[derive(Debug, Deserialize)]
 pub struct Peak {
+    /// Where it stands, Hz.
     pub hz: f64,
+    /// Its level, dBFS.
     pub db: f64,
     /// What its own transmission calls it: anybody can send a name.
     pub name: Option<String>,
@@ -219,6 +230,7 @@ pub enum At {
     Waiting,
     /// It tuned the radio, and no frame of its band came yet.
     Tuning,
+    /// Frames of its band come.
     Running,
     /// Somebody took the radio over. The job goes on when they give it back, or when they are gone.
     Paused,
@@ -233,9 +245,11 @@ pub enum At {
 /// Why it waits or failed, in a word that stays: the sentence beside it is for people. There are no others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
+    /// The radio is switched off.
     SwitchedOff,
     /// Its radio's process is not there yet, or ended.
     RadioStarting,
+    /// The radio's process failed.
     ProcessFailed,
     /// Somebody reads the radio.
     InUse,
@@ -249,7 +263,9 @@ pub enum Reason {
     NoDriver,
     /// The radio, or its driver, says itself why it receives nothing.
     Device,
+    /// It sent a frame nobody can read.
     Unreadable,
+    /// It sent nothing for a while.
     Silent,
     /// Somebody took the radio over.
     Taken,
@@ -257,6 +273,7 @@ pub enum Reason {
     NotUnderstood,
 }
 impl Reason {
+    /// Every one there is.
     pub const ALL: [Self; 13] = [Self::SwitchedOff, Self::RadioStarting, Self::ProcessFailed, Self::InUse, Self::NoAnswer, Self::TuningRefused, Self::NotAllowed, Self::NoDriver, Self::Device, Self::Unreadable, Self::Silent, Self::Taken, Self::NotUnderstood];
     /// `code` in the API.
     pub fn word(self) -> &'static str {
@@ -285,29 +302,36 @@ pub enum Event {
     Save,
     /// Somebody asked for it now, whoever reads the radio.
     Start,
+    /// Somebody stopped it.
     Stop,
-    /// The radio's process runs, is not there yet, or failed.
+    /// The radio's process runs.
     Up,
+    /// It is not there yet, or ended.
     Down,
+    /// It failed.
     Lose,
     /// Nobody has read the radio for a while.
     Free,
-    /// A frame of its band, or of another one.
+    /// A frame of its band.
     Own,
+    /// A frame of another band.
     Other,
     /// It tuned, and only frames of another band came.
     Late,
     /// The radio says that it cannot receive, or nothing at all.
     Break,
+    /// The radio does not take the tuning, or may not.
     Refuse,
     /// The radio did not answer: to be asked again.
     Again,
-    /// Somebody took the radio over, and gave it back or is gone.
+    /// Somebody took the radio over.
     Take,
+    /// They gave it back, or are gone.
     Give,
 }
 
 impl At {
+    /// Where it is after that happened.
     pub fn after(self, e: Event) -> Self {
         use Event as E;
         match (self, e) {

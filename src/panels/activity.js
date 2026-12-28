@@ -2,7 +2,14 @@
 (function () {
   const { mhz, keyed, set, part, node, BUTTON } = window.WaveglassPanelKit;
   const { WINDOW_MS } = window.WaveglassActivity;
-  window.WaveglassPanels.activity = { title: (say) => say('Activity'), make({ root, say, word, name, listen, tokens }) {
+  const LEAST = 2; // pixels: the shortest burst is seen, and one that begins now as well
+  /** Where a transmission stands on a line `w` pixels wide that ends now: [left, width]. */
+  function span(e, now, w) {
+    const x = (t) => (1 - (now - t) / WINDOW_MS) * w;
+    const left = Math.max(0, Math.min(w - LEAST, x(e.from)));
+    return [left, Math.max(LEAST, x(e.to || now) - left)];
+  }
+  window.WaveglassPanels.activity = { title: (say) => say('Activity'), span, make({ root, say, word, name, listen, tokens }) {
     const list = node('<ul class="space-y-0.5"></ul>');
     const axis = node('<p class="flex justify-between mt-1 text-xs text-body"><span></span><span></span></p>');
     axis.firstChild.textContent = say('2 min ago');
@@ -23,8 +30,7 @@
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, w, 12);
       ctx.fillStyle = tokens().series;
-      const x = (t) => (1 - (now - t) / WINDOW_MS) * w;
-      for (const e of events) { const a = Math.max(0, x(e.from)); ctx.fillRect(a, 0, Math.max(2, x(e.to || now) - a), 12); }
+      for (const e of events) { const [left, wide] = span(e, now, w); ctx.fillRect(left, 0, wide, 12); }
     }
     return { paint({ channels, log, dial, now }) {
       const recent = log.filter((e) => (e.to || now) > now - WINDOW_MS);

@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 
 use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
-use waveglass_dsp::receiver::{pcm, reach, Channel, How, Receiver, AUDIO_RATE, WIDEST};
+use waveglass_dsp::receiver::{live_blocks, pcm, reach, Channel, How, Receiver, AUDIO_RATE, WIDEST};
 use waveglass_dsp::sim::Sim;
 use waveglass_profile::{blocks, Registry, Request};
 
@@ -43,7 +43,7 @@ fn how(all: &Registry, profile: &str) -> How {
 }
 /// Every receiver at the ends of its range, as its block states them.
 fn ends() -> Vec<(How, How)> {
-    [("wfm", "fm-broadcast"), ("nfm", "fm-voice"), ("am", "am-voice")].map(|(mode, block)| {
+    [("wfm", "fm-broadcast"), ("nfm", "fm-voice"), ("am", "am-voice"), ("usb", "algoglyph.usb"), ("lsb", "algoglyph.lsb")].map(|(mode, block)| {
         let b = blocks().into_iter().find(|b| b.id.ends_with(block)).unwrap();
         let (min, max, _) = b.parameters["width"].range().unwrap();
         let how = how(&Registry::shipped(), mode);
@@ -211,4 +211,42 @@ fn a_profile_that_no_build_knew_is_received() {
     let (x, wide) = (heard(narrow), heard(how(&Registry::shipped(), "nfm")));
     assert!(part(&x, 1_000.0) > 0.99 && (rms(&x) - 0.5 / 2f64.sqrt()).abs() < 0.01, "{} {}", part(&x, 1_000.0), rms(&x));
     assert!((rms(&x) / rms(&wide) - 2.0).abs() < 0.03, "{}", rms(&x) / rms(&wide));
+}
+/// The blocks native/profile reads are what algoglyph's list says today (native/examples/blocks.rs).
+#[test]
+fn the_live_blocks_are_current() {
+    assert_eq!(live_blocks(), include_str!("../profile/live.json"), "run the example `blocks` again");
+    // and the example that writes them says the same; built here, as `cargo llvm-cov` does not build it
+    let me = std::env::current_exe().unwrap(); // <target>/debug/deps/receiver-<hash>
+    let said = std::process::Command::new(env!("CARGO")).args(["run", "--quiet", "--locked", "--profile", "test", "--example", "blocks", "--manifest-path"])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).arg("--target-dir").arg(me.ancestors().nth(3).unwrap()).output().unwrap();
+    assert!(said.status.success() && said.stdout == live_blocks().as_bytes(), "{}", String::from_utf8_lossy(&said.stderr));
+}
+/// A carrier 1 kHz above the dial is a tone of 1 kHz in the upper sideband and nothing in the lower one,
+/// also after the filter was changed as it runs.
+#[test]
+fn a_sideband_is_heard_and_the_other_one_is_not() {
+    let sent = |side: f64| -> Vec<C32> {
+        (0..600_000).map(|n| { let (s, c) = (TAU * (300e3 + side * 1e3) * f64::from(n) / 2e6).sin_cos(); C32::new(0.1 * c as f32, 0.1 * s as f32) }).collect()
+    };
+    for (mode, side) in [("usb", 1.0), ("lsb", -1.0)] {
+        let heard = |side| {
+            let mut r = Receiver::new(2_000_000, 300_000.0, how(&Registry::shipped(), mode)).unwrap();
+            r.set_width(2_000).unwrap();
+            assert_eq!((r.width(), r.channels(), r.quality().is_none(), r.rds()), (2_000, 1, true, None));
+            let mut x = Vec::new();
+            r.process(&sent(side), &mut x);
+            let x = x.split_off(x.len() - 4_800);
+            (rms(&x), part(&x, 1_000.0), r.level_db())
+        };
+        let ((own, tone, level), (other, _, beside)) = (heard(side), heard(-side));
+        assert!(own > 0.05 && tone > 0.95 && level > beside + 30.0, "{mode}: {own} {tone} {level} {beside}");
+        assert!(other < own * 0.01, "{mode}: the other side is heard {:.1} dB below its own", 20.0 * (own / other).log10());
+        let mut r = Receiver::new(2_000_000, 300_000.0, how(&Registry::shipped(), mode)).unwrap();
+        assert!(r.set_width(9_000).err().unwrap().starts_with(&format!("the {mode} receiver refused a width of 9000 Hz")));
+    }
+    let past = Receiver::new(2_000_000, 995e3, how(&Registry::shipped(), "usb")).err().unwrap();
+    assert!(past.starts_with("no usb receiver 995000 Hz from the centre"), "{past}");
+    let wide = Receiver::new(2_000_000, 0.0, How::Live { row: "usb", width: 9_000 }).err().unwrap();
+    assert!(wide.starts_with("the usb receiver refused a width of 9000 Hz"), "{wide}");
 }

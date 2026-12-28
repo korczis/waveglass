@@ -50,6 +50,12 @@ export function judge({ files, registry, baseline, was, read }) {
   return wrong;
 }
 
+/** The modules a registry names twice: two branches joined may leave both entries, and JSON keeps only the last. */
+export function twice(text) {
+  const all = [...text.matchAll(/"((?:src|native)\/[^"]+)"\s*:/g)].map((m) => m[1]);
+  return [...new Set(all.filter((f, i) => all.indexOf(f) !== i))];
+}
+
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
@@ -173,6 +179,10 @@ export async function differs(lines, {
   return '';
 }
 
+/** Whether Node's coverage report has a row for the module: one no test loads is left out, and the rest reads 100 %. */
+export const reported = (report, file) => report.split('start of coverage report').slice(1).join('')
+  .split('\n').some((l) => l.split('|')[0].replace(/^\S+\s+/, '').trim() === file.split('/').pop());
+
 /** The modules of the page each test covers: a test runs once, whatever the number of its modules. */
 export function byTest(registry) {
   const tests = {};
@@ -180,10 +190,7 @@ export function byTest(registry) {
   return tests;
 }
 /** Those of `modules` with no row in Node's coverage report: the test never loaded them, and Node calls that covered. */
-export const unseen = (modules, report) => {
-  const rows = new Set(report.split('\n').map((l) => /^\S\s+(\S+)\s*\|/.exec(l)?.[1]).filter(Boolean));
-  return modules.filter((f) => !rows.has(f.split('/').at(-1)));
-};
+export const unseen = (modules, report) => modules.filter((f) => !reported(report, f));
 
 async function main() {
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -193,6 +200,7 @@ async function main() {
   let was = null;
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
+  wrong.push(...twice(readFileSync(join(ROOT, 'proofs/registry.json'), 'utf8')).map((f) => `${f}: twice in proofs/registry.json, and only the last entry counts`));
   if (!process.argv.includes('--list') && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
       const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
@@ -257,7 +265,7 @@ async function main() {
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
   for (const w of wrong) console.error(`proven: ${w}`);
-  console.log(`proven: ${Object.keys(registry).length} module(s) tested whole, measured and proven, ${json('scripts/proven-baseline.json').length} older than the rule`);
+  console.log(`proven: ${Object.keys(registry).length} module(s) tested, measured and proven, the page's covered whole (Rust lines: scripts/coverage.mjs), ${json('scripts/proven-baseline.json').length} older than the rule`);
   if (wrong.length) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

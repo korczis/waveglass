@@ -8,13 +8,15 @@ use serde_json::Value;
 use waveglass_profile::{shipped, Refusal, Registry};
 use waveglass_rhai::profile::registry;
 
-/// Where a worker finds the packages, and whose they are.
+/// Where a worker finds the packages.
 pub const DIR_ENV: &str = "WAVEGLASS_PROFILES";
+/// Where a worker finds the name of whose they are.
 pub const AUTHORITY_ENV: &str = "WAVEGLASS_AUTHORITY";
 
 /// One's own packages by their file.
 pub type Own = BTreeMap<String, String>;
 
+/// The folder of one's own packages, and the name of this server they are known by.
 pub struct Profiles {
     dir: PathBuf,
     authority: String,
@@ -39,9 +41,12 @@ impl Profiles {
     pub fn at(dir: &Path, authority: &str) -> Self {
         Self { dir: dir.into(), authority: authority.into() }
     }
+    /// The folder.
     pub fn dir(&self) -> &Path { &self.dir }
+    /// The name of this server, `server-` and twelve digits unless it was given another.
     pub fn authority(&self) -> &str { &self.authority }
 
+    /// The packages as they lie in the folder now; a file that cannot be read is left out.
     pub fn own(&self) -> Own {
         let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|x| x == "rhai"));
         files.filter_map(|p| Some((p.file_name()?.to_str()?.to_owned(), std::fs::read_to_string(&p).ok()?))).collect()
@@ -63,6 +68,7 @@ impl Profiles {
             }
         }
     }
+    /// The shipped profiles with `own` beside them, or all that is wrong with that.
     pub fn made(&self, own: &Own) -> Result<Registry, Vec<Refusal>> {
         registry(&self.authority, &shipped(), own)
     }

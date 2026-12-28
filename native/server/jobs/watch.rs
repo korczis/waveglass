@@ -7,6 +7,7 @@ use super::{band, Frame, Keep, Kind, Peak};
 /// How many values a row has at most: enough for a card, and one poll draws every card.
 pub const ROW: usize = 64;
 
+/// The kind `watch`.
 pub static KIND: Kind = Kind {
     id: "watch",
     about: "stands on a band: when it last received, the noise floor, the strongest signal and a coarse row of the band",

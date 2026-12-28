@@ -4,6 +4,7 @@
 //! offer for one radio and gets that radio's answer. Then the two talk to each other directly: no spectrum,
 //! no audio and no tuning passes through here, and nothing is written down.
 //!
+//! ```text
 //!   GET  /healthz                 the process answers
 //!   GET  /radios                  the radios waiting now (remote-radio.schema.json); ?covers=<MHz>,
 //!                                 ?mode=<wfm|nfm|am>, ?listen=all and ?simulated=0 keep those that can
@@ -12,6 +13,7 @@
 //!                                 somebody calls ({"call", "sdp", "proof"?}) or the hold is over (204)
 //!   POST /radios/<id>/answer      from the radio, with its secret: {"call", "sdp", "proof"?} or
 //!                                 {"call", "error", "code"?}: 400, 401, 429 or 503, as the page then gets it
+//! ```
 //!
 //! Only the radios of WAVEGLASS_RADIOS (id:sha256-of-its-secret, separated by commas) may wait here, so
 //! nobody else can put a name on the public page. What a caller can cause is bounded: the size of a body,
@@ -29,6 +31,7 @@ use crate::http::{digest, refused, Asked, Held, Said, Server, Unread, ANY_PAGE};
 const BODY_MAX: usize = 32 * 1024;
 /// Calls one radio has not answered yet, and the calls it gets in a minute.
 pub const OPEN_MAX: usize = 4;
+/// See [`OPEN_MAX`]. A call the radio itself refused is not counted.
 pub const PER_MINUTE: usize = 30;
 /// Requests held at once.
 const HELD_MAX: usize = 80;
@@ -72,6 +75,7 @@ impl Seat {
     }
 }
 
+/// The enrolled radios and who calls them, in memory alone.
 pub struct Desk {
     seats: Mutex<BTreeMap<String, Seat>>,
     turn: Condvar,
@@ -94,6 +98,8 @@ fn found(said: Value) -> Said {
 }
 
 impl Desk {
+    /// `enrolled` is `<id>:<SHA-256 of its secret in hex>`, separated by commas. An empty text enrols nobody; one
+    /// that is malformed is an error.
     pub fn new(enrolled: &str, times: Times) -> Result<Self, String> {
         let mut seats = BTreeMap::new();
         for item in enrolled.split(',').map(str::trim).filter(|i| !i.is_empty()) {

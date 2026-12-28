@@ -15,6 +15,7 @@ const SWING: f64 = 150_000.0;
 
 struct Signal { hz: f64, db: f64, above: f64, frames: u32, last: u32, station: Value }
 
+/// What was seen since the first frame, or since the last change of tuning.
 #[derive(Default)]
 pub struct Watch {
     tuning: (f64, f64),
@@ -68,6 +69,8 @@ impl Watch {
         }
     }
 
+    /// The digest, in the form the tool `watch` answers with. `retuned` says that earlier frames of another tuning
+    /// were thrown away. Take a frame first: without one the figures mean nothing.
     pub fn told(&self) -> Value {
         let mut all: Vec<&Signal> = self.signals.iter().collect();
         all.sort_by(|a, b| b.db.total_cmp(&a.db).then(a.hz.total_cmp(&b.hz)));

@@ -1,0 +1,104 @@
+[
+  {
+    "about": "Channel filter and detector of algoglyph's modem, as one compiled receiver.",
+    "guard": {
+      "beyond": 40000
+    },
+    "id": "waveglass.block.algoglyph.usb",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "SSB, upper, suppressed carrier",
+    "opaque": true,
+    "outputs": {
+      "audio": {
+        "channels": [
+          1
+        ],
+        "domain": "audio",
+        "exactly": 48000,
+        "format": "f32"
+      },
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "width": {
+        "default": 2800,
+        "help": "How much of the band is let in: narrower keeps a neighbour out, wider keeps the sound whole.",
+        "label": "Channel width",
+        "max": 4000,
+        "min": 1200,
+        "step": 100,
+        "unit": "Hz"
+      }
+    },
+    "side": "upper",
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter and detector of algoglyph's modem, as one compiled receiver.",
+    "guard": {
+      "beyond": 40000
+    },
+    "id": "waveglass.block.algoglyph.lsb",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "SSB, lower, suppressed carrier",
+    "opaque": true,
+    "outputs": {
+      "audio": {
+        "channels": [
+          1
+        ],
+        "domain": "audio",
+        "exactly": 48000,
+        "format": "f32"
+      },
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "width": {
+        "default": 2800,
+        "help": "How much of the band is let in: narrower keeps a neighbour out, wider keeps the sound whole.",
+        "label": "Channel width",
+        "max": 4000,
+        "min": 1200,
+        "step": 100,
+        "unit": "Hz"
+      }
+    },
+    "side": "lower",
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  }
+]

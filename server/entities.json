@@ -88,7 +88,7 @@
    "title": "Modes",
    "about": "What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.",
    "source": "profiles/receive",
-   "count": 5,
+   "count": 7,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"
   },
@@ -98,7 +98,7 @@
    "title": "DSP stages",
    "about": "The receiver's DSP stages in the order a sample meets them, each with the algoglyph plate that explains it.",
    "source": "server/dsp-chain.json",
-   "count": 13,
+   "count": 14,
    "page": "https://korczis.github.io/waveglass/stages/",
    "api": "https://korczis.github.io/waveglass/api/stages.json"
   },
@@ -362,7 +362,7 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 8,
+    "sections": 14,
     "cites": 20
    },
    "relations": {
@@ -6992,6 +6992,85 @@
   },
   {
    "kind": "mode",
+   "id": "usb",
+   "title": "USB",
+   "summary": "Upper sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/usb/",
+   "api": "https://korczis.github.io/waveglass/api/modes/usb.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.analog.ssb.upper",
+    "version": "1.0.0",
+    "gives": "audio, level",
+    "default_hz": 2800,
+    "min_hz": 1200,
+    "max_hz": 4000,
+    "step_hz": 100
+   },
+   "relations": {
+    "mode": [
+     "lsb",
+     "am",
+     "nfm"
+    ],
+    "modulation": [
+     "ssb"
+    ],
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "resampler",
+     "sideband"
+    ],
+    "band": [],
+    "station": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "lsb",
+   "title": "LSB",
+   "summary": "Lower sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/lsb/",
+   "api": "https://korczis.github.io/waveglass/api/modes/lsb.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.analog.ssb.lower",
+    "version": "1.0.0",
+    "gives": "audio, level",
+    "default_hz": 2800,
+    "min_hz": 1200,
+    "max_hz": 4000,
+    "step_hz": 100
+   },
+   "relations": {
+    "mode": [
+     "usb",
+     "am"
+    ],
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "resampler",
+     "sideband"
+    ],
+    "modulation": [
+     "ssb"
+    ],
+    "band": [],
+    "station": []
+   }
+  },
+  {
+   "kind": "mode",
    "id": "analog-fm-citizens-band",
    "title": "CB FM",
    "summary": "Narrowband FM (CB radio): a channel filter of 4 kHz to 10 kHz in steps of 0.5 kHz, 8 kHz by default.",
@@ -7008,6 +7087,18 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "cb-radio"
+    ],
+    "signal": [
+     "cb-radio"
+    ],
+    "mode": [
+     "am",
+     "usb",
+     "lsb",
+     "nfm"
+    ],
     "stage": [
      "window",
      "fft",
@@ -7018,10 +7109,7 @@
      "fm-discriminator",
      "resampler"
     ],
-    "station": [],
-    "band": [
-     "cb-radio"
-    ]
+    "station": []
    }
   },
   {
@@ -7102,6 +7190,8 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
@@ -7135,6 +7225,8 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
@@ -7170,6 +7262,8 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
@@ -7191,7 +7285,9 @@
     "modes": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "usb",
+     "lsb"
     ],
     "plate": "planned"
    },
@@ -7206,6 +7302,8 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band"
     ],
     "guide": [
@@ -7226,7 +7324,9 @@
     "modes": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "usb",
+     "lsb"
     ],
     "plate": "planned"
    },
@@ -7240,6 +7340,8 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band"
     ],
     "guide": [
@@ -7260,7 +7362,9 @@
     "modes": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "usb",
+     "lsb"
     ],
     "plate": "live"
    },
@@ -7275,6 +7379,8 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band"
     ],
     "band": [
@@ -7490,7 +7596,9 @@
     "modes": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "usb",
+     "lsb"
     ],
     "plate": "planned"
    },
@@ -7504,10 +7612,41 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "sideband",
+   "title": "Sideband detector",
+   "summary": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
+   "page": "https://korczis.github.io/waveglass/stages/sideband/",
+   "api": "https://korczis.github.io/waveglass/api/stages/sideband.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "usb",
+     "lsb"
+    ],
+    "plate": "none"
+   },
+   "relations": {
+    "mode": [
+     "usb",
+     "lsb"
+    ],
+    "stage": [
+     "nco",
+     "channel-filter",
+     "resampler",
+     "am-envelope"
     ]
    }
   },
@@ -7582,7 +7721,7 @@
   {
    "kind": "feature",
    "id": "receiver",
-   "title": "WFM, NFM and AM receiver",
+   "title": "WFM, NFM, AM and SSB receiver",
    "summary": "Hear broadcast FM, PMR and airband from the very samples the spectrum shows.",
    "page": "https://korczis.github.io/waveglass/features/receiver/",
    "api": "https://korczis.github.io/waveglass/api/features/receiver.json",

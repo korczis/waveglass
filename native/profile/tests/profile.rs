@@ -177,3 +177,13 @@ fn numbers_round_to_their_step_and_a_channel_stays_inside() {
     // the reach every radio had before profiles: the widest broadcast channel, 130 + 60 kHz
     assert_eq!([2_000_000, 2_400_000, 8_000_000].map(|r| reach(r, 190_000)), [810_000, 1_010_000, 3_600_000]);
 }
+/// The side a receiver listens on comes from its block, not from what a package says.
+#[test]
+fn a_profile_listens_on_the_side_of_its_receiver() {
+    use waveglass_profile::Side;
+    let all = Registry::shipped();
+    let side = |name: &str| all.profile(name).unwrap().side;
+    assert_eq!((side("usb"), side("lsb"), side("am"), side("waveglass.profile.analysis.spectrum")), (Some(Side::Upper), Some(Side::Lower), None, None));
+    let shown = serde_json::to_value(all.profile("usb").unwrap()).unwrap();
+    assert_eq!((&shown["side"], shown["short"].as_str()), (&json!("upper"), Some("USB")));
+}

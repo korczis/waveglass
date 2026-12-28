@@ -27,6 +27,7 @@ const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const SITE = 'https://waveglass.test';
 const PACKAGE = fs.readFileSync(path.join(ROOT, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8');
 const NARROW = 'local.profile.analog.fm.voice-narrow';
+const SHIPPED = Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/profiles.json'), 'utf8')).profiles);
 const KEY = 'a key of this test alone, never of a radio';
 // the invented narrowband station of sim/stations.json, by its tone
 const STATION = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.kind === 'nfm' && s.tone_hz);
@@ -205,8 +206,7 @@ async function serve() {
     await page.click(`[data-remove="${NARROW}"]`);
     await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
     await page.click('#profile-close');
-    const { profiles } = require('../server/profiles.json').registry; // those without an older name stand apart in the menu
-    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [profiles.length, profiles.filter((p) => !p.aliases.length).length]);
+    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [SHIPPED.length, SHIPPED.filter((p) => !p.presentation.quick).length]);
   });
 
   await step('on the public page the browser keeps it, receives with it, and the server says it has none', async () => {
@@ -278,11 +278,18 @@ async function serve() {
     await receives('waveglass.profile.analysis.spectrum', p);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
     await p.screenshot({ path: path.join(OUT, 'profiles-phone.png') });
+    for (const width of [390, 412, 430]) { // five buttons take a row of their own, so the lists can be read
+      await p.setViewportSize({ width, height: 844 });
+      for (const s of ['#in-profile', '#in-step']) { const w = (await p.locator(s).boundingBox()).width; assert.ok(w >= 100, `${width} px: ${s} is ${w} px wide`); }
+    }
     // the row of the receiver holds its width at every size: it was cut at 1280
-    for (const width of [320, 768, 1024, 1100, 1280, 1366, 1920]) {
+    for (const width of [320, 768, 1024, 1100, 1280, 1366, 1440, 1536, 1920]) {
       await p.setViewportSize({ width, height: 844 });
       const [number, row] = await p.evaluate(() => ['btn-width-reset', 'in-width'].map((id, i) => { const e = document.getElementById(id); return (i ? e.parentElement : e).getBoundingClientRect().right; }));
       assert.ok(number <= row + 1, `${width} px: the width ends ${number - row} px outside its row`);
+      const [group, info, wide] = await p.evaluate(() => ['mode-group', 'now-mode', 'in-width'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return id === 'in-width' ? r.top + r.height / 2 - 16 : r.top; }));
+      if (width >= 1024) assert.ok(Math.abs(group - info) < 12, `${width} px: the receivers take two rows`);
+      if (width >= 1280) assert.ok(Math.abs(group - wide) < 12, `${width} px: the channel's width has a row of its own`);
     }
     await phone.close();
   });

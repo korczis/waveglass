@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
 import '../src/profiles.js';
+import { guards } from './guards.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check } = globalThis.WaveglassBands;
@@ -61,6 +62,26 @@ test('the shortest band works: conventions fill the rest', () => {
   assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations', 'found']);
   assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log', 'found']);
   assert.deepEqual(complete('x', { ...ok, panels: ['found', 'log'] }).panels, ['found', 'log']);
+});
+test('the panels of a band are the proven ones', () => {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'found'];
+  for (const [[found, own], all, line] of guards('Band', 'panels')) {
+    assert.equal(names[found], 'found');
+    const band = complete('x', { label: 'X', mhz: 1, mode: 'am', panels: own.map((k) => names[k]) });
+    assert.deepEqual(band.panels, all.map((k) => names[k]), line);
+    assert.deepEqual(complete('x', band), band, 'completed once and for all');
+  }
+});
+test('what the interpreter asks of the protocol host comes back as JSON, and the contract\'s own words hold', () => {
+  assert.ok(rhai.call({ op: 'no such thing' }).error);
+  assert.deepEqual(check([1, 2, 3], { type: 'array', maxItems: 2, items: {} }), ['the band has 0 to 2 items, not 3']);
+  assert.equal(check([], { type: 'array', minItems: 1, items: {} }).length, 1);
+  assert.deepEqual(check([1], { type: 'array', items: {} }), []);
+  assert.deepEqual(check({ a: 1 }, { type: 'object', additionalProperties: true }), []);
+  assert.deepEqual(check('x', { enum: ['a', 'b'] }), ['the band is one of a, b, not "x"']);
+  assert.deepEqual(check(7, { type: 'number', maximum: 5, minimum: 1 }), ['the band lies between 1 and 5, not at 7']);
+  assert.deepEqual(check(0, { type: 'number', minimum: 1 }), ['the band lies between 1 and any, not at 0']);
+  assert.deepEqual(check('abc', { type: 'string', maxLength: 2 }), ['the band has 0 to 2 characters, not 3']);
 });
 test('a script that does not run says where, and one that runs away is stopped', () => {
   assert.equal(rhai('#{\n label: }').error.line, 2);

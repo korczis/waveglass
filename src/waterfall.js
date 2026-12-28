@@ -20,9 +20,10 @@
       history.push({ bins, freq, rate, floor, db, t });
       while (history.length > 300 || t - history[0].t > 24) history.shift();
     }
-    function levels(hz, width, spike) {
+    /** What stood out of the noise from `low` to `high` Hz in each frame kept, by its age in seconds. */
+    function levels(low, high, spike) {
       return history.map((frame) => {
-        const peak = window.WaveglassSignals.level(frame, hz - width / 2, hz + width / 2, spike);
+        const peak = window.WaveglassSignals.level(frame, low, high, spike);
         return [frame.t - history.at(-1).t, peak === null ? null : peak - frame.floor];
       });
     }

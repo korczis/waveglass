@@ -408,9 +408,23 @@ async function step(name, fn) {
       await L(() => document.dispatchEvent(new Event('visibilitychange')));
       await page.waitForSelector('#entity-newer', { state: 'visible' });
       assert.match(await page.textContent('#entity-newer'), /A newer build of this site is served/);
+      await page.unroute(rev);
+      await page.route(rev, (route) => route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>503</h1>' }));
+      // the browser itself reports the 503 this step asks for: that one line is taken off the list of errors
+      const [told] = await Promise.all([page.waitForEvent('console', (m) => /status of 503/.test(m.text())),
+        L(() => window.WaveglassEntity.checkRevision()).then((newer) => assert.equal(newer, false, 'an error page names no build'))]);
+      consoleErrors.splice(consoleErrors.indexOf(`${page.url()}: ${told.text()}`), 1);
+      assert.ok(await page.isHidden('#entity-newer'));
     } finally {
       await page.unroute(rev);
     }
+  });
+
+  await step('an address older than the page, with a column or a frame that is gone, still opens it', async () => {
+    await page.goto('about:blank');
+    await page.goto(at('stations/#?sort=stations-table.99.asc&max=entity-search'));
+    await ready();
+    assert.equal(await page.locator('.viz-max').count(), 0);
   });
 
   await step('every link into the radio opens it at the state it names, with no refusal', async () => {
@@ -881,6 +895,10 @@ async function step(name, fn) {
     was = await view();
     await touch([['touchstart', [[100, 100]]], ['touchmove', [[130, 100]]], ['touchend', []]]);
     assert.ok(Math.abs((await view()).x - was.x - 30) < 1, 'full screen: one finger moves it');
+    await touch([['touchstart', [[100, 100]]], ['touchstart', [[100, 100], [300, 100]]], ['touchend', [[300, 100]]]]);
+    was = await view();
+    await touch([['touchmove', [[305, 100]]], ['touchend', []]]);
+    assert.ok(Math.abs((await view()).x - was.x - 5) < 1, 'when one of two fingers leaves, it goes on from the other');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('topology').style.touchAction === 'pan-y');
     // a narrower page lays it out again; of two draws at once the later stands

@@ -125,7 +125,8 @@ function factory(root) {
     setStereo(rightHz) { this.x.ag_dsp_tx_stereo(this.h, rightHz); return this; }
     setRds(pi, pty, ps, rt) {
       const bytes = new TextEncoder().encode(ps + rt);
-      new Uint8Array(this.x.memory.buffer, this.x.ag_dsp_text(this.h, bytes.length), bytes.length).set(bytes);
+      const at = this.x.ag_dsp_text(this.h, bytes.length); // may grow the memory, so the view is made after it
+      new Uint8Array(this.x.memory.buffer, at, bytes.length).set(bytes);
       this.x.ag_dsp_tx_rds(this.h, pi, pty, new TextEncoder().encode(ps).length, bytes.length);
       return this;
     }
@@ -144,7 +145,33 @@ function factory(root) {
     'waveglass.block.receiver.fm-voice': (x, rate, offset, v) => x.ag_dsp_nfm_new(rate, offset, v.width / 2, v.deviation, v.audio_cut),
     'waveglass.block.receiver.am-voice': (x, rate, offset, v) => x.ag_dsp_am_new(rate, offset, v.width),
   };
+  // Every other receiver is a modulation of algoglyph's by its name (native/profile/live.json).
+  const LIVE = 'waveglass.block.algoglyph.';
+  class Live extends Receiver {
+    name(text) {
+      const bytes = new TextEncoder().encode(text);
+      const at = this.x.ag_dsp_text(this.h, bytes.length); // may grow the memory, so the view is made after it
+      new Uint8Array(this.x.memory.buffer, at, bytes.length).set(bytes);
+      return bytes.length;
+    }
+    open(row) {
+      const code = this.x.ag_dsp_modem_open(this.h, this.name(row));
+      if (code) throw new Error(`the ${row} receiver refused (${code})`);
+      return this;
+    }
+    setWidth(hz) {
+      if (this.x.ag_dsp_modem_set(this.h, this.name('width'), hz)) throw new Error(`the receiver refused a width of ${hz} Hz`);
+      this.width = hz;
+    }
+  }
   function receiver(x, { block, values }, rate, offset) {
+    if (block.startsWith(LIVE)) {
+      const r = new Live(x, x.ag_dsp_modem_new(rate, offset), block);
+      try {
+        r.open(block.slice(LIVE.length)).setWidth(values.width);
+        return r;
+      } catch (e) { r.free(); throw e; } // a receiver that is not handed on is nobody's to free
+    }
     if (!RECEIVER[block]) throw new Error('this receiver gives nothing to hear');
     return new Receiver(x, RECEIVER[block](x, rate, offset, values), block);
   }

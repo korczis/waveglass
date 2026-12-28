@@ -68,7 +68,7 @@ check('a mode runs the stages of its receiver, and one that only looks runs the 
   const spectrum = stages.filter((s) => s.part === 'spectrum').map((s) => s.id);
   const receivers = [];
   for (const e of r.kinds.find((k) => k.kind === 'mode').entities) {
-    const heard = Object.values(e.data.compose).some((n) => n.block.startsWith('waveglass.block.receiver.')); // what native/receiver.rs makes a receiver of
+    const heard = Object.values(e.data.compose).some((n) => n.block === 'waveglass.block.sink.audio'); // what is heard has a receiver
     const own = stages.filter((s) => s.part === 'receiver' && s.modes.includes(e.data.path)).map((s) => s.id);
     assert.deepEqual(e.relations.stage, [...spectrum, ...own], e.key);
     assert.equal(own.length > 0, heard, `${e.key}: stages of a receiver`);
