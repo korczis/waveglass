@@ -4428,7 +4428,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE === 'sim') await step('one radio for two listeners: the receiver one of them picks stays when the other plays, until Auto is pressed', async () => {
     const other = await browser.newPage();
     try {
-      await page.goto(URL + '?f=98.000&sr=8&listen=99.1');
+      // 2 MS/s: two pages that draw 8 MS/s left a slow runner no time for a click
+      await page.goto(URL + '?f=99.300&sr=2&listen=99.1');
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.mode === 'wfm');
       await other.goto(URL);
       await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
@@ -4462,6 +4463,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await other.click('#btn-auto-receiver');
       await other.waitForFunction(() => window.__sdr.params.mode === 'wfm');
     } finally {
+      await page.goto(URL + '?f=98.000&sr=8&listen=99.1'); // the radio as the steps after this one find it
+      await page.waitForFunction(() => window.__sdr?.params?.rate === 8e6);
       await other.close();
     }
   });
