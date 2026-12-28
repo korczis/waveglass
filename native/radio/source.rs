@@ -28,6 +28,14 @@ pub trait Source {
     fn start(&mut self) -> Result<(), String>;
     fn stop(&mut self) -> Result<(), String>;
     fn read(&mut self, into: &mut [C32]) -> Got;
+    /// The next of the samples it has already, without waiting for more: Nothing where it has none.
+    fn held(&mut self, _into: &mut [C32]) -> Got {
+        Got::Nothing
+    }
+    /// How many samples come at once when the device fills buffers: so many may be on their way unseen.
+    fn buffer(&self) -> usize {
+        0
+    }
 }
 
 /// Sets what `new` changes of `was`; None is a device just opened, so everything.

@@ -4,6 +4,7 @@ import Waveglass.Evidence
 import Waveglass.Plan
 import Waveglass.Block
 import Waveglass.Pace
+import Waveglass.Settle
 import Waveglass.KeepUp
 import Waveglass.Patience
 import Waveglass.Budget

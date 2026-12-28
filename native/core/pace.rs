@@ -4,7 +4,7 @@
 /// How far ahead of the clock a source may be, in nanoseconds, and in samples, whichever lasts longer: after a
 /// stall a driver gives all it held at once, and SoapyHackRF holds 15 buffers of 131072 samples whatever the rate.
 const MOST: u64 = 2_000_000_000;
-const HELD: u64 = 1 << 22;
+pub const HELD: u64 = 1 << 22;
 /// A radio's own clock may be faster than ours, by a fiftieth and not more.
 const FASTER: u64 = 50;
 
