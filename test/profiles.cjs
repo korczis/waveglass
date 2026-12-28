@@ -203,6 +203,13 @@ async function serve() {
       await assert.rejects(agent('listen', { seconds: 0.5 }), /gives points and no sound/);
       await page.keyboard.press('Space');
       assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'Space starts nothing');
+      // the drawing has a tab of its own among those of the view: left and come back to, it stands as before
+      for (const kind of await page.$$eval('#band-tabs [role="tab"]', (l) => l.map((t) => t.dataset.panel))) {
+        await page.click(`#tab-${kind}`);
+        assert.ok(await page.isVisible(`#panel-${kind}`), kind);
+      }
+      await page.click('#tab-constellation');
+      await drawn(page, 'its tab pressed', { where: 'server' });
       await open(`${digital(at)}&rx=browser`);
       await drawn(page, 'the browser\'s receiver', { where: 'browser' });
       await assert.rejects(mcp('listen', { seconds: 0.5 }), /gives points and no sound/);
