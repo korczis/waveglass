@@ -724,6 +724,23 @@ function serve(args, env = {}) {
     assert.match(errors.pop(), /the start broke here/);
   });
 
+  await step('the radio of last time comes back by itself, and the list opened meanwhile stays open', async () => {
+    let answer;
+    const held = new Promise((done) => { answer = done; });
+    const waits = async (route) => { await held; await route.continue(); };
+    assert.equal((await kept()).radio, `at:${attic}`);
+    await page.route(`${attic}/api/status`, waits);
+    await page.goto(APP);
+    await radios(page);
+    answer();
+    await name('Attic');
+    await page.waitForFunction((u) => document.querySelector(`[data-address="${u}"]`).getAttribute('aria-pressed') === 'true', attic);
+    await page.unroute(`${attic}/api/status`, waits);
+    assert.deepEqual([await page.isVisible('#radio-panel'), await page.isVisible('#add-device')], [true, true]);
+    await page.keyboard.press('Escape');
+    await gone();
+  });
+
   await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
     await page.addInitScript(() => {
       if (!new URLSearchParams(location.search).has('refuses')) return;
