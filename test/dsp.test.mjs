@@ -353,13 +353,13 @@ test('Listen on the public page: its first dial sounds, an empty voice channel i
   assert.deepEqual(await hear({ parameters: { squelch: 0 } }), [true, null], 'opened by hand');
   assert.deepEqual(await hear({ freq: 446e6, listen: 446.05625e6, parameters: { squelch: 4 } }), [true, true]);
 });
-test('a module of another ABI is said, and a message without one starts nothing', async () => {
+test('a module that cannot be loaded is said, and a message without one starts nothing', async () => {
   const w = worker();
   await w.tell({ plan: { ...NFM, feed: true } });
   assert.deepEqual([w.said.length, w.later.length], [0, 0]);
-  mock.method(WebAssembly, 'instantiate', async () => { throw 'no memory'; }); // eslint-disable-line no-throw-literal
+  mock.method(WebAssembly, 'instantiate', async () => { throw new Error('no memory'); });
   await w.tell({ module, plan: { ...NFM, feed: true } });
-  assert.deepEqual(w.said, [{ error: 'no memory' }]);
+  assert.deepEqual(w.said, [{ error: 'the receiver could not be loaded: no memory' }]);
 });
 test('the page\'s radio: blocks from before the module was there are received in their order', async () => {
   const tx = Dsp.transmitter(x, 'nfm', RATE, 20000, -6, 1000, 2500);

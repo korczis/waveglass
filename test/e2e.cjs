@@ -4450,6 +4450,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
 
+    await step('a receiver that cannot be loaded is said, and the next press brings the sound', async () => {
+      await tuneForm({ 'in-freq': '99.000' });
+      await page.fill('#goto', '99.5');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.params.listen === 99.5e6 && !window.__sdr.player);
+      await page.evaluate(() => { // the next receiver is handed a module that holds no receiver
+        const post = Worker.prototype.postMessage;
+        const empty = WebAssembly.compile(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]));
+        Worker.prototype.postMessage = function (data, ...rest) {
+          if (!data.module || !data.plan) { post.call(this, data, ...rest); return; }
+          Worker.prototype.postMessage = post;
+          empty.then((module) => post.call(this, { ...data, module }, ...rest));
+        };
+      });
+      await page.locator('#spectrum-title').click();
+      await page.keyboard.press('Space');
+      await page.locator('#tune-error', { hasText: /^audio stopped: the receiver could not be loaded: ./ }).waitFor();
+      await page.waitForFunction(() => !window.__sdr.player && document.getElementById('radio-state').textContent === 'stopped');
+      assert.deepEqual(await page.evaluate(() => { const b = document.getElementById('btn-play'); return [document.getElementById('play-label').textContent, b.getAttribute('aria-pressed'), b.disabled]; }), ['Listen', 'false', false]);
+      await page.waitForTimeout(500);
+      assert.equal(await page.isVisible('#tune-error'), true, 'the reason stays');
+      await listenAndHear(1000, 'USB WFM after a receiver that could not be loaded');
+      assert.equal(await page.isVisible('#tune-error'), false);
+      await page.click('#btn-play');
+      await tuneForm({ 'in-freq': '105.000' });
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && window.__sdr.params.listen === 0 && !window.__sdr.player, null, { timeout: 5000 });
+    });
+
     await step('a HackRF on USB hears the devices of the band, read in this page', async () => {
       await page.evaluate(() => {
         const { runs } = JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'nexus-th').example;
