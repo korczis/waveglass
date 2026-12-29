@@ -19,7 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { short, touched } from './touched.mjs';
+import { imports, short, touched } from './touched.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
@@ -227,6 +227,17 @@ export async function covered(pages, atOnce, cwd = ROOT) {
   return said;
 }
 
+/**
+ * What the tests and benchmarks read and this checkout has not built, in words: a new worktree has no
+ * src/wasm, and each of them would tell it as a fault of its own. native: scripts/native.sh, which names all it builds.
+ */
+export function unbuilt(asked, files, read, native, there) {
+  const readers = asked.filter((f) => imports(f, files, read).all.some((i) => read(i).includes('src/wasm/')));
+  const lacks = [...new Set(native.match(/src\/wasm\/[\w-]+\.wasm/g))].filter((f) => !there(f));
+  if (!readers.length || !lacks.length) return '';
+  return `${lacks.join(', ')}: not built in this checkout, and ${readers.length} of the tests and benchmarks asked for read what is built. Build it with: scripts/native.sh --no-tests`;
+}
+
 /** What a short run left to the push and CI, in words; its names too when they are asked for. */
 export function left({ modules, benches, lean }, pages, named) {
   const [m, b] = [pages.map(([f]) => f).filter((f) => !modules.includes(f)), [...new Set(pages.map(([, r]) => r.bench))].filter((f) => !benches.includes(f))];
@@ -265,6 +276,9 @@ async function main() {
       part = !chosen.why;
       if (part) for (const l of left(chosen, all, process.env.PROVEN_NAMES)) console.log(`proven: ${l}`);
     }
+    const text = (f) => readFileSync(join(ROOT, f), 'utf8');
+    const lacks = unbuilt([...new Set([...pages.map(([, r]) => r.test), ...benches])], files, text, text('scripts/native.sh'), (f) => existsSync(join(ROOT, f)));
+    if (lacks) { wrong.push(lacks); pages = []; benches = []; lean = false; }
     for (const [i, { status, out, error }] of (await covered(pages, jobs(process.env.PROVEN_JOBS))).entries()) {
       const [f, { test }] = pages[i];
       if (status !== 0) wrong.push(`${f}: ${test} does not cover all of it:\n${(out + error).trim().split('\n').slice(-30).join('\n')}`);
@@ -273,7 +287,7 @@ async function main() {
     // V8 that counts what ran is several times slower: a figure is taken without it. Empty, not
     // left out: Node hands the variable on to a child whose environment lacks it.
     const plain = { ...process.env, NODE_V8_COVERAGE: '' };
-    for (const bench of benches) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check'], ROOT, plain));
+    for (const bench of benches) process.stdout.write(run(`${bench} refused: a figure past its bound, or an error of its own`, process.execPath, [bench, '--check'], ROOT, plain));
     if (lean) {
       run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
       const said = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
@@ -326,7 +340,7 @@ async function main() {
     }
   }
   for (const w of wrong) console.error(`proven: ${w}`);
-  console.log(part ? `proven: ${Object.keys(registry).length} module(s) registered; this run did not ask everything of them` : `proven: ${Object.keys(registry).length} module(s) tested, measured and proven, the page's covered whole (Rust lines: scripts/coverage.mjs), ${json('scripts/proven-baseline.json').length} older than the rule`);
+  if (!wrong.length) console.log(part ? `proven: ${Object.keys(registry).length} module(s) registered; this run did not ask everything of them` : `proven: ${Object.keys(registry).length} module(s) tested, measured and proven, the page's covered whole (Rust lines: scripts/coverage.mjs), ${json('scripts/proven-baseline.json').length} older than the rule`);
   if (wrong.length) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

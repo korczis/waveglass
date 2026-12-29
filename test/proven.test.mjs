@@ -1,7 +1,7 @@
 // The gate of project.proven-and-measured refuses what it must. Run: node test/proven.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,7 @@ import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
 import '../src/flipper/view.js';
-import { covered, differs, jobs, judge, left, reported, twice } from '../scripts/proven.mjs';
+import { covered, differs, jobs, judge, left, reported, twice, unbuilt } from '../scripts/proven.mjs';
 import { SHARED, imports, names, short, touched } from '../scripts/touched.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
@@ -221,4 +221,29 @@ await check('an answer other than the proven one is named', async () => {
   assert.deepEqual(await covered([], 4), []);
   rmSync(dir, { recursive: true, force: true });
   console.log('ok   the tests run side by side, each with its own answer');
+}
+{
+  // a checkout that has not built the page's Rust says so, and how it is built
+  const text = { 'test/a.test.mjs': "import './in.mjs';", 'test/in.mjs': "read('src/wasm/one.wasm');", 'test/b.test.mjs': '' };
+  const ask = (asked, there) => unbuilt(asked, Object.keys(text), (f) => text[f], '#  src/wasm/one.wasm  x\ncp y src/wasm/one.wasm\ncp y src/wasm/two.wasm\n', there);
+  assert.equal(ask(['test/a.test.mjs', 'test/b.test.mjs'], (f) => f.includes('one')), 'src/wasm/two.wasm: not built in this checkout, and 1 of the tests and benchmarks asked for read what is built. Build it with: scripts/native.sh --no-tests');
+  assert.equal(ask(['test/a.test.mjs'], () => true), '');
+  assert.equal(ask(['test/b.test.mjs'], () => false), '', 'nobody reads it');
+
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wg-unbuilt-')));
+  for (const d of ['src', 'test', 'bench', 'proofs']) mkdirSync(join(dir, d));
+  cpSync(join(root, 'scripts'), join(dir, 'scripts'), { recursive: true });
+  const put = { 'src/a.js': 'globalThis.a = 1;\n', 'test/a.test.mjs': "import '../src/a.js';\nimport { readFileSync } from 'node:fs';\nreadFileSync('src/wasm/rhai.wasm');\n",
+    'bench/a.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('src/wasm/rhai.wasm'); // src/a.js\n", 'scripts/proven-baseline.json': '[]',
+    'proofs/registry.json': JSON.stringify({ 'src/a.js': { test: 'test/a.test.mjs', bench: 'bench/a.mjs', proof: { none: 'nothing to prove' } } }) };
+  for (const [f, t] of Object.entries(put)) writeFileSync(join(dir, f), t);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && !k.startsWith('SURFACE_')));
+  assert.equal(spawnSync('git', ['init', '-q', dir], { env }).status, 0);
+  const r = spawnSync(process.execPath, [join(dir, 'scripts/proven.mjs')], { cwd: dir, encoding: 'utf8', env: { ...env, NODE_V8_COVERAGE: '' } });
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr + r.stdout, /src\/wasm\/agdsp\.wasm, .*src\/wasm\/rhai\.wasm.*: not built in this checkout, .*Build it with: scripts\/native\.sh --no-tests/);
+  assert.doesNotMatch(r.stderr + r.stdout, /ENOENT|past its bound|does not cover/);
+  console.log('ok   what is not built is said, with the command that builds it');
 }
