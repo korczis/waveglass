@@ -37,6 +37,11 @@ they are provoked. A value the chart paints on its next frame, or a label the Wo
 only with a block, is waited for itself (the source's count first, then the label), never read
 right after the parameter that causes it.
 
+**A line that "never ran", on a commit that did not touch it, is first compared with the readings of the last green
+run.** Main went red at 48588aba over the line of `src/dsp.js` that lets a station of symbols go: it had run, and its
+count went with its Worker, which the page ended before the next of the readings, 200 ms apart. While coverage is
+recorded a Worker is now read before it ends (`test/browser-coverage.cjs`, held by `test/browser-coverage.test.mjs`).
+
 **A failure message carries the decisive part.** `assert` cuts the input it shows at 10 000
 characters; the coverage gate's self-test failed once on CI with the file it looked for sorting
 after the cut. It now prints what it asked, the gate's summary line and the tail of its stderr.
