@@ -5,7 +5,7 @@ mod no_radio;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use waveglass::drivers::{command, may_switch, powering, Drivers, Gate, Held, SHIPPED, judged_on, rests, still};
+use waveglass::drivers::{command, judged_on, may_switch, powering, rests, still, Drivers, Gate, Held, SHIPPED, SHORT};
 use waveglass::registry::Radio;
 
 struct Dir(PathBuf);
@@ -129,6 +129,7 @@ fn a_setting_goes_on_as_it_is_proven() {
 /// whatever its value, and it is refused in the radio's own words.
 #[test]
 fn a_name_that_nobody_knows_goes_no_further() {
+    assert_eq!(SHORT, waveglass_radio::tuning::FLAT, "the names the radio takes are the names that go on");
     let said = json!({ "limits": { "switches": [{ "id": "amp", "powers_antenna": false }, { "id": "volts", "powers_antenna": true }], "params": [{ "key": "taper", "name": "Taper", "powers": false }] }, "params": { "switches": { "volts": false } } });
     for gate in [Gate::Many { admin: false }, Gate::Bridge { allowed: false }, Gate::Relay] {
         for update in [json!({ "undescribed": true }), json!({ "voltage": 12 }), json!({ "voltage": false }), json!({ "Volts": true }), json!({ "voltage": null, "freq": 1 })] {
