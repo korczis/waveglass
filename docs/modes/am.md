@@ -158,7 +158,7 @@ In waveglass a station in AM meets five stages on its way to the ear:
 
 It is the shortest chain of the three modes. The picture above it comes from [the FFT](stage:fft), and in the airband it is as useful as the sound: a call shows as a short line with two soft edges long before you have found its channel.
 
-Dividing by the carrier has a side that surprises at first. An empty channel is loud. In the measurement pure noise came out only 3 dB softer than a tone at 80 %. So if you switch from a station to a free channel, turn the volume down first, or set the squelch, which closes the sound while there is too little in the channel.
+Dividing by the carrier has a side that surprises at first. An empty channel is loud. In the measurement pure noise came out only 3 dB softer than a tone at 80 %. So waveglass keeps the squelch shut while no carrier quiets the noise above the voice. For AM 2 dB is enough. A steady carrier about 5 kHz beside a station can keep it shut too, although you would understand the voice; then open it by hand. If you open it to hear the very faintest calls, turn the volume down before you go from a station to a free channel.
 
 ## A weak voice
 

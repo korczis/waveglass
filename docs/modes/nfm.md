@@ -43,7 +43,7 @@ With 2.5 kHz of swing and a voice up to 3 kHz this is 11 kHz. With 5 kHz it is 1
 
 Three things are done to the voice before it is sent. Its low tones are cut off. Its high tones are raised, by 6 dB each time the frequency doubles, for the same reason as in broadcasting: the noise of FM is strongest there. And the loudest moments are clipped, so that nobody swings into the next channel, however loudly he shouts.
 
-Many radios send a very low steady tone along with the voice, between 67 and 254 Hz. A group agrees on one, and the radios of the group stay silent unless they hear it. It is not a secret and keeps nobody from listening. You hear it as a soft hum.
+Many radios send a very low steady tone along with the voice, between 67 and 254 Hz. A group agrees on one, and the radios of the group stay silent unless they hear it. It is not a secret and keeps nobody from listening. You hear it as a soft hum, and waveglass names it beside the level, so you see which group is speaking.
 
 ## The channel must fit
 
@@ -77,16 +77,16 @@ $$
 
 If $\varepsilon$ is 2.5 millionths, a handheld radio at 446 MHz may be 1.1 kHz off. A simple receiver for the computer has a crystal with 20 millionths, and at the same frequency that is 9 kHz, almost a whole channel. The error is the same for all stations. So if every voice is off to the same side, it is your receiver.
 
-What does this do? The receiver of waveglass was run on a clear station that swings by 2.5 kHz, with a channel of 12 kHz:
+What does this do? The receiver of waveglass was run on a clear station that swings by 2.5 kHz, with a channel of 12 kHz, without going after it:
 
 - Up to 1 kHz off, nothing changes. The sound stands at 44 dB.
 - With 2 kHz it is 41.
 - With 3 kHz it is 28, and the loud syllables are rough.
 - With 4 kHz it is 20.
 
-A constant error makes no tone in FM, as [the discriminator](stage:fm-discriminator) explains. The harm comes only from the edge of the filter. A radio with a swing of 5 kHz feels it earlier: in 12 kHz of width it loses 6 dB already with 1 kHz.
+A constant error makes no tone in FM, as [the discriminator](stage:fm-discriminator) explains. It does harm in two ways: one side of the voice falls on the edge of the filter, and the constant takes room, so that loud words run past full scale and are clipped. A radio with a swing of 5 kHz feels it earlier: in 12 kHz of width it loses 6 dB already with 1 kHz.
 
-So tune with your eye. The voice should stand in the middle of the shaded channel, with as much room on the left as on the right. waveglass does not follow a station that drifts by itself.
+So tune with your eye. The voice should stand in the middle of the shaded channel, with as much room on the left as on the right. For the rest waveglass goes after the carrier while somebody speaks, up to 2.5 kHz to either side. What is off by more than that takes room from the sound, and the loud words of a radio with a large swing can still clip. A voice in the next channel does not pull it over, but a steady interfering carrier inside your own channel can. A strong neighbour 10 kHz away can open the squelch of an empty channel, and it makes the following sway while it speaks over a call in yours. Then set the following to zero and tune by hand.
 
 ## The noise of a small swing
 
@@ -166,7 +166,7 @@ This is why it helps so much to move the antenna just a little. Someone who walk
 
 There is no stereo, no text and no de-emphasis. The scale is set for 5 kHz. A radio with half the swing therefore comes out half as loud, 6 dB below a ship.
 
-And if nobody speaks? Then there is no carrier, the angle jumps about without rule, and the receiver roars. The run on pure noise gives twice the loudness of a voice with 2.5 kHz. Someone who listens to such a channel for an hour hears a few minutes of speech and a lot of noise. The squelch ends this. It keeps the sound closed until the channel stands over the noise by as many decibels as you choose. In waveglass it is off until you set it. A faint call that stays under your value is then lost, so set it only just high enough for silence. And the board of channels shows by its lights that somebody speaks, even while the sound is closed.
+And if nobody speaks? Then there is no carrier, the angle jumps about without rule, and the receiver roars. The run on pure noise gives twice the loudness of a voice with 2.5 kHz. Someone who listens to such a channel for an hour hears a few minutes of speech and a lot of noise. The squelch ends this. It listens above the voice. Without a carrier there is a lot of noise there, and a carrier quiets it, so the sound opens once this noise has fallen by as many decibels as you choose. The gain of the radio does not matter to it. In waveglass it stands at 4 dB from the start, and ten minutes of noise did not open it once. It stays open for a quarter of a second after the voice, so that a short fade does not cut a word. A voice is let through from about the strength where it begins to be understood. That was measured with synthetic voices in white noise. A hum or a neighbour's carrier may still open an empty channel. The reverse happens too: a steady carrier about 5 kHz beside a station can keep the sound closed, although you would understand the voice. Then open it by hand. If you listen for the very faintest calls, open the squelch and bear the noise. And the board of channels shows by its lights that somebody speaks, even while the sound is closed.
 
 ## How to listen well
 

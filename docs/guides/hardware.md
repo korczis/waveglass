@@ -216,7 +216,7 @@ $$
 <a id="eq-scatter"></a>
 
 once $M$ is more than a few. A frame of waveglass averages up to {{spectra}} of them, which leaves about 1.5 dB. So a change of
-the floor by one decibel is not seen in one bin at a glance. The floor of a frame is taken over all bins and is far steadier. When you compare two
+the floor by one decibel is not seen in one bin at a glance. The floor of a frame is taken over many bins and is far steadier. When you compare two
 gains or two antennas, compare the floor and the peak each frame states, at the same rate and the same size of the FFT, and not
 the height of the picture.
 

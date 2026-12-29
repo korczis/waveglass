@@ -314,8 +314,8 @@ everybody, add the file and run `node scripts/bands.mjs`; the radio, its
 ## Limits
 
 - The equations take the noise as even over the span and unchanged in time. Near a strong station, or beside a power supply, it is neither.
-- Levels are measured from the median of the picture, and the equations from the mean of the noise. The two differ by a few tenths of a decibel with {{spectra}} spectra, and by more
-  if a band is full.
+- A signal is measured from the noise around it, not from one number for the whole picture. The floor is a curve: at each place a low rank of the levels nearby, raised to the mean of the noise. It holds until
+  signals fill most of what is nearby. A signal as wide as that, such as Wi-Fi across the whole view, lifts the curve under itself and is shown weaker than it is. Beside its edge the curve needs up to an eighth of the view to come down, so the edge itself may show as a few lines.
 - The second lab treats a carrier as if it stood in the middle of a bin. Between two bins it is weaker.
 - Bursts are taken as independent. A sender that repeats itself in step with the looks can be missed for a long time.
 - Nothing here says who somebody is. A channel has the name its plan gives it, and anybody can transmit there.
