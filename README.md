@@ -1125,6 +1125,7 @@ shrinks.
 | DSP, demodulators, simulator, HTTP server, MCP server, the drivers' records, discovery over real UDP, a gateway between real processes, and the layers' imports | `scripts/native.sh`, or `cargo test --manifest-path native/server/Cargo.toml` for one crate | the seeded simulator, real sockets |
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The built page started without a browser: a key pressed while it opens its radio, and another radio chosen in a pause | `node --test test/page-start.test.mjs` | the build |
+| Every band where a voice can be tuned in, of `bands/` and of the frequency plan: a voice sent as that band is used is heard by the receiver, width and dial the page takes for it, and noise, silence, a bare carrier, another receiver and a dial a channel aside are refused; a band with sound and no case fails | `node test/voice-bands.test.mjs` | the wasm modules |
 | Every name the browser suites use is defined | `node --test test/names.test.mjs` | nothing |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | Devices nobody has heard of, in Chrome: listed, connected, their own settings drawn and set by pointer and keys, on a phone and a desktop, light and dark, in Czech | `node test/devices.cjs` | two invented drivers (`test/fake-devices.js`) |
@@ -1156,7 +1157,9 @@ shrinks.
 | A release's notes say what the feature registry says, limits included | `node test/release-notes.test.mjs` | fixtures and the tree |
 | A release is a build verified on production, recorded from the archive a reader downloads | `node test/release.test.mjs` | git and GitHub, replayed |
 | A suite judges its own tree's build: one that takes an address stops before the browser when a server of this computer shows another revision than `dist/`, or another page under the same one (`ours` in `test/request.cjs`). A published site is not asked, nor is `--mode live`; a `dist/` older than the tree is not seen | `node test/request.test.mjs` | servers on free ports |
-| No test opens a radio, whatever is plugged in or answers on the network: every test that can start one goes through one lock (`native/radio/tests/no_radio`, `test/no-radio.cjs`), and one that does not is refused by its line. The two for real hardware run only with `WAVEGLASS_REAL_RADIO=yes` | `node test/no-radio.test.mjs` | the tests themselves |
+| No test opens a radio, whatever is plugged in or answers on the network: every test that can start one goes through one lock (`native/radio/tests/no_radio`, `test/no-radio.cjs`), and one that does not is refused by its line. Those for real hardware run only with `WAVEGLASS_REAL_RADIO=yes` | `node test/no-radio.test.mjs` | the tests themselves |
+| The receivers on a real RTL-SDR: FM with stereo and RDS, narrow FM and its squelch, the air band, CB, sidebands, devices at 433 MHz, aircraft, a digital carrier as points, 50 retunes. Each step is `heard`, `nothing on the air` or `wrong`; the tuning is put back, a radio in use is refused | `WAVEGLASS_REAL_RADIO=yes node test/real-radio.mjs --url http://127.0.0.1:8073` | a server with an RTL-SDR |
+| That suite itself, on a radio made in the test: every verdict, and every way it lets go of a radio | `node test/real-radio.test.mjs` | a radio made in the test |
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every part of CI left the readings of its suites, and CI builds once, tests that build and publishes it | `node test/readings.test.mjs` | the workflow and fixtures |
@@ -1166,6 +1169,12 @@ shrinks.
 Receiver quality is measured, not judged by ear: `cargo bench --manifest-path native/Cargo.toml --bench receiver`
 sends a synthetic stereo broadcast (pre-emphasised tones on L and R, 19 kHz pilot, 38 kHz L-R) with and
 without a strong neighbour through the WFM chain, and reports flatness and the signal against all else.
+
+**Every voice band is heard, and a gate says so** (rule `project.every-voice-band-is-heard`). `test/voice-bands.mjs`
+derives the bands from the shipped records, so a new one joins by itself, and takes how each is sent from the
+frequency plan and the knowledge base, so a wrong receiver in a record fails. The voice is made of tones by algoglyph's
+transmitter, with seeded noise 20 dB under its carrier, and goes through the page's own Worker program: this proves the
+receiver and its settings, not that anybody sends on a band.
 
 **New code is tested, and a gate says so.** Every line a change adds or modifies must run under
 the tests (rule `project.new-code-tested`). The browser test records which lines of `src/**/*.js` ran,

@@ -741,7 +741,7 @@ await check('gates.yaml declares the surface gates, their stages and classes, an
   const gate = (id) => model.gates.find((g) => g.id === id);
   assert.deepEqual([gate('markdown').stage, gate('markdown')['at-finish']], [['pre-commit', 'pre-push'], 'true']);
   for (const r of JSON.parse(readFileSync(join(ROOT, md.MAP), 'utf8')).rules) for (const s of r.sources) assert.ok(hook.selected(model, 'pre-push', [s]).some((g) => g.id === 'markdown'), `${s}: a push that changes it is not asked`);
-  assert.deepEqual(gate('site-audit').stage, ['pre-push']);
+  assert.equal(gate('site-audit').stage, undefined); // it starts Chrome: CI alone runs it
   assert.equal(gate('site-audit-production').job, 'verify');
   for (const g of model.gates.filter((x) => x.stage)) {
     assert.ok(model.classes.some((c) => [].concat(c.gates).includes(g.id)), `${g.id}: no class selects it`);

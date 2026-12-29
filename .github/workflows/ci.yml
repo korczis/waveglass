@@ -84,7 +84,9 @@ jobs:
   # (scripts/readings.mjs).
   build:
     name: Receiver, page (one build)
-    runs-on: ubuntu-latest
+    # The oldest system the program is for: built on a newer one it asks for that one's glibc (2.43 on ubuntu-26.04)
+    # and does not start on a server that has 2.39.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
@@ -130,6 +132,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modules.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/auto-receiver.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/voice-bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modulations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/module-example.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-path.test.mjs
@@ -146,6 +149,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
           node test/budget.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/no-radio.test.mjs
+          node test/real-radio.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/rust.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/serve.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/radio-key.test.mjs

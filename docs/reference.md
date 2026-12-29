@@ -479,6 +479,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/rail.test.mjs` | test | The rail and its panes (src/rail.js) over the page's own HTML in jsdom, wide and on a phone. |
 | `node --test test/ranking.test.mjs` | test | The measurement of the ranking (scripts/ranking.mjs) on recordings made here: the real ones are not in this repository. |
 | `node --test test/readings.test.mjs` | test | The readings of CI's parts (scripts/readings.mjs) against what they must refuse, and the shape of .github/workflows/ci.yml: one build, tested by every part, judged whole, then published. |
+| `node --test test/real-radio.test.mjs` | build | The suite for a real radio (test/real-radio.mjs) on a radio made here: a band of carriers behind the program's API, whose air, clock, squelch and manners each test sets. |
 | `node --test test/recorder.test.mjs` | test | What a recording is written as (src/recorder.js). |
 | `node --test test/recording.test.mjs` | test | The reading of a file under the devices heard (src/recording.js) in jsdom, over the receiver the page ships with. |
 | `node test/release-notes.test.mjs` | test | The release notes say what the registry says and nothing more. |
@@ -516,6 +517,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/unheard.test.mjs` | test | What runs a receiver nobody hears (src/unheard.js), over sources the test holds. |
 | `node test/usb-rest.test.mjs` | test | node test/usb-rest.test.mjs: the page's own radio on USB (src/usb.js) outside a browser, on the model of a HackRF (test/fake-hackrf.js): tunes are taken one after another, and nothing is made of… |
 | `node --test test/usb.test.mjs` | test | A HackRF over WebUSB (src/usb.js) against the model of one the browser test uses (test/fake-hackrf.js): no real device is opened. |
+| `node --test test/voice-bands.test.mjs` | build | Every band where a voice can be tuned in is heard. |
 | `node --test test/watch.test.mjs` | test | The page's digest of a watched band (src/watch.js) answers as the server's does (native/server/tests/watch.rs reads the same cases). |
 | `node --test test/waterfall.test.mjs` | test | The waterfall's pixels (src/waterfall.js) on a canvas that keeps what it was asked to draw. |
 | `node --test test/wave.test.mjs` | test | The drawing of a wave (src/wave.js), over every record of the knowledge base and the page's own wasm. |

@@ -633,10 +633,16 @@ impl Reception {
         let why = on.block_on(async {
             let (first, longest) = me.times.retry;
             let mut pause = first;
+            let mut says = me.host.about.clone();
             loop {
-                let asking = me.clone();
-                match spawn_blocking(move || asking.desk.post("wait", &asking.host.about)).await.unwrap_or(Err(None)) {
-                    Err(Some(why)) => return why,
+                let (asking, now) = (me.clone(), says.clone());
+                match spawn_blocking(move || asking.desk.post("wait", &now)).await.unwrap_or(Err(None)) {
+                    Err(Some(why)) => {
+                        let Some(fewer) = older(&says, &why) else { return why };
+                        crate::say!("remote: the rendezvous is older than this radio ({why}): it is told of {} alone", fewer["modes"]);
+                        says = fewer;
+                        continue;
+                    }
                     Err(None) => {
                         sleep(pause.mul_f64(0.7 + 0.6 * (RandomState::new().hash_one(0) as f64 / u64::MAX as f64))).await;
                         pause = longest.min(pause * 2);
@@ -651,6 +657,21 @@ impl Reception {
         on.shutdown_background();
         format!("the rendezvous refuses this radio: {why}")
     }
+}
+
+/// What a rendezvous from before the sidebands takes: its schema names three receivers and refuses a radio that says
+/// more. Only its list of radios is then shorter; a caller is told every receiver by the radio itself. None where it
+/// refuses something else, or was told of these three alone.
+pub fn older(about: &Value, why: &str) -> Option<Value> {
+    let known = |m: &&Value| ["wfm", "nfm", "am"].iter().any(|k| **m == *k);
+    let all = about["modes"].as_array().filter(|_| why.contains("modes"))?;
+    let kept: Vec<_> = all.iter().filter(known).cloned().collect();
+    if kept.is_empty() || kept.len() == all.len() {
+        return None;
+    }
+    let mut fewer = about.clone();
+    fewer["modes"] = kept.into();
+    Some(fewer)
 }
 
 /// What this radio says of itself in public, held to its schema.
