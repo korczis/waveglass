@@ -32,19 +32,22 @@ pub struct Own {
 }
 impl Own {
     /// The radio of `device`, SoapySDR's arguments with the driver first; an empty `id` is one for this start.
-    pub fn open(device: &str, id: &str, drivers: &Drivers, env: &dyn Fn(&str) -> String, root: PathBuf) -> Result<Self, String> {
+    /// `antenna_power`: whether who may tune may also turn on a switch that puts a voltage on the antenna. Whoever starts
+    /// the program says so, and only with a token (`starts` in proofs/Waveglass/Drivers.lean): without one that would be
+    /// whoever reaches it, from this machine too, where a tunnel, a proxy or another program calls from. No radio is
+    /// opened before that is settled.
+    pub fn open(device: &str, id: &str, antenna_power: bool, drivers: &Drivers, env: &dyn Fn(&str) -> String, root: PathBuf) -> Result<Self, String> {
+        if antenna_power && env("WAVEGLASS_TOKEN").trim().is_empty() {
+            return Err("--antenna-power needs a token: without one, whoever reaches this program could put a voltage on the antenna. Set one of your own in WAVEGLASS_TOKEN, such as the output of openssl rand -hex 16".into());
+        }
         let hardware = device.split(',').filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == "driver").map_or("", |(_, v)| v.trim());
         let known = drivers.of(hardware).ok_or_else(|| format!("no driver record reads driver={hardware}: `waveglass driver list` names those there are"))?;
         let record = drivers.record(&known)?.to_string();
         let id = if id.is_empty() { crate::supervisor::secret().map_err(|e| e.to_string())?[..12].to_owned() } else { id.to_owned() };
         let (radio, record) = worker::radio(&id, device, &|name| if name == worker::RECORD_ENV { record.clone() } else { env(name) }, &root)?;
-        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN"), protocols: Protocols::new(root, env(protocols::DIR_ENV).into()), antenna_power: false };
+        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN"), protocols: Protocols::new(root, env(protocols::DIR_ENV).into()), antenna_power };
         beacon(&own.about(), 8073)?; // an id or a name no web server would take is refused here, not there
         Ok(own)
-    }
-    /// Whether who may tune may also turn on a switch that puts a voltage on the antenna: whoever starts the program says so.
-    pub fn antenna_power(self, allowed: bool) -> Self {
-        Self { antenna_power: allowed, ..self }
     }
     /// Who it is, as a beacon says it. `tune_needs_token` is this program's own rule.
     pub fn about(&self) -> Value {

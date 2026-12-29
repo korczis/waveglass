@@ -35,7 +35,7 @@ enum What {
     #[command(after_help = "WAVEGLASS_TOKEN  the token a tuning needs")]
     Serve(Serve),
     /// One radio and its API, for a web server elsewhere, or with --page for a browser
-    #[command(after_help = "WAVEGLASS_TOKEN     the token a tuning needs\nWAVEGLASS_STATION   the name it is shown by\nWAVEGLASS_SOAPYSDR  the SoapySDR library to load")]
+    #[command(after_help = "WAVEGLASS_TOKEN     the token a tuning needs; --antenna-power does not start without one\nWAVEGLASS_STATION   the name it is shown by\nWAVEGLASS_SOAPYSDR  the SoapySDR library to load")]
     Bridge(Bridge),
     /// The page and the API over bridges elsewhere; it needs no radio
     Web(Elsewhere),
@@ -189,7 +189,8 @@ struct Bridge {
     /// A page to serve at /, such as dist/app/index.html; without one it is a bridge alone
     #[arg(long, env = "WAVEGLASS_PAGE")]
     page: Option<PathBuf>,
-    /// Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected
+    /// Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected.
+    /// It needs WAVEGLASS_TOKEN; without one the program does not start
     #[arg(long, env = "WAVEGLASS_ANTENNA_POWER", value_parser = clap::builder::FalseyValueParser::new())]
     antenna_power: bool,
     /// Announce this radio to the web servers of the network
@@ -376,7 +377,7 @@ fn bridge(set: &Bridge) -> Result<(), String> {
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
     let folder = set.state.protocols().dir().display().to_string();
     let told = |name: &str| if name == protocols::DIR_ENV { folder.clone() } else { env(name) };
-    let own = Own::open(&set.device, &set.id, &set.state.drivers(), &told, root())?.antenna_power(set.antenna_power);
+    let own = Own::open(&set.device, &set.id, set.antenna_power, &set.state.drivers(), &told, root())?;
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
     let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());
     let _says = if set.discover { web::announce(&about, &at, Beacons { port: set.discovery_port, to: set.discovery_addr })? } else { Vec::new() };

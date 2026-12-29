@@ -522,7 +522,7 @@ with the page when `--page` names it; `serve` runs many; `web` is the page over 
 | Port | `--port` / `WAVEGLASS_PORT` | `8073` |
 | Device of `bridge` (SoapySDR arguments, or `driver=sim`) | `--device` / `WAVEGLASS_DEVICE` | `driver=hackrf` |
 | Bearer token required to tune | `WAVEGLASS_TOKEN` | none: anyone who reaches the page tunes; when set, the page asks for it and keeps it in that browser |
-| Let `bridge` turn on a switch that puts a voltage on the antenna (the RTL-SDR's bias tee); it can damage what is connected | `--antenna-power` / `WAVEGLASS_ANTENNA_POWER` | off: nobody turns it on over HTTP, not from the same machine either. Turning it off is open to whoever may tune |
+| Let `bridge` turn on a switch that puts a voltage on the antenna (the RTL-SDR's bias tee); it can damage what is connected | `--antenna-power` / `WAVEGLASS_ANTENNA_POWER` | off: nobody turns it on over HTTP, not from the same machine either. It starts only with `WAVEGLASS_TOKEN` set. Turning it off is open to whoever may tune, as that ends the hazard |
 | Name shown for the station (`bridge`; `serve` shows each radio's own) | `WAVEGLASS_STATION` | the host name |
 | Read the names of the band's other stations in the background | `WAVEGLASS_SCOUT` | `1`; `0` is off |
 | Keep the last seconds of the channel listened to, 1.6 MB each | `WAVEGLASS_KEEP_S` | `30`, at most `600`; `0` keeps none |
@@ -829,8 +829,8 @@ the radio leaves a spike at the centre; `server/driver.schema.json` checks it at
 its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF's `lna`, `vga` and
 `amp` stay as they were. A switch that puts a voltage on the antenna (`powers_antenna` in the record, told in
 `limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
-on (the program of one radio, `bridge`, does so only when it was started with `--antenna-power`), and over the
-internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
+on (the program of one radio, `bridge`, does so only when it was started with `--antenna-power`, which needs a `WAVEGLASS_TOKEN` to start), and over the
+internet nobody can turn it on, whatever their key. Whoever may tune can turn it off everywhere, as that ends the hazard and must not wait for a key. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
 a switch the id of a harmless one (`amp`). A "yes" of the shipped record stands, whatever a program says of its switch. Any other switch
 turned on over the internet carries what it was judged on (`judged`): a radio whose switches say otherwise by then refuses it
 (409), and so does a program too old for that word. Reviews, tests and what is still open:

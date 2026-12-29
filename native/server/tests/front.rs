@@ -1356,6 +1356,10 @@ fn no_words_of_a_tuning_power_the_antenna_without_the_admin_key() {
     let own = waveglass::drivers::judged_on(&get(&format!("{}/api/status", s.base)).1);
     assert_eq!(post(&url, &[("Authorization", &token)], json!({ "freq": 99_000_000, "judged": own })).0, 200, "the status and the radio itself say the same");
     assert_eq!((post(&url, &[("Authorization", &key)], json!({ "switches": { "volts": true } })).0, volts::on(&params())), (200, vec!["volts".to_owned()]), "that switch works");
+    // off is for whoever may tune, by the owner's word: it ends the hazard. On again takes the key
+    for (volts, answer) in [(false, 200), (true, 401)] {
+        assert_eq!((post(&url, &[("Authorization", &token)], json!({ "switches": { "volts": volts } })).0, volts::on(&params())), (answer, vec![]));
+    }
 }
 
 /// The rule for requests says nothing of what a radio starts with: a file from elsewhere loses every such switch, by

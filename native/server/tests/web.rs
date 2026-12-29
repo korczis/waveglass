@@ -225,7 +225,7 @@ fn a_setting_that_cannot_be_is_said_in_one_line() {
 #[test]
 fn a_radio_and_its_web_server_end_when_they_are_told() {
     let drivers = Drivers::new(Path::new(ROOT).join("drivers"), "/nowhere".into());
-    let own = Own::open("driver=sim", "", &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
+    let own = Own::open("driver=sim", "", false, &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
     let id = own.about()["id"].as_str().unwrap().to_owned();
     assert_eq!(id.len(), 12);
     let near = Arc::new(listen("127.0.0.1, ::1", 0).unwrap());
@@ -281,7 +281,7 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
     let mut at = Vec::new();
     let mut ends = Vec::new();
     for allowed in [false, true] {
-        let own = Own::open("driver=sim", "", &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap().antenna_power(allowed);
+        let own = Own::open("driver=sim", "", allowed, &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
         let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
         at.push(format!("http://{}", servers[0].addr()));
         let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: ROOT.into(), origins: Vec::new() });
@@ -360,7 +360,7 @@ fn a_word_the_radios_commands_do_not_know_is_told_how_they_go() {
 fn no_words_of_a_tuning_power_the_antenna_at_a_bridge() {
     let root = volts::root("bridge", &volts::record());
     let bridge = |root: &Path, args: &[&str]| {
-        let mut child = command(&[&["bridge", "--device", "driver=sim", "--port", "0"], args].concat()).env("WAVEGLASS_ROOT", root).stdout(Stdio::piped()).spawn().unwrap();
+        let mut child = command(&[&["bridge", "--device", "driver=sim", "--port", "0"], args].concat()).env("WAVEGLASS_ROOT", root).env("WAVEGLASS_TOKEN", if args.is_empty() { "" } else { "hush" }).stdout(Stdio::piped()).spawn().unwrap();
         let (mut line, mut out) = (String::new(), BufReader::new(child.stdout.take().unwrap()));
         out.read_line(&mut line).unwrap();
         let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap_or_else(|| panic!("{line:?}")).to_owned();
@@ -376,7 +376,7 @@ fn no_words_of_a_tuning_power_the_antenna_at_a_bridge() {
     assert_eq!(tune(&shut.1, "/api/plan", r#"{"switches":{"volts":true}}"#, &[]).0, 200);
     assert_eq!(volts::on(&get(&shut.1, "/api/params").1), Vec::<String>::new());
 
-    // one that was started for it, without a token: a program of this network may, by the owner's word; no other site's page
+    // one that was started for it: whoever has its token may, no other site's page, and nobody without that token
     let open = bridge(&root, &["--antenna-power"]);
     let port = open.1.rsplit(':').next().unwrap();
     let evil = format!("evil.example:{port}");
@@ -388,6 +388,34 @@ fn no_words_of_a_tuning_power_the_antenna_at_a_bridge() {
     }
     // no browser leaves the site out of a POST: who names none is a program, whatever it calls this one
     assert_eq!(tune(&shut.1, "/api/tune", r#"{"switches":{"volts":true}}"#, &[("Host", &evil)]).0, 403);
-    assert_eq!((ask(&[("Host", &evil)]), volts::on(&get(&open.1, "/api/params").1)), (200, vec!["volts".to_owned()]), "that switch works");
+    assert_eq!((ask(&[("Host", &evil)]), volts::on(&get(&open.1, "/api/params").1)), (401, vec![]));
+    assert_eq!((ask(&[("Authorization", "Bearer hush")]), volts::on(&get(&open.1, "/api/params").1)), (200, vec!["volts".to_owned()]), "that switch works");
     std::fs::remove_dir_all(root).unwrap();
+}
+
+/// The option that lets a tuning put a voltage on the antenna starts nothing without a token, on this machine alone
+/// either, and says so before any radio is opened: this one's library is nowhere.
+#[test]
+fn a_program_that_may_power_the_antenna_does_not_start_without_a_token() {
+    let said = |args: &[&str], env: &[(&str, &str)]| {
+        let mut c = command(&[&["bridge", "--port", "0"], args].concat());
+        c.env_remove("WAVEGLASS_TOKEN").envs(env.iter().copied());
+        let out = c.output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+    let (option, variable) = (["--antenna-power"], [("WAVEGLASS_ANTENNA_POWER", "1")]);
+    for device in ["driver=sim", "driver=rtlsdr"] {
+        for (args, env) in [(&option[..], &[][..]), (&[], &variable)] {
+            for token in [None, Some(""), Some("  \t ")] {
+                let env: Vec<_> = env.iter().copied().chain(token.map(|t| ("WAVEGLASS_TOKEN", t))).collect();
+                let (code, out, why) = said(&[&["--device", device, "--addr", "127.0.0.1"], args].concat(), &env);
+                assert_eq!((code, &*out, why.lines().count()), (Some(1), "", 1), "{device} {env:?}: {why}");
+                assert!(why.contains("--antenna-power needs a token") && why.contains("WAVEGLASS_TOKEN"), "{why}");
+            }
+        }
+    }
+    let help = String::from_utf8(command(&["bridge", "--help"]).output().unwrap().stdout).unwrap();
+    assert!(help.contains("--antenna-power does not start without one"), "{help}");
+    // no other command takes the option: a server of many radios asks for its admin key
+    assert_eq!(command(&["serve", "--antenna-power"]).output().unwrap().status.code(), Some(2));
 }

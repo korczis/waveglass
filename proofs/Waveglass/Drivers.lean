@@ -142,6 +142,16 @@ def Gate.isOpen : Gate → Bool
 shipped record of that driver `knows` the name as a switch that powers the antenna. -/
 def counts (word : Option Bool) (knows : Bool) : Bool := knows || word ≠ some false
 
+/-- The program of one radio with the option `--antenna-power` or not, with a token to tune or not: the gate it stands
+behind, or none, as it does not start. -/
+def starts (option token : Bool) : Option Gate := if option && !token then none else some (.bridge option)
+
+/-- So a bridge that lets a tuning power the antenna has a token. -/
+theorem an_open_bridge_has_a_token {option token : Bool} {gate : Gate} (runs : starts option token = some gate)
+    (h : gate.isOpen = true) : token = true := by
+  cases option <;> cases token <;> simp [starts] at runs ⊢
+  subst runs; simp [Gate.isOpen] at h
+
 /-- What a radio says of a setting: nothing at all, or its word, which it may leave out; and what the shipped record knows. -/
 abbrev Said := Option (Option Bool × Bool)
 
