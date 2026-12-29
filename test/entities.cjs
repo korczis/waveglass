@@ -649,10 +649,16 @@ async function step(name, fn) {
             const task = frame.locator(`[data-lab-task="${i}"]`);
             if (await task.locator('details').getAttribute('open') === null) await task.locator('summary').click();
             await task.locator('[data-lab-solve]').click();
-            await page.waitForFunction(([x, k]) => 'found' in document.querySelector(`#${x}-frame [data-lab-task="${k}"]`).dataset, [lab.id, i], { timeout: 5000 });
+            await page.waitForFunction(([x, k]) => 'found' in document.querySelector(`#${x}-frame [data-lab-task="${k}"]`).dataset, [lab.id, i]); // it is found when the lab is drawn again, so it has the time of a drawing
             assert.equal(await task.locator('output').textContent(), found);
             count += 1;
           }
+          // the answer scrolls the lab to the top, and a chart that moves away under the pointer says nothing
+          await L(() => new Promise((done) => {
+            let [was, still] = [scrollY, 0];
+            const look = () => { still = scrollY === was ? still + 1 : 0; was = scrollY; if (still < 12) requestAnimationFrame(look); else done(); };
+            requestAnimationFrame(look);
+          }));
           // the chart answers the pointer, whichever of its canvases lies on top
           await page.locator(`#${lab.id}`).hover({ position: { x: 160, y: 120 } });
           await page.locator(`#${lab.id}`).hover({ position: { x: 170, y: 122 } });

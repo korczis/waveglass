@@ -135,11 +135,18 @@ function measure(within) {
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
   page.on('pageerror', (e) => consoleErrors.push(`${page.url()}: ${e.message}`));
   const L = (expr, arg) => page.evaluate(expr, arg);
-  // a page is ready when Alpine runs and, on the radio, the first frames are drawn
+  // a page is ready when Alpine runs and, on the radio, the first frames are drawn; the API's when Swagger UI stands
+  // in it, or has said that it did not load, and its two stylesheets are in
   const open = async (route) => {
     const res = await page.goto(base + route);
     await page.waitForFunction(() => window.Alpine && document.readyState === 'complete');
     if (route.endsWith('app/')) await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+    if (/^(?:cs\/)?api\/$/.test(route)) await page.waitForFunction(() => {
+      const box = document.querySelector('[data-explorer]');
+      const look = document.querySelector('link[href$="assets/explorer.css"]');
+      return look && look.sheet && performance.getEntriesByType('resource').some((r) => r.name.endsWith('assets/swagger-ui.css') && r.responseEnd > 0)
+        && (box.querySelector('.opblock') || /did not load/.test(box.textContent));
+    });
     return res;
   };
   const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'], ['guides/principle/', 'a guide'],
@@ -187,7 +194,7 @@ function measure(within) {
     await page.route(`${SITE}api/**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(path.join(DIST, r.request().url().slice(SITE.length)), 'utf8') }));
     await page.click('.opblock.is-open button.execute');
     assert.equal((await file).status(), 200);
-    await page.waitForFunction(() => /"id"/.test(document.querySelector('.opblock.is-open .live-responses-table').textContent));
+    await page.waitForFunction(() => /"id"/.test(document.querySelector('.opblock.is-open .live-responses-table')?.textContent));
     await page.unroute(`${SITE}api/**`);
     // the other document is an address too, and Back returns
     await page.click('[data-explore="radio"]');
