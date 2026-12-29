@@ -6,8 +6,9 @@
 // (Function.prototype.toString; src/dsp.js, src/devices.js), so its script maps into that file where
 // the text stands. Workers are reached over CDP: auto-attached paused, coverage started, then let run, and
 // read every 200 ms. One that the page ends is read a last time before it ends: its counts go with it, and a line
-// that only its last moment ran would be said never to have run. A document's coverage is read before each page.goto and page.reload, since a
-// navigation takes the old document's with it.
+// that only its last moment ran would be said never to have run. One that closes itself (close() inside it) tells
+// nobody first, so it still loses what it ran since the last of those readings. A document's coverage is read before
+// each page.goto and page.reload, since a navigation takes the old document's with it.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -71,7 +72,8 @@ function heldToTheEnd([last, most]) {
       if (this.#ended) return;
       this.#ended = true;
       const end = () => super.terminate();
-      Promise.race([window[last](), new Promise((r) => { setTimeout(r, most); })]).then(end, end);
+      // asked inside the race: a page where nobody answers to that name ends its Worker too
+      Promise.race([Promise.resolve().then(() => window[last]()), new Promise((r) => { setTimeout(r, most); })]).then(end, end);
     }
   };
 }
