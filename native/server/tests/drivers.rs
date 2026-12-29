@@ -52,7 +52,7 @@ fn a_switch_the_running_radio_does_not_have_is_refused() {
     assert_eq!(powering(&radio, &json!({ "switches": { "mast": true } })).unwrap_err(), "this radio has no switch mast");
     assert!(powering(&radio, &json!({ "switches": { "mast": false } })).unwrap().is_empty(), "off is anybody's");
     assert!(powering(&json!({}), &json!({ "volts": true })).unwrap_err().contains("does not say what its switches do"));
-    for (update, may) in [(json!({ "freq": 1, "gains": { "lna": 8 }, "mode": "am" }), false), (json!({ "volts": true }), true), (json!({ "switches": {} }), true), (json!([1]), true)] {
+    for (update, may) in [(json!({ "freq": 1, "gains": { "lna": 8 }, "mode": "am", "ppm": 2 }), false), (json!({ "volts": true }), true), (json!({ "switches": {} }), true), (json!([1]), true)] {
         assert_eq!(may_switch(&update), may, "{update}");
     }
 }

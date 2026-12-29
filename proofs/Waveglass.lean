@@ -21,6 +21,7 @@ import Waveglass.Cells
 import Waveglass.Checks
 import Waveglass.Complement
 import Waveglass.Contract
+import Waveglass.Crystal
 import Waveglass.Cushion
 import Waveglass.Decoder
 import Waveglass.Demo

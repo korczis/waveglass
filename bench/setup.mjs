@@ -68,6 +68,9 @@ document.documentElement.lang = 'en'; // the build says it
 let kept = {};
 const view = window.WaveglassBandView({ $: (id) => window.document.getElementById(id), say: String, word: String, tools: { esc: String }, board: { get: () => kept, set: (_, v) => { kept = v; } } });
 const bandOf = (id) => ({ id, label: id, card: 'traffic', panels: ['log'], plan: [], parts: [], step: 25000, width: 8000 });
+await import('../src/crystal.js');
+let corrected = 0;
+const crystal = globalThis.WaveglassCrystal.field({ $: (id) => window.document.getElementById(id), say: String, tune: async () => true });
 const FIGURES = [
   ['src/job-form.js: a job of each kind drawn', 500, 10, () => { for (const [n, kind] of jobs.spec.kinds.entries()) jobForm.paint({ id: 'b', name: 'B', enabled: true, revision: n, job: { kind: kind.id, tuning: { freq: 1e8 } } }, drivers.hackrf); }],
   ['src/job-view.js: 100 readings, all new', 500, 10, () => jobView.show(decode.running, true)],
@@ -80,6 +83,10 @@ const FIGURES = [
   }],
   ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
   ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
+  ['src/crystal.js: a million centres corrected, and the field filled 1000 times', 500, 5, () => {
+    for (let n = 0; n < 1e6; n += 1) corrected += globalThis.WaveglassCrystal.hardware(1090e6 + n, -37250);
+    for (let n = 0; n < 1000; n += 1) crystal.fill({ ppm: n / 10 });
+  }],
   ['src/taken.js: asked, taken over and given back 100 times', 200, 10, () => {
     for (let n = 0; n < 100; n += 1) { taken.refused('this radio works for its job watch: take it over', {}); taken.leave(); taken.show(paused); taken.show(null); }
   }],

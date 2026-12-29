@@ -1839,6 +1839,12 @@
             },
             "description": "What the radio has that is only on or off, by its id (status limits.switches: the HackRF has amp, the RTL-SDR biastee). A tune may name any subset"
           },
+          "ppm": {
+            "type": "number",
+            "minimum": -200,
+            "maximum": 200,
+            "description": "The correction of the crystal of this device, parts per million to a thousandth: positive when the radio shows a known carrier too high. The device alone is asked for freq × (1 + ppm / 10⁶); every frequency in this API is the true one. It is kept by the device's serial number, outlasts every tuning and is no part of a radio's start or of a job. Status limits.ppm says the range and who corrects"
+          },
           "listen": {
             "type": "integer",
             "description": "FM channel to demodulate, Hz; 0 = off; within the centre ± 45% of the span, and 190 kHz from its edge"

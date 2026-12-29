@@ -19,6 +19,7 @@ await import('../src/demo.js');
 await import('../src/gear/params.js');
 await import('../src/gear/types.js');
 globalThis.WaveglassDrivers = []; // src/gear/local.js: the driver adds itself
+await import('../src/crystal.js');
 await import('../src/usb.js');
 const Usb = window.WaveglassUsb;
 const all = await registry();
@@ -103,6 +104,43 @@ test('the driver opens what the reader allowed with the settings made before, an
   await assert.rejects(driver.open(held, { settings: {}, limits: { ...ITS, switches: [{ id: 'mixer', default: false }] } }), /has no stage mixer/);
   assert.equal(driver.why(new Error('busy')), 'could not open the radio: BUSY');
 });
+test('the radio alone is asked for the corrected centre, and what was said is kept by its serial number', async () => {
+  const drawer = { '0000000000000000fake': -1.5 };
+  let full = false;
+  const crystals = { get: (serial) => drawer[serial] || 0, set: (serial, ppm) => { if (!full) drawer[serial] = ppm; return !full; } };
+  const r = await Usb.createUsbRadio(await device(), { freq: 100e6, rate: 4e6 }, [], all, ITS, crystals);
+  const told = async () => { const s = await r.status(); return [fake.radio.freq, s.params.freq, s.params.ppm, s.radio.crystal]; };
+  const kept = { kept: true, error: null };
+  assert.deepEqual(await told(), [99999850, 100e6, -1.5, kept], 'it starts with what is kept');
+  assert.deepEqual((await r.status()).limits.ppm, { min: -200, max: 200, step: 0.001, by: 'waveglass' });
+  const tunes = () => sent(16).length;
+  let n = tunes();
+  await r.tune({ freq: 200e6 });
+  assert.deepEqual([await told(), tunes() - n], [[199999700, 200e6, -1.5, kept], 1], 'once');
+  n = tunes();
+  await r.tune({ gains: { lna: 8 } });
+  assert.equal(tunes(), n, 'a gain asks for no centre');
+  const said = await r.tune({ ppm: 20.00049 });
+  assert.deepEqual([said.ppm, said.freq, fake.radio.freq, drawer], [20, 200e6, 200004000, { '0000000000000000fake': 20 }]);
+  for (const [ppm, why] of [[200.1, /ppm must be within -200\.\.200/], ['x', /ppm must be a number/]]) await assert.rejects(r.tune({ ppm }), why);
+  // the radio refuses the new centre: the old correction holds, and nothing new is kept
+  fake.set({ fail: 16 });
+  await assert.rejects(r.tune({ ppm: 3 }), /request 16/);
+  fake.set(RESET);
+  assert.deepEqual([(await told())[2], drawer], [20, { '0000000000000000fake': 20 }]);
+  // the centre is taken and a gain after it is not: the correction it was tuned with holds
+  fake.set({ refuseGain: true });
+  await assert.rejects(r.tune({ ppm: 4, gains: { lna: 16 } }), /refused a gain/);
+  fake.set(RESET);
+  assert.deepEqual((await told()).slice(0, 3), [200000800, 200e6, 4]);
+  full = true;
+  await r.tune({ ppm: 5 });
+  assert.deepEqual(await told(), [200001000, 200e6, 5, { kept: false, error: 'this browser keeps no more' }]);
+  await r.close();
+  const alone = await Usb.createUsbRadio(await device(), {}, [], all, ITS);
+  assert.equal((await alone.tune({ ppm: 1 })).ppm, 1, 'it holds with nobody to keep it');
+  await alone.close();
+});
 test('a stage its record leaves out stays at rest, and nobody can ask for it', async () => {
   const d = await device();
   const r = await Usb.createUsbRadio(d, { gains: { lna: 39 } }, [], all, { ...ITS, rates: [4e6], switches: [] });
@@ -122,7 +160,7 @@ test('it starts where the page was, stopped first, with nothing that transmits',
   const s = await r.status();
   assert.deepEqual([s.params.freq, s.params.rate, s.params.lna, s.params.vga, s.params.amp], [99e6, 8e6, 8, 22, true]);
   assert.deepEqual(s.devices, [{ driver: 'webusb', label: 'HackRF One (USB)', version: '2024.02.1 (fake)', serial: '0000000000000000fake' }]);
-  assert.deepEqual([s.revision, s.radio, r.board, r.usb], ['abc', { streaming: true, viewers: 0, listeners: 0, overflows: 0 }, 'HackRF One', true]);
+  assert.deepEqual([s.revision, s.radio, r.board, r.usb], ['abc', { streaming: true, viewers: 0, listeners: 0, overflows: 0, crystal: { kept: true, error: null } }, 'HackRF One', true]);
   assert.deepEqual(d.asked.map((a) => [a.endpoint, a.length]), Array(4).fill([1, 262144]));
   revision = null;
   assert.equal((await r.status()).revision, 'dev');

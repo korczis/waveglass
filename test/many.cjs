@@ -320,6 +320,60 @@ function site() {
       await one.waitForFunction(() => window.__sdr.params.freq === 98e6 && window.__sdr.last.freq === 98e6);
     });
 
+    await step('the correction of a crystal moves what is seen and never what is said, and stays with its radio', async () => {
+      const page = await counted('?bridge=garden');
+      const api = async (body) => {
+        const res = await fetch(`${url}/api/${body ? 'tune' : 'params'}?bridge=garden`, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        assert.equal(res.status, 200);
+        return res.json();
+      };
+      await title(page, 'Garden');
+      await api({ freq: 144500000, rate: 2000000 }); // a beacon stands at 144.8 MHz, and the simulated crystal is true
+      const beacon = (off, ppm) => page.waitForFunction(([hz, k]) => {
+        const { last, params } = window.__sdr;
+        return params.ppm === k && params.freq === 144.5e6 && last && last.freq === 144.5e6 && last.peaks.some((p) => Math.abs(p.hz - hz) < 2000);
+      }, [144.8e6 + off, ppm], { timeout: 20000 });
+      await beacon(0, 0);
+      await pane(page, 'radio');
+      await page.fill('#in-ppm', '50');
+      await page.press('#in-ppm', 'Enter');
+      await beacon(-7240, 50);
+      assert.equal((await page.inputValue('#in-freq')), '144.500', 'the centre is said as it was');
+      assert.ok(!/ppm/.test(page.url()), 'and no link carries the correction');
+      // what is no correction is said under the field, and the radio is not asked
+      for (const wrong of ['201', 'much', '']) {
+        await page.fill('#in-ppm', wrong);
+        await page.press('#in-ppm', 'Tab');
+        assert.equal(await page.textContent('#ppm-wrong'), 'A number from -200 to 200.');
+        assert.equal((await api()).ppm, 50);
+      }
+      await page.fill('#in-ppm', '\u221212,5');
+      await page.press('#in-ppm', 'Tab');
+      await beacon(1810, -12.5);
+      assert.deepEqual([await page.isVisible('#ppm-wrong'), await page.inputValue('#in-ppm')], [false, '-12.5']);
+      // the other page at this radio sees it, on a phone
+      await two.waitForFunction(() => window.__sdr.params.ppm === -12.5, null, { timeout: 20000 });
+      await pane(two, 'radio');
+      assert.equal(await two.inputValue('#in-ppm'), '-12.5');
+      await two.locator('#in-ppm').scrollIntoViewIfNeeded();
+      const { x, width, height } = await two.locator('#in-ppm').boundingBox();
+      assert.ok(height >= 44 && x >= 0 && x + width <= 390, JSON.stringify([x, width, height]));
+      await two.screenshot({ path: path.join(OUT, 'crystal-390.png') });
+      await two.keyboard.press('Escape');
+      // another process of the radio has it again; the other radio of the server never had it
+      radio('off', 'garden');
+      await page.waitForSelector('#no-radio:not(.hidden)', { timeout: 20000 });
+      radio('on', 'garden');
+      await page.waitForFunction(() => document.getElementById('no-radio').classList.contains('hidden'), null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__sdr.params.ppm === -12.5, null, { timeout: 20000 });
+      assert.equal(await one.evaluate(() => window.__sdr.params.ppm), 0);
+      await page.fill('#in-ppm', '0');
+      await page.press('#in-ppm', 'Tab');
+      await page.waitForFunction(() => window.__sdr.params.ppm === 0);
+      await api({ freq: 105000000, rate: 8000000 });
+      await page.close();
+    });
+
     await step('a radio plays while another is switched off, and it comes back to its reader by itself', async () => {
       await one.keyboard.press('Escape');
       await one.evaluate(() => { window.__sdr.dial = 99.1e6; });

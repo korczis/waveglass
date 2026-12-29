@@ -1074,7 +1074,8 @@ pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: 
         let mut c = Command::new(&program);
         c.args(["worker", &radio.id, &Drivers::arguments(&record, radio)])
             .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string())
-            .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority()).env(protocols::DIR_ENV, protocols.dir());
+            .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority()).env(protocols::DIR_ENV, protocols.dir())
+            .env(crate::crystals::DIR_ENV, profiles.dir().with_file_name("crystals"));
         for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
             c.env_remove(format!("WAVEGLASS_{own}"));
         }

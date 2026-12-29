@@ -4326,6 +4326,25 @@ const audioProbe = async (page) => page.evaluate(async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play'); // stop listening
     });
 
+    await step('the HackRF on USB is corrected where it is tuned and nowhere else, and this browser keeps it by its serial number', async () => {
+      const stands = () => page.evaluate(() => [window.__fakeHackrf.radio.freq, window.__sdr.params.freq, window.__sdr.params.ppm]);
+      await tuneForm({ 'in-freq': '100.000' });
+      await page.waitForFunction(() => window.__sdr.params.freq === 100e6 && window.__fakeHackrf.radio.freq === 100e6);
+      await page.fill('#in-ppm', '20');
+      await page.press('#in-ppm', 'Enter');
+      await page.waitForFunction(() => window.__sdr.params.ppm === 20);
+      assert.deepEqual(await stands(), [100002000, 100e6, 20]);
+      await tuneForm({ 'in-freq': '105.000' });
+      await page.waitForFunction(() => window.__sdr.params.freq === 105e6);
+      assert.deepEqual(await stands(), [105002100, 105e6, 20]);
+      const kept = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('waveglass.state')).data.crystals));
+      assert.deepEqual(await kept(), [20]);
+      await page.fill('#in-ppm', '0');
+      await page.press('#in-ppm', 'Tab');
+      await page.waitForFunction(() => window.__sdr.params.ppm === 0);
+      assert.deepEqual([await stands(), await kept()], [[105e6, 105e6, 0], [0]]);
+    });
+
     await step('a handheld off its frequency is followed and heard, and the tone under its voice is named', async () => {
       await page.evaluate(() => { window.__fakeHackrf.set({ voice: { hz: 145.5015e6, tone: 88.5 } }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 145.3, span_mhz: 2, listen_mhz: 145.5, mode: 'nfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 145.3e6 && window.__sdr.params.mode === 'nfm' && window.__sdr.params.listen === 145.5e6);

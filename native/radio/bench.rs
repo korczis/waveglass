@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use waveglass_dsp::C32;
+use waveglass_radio::crystal;
 use waveglass_radio::engine::{Kind, Radio, Settings, Times};
 use waveglass_radio::fan::push;
 use waveglass_radio::soapy::Soapy;
@@ -66,6 +67,8 @@ fn main() {
     let mut queue = VecDeque::new();
     figure("native/radio/fan.rs: an item into a full queue", micros(100_000, || push(black_box(&mut queue), 64, 1)), "us", 1.0);
 
+    figure("native/radio/crystal.rs: a centre corrected", micros(100_000, || { black_box(crystal::hardware(black_box(1_090_000_000), black_box(-37_250))); }), "us", 1.0);
+
     let mut air = Air::shipped().expect("the air");
     let t = record.tune(&record.defaults(&profiles), &ask, &profiles).expect("a tuning");
     configure(&mut air, &record, &t, None).expect("it is set");
@@ -76,7 +79,7 @@ fn main() {
     iq.chunks_mut(80_000).for_each(|b| { air.read(b); });
     let (sent, came) = std::sync::mpsc::channel();
     let samples = std::sync::Mutex::new(Some((iq, sent)));
-    let radio = Radio::new(Settings { id: "b".into(), name: String::new(), record, profiles: waveglass_profile::Registry::shipped(), find: Box::new(|| Ok(json!([]))), scout: true, keep: 48_000_000, times: Times::default(),
+    let radio = Radio::new(Settings { id: "b".into(), name: String::new(), record, profiles: waveglass_profile::Registry::shipped(), find: Box::new(|| Ok(json!([]))), crystals: Box::new(crystal::Nowhere), scout: true, keep: 48_000_000, times: Times::default(),
         rules: |_| None,
         protocols: read(include_str!("../../server/protocols.json"))["protocols"].as_array().cloned().unwrap_or_default(),
         open: Box::new(move || { let (iq, sent) = samples.lock().ok().and_then(|mut s| s.take()).ok_or("once")?; Ok(Box::new(Kept(iq, 0, sent)) as Box<dyn Source>) }) });

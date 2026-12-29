@@ -23,7 +23,7 @@ for (const k of ['addEventListener', 'removeEventListener']) globalThis[k] = win
 window.isSecureContext = true;
 document.body.insertAdjacentHTML('beforeend', `<script id="agdsp-wasm" type="text/plain">${read('src/wasm/agdsp.wasm').toString('base64')}</script>`);
 window.WaveglassDrivers = []; // src/gear/local.js: a driver adds itself
-for (const f of ['gear/params', 'gear/types', 'gear/state', 'gear/page', 'panels/kit', 'unheard', 'radios', 'remote-keys', 'dsp', 'demo', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
+for (const f of ['gear/params', 'gear/types', 'gear/state', 'gear/page', 'panels/kit', 'unheard', 'radios', 'remote-keys', 'dsp', 'demo', 'crystal', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
 for (const k of ['WaveglassRadioRows', 'WaveglassRemoteKeys', 'WaveglassParams']) window[k] = globalThis[k];
 const all = await registry();
 const demo = window.WaveglassDemo.createDemo([], [], all);

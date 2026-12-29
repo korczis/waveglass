@@ -16,10 +16,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
 const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring', 'server-even'],
-  'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'],
+  'native/radio/tests/data/proven.jsonl': ['fan', 'step', 'crystal'], 'native/server/tests/data/proven.jsonl': ['module'],
   'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps', 'leaves', 'setting'] };
 // what the page and the server both decide: held to in both
-const BOTH = ['module'];
+const BOTH = ['module', 'crystal'];
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
@@ -59,7 +59,7 @@ export function twice(text) {
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
-  gear, params, evenRow, jobs,
+  gear, params, evenRow, jobs, crystal,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -80,6 +80,8 @@ export async function differs(lines, {
     } else if (kind === 'echo') {
       said = pan.accepted(c[0], c[1], c[2], c[3]);
       proven = c[4];
+    } else if (kind === 'crystal') {
+      said = crystal.hardware(c[0], c[1]); proven = c[2];
     } else if (kind === 'rows') {
       said = wall.of(c[0] / 1000); proven = c[1];
     } else if (kind === 'gain') {
@@ -261,6 +263,7 @@ async function main() {
     await import('../src/band-gain.js');
     await import('../src/auto-receiver.js');
     await import('../src/stations.js');
+    await import('../src/crystal.js');
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience, keepUp: globalThis.WaveglassKeepUp,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
@@ -268,7 +271,7 @@ async function main() {
       order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
       gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
       carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
-      stations: globalThis.WaveglassStations }) : 'proofs/Cases.lean gave no case';
+      stations: globalThis.WaveglassStations, crystal: globalThis.WaveglassCrystal }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }

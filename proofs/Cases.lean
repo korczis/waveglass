@@ -54,6 +54,9 @@ def main : IO Unit := do
   for d in words do
     for o in [0x0FC, 0x198, 0x168, 0x1B4] do
       IO.println s!"[\"rds\",{d},{o},{(Rds.block (BitVec.ofNat 26 (d * 1024)) (BitVec.ofNat 26 o)).toNat}]"
+  for asked in [(0 : Int), 1, 24000000, 99100000, 433920000, 1090000000, 5999999999] do
+    for p in [(-200000 : Int), -37251, -1500, -1, 0, 1, 500, 20000, 199999, 200000] do
+      IO.println s!"[\"crystal\",{asked},{p},{Crystal.hardware asked p}]"
   for hz in [(-3999999 : Int), -80000, 0, 19000, 660, 9999999] do
     for rate in [(2000000 : Int), 2400000, 20000000] do
       for k in [(0 : Int), 1, 1999999, 28800000123, 1728000000077] do

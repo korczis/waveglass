@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use waveglass_dsp::recording;
 pub use waveglass_dsp::recording::Given;
 use sigmf::About;
+use waveglass_radio::crystal::{Kept, Nowhere};
 use waveglass_radio::engine::{Answers, CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
 use waveglass_rhai::rules::Rules;
@@ -19,6 +20,7 @@ use waveglass_radio::source::{Air, Source};
 use waveglass_profile::Registry;
 use waveglass_radio::tuning::{inside, Record, Wrong, TUNES_PER_SECOND};
 
+use crate::crystals::{self, Crystals};
 use crate::http::{Answer, Asked, Server};
 use crate::modules::automatic;
 use crate::profiles::{self, told as refusals, Own, Profiles};
@@ -166,8 +168,10 @@ pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Pat
     let record = serde_json::from_str(&env(RECORD_ENV)).map_err(|e| format!("{RECORD_ENV}: {e}"))?;
     let record = Record::read(&record)?;
     let (open, find) = device(&record, arguments, &env(soapy::ENV));
+    let folder = env(crystals::DIR_ENV);
+    let kept: Box<dyn Kept> = if folder.is_empty() { Box::new(Nowhere) } else { Box::new(Crystals::new(Path::new(&folder), id, record.driver(), arguments)) };
     let set = Settings {
-        id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), profiles: installed(env), open, find, scout: env("WAVEGLASS_SCOUT") != "0",
+        id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), profiles: installed(env), open, find, crystals: kept, scout: env("WAVEGLASS_SCOUT") != "0",
         rules: ruled, protocols: protocols(env, root)?, keep: room(&env("WAVEGLASS_KEEP_S")), times: Default::default(),
     };
     Ok((Radio::new(set), record))

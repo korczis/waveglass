@@ -20,7 +20,7 @@ fn all(r: &Record, now: &Tuning, updates: &[Value]) -> Vec<String> {
 fn the_defaults_are_the_records_and_are_answered_in_both_forms() {
     let hackrf = record("hackrf");
     let shown = hackrf.shown(&hackrf.defaults(&Registry::shipped()), &Registry::shipped());
-    assert_eq!(shown, json!({ "freq": 98_000_000, "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": true, "stereo": true, "width": 220_000,
+    assert_eq!(shown, json!({ "ppm": 0.0, "freq": 98_000_000, "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": true, "stereo": true, "width": 220_000,
         "profile": "waveglass.profile.analog.fm.broadcast", "parameters": { "width": 220_000, "deemph": 50, "blend": true, "stereo": true },
         "rate": 8_000_000, "lna": 24, "vga": 20, "amp": false, "gains": { "lna": 24, "vga": 20 }, "switches": { "amp": false } }));
     let rtl = record("rtlsdr");
