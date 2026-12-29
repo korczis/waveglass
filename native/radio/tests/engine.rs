@@ -1,4 +1,6 @@
 //! The shared radio: on the simulated air for what it says, on a device made up here for how it fails.
+mod no_radio;
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

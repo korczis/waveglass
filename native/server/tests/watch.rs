@@ -1,4 +1,7 @@
 //! The server's digest of a watched band, held to the cases the page's is held to.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use serde_json::{json, Value};
 use waveglass::watch::Watch;
 

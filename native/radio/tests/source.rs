@@ -1,4 +1,6 @@
 //! The simulated air as a device, and queues that lose their oldest.
+mod no_radio;
+
 use std::time::{Duration, Instant};
 
 use serde_json::json;

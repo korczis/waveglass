@@ -1,4 +1,6 @@
 //! The binding against a library made up for it (soapy.c), called through the same C interface.
+mod no_radio;
+
 use std::ffi::{c_char, CStr};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,7 +30,7 @@ fn what_is_no_soapysdr_is_refused_in_words() {
     assert_eq!(load(&old).err().unwrap(), "SoapySDR's interface is 0.7: waveglass knows 0.8 and 0.9");
     assert!(load(&near).is_err(), "0.81 is not 0.8");
     assert!(load(&bare).err().unwrap().starts_with("this is no SoapySDR waveglass knows"));
-    let _ = Soapy::load(""); // the machine's own, if it has one
+    let _ = Soapy::load(""); // the machine's own, if it has one: it finds no module (no_radio), and nothing is opened
     for f in [old, bare, near] { std::fs::remove_file(f).unwrap(); }
 }
 

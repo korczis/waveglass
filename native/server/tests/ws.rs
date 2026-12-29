@@ -1,4 +1,7 @@
 //! The WebSocket on a real connection: the bytes a browser would send, and those nobody should.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};

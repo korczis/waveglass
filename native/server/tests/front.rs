@@ -1,4 +1,7 @@
 //! The server of many radios over real sockets, each radio a real process of the simulated one.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -267,7 +270,7 @@ fn a_token_guards_the_tuning_and_the_admin_key_the_antennas_voltage() {
         assert!(why["error"].as_str().unwrap().contains("only with the admin key"), "{why}");
     }
     assert_ne!(tune("r", TOKEN, json!({ "switches": { "biastee": false } })).0, 401);
-    assert_ne!(tune("r", KEY, json!({ "switches": { "biastee": true } })).0, 401); // no such radio is plugged in: never reaches one
+    assert_ne!(tune("r", KEY, json!({ "switches": { "biastee": true } })).0, 401); // the key may ask for it; no library is in reach (no_radio), so no antenna is
 }
 
 #[test]

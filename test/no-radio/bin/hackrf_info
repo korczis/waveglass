@@ -1,0 +1,4 @@
+#!/bin/sh
+# The vendor's own program opens every HackRF there is. The tests find this one instead: it opens nothing.
+echo "hackrf_info version: none"
+echo "libhackrf version: none (the tests have no radio)"

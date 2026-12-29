@@ -15,6 +15,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { alone } = require('./no-radio.cjs');
 const connections = require('./connections.cjs');
 const { pane, radios, add, press, APART } = require('./panes.cjs');
 
@@ -49,7 +50,7 @@ const children = new Set();
 /** A program and what `ready` finds in what it prints. */
 function run(program, args, env, ready) {
   const child = spawn(program, args,
-    { env: { ...process.env, WAVEGLASS_ROOT: ROOT, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+    { env: alone({ WAVEGLASS_ROOT: ROOT, ...env }), stdio: ['ignore', 'pipe', 'inherit'] });
   children.add(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => { children.delete(child); reject(new Error(`${path.basename(program)} ${args.join(' ')} ended (${code})`)); });

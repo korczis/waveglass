@@ -1,4 +1,7 @@
 //! The guests of a radio: their file, and the program that keeps it. tests/remote.rs has them call.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
