@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
-const { own, shared } = createRequire(import.meta.url)('./own-page.cjs');
+const { own, awaited, shared } = createRequire(import.meta.url)('./own-page.cjs');
 const SOURCE = readFileSync(new URL('../src/keep-up.js', import.meta.url), 'utf8');
 
 function fakeBrowser(more = {}) {
@@ -53,6 +53,15 @@ test('a page that answers nothing any more holds nobody up, and lost lines are a
   const lost = fakeBrowser({ coverage: { startJSCoverage() {}, stopJSCoverage: never } });
   await assert.rejects(own(lost.browser, with_({ readings: [] }), async () => {}), /^Error: the lines the page ran did not come within/);
   assert.equal(lost.log.at(-1), 'close');
+});
+test('a wait that ran out says which one it was and what the page showed, and one that is met gives its answer', async () => {
+  const page = { evaluate: async (there) => there() };
+  const there = () => ({ dial: 98 });
+  assert.equal(await awaited(page, 'the radio stands at 433.92 MHz', there, Promise.resolve(7)), 7);
+  const late = () => Promise.reject(new Error('Timeout 25000ms exceeded.'));
+  await assert.rejects(awaited(page, 'the radio stands at 433.92 MHz', there, late()), { message: 'the radio stands at 433.92 MHz, {"dial":98}: Timeout 25000ms exceeded.' });
+  await assert.rejects(awaited({ evaluate: async () => { throw new Error('Target closed\nmore'); } }, 'its sound', there, late()), { message: 'its sound, {"gone":"Target closed"}: Timeout 25000ms exceeded.' });
+  await assert.rejects(awaited({ evaluate: () => new Promise(() => {}) }, 'its sound', there, late(), 20), { message: 'its sound, {"gone":"an answer of the page did not come within 0.02 s"}: Timeout 25000ms exceeded.' });
 });
 
 // a context whose pages remember where they are; `more` is of the first page alone

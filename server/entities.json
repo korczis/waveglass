@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 44,
+   "count": 45,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -8521,6 +8521,28 @@
   },
   {
    "kind": "feature",
+   "id": "receiver-settings",
+   "title": "Receiver settings",
+   "summary": "Set the receiver for the station you hear, and have it set the same next time.",
+   "page": "https://korczis.github.io/waveglass/features/receiver-settings/",
+   "api": "https://korczis.github.io/waveglass/api/features/receiver-settings.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.000&m=nfm&listen=446.00625",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "listen"
+    ],
+    "operation": [
+     "get-api-params"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "voice-squelch",
    "title": "Squelch and carrier following",
    "summary": "An empty voice channel is silent, a transmitter off its frequency is followed, and the tone that names a group is read.",
@@ -9719,6 +9741,7 @@
    "relations": {
     "feature": [
      "receiver",
+     "receiver-settings",
      "recorder"
     ],
     "guide": [
@@ -10190,7 +10213,9 @@
     "responses": "200 503"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "receiver-settings"
+    ]
    }
   },
   {

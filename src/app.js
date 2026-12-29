@@ -447,7 +447,8 @@
     state.aimed = {};
     keepGain(window.WaveglassBandGain.standing(gained(), frontEnd.values(params)));
   }
-  /** Tunes; `entered` is the band this tune comes into (null: none has the place), whose gain it brings. */
+  /** Tunes; `entered` is the band this tune comes into (null: none has the place), whose gain it brings, and
+   *  `station` the memory it recalls. */
   async function tune(update) {
     if (locked()) {
       fillForm();
@@ -462,6 +463,7 @@
         delete queued.listen;
         delete queued.rate; // what a dial brought along to a band: its place is no longer asked for
         delete queued.entered;
+        delete queued.station;
       }
       update = { ...queued, ...update };
     }
@@ -477,7 +479,7 @@
     const prior = { aimed: state.aimed, kept: gained() };
     try {
       const before = state.params;
-      const { __retried, entered, ...body } = update;
+      const { __retried, entered, station, ...body } = update;
       // a band brings its gain to a radio at work only when the reader takes that over
       if (entered !== undefined && (update.take || !works())) withGain(body, entered);
       if (body.listen && before) {
@@ -497,6 +499,7 @@
         sayLacking();
       } else if (state.notice) notice(state.notice);
       state.notice = state.lacking = '';
+      if (station) sayUnpowered(station); // here, as a recall may come only after the radio was taken over from its job
       if (update.take) {
         if (entered) { state.opened = entered; state.module = ''; writeUrl(); paintOpen(); }
         await refreshStatus();
@@ -1975,7 +1978,45 @@
     onChange: () => paintRemember(), onRecall: (m) => recall(m) });
   function toggleRemember() {
     if (!state.dial) return;
-    memories.toggle({ hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()) });
+    memories.toggle(asReceived());
+  }
+  /** The station on the dial with all its receiver is set to: what a memory holds and a recall brings back. */
+  function asReceived() {
+    const parameters = window.WaveglassMemories.keeps(profile().parameters, state.params.parameters || state.params, state.hand);
+    return { hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()), hand: state.hand, parameters, powers: frontEnd.powered(state.params) };
+  }
+  /** What a recall sets the receiver `name` to, as this radio is asked for it. `width` is what the band asks of one
+   *  that stands in for its own. */
+  function settingsOf(m, name, width) {
+    if (!m.parameters || !kinds.has(name)) return width ? { width } : {}; // kept before settings were, or a receiver this radio lacks
+    const all = window.WaveglassMemories.settings(profile(name).parameters, name === m.mode ? m.parameters : {});
+    if (width) all.width = width;
+    return state.params.parameters ? { parameters: all } : all;
+  }
+  // The receiver's settings hang on a button beside it. There is one set of controls: it moves here
+  // while this is open and back to the Audio pane after, so nothing is drawn or held twice.
+  const HOME = $('profile-options').parentElement;
+  function openSettings(on) {
+    const panel = $('receiver-settings');
+    if (panel.classList.contains('hidden') !== on) return;
+    panel.classList.toggle('hidden', !on);
+    $('btn-settings').setAttribute('aria-expanded', String(on));
+    $('settings-kept').textContent = '';
+    if (on) $('settings-here').append($('profile-options')); else HOME.insertBefore($('profile-options'), $('btn-profiles'));
+  }
+  function initSettings() {
+    const panel = $('receiver-settings');
+    $('btn-settings').addEventListener('click', () => openSettings(panel.classList.contains('hidden')));
+    $('btn-settings-close').addEventListener('click', () => { openSettings(false); $('btn-settings').focus(); });
+    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openSettings(false); $('btn-settings').focus(); } });
+    $('btn-settings-keep').addEventListener('click', () => {
+      memories.keep(asReceived());
+      $('settings-kept').textContent = say('Kept: {1} MHz with these settings, under Memories.', (state.dial / 1e6).toFixed(3));
+    });
+    $('btn-settings-reset').addEventListener('click', () => {
+      const own = Object.fromEntries(Object.entries(profile().parameters).map(([k, p]) => [k, p.default]));
+      tune(state.params.parameters ? { parameters: own } : own);
+    });
   }
   function paintRemember() {
     const on = !!memories.find(state.dial, mode());
@@ -2009,15 +2050,18 @@
   $('btn-hear').addEventListener('click', () => { const band = bandNow(); state.hearAnyway = band.id; pickMode(kinds.hears(mode()) ? mode() : heardWith(band)); paintHearing(band); $('btn-play').focus(); });
   async function recall(m) {
     if (locked()) return askKey();
-    // a memory kept before steps were has none: its mode's own
-    setStep([...$('in-step').options].some((o) => o.value === String(m.step)) ? m.step : profile(m.mode).presentation.step);
+    const at = listenUpdate(m.hz);
+    const own = receiverAt(at, { hand: false, params: { ...state.params, mode: m.mode } });
+    const to = window.WaveglassMemories.recalled(m, own && own.mode);
+    // a memory kept before steps were has none: its receiver's own
+    if (to.mode !== m.mode) setStep(own.step);
+    else setStep([...$('in-step').options].some((o) => o.value === String(m.step)) ? m.step : profile(m.mode).presentation.step);
     state.dial = m.hz;
     renderDial();
-    const to = { ...listenUpdate(m.hz), ...known(m.mode) };
-    // kept with another receiver than the band's own, it was picked, and is again
+    const { width, ...receiver } = own && to.mode === own.mode ? bring(own) : known(to.mode);
     const before = state.hand;
-    if (to.mode) state.hand = !!receiverAt(to, { hand: false, params: { ...state.params, mode: to.mode } });
-    const ok = await tune(to);
+    if (receiver.mode) state.hand = to.hand;
+    const ok = await tune({ ...at, ...receiver, ...settingsOf(m, to.mode, width), station: m });
     if (!ok && state.refused) { // the receiver of a memory that was refused was not picked; a newer tune says its own
       state.hand = before;
       paintModes();
@@ -2048,6 +2092,7 @@
   function initMemories() {
     memories.paint();
     $('btn-remember').addEventListener('click', toggleRemember);
+    initSettings();
   }
 
   // ---- connection -----------------------------------------------------------------------------------
@@ -3142,10 +3187,19 @@
   /** Says which switch of this radio the link asked for in vain, after an error its tune may have shown. */
   function sayHeldBack(link) {
     const held = frontEnd.heldBack(link).join(', ');
-    if (!held) return;
+    if (held) sayBeside(say('{1} was left as it was: it puts a voltage on the antenna, so no link turns it on or off. That is done by hand.', held));
+  }
+  /** Says which switch was on when a station was kept and is off now: a recall leaves it to the hand as well. */
+  function sayUnpowered(m) {
+    const now = frontEnd.powered(state.params);
+    const off = frontEnd.heldBack(new URLSearchParams((m.powers || []).filter((k) => !now.includes(k)).map((k) => [k, '1']))).join(', ');
+    if (off) sayBeside(say('{1} was on when this station was kept, and is off now: it puts a voltage on the antenna, so a recall does not turn it on. That is done by hand.', off));
+  }
+  /** A notice after the one that a tune may have shown. */
+  function sayBeside(text) {
     const box = $('tune-error');
     const before = box.classList.contains('hidden') ? [] : [box.textContent];
-    box.textContent = [...before, say('{1} was left as it was: it puts a voltage on the antenna, so no link turns it on or off. That is done by hand.', held)].join(' ');
+    box.textContent = [...before, text].join(' ');
     box.classList.remove('hidden');
   }
 

@@ -446,12 +446,28 @@
               </ol>
             </nav>
 
-            <div class="order-4 flex flex-wrap items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
+            <div class="relative order-4 flex flex-wrap items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
               <h2 id="receiver-title" class="sr-only">Receiver</h2>
               <button id="btn-auto-receiver" type="button" aria-pressed="true" title="The receiver follows the frequency (0). Picking one by hand switches this off." class="inline-flex min-h-11 items-center px-3 text-xs font-medium border rounded-base focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">Auto</button>
               <div id="mode-group" class="inline-flex rounded-base shadow-xs max-sm:w-full" role="group" aria-label="Receiver"></div>
               <label for="in-profile" class="sr-only">More receivers</label>
               <select id="in-profile" title="Every modulation algoglyph has or plans; what this radio receives can be chosen" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block w-24 max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8"></select>
+              <button id="btn-settings" type="button" aria-expanded="false" aria-controls="receiver-settings" title="Settings: what this receiver can be set to" class="inline-flex shrink-0 h-11 w-11 items-center justify-center text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand lg:h-8 lg:w-8">
+                <span class="sr-only">Settings</span>
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v-2a1 1 0 0 0-1-1h-.757l-.707-1.707.535-.536a1 1 0 0 0 0-1.414l-1.414-1.414a1 1 0 0 0-1.414 0l-.536.535L14 4.757V4a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v.757l-1.707.707-.536-.535a1 1 0 0 0-1.414 0L4.929 6.343a1 1 0 0 0 0 1.414l.536.536L4.757 10H4a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h.757l.707 1.707-.535.536a1 1 0 0 0 0 1.414l1.414 1.414a1 1 0 0 0 1.414 0l.536-.535 1.707.707V20a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-.757l1.707-.708.536.536a1 1 0 0 0 1.414 0l1.414-1.414a1 1 0 0 0 0-1.414l-.535-.536.707-1.707H20a1 1 0 0 0 1-1Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+              </button>
+              <section id="receiver-settings" aria-label="Receiver settings" class="hidden order-last basis-full p-4 bg-neutral-primary-soft border border-default rounded-base shadow-lg lg:absolute lg:right-0 lg:top-full lg:z-40 lg:mt-2 lg:w-96 lg:max-h-[70vh] lg:overflow-y-auto">
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-semibold text-heading">Receiver settings</h3>
+                  <button id="btn-settings-close" type="button" class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium">Close</button>
+                </div>
+                <div id="settings-here"></div>
+                <div class="flex flex-wrap gap-2 mt-3">
+                  <button id="btn-settings-keep" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base border border-default-medium text-heading bg-neutral-primary-soft hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand">Keep as a preset</button>
+                  <button id="btn-settings-reset" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base border border-default-medium text-heading bg-neutral-primary-soft hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand">Back to the defaults</button>
+                </div>
+                <p id="settings-kept" role="status" class="mt-2 min-h-5 text-xs text-body"></p>
+              </section>
               <label for="in-step" class="sr-only">Tuning step</label>
               <select id="in-step" title="Tuning step for the arrows and the +/- buttons" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8">
                 <option value="100">step 100 Hz</option><option value="1000">step 1 kHz</option><option value="5000">step 5 kHz</option>
@@ -705,12 +721,15 @@
         <a id="oscilla-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">OSCILLA ↗</a>
         <button id="clip-close" type="button" class="inline-flex h-11 w-11 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium lg:h-8 lg:w-8"><span class="sr-only">Close</span><svg class="w-3 h-3" fill="none" viewBox="0 0 14 14" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/></svg></button>
       </div>
-      <div id="taken" class="hidden fixed inset-x-3 bottom-17 z-40 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium sm:left-auto sm:max-w-md lg:bottom-3">
-        <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
-        <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
-        <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
+      <!-- both may stand at once: who has the radio, and what a tune said; one above the other, and neither over the other's buttons -->
+      <div id="notes" class="fixed inset-x-3 bottom-17 z-40 flex flex-col items-end gap-2 pointer-events-none lg:bottom-3">
+        <div id="taken" class="hidden pointer-events-auto w-full sm:w-auto sm:max-w-md flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium">
+          <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
+          <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
+          <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
+        </div>
+        <p id="tune-error" class="hidden pointer-events-auto max-w-sm break-words p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle" role="alert"></p>
       </div>
-      <p id="tune-error" class="hidden fixed right-3 bottom-17 z-40 max-w-sm break-words p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle lg:bottom-3" role="alert"></p>
     </main>
   </div>
 

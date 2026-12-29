@@ -87,6 +87,7 @@ test('an address leaves a switch that powers the antenna alone, and says which o
   const q = new URLSearchParams('amp=1&bias=1&odd=1');
   assert.deepEqual([f.fromUrl(q), f.heldBack(q)], [{ switches: { amp: true } }, ['BIAS', 'ODD']]);
   assert.deepEqual(f.heldBack(new URLSearchParams('amp=1&bias=0')), []);
+  assert.deepEqual([f.powered({ switches: { amp: true, bias: true } }), f.powered({ switches: { amp: true } })], [['bias'], []], 'and which one is on');
   f.toUrl(q, { switches: { amp: false, bias: true, odd: true } });
   assert.equal(String(q), 'amp=0', 'nor does the page write it into a link');
 });

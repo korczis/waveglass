@@ -49,6 +49,7 @@ check('no link touches a switch that powers the antenna, whatever it is called',
   assert.deepEqual(ask(front(said), 'volts=0'), {}, 'off would cut a preamplifier in use');
   assert.deepEqual(front(said).heldBack(new URLSearchParams('volts=1&amp=1')), ['V'], 'and the page can say which it was');
   assert.deepEqual(front(said).heldBack(new URLSearchParams('volts=0')), []);
+  assert.deepEqual([true, false].map((volts) => front(said).powered({ gains: { g: 5 }, switches: { volts, amp: true } })), [['volts'], []], 'a kept station says it was on');
   assert.deepEqual(ask(front(older, records), 'biastee=1&own=1&amp=1'), { switches: { amp: true } });
   assert.deepEqual(ask(front(older, records), 'biastee=0'), {});
   const q = new URLSearchParams('volts=1&f=98');

@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, APART } = require('./panes.cjs');
+const { chooseBand, pane, forget, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -115,6 +115,60 @@ async function serve() {
     await page.press('#in-audio_cut', 'Enter');
     await page.waitForFunction(() => window.__sdr.params.parameters.audio_cut === 3500);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the page');
+  });
+
+  await step('the settings open beside the receiver, are kept as a preset and come back with it', async () => {
+    const set = (k) => page.evaluate((name) => window.__sdr.params.parameters[name], k);
+    const until = (k, v) => page.waitForFunction(([name, value]) => window.__sdr.params.parameters[name] === value, [k, v]);
+    assert.equal(await page.isVisible('#receiver-settings'), false);
+    await page.click('#btn-settings');
+    assert.equal(await page.getAttribute('#btn-settings', 'aria-expanded'), 'true');
+    assert.equal(await page.locator('#profile-options').count(), 1, 'one set of controls, moved and not drawn twice');
+    // every parameter the profile declares, but the two with sliders of their own
+    const own = await page.evaluate(() => Object.keys(window.__sdr.params.parameters).filter((k) => k !== 'width' && k !== 'squelch'));
+    assert.ok(['deviation', 'audio_cut', 'afc', 'ctcss'].every((k) => own.includes(k)), own.join());
+    for (const k of own) assert.equal(await page.locator(`#receiver-settings #in-${k}`).count(), 1, k);
+    const usual = await set('afc');
+    const squelch = await set('squelch');
+    const was = page.viewportSize();
+    const afc = usual === 1500 ? 1000 : 1500;
+    try {
+      await page.fill('#receiver-settings [data-parameter="afc"]', String(afc));
+      await page.press('#receiver-settings [data-parameter="afc"]', 'Enter');
+      await until('afc', afc);
+      await page.waitForFunction((v) => new URL(location).searchParams.get('p.afc') === v, String(afc)); // a link says it too
+      await agent('receiver_apply', { parameters: { squelch: 7 } });
+      await until('squelch', 7);
+      await page.click('#btn-settings-keep');
+      assert.match(await page.textContent('#settings-kept'), /MHz/);
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'nfm'));
+      assert.deepEqual([kept.parameters.squelch, kept.parameters.afc], [7, afc]);
+      await page.click('#btn-settings-reset');
+      await until('squelch', squelch);
+      await until('afc', usual);
+      await page.keyboard.press('Escape');
+      assert.deepEqual([await page.isVisible('#receiver-settings'), await page.evaluate(() => document.activeElement.id), await page.locator('#receiver-settings #profile-options').count()], [false, 'btn-settings', 0]);
+      await pane(page, 'memories');
+      await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="nfm"]`);
+      await until('squelch', 7);
+      await until('afc', afc);
+      await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="nfm"]`);
+      await page.click('#btn-settings');
+      await page.click('#btn-settings-reset');
+      await until('squelch', squelch);
+      await page.click('#btn-settings-close');
+      assert.equal(await set('afc'), usual);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.click('#btn-settings');
+      const seen = await page.evaluate(() => ({ button: document.getElementById('btn-settings').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, right: document.getElementById('receiver-settings').getBoundingClientRect().right }));
+      assert.ok(seen.button >= 44 && seen.over <= 0 && seen.right <= 390, JSON.stringify(seen));
+      await page.click('#btn-settings-close');
+    } finally {
+      await page.setViewportSize(was);
+      await forget(page, await page.evaluate(() => window.__sdr.dial));
+      await page.evaluate(() => { if (!document.getElementById('receiver-settings').classList.contains('hidden')) document.getElementById('btn-settings').click(); });
+      await agent('receiver_apply', { parameters: { squelch, afc: usual } });
+    }
   });
 
   await step('a package that does not hold is refused in words, and nothing of it is published', async () => {
@@ -315,7 +369,7 @@ async function serve() {
     const p = await phone.newPage();
     p.on('pageerror', (e) => errors.push(e.stack));
     await open(`${SITE}/app/?${THERE}&m=nfm`, p);
-    for (const s of ['#mode-group button', '#in-profile']) for (const box of await p.locator(s).all()) assert.ok((await box.boundingBox()).height >= 44, s);
+    for (const s of ['#mode-group button', '#in-profile', '#btn-settings', '#in-step']) for (const box of await p.locator(s).all()) assert.ok((await box.boundingBox()).height >= 44, s);
     await p.selectOption('#in-profile', 'waveglass.profile.analysis.spectrum');
     await receives('waveglass.profile.analysis.spectrum', p);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
@@ -324,15 +378,29 @@ async function serve() {
       await p.setViewportSize({ width, height: 844 });
       for (const s of ['#in-profile', '#in-step']) { const w = (await p.locator(s).boundingBox()).width; assert.ok(w >= 100, `${width} px: ${s} is ${w} px wide`); }
     }
-    // the row of the receiver holds its width at every size: it was cut at 1280
-    for (const width of [320, 768, 1024, 1100, 1280, 1366, 1440, 1536, 1920]) {
-      await p.setViewportSize({ width, height: 844 });
-      const [number, row] = await p.evaluate(() => ['btn-width-reset', 'in-width'].map((id, i) => { const e = document.getElementById(id); return (i ? e.parentElement : e).getBoundingClientRect().right; }));
-      assert.ok(number <= row + 1, `${width} px: the width ends ${number - row} px outside its row`);
-      const [group, info, wide] = await p.evaluate(() => ['mode-group', 'now-mode', 'in-width'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return id === 'in-width' ? r.top + r.height / 2 - 16 : r.top; }));
-      if (width >= 1024) assert.ok(Math.abs(group - info) < 12, `${width} px: the receivers take two rows`);
-      if (width >= 1280) assert.ok(Math.abs(group - wide) < 12, `${width} px: the channel's width has a row of its own`);
+    // the row of the receiver holds its width at every size and in both languages: it was cut at 1280. All that does
+    // not hold is said at once, with what was measured
+    const wrong = [];
+    for (const language of ['en', 'cs']) {
+      if (language === 'cs') await open(`${at}/?lang=cs&${THERE}&m=nfm`, p);
+      assert.equal(await p.evaluate(() => document.documentElement.lang), language);
+      for (const width of [320, 768, 1024, 1100, 1280, 1366, 1440, 1536, 1920]) {
+        await p.setViewportSize({ width, height: 844 });
+        const { parts, group, wide, of, row, number } = await p.evaluate(() => {
+          const get = (id) => document.getElementById(id);
+          const box = (e) => { const { left, right, top, height } = e.getBoundingClientRect(); return { left: Math.round(left), right: Math.round(right), middle: Math.round(top + height / 2) }; };
+          const ids = ['btn-auto-receiver', 'mode-group', 'in-profile', 'btn-settings', 'in-step', 'now-mode'];
+          return { parts: Object.fromEntries(ids.map((id) => [id, box(get(id))])), group: box(get('mode-group')), wide: box(get('in-width')),
+            of: box(get('mode-group').parentElement), row: box(get('in-width').parentElement), number: box(get('btn-width-reset')) };
+        });
+        const fault = (what, seen) => wrong.push(`${language} ${width} px: ${what}: ${JSON.stringify(seen)}`);
+        if (number.right > row.right + 1) fault('the width ends outside its row', { number, row });
+        if (width >= 1024 && Object.values(parts).some((x) => Math.abs(x.middle - group.middle) >= 12)) fault('the receivers take two rows', { of, ...parts });
+        if (width >= 1024 && Object.values(parts).some((x) => x.right > of.right + 1)) fault('the receivers end outside their row', { of, ...parts });
+        if (width >= 1280 && Math.abs(wide.middle - group.middle) >= 12) fault("the channel's width has a row of its own", { of, group, wide });
+      }
     }
+    assert.deepEqual(wrong, []);
     await phone.close();
   });
 

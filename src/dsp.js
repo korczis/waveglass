@@ -286,6 +286,16 @@ function air(self) {
       if (t.noise != null) b.setNoise(t.noise, t.seed);
     }
   };
+  // The bytes of a second are counted by when they arrived. When a block is received says nothing: what waited for
+  // the module is received at once. The first only opens the count, for what it holds came before.
+  const arrived = (n, at) => {
+    if (!since) { since = at; return; }
+    bytes += n;
+    if (at - since < 1000) return;
+    perf.bps = (bytes * 1000) / (at - since);
+    bytes = 0;
+    since = at;
+  };
   // One block of IQ through the receiver the plan asks for: floats, or 16-bit integers.
   const receive = (iq) => {
     const t0 = performance.now();
@@ -305,11 +315,6 @@ function air(self) {
     const now = performance.now();
     const k = Math.min(1, iq.length / 2 / plan.rate); // a block's share of a second
     perf.load += k * ((now - t0) / 1000 / (iq.length / 2 / plan.rate) - perf.load);
-    if (now - since >= 1000) {
-      if (since) perf.bps = (bytes * 1000) / (now - since);
-      bytes = 0;
-      since = now;
-    }
     self.postMessage({ frames, quality, perf }, [frames.buffer]);
   };
   const step = () => {
@@ -345,7 +350,7 @@ function air(self) {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) throw new Error('the server ended the IQ stream');
-          bytes += value.length;
+          arrived(value.length, performance.now());
           const all = new Uint8Array(held.length + value.length);
           all.set(held);
           all.set(value, held.length);
@@ -367,15 +372,15 @@ function air(self) {
     }
   };
   // The page's radio: 8-bit samples, full scale 128, as the receiver's 16-bit ones; blocks that
-  // come before the module is ready wait for it (`waiting`).
-  const feed = (i8) => {
-    bytes += i8.length;
+  // come before the module is ready wait for it (`waiting`). `at` is when the page got them, by its clock.
+  const feed = ({ iq: i8, at }) => {
+    arrived(i8.length, at);
     const iq = new Int16Array(i8.length);
     for (let i = 0; i < i8.length; i++) iq[i] = i8[i] << 8;
     receive(iq);
   };
   self.onmessage = async (e) => {
-    if (e.data.iq) { if (x) feed(e.data.iq); else waiting.push(e.data.iq); return; }
+    if (e.data.iq) { if (x) feed(e.data); else waiting.push(e.data); return; }
     if (e.data.rules) { asks = self.WaveglassRules.of(e.data.rules, self.WaveglassAsker); return; }
     if (e.data.plan) plan = e.data.plan;
     if (!e.data.module) return;
@@ -386,7 +391,7 @@ function air(self) {
       return;
     }
     if (plan.url) { net(); return; }
-    if (plan.feed) { for (const i8 of waiting.splice(0)) feed(i8); return; }
+    if (plan.feed) { for (const block of waiting.splice(0)) feed(block); return; }
     started = performance.now();
     step();
   };

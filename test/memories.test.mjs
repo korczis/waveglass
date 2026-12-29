@@ -34,6 +34,14 @@ test('the star keeps a station or forgets it, in order of frequency: the proven 
     assert.equal($('memories-list').children.length, after.length);
   }
 });
+test('kept with its settings, a station stands there once and no other is touched: the proven cases', () => {
+  for (const [[[hz, mode], kept], after, line] of guards('Memories', 'keep')) {
+    const w = made(kept.map(([h, m]) => ({ hz: h, mode: MODES[m] })));
+    w.m.keep({ hz, mode: MODES[mode], parameters: { afc: 1 } });
+    assert.deepEqual(w.m.load().map((m) => [m.hz, MODES.indexOf(m.mode)]), after, line);
+    assert.deepEqual(w.m.load().filter((m) => m.parameters).length, 1, line);
+  }
+});
 test('a row says the name heard now, else the one kept, else the frequency', () => {
   const kept = [{ hz: 99.1e6, mode: 'wfm', name: '<Kept>' }, { hz: 446.00625e6, mode: 'nfm', name: '' }];
   assert.deepEqual(made(kept).rows(), [['<Kept>', '99.100 MHz · WFM'], ['446.00625', 'NFM']]);
@@ -70,4 +78,32 @@ test('what is unreadable, or says no mode, is no station; one of a receiver this
   const w = made([{ hz: 'x', mode: 'wfm' }, { hz: 3 }, { hz: 1, mode: '<lsb>' }, { hz: 2, mode: 'am' }]);
   assert.deepEqual(w.m.load(), [{ hz: 1, mode: '<lsb>' }, { hz: 2, mode: 'am' }]);
   assert.equal(w.rows()[0][1], '<lsb>');
+});
+test('a station is kept again with the settings it has now, in the place of the old ones', () => {
+  const w = made([{ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { squelch: 0 } }, { hz: 99.1e6, mode: 'wfm' }]);
+  w.m.keep({ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { squelch: 6, afc: 2500 } });
+  assert.deepEqual([w.m.load().length, w.m.find(446.00625e6, 'nfm').parameters, w.changes], [2, { squelch: 6, afc: 2500 }, 1]);
+  w.m.keep({ hz: 27.205e6, mode: 'nfm', parameters: { width: 10000 } });
+  assert.deepEqual(w.m.load().map((m) => m.hz), [27.205e6, 99.1e6, 446.00625e6], 'one not kept before is added in its place');
+});
+test('one picked by hand comes back with its receiver, one under Auto with the receiver of its frequency: the proven cases', () => {
+  const { recalled } = window.WaveglassMemories;
+  for (const [[hand, mode, own], answer, line] of guards('Memories', 'recalled')) {
+    const { hand: picked, mode: with_ } = recalled({ mode, ...(hand !== null && { hand }) }, own);
+    assert.deepEqual([picked, with_], answer, line);
+  }
+});
+test('the settings are kept and set again as they are proven, and never one the radio refuses', () => {
+  const { keeps, settings } = window.WaveglassMemories;
+  const spec = (min, max, own) => ({ a: { min, max, default: own } });
+  for (const [[hand, held, own], answer, line] of guards('Memories', 'keeps')) assert.equal(keeps(spec(0, 30, own), { a: held }, hand).a ?? null, answer, line);
+  for (const [[min, max, own, kept], answer, line] of guards('Memories', 'settings')) assert.equal(settings(spec(min, max, own), kept === null ? {} : { a: kept }).a, answer, line);
+});
+test('a choice and a switch are set again where the receiver has them; what it lacks is left out', () => {
+  const { keeps, settings } = window.WaveglassMemories;
+  const specs = { deemph: { values: [50, 75], default: 50 }, stereo: { default: true }, width: { min: 100000, max: 260000, default: 220000 } };
+  const held = { deemph: 75, stereo: true, width: 180000, afc: 3 };
+  assert.deepEqual([keeps(specs, held, true), keeps(specs, held, false)], [{ deemph: 75, stereo: true, width: 180000 }, { deemph: 75, width: 180000 }]);
+  assert.deepEqual(settings(specs, { ...held, stereo: false }), { deemph: 75, stereo: false, width: 180000 });
+  assert.deepEqual(settings(specs, { deemph: 60, stereo: 'no', width: '180000', afc: 3 }), { deemph: 50, stereo: true, width: 220000 });
 });

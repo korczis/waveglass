@@ -22,7 +22,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { ours } = require('./request.cjs');
 const { own, shared, join } = require('./own-page.cjs');
-const { chooseBand, showBand, pane, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
+const { chooseBand, showBand, pane, forget, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -2713,8 +2713,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       said.limits.profiles = said.limits.profiles.filter((p) => !/citizens-band$/.test(p.id));
       await route.fulfill({ response: res, json: said });
     };
-    await page.route('**/api/status', older);
+    // kept on a radio that has it: a recall brings what stands in for it here, as narrow
+    const cb = '#memories-list button[data-recall="26965000"]';
+    await page.goto(`${URL}?f=26.985&listen=26.965`);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.params && /citizens-band$/.test(window.__sdr.params.mode));
     try {
+      await page.click('#btn-remember');
+      await page.waitForSelector(cb, { state: 'attached' });
+      await page.route('**/api/status', older);
       await page.goto(`${URL}?f=26.985&listen=26.965`);
       await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.listen === 26965000 && window.__sdr.params.mode === 'nfm');
       assert.deepEqual(await page.evaluate(() => [window.__sdr.params.width, window.__sdr.step]), [8000, 10000]);
@@ -2726,7 +2732,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await page.evaluate((x) => window.WaveglassApp.AGENT.tune(x), back);
         assert.deepEqual(await page.evaluate(() => [window.__sdr.params.mode, window.__sdr.params.width]), ['nfm', 8000], JSON.stringify(back));
       }
-    } finally { await page.unroute('**/api/status', older); }
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 98, mode: 'auto' }));
+      await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+      await pane(page, 'memories');
+      await page.click(cb);
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && window.__sdr.params.listen === 26965000);
+      assert.deepEqual(await page.evaluate(() => [window.__sdr.params.width, window.__sdr.step, window.__sdr.hand]), [8000, 10000, false]);
+      await page.click('#memories-list [data-forget="26965000"]');
+      await page.waitForSelector(cb, { state: 'detached' });
+    } finally {
+      await page.unroute('**/api/status', older);
+      await forget(page, 26965000);
+    }
     await page.goto(`${URL}?f=26.985&listen=26.965`);
     await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.mode === 'waveglass.profile.analog.fm.citizens-band');
   });
@@ -4041,6 +4058,64 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(await page.isVisible('#memories-empty'));
   });
 
+  await step('a station keeps the settings of its receiver, and a recall sets them again', async () => {
+    const was = page.url();
+    const set = (k, v) => page.waitForFunction(([name, value]) => (window.__sdr.params.parameters || window.__sdr.params)[name] === value, [k, v]);
+    const box = (k) => page.locator(`#receiver-settings [data-parameter="${k}"]`);
+    try {
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 446, span_mhz: 2, listen_mhz: 446.00625, mode: 'nfm' }));
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && window.__sdr.dial === 446006250);
+      await page.click('#btn-settings');
+      const usual = Number(await box('audio_cut').inputValue());
+      await box('audio_cut').fill('3000');
+      await box('audio_cut').press('Enter');
+      await set('audio_cut', 3000);
+      await page.click('#btn-settings-keep');
+      assert.match(await page.textContent('#settings-kept'), /446\.006 MHz/);
+      await page.click('#btn-settings-reset');
+      await set('audio_cut', usual);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.isVisible('#receiver-settings'), false);
+      await pane(page, 'memories');
+      await page.click('#memories-list [data-recall="446006250"][data-mode="nfm"]');
+      await set('audio_cut', 3000);
+      await page.click('#memories-list [data-forget="446006250"][data-mode="nfm"]');
+      // kept under Auto: the receiver of the frequency, with what was moved off its own, and Auto stays on
+      await page.click('#btn-auto-receiver');
+      await page.waitForFunction(() => !window.__sdr.hand && window.__sdr.params.mode === 'nfm');
+      await page.click('#btn-settings');
+      await box('audio_cut').fill('2800');
+      await box('audio_cut').press('Enter');
+      await set('audio_cut', 2800);
+      await page.click('#btn-settings-keep');
+      await page.keyboard.press('Escape');
+      const auto = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.hz === 446006250));
+      assert.deepEqual([auto.hand, auto.parameters], [false, { audio_cut: 2800 }]);
+      // a voltage that was on when it was kept is said and not turned on, by a radio that has such a switch
+      const powers = await page.evaluate(() => (window.__sdr.limits.switches || []).filter((s) => s.powers_antenna).map((s) => s.id));
+      await page.evaluate((ids) => {
+        const list = JSON.parse(localStorage.getItem('waveglass.memories'));
+        list.find((m) => m.hz === 446006250).powers = ids;
+        localStorage.setItem('waveglass.memories', JSON.stringify(list));
+      }, powers);
+      await page.click('#mode-group [data-mode="am"]');
+      await page.waitForFunction(() => window.__sdr.params.mode === 'am' && window.__sdr.hand);
+      await pane(page, 'memories');
+      await page.click('#memories-list [data-recall="446006250"][data-mode="nfm"]');
+      await set('audio_cut', 2800);
+      assert.deepEqual(await page.evaluate(() => [window.__sdr.params.mode, window.__sdr.hand]), ['nfm', false]);
+      if (powers.length) {
+        await page.waitForFunction(() => /was on when this station was kept/.test(document.getElementById('tune-error').textContent));
+        assert.ok(await page.evaluate((ids) => ids.every((k) => !(window.__sdr.params.switches || window.__sdr.params)[k]), powers));
+      }
+      await page.click('#memories-list [data-forget="446006250"][data-mode="nfm"]');
+    } finally {
+      await forget(page, 446006250);
+      await page.goto(was);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });
+    }
+  });
+
   await step('maximize fills the viewport, Escape restores and returns focus', async () => {
     await page.waitForFunction(() => window.__sdr.frames >= 3, null, { timeout: 15000 });
     await page.click('#btn-max');
@@ -5265,7 +5340,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     };
     const inSight = (p) => p.locator('#tune-error').evaluate((el) => {
       const b = el.getBoundingClientRect();
-      const cards = [...document.querySelectorAll('#taken:not(.hidden)')].map((x) => x.getBoundingClientRect());
+      const cards = [...document.querySelectorAll('#taken:not(.hidden), #clip-toast:not(.hidden)')].map((x) => x.getBoundingClientRect());
       return { inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
         onTop: [[b.left + 4, b.top + 4], [b.right - 4, b.bottom - 4]].every(([x, y]) => el.contains(document.elementFromPoint(x, y))),
         apart: cards.every((c) => c.bottom <= b.top || c.top >= b.bottom), sideways: document.documentElement.scrollWidth > innerWidth };
@@ -5399,12 +5474,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await p.keyboard.press(']');
         assert.deepEqual(await inSight(p), { inside: true, cut: false, onTop: true, apart: true, sideways: false }, 'maximized');
         await p.keyboard.press('Escape');
-        // the card that asks who has the radio keeps its corner, and the sentence goes by itself
-        await p.evaluate(() => { document.getElementById('taken-text').textContent = 'Asked'; document.getElementById('taken').classList.remove('hidden'); });
-        await p.keyboard.press(']');
-        for (const width of [390, 1280]) {
-          await p.setViewportSize({ width, height: 800 });
-          assert.deepEqual(await inSight(p), { inside: true, cut: false, onTop: true, apart: true, sideways: false }, `beside a card, ${width}`);
+        // it stands apart from the card that asks who has the radio and from the one of a clip, and goes by itself
+        for (const card of ['taken', 'clip-toast']) {
+          await p.evaluate((id) => {
+            document.getElementById('taken-text').textContent = 'Asked';
+            for (const x of ['taken', 'clip-toast']) document.getElementById(x).classList.toggle('hidden', x !== id);
+          }, card);
+          await p.keyboard.press(']');
+          for (const width of [390, 1280]) {
+            await p.setViewportSize({ width, height: 800 });
+            assert.deepEqual(await inSight(p), { inside: true, cut: false, onTop: true, apart: true, sideways: false }, `beside ${card}, ${width}`);
+          }
         }
         await p.locator('#tune-error').waitFor({ state: 'hidden', timeout: 15000 });
       });

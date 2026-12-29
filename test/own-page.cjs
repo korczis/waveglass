@@ -9,6 +9,14 @@ const within = (promise, what, ms) => {
   return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} did not come within ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(timer));
 };
 
+/** Waits for `wait`; one that fails says `what` was waited for, and what `there()` said of the page (it runs in it). */
+async function awaited(page, what, there, wait, patience = PATIENCE) {
+  try { return await wait; } catch (e) {
+    const stood = await within(page.evaluate(there), 'an answer of the page', patience).catch((x) => ({ gone: x.message.split('\n')[0] }));
+    throw new Error(`${what}, ${JSON.stringify(stood)}: ${e.message}`);
+  }
+}
+
 /** Runs `run(page)` in a new page and closes it. The first fault is the one thrown, with what `there()` said of that
  *  page (it runs in the page) and the page's own console errors.
  *    errors     the suite's console errors: this page's are added
@@ -84,4 +92,4 @@ function shared(context, { most, readings = null, prepare = async () => {}, pati
   };
 }
 
-module.exports = { own, shared, join };
+module.exports = { own, awaited, shared, join };
