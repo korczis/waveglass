@@ -90,7 +90,7 @@ export function readmeSection(readme, heading) {
 
 /** The landing's tab title and description, the same in its head, its card and its JSON-LD. */
 export const TITLE = 'waveglass · a software-defined radio in your browser';
-export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, in the browser: shared by every browser, '
+export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM, AM and SSB receiver with stereo and RDS, in the browser: shared by every browser, '
   + 'script and agent on your network. Try the live demo.';
 
 /** The landing's model: every derived value and block of site/templates/index.html. */
@@ -111,7 +111,7 @@ export function renderLanding({ root, features, matrix, steps, units, revision, 
   const count = (s) => matrix.rows.reduce((a, r) => a + matrix.columns.filter((c) => r.cells[c].state === s).length, 0);
   const stats = [
     [stations.length, 'invented stations on the simulated band', 'sim/stations.json'],
-    [receivers.length, `receive profiles shipped (${receivers.map((x) => x.short).join(', ')}); more are added while it runs`, 'profiles/receive'],
+    [receivers.length, `receive profiles shipped (${receivers.filter((x) => !x.table).map((x) => x.short).join(', ')}, and ${receivers.filter((x) => x.table).length} digital modulations drawn as points); more are added while it runs`, 'profiles/receive'],
     [Object.keys(openapi.paths).length, 'HTTP routes in the API document', 'server/openapi.json'],
     [mcp.tools.length, 'MCP tools, stdio and WebMCP', 'server/mcp.json'],
     [steps.length, 'browser test steps in Chrome', 'test/e2e.cjs'],

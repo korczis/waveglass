@@ -53,7 +53,7 @@
             <span id="radio-waiting" class="hidden absolute -top-1.5 -end-1.5 h-5 min-w-5 px-1 text-center text-xs font-semibold leading-5 text-white bg-brand-strong rounded-full"><span id="waiting-count" aria-hidden="true"></span><span id="waiting-said" class="sr-only"></span></span>
           </button>
           <button data-needs-radio id="btn-play" type="button" aria-pressed="false" title="Listen or stop (Space)"
-            class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium sm:w-28">
+            class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium disabled:bg-neutral-tertiary disabled:text-body disabled:cursor-not-allowed sm:w-28">
             <svg id="play-icon" class="w-5 h-5 sm:mr-1.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.34-5.89a1.5 1.5 0 000-2.54L6.3 2.84z"/></svg>
             <svg id="stop-icon" class="hidden w-5 h-5 sm:mr-1.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1.5"/></svg>
             <span id="play-label" class="hidden sm:inline">Listen</span>
@@ -446,15 +446,31 @@
               </ol>
             </nav>
 
-            <div class="order-4 flex flex-wrap items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
+            <div class="relative order-4 flex flex-wrap items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
               <h2 id="receiver-title" class="sr-only">Receiver</h2>
               <button id="btn-auto-receiver" type="button" aria-pressed="true" title="The receiver follows the frequency (0). Picking one by hand switches this off." class="inline-flex min-h-11 items-center px-3 text-xs font-medium border rounded-base focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">Auto</button>
-              <div id="mode-group" class="inline-flex rounded-base shadow-xs" role="group" aria-label="Receiver"></div>
+              <div id="mode-group" class="inline-flex rounded-base shadow-xs max-sm:w-full" role="group" aria-label="Receiver"></div>
               <label for="in-profile" class="sr-only">More receivers</label>
               <select id="in-profile" title="Every modulation algoglyph has or plans; what this radio receives can be chosen" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block w-24 max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8"></select>
+              <button id="btn-settings" type="button" aria-expanded="false" aria-controls="receiver-settings" title="Settings: what this receiver can be set to" class="inline-flex shrink-0 h-11 w-11 items-center justify-center text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand lg:h-8 lg:w-8">
+                <span class="sr-only">Settings</span>
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v-2a1 1 0 0 0-1-1h-.757l-.707-1.707.535-.536a1 1 0 0 0 0-1.414l-1.414-1.414a1 1 0 0 0-1.414 0l-.536.535L14 4.757V4a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v.757l-1.707.707-.536-.535a1 1 0 0 0-1.414 0L4.929 6.343a1 1 0 0 0 0 1.414l.536.536L4.757 10H4a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h.757l.707 1.707-.535.536a1 1 0 0 0 0 1.414l1.414 1.414a1 1 0 0 0 1.414 0l.536-.535 1.707.707V20a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-.757l1.707-.708.536.536a1 1 0 0 0 1.414 0l1.414-1.414a1 1 0 0 0 0-1.414l-.535-.536.707-1.707H20a1 1 0 0 0 1-1Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+              </button>
+              <section id="receiver-settings" aria-label="Receiver settings" class="hidden order-last basis-full p-4 bg-neutral-primary-soft border border-default rounded-base shadow-lg lg:absolute lg:right-0 lg:top-full lg:z-40 lg:mt-2 lg:w-96 lg:max-h-[70vh] lg:overflow-y-auto">
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-semibold text-heading">Receiver settings</h3>
+                  <button id="btn-settings-close" type="button" class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium">Close</button>
+                </div>
+                <div id="settings-here"></div>
+                <div class="flex flex-wrap gap-2 mt-3">
+                  <button id="btn-settings-keep" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base border border-default-medium text-heading bg-neutral-primary-soft hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand">Keep as a preset</button>
+                  <button id="btn-settings-reset" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base border border-default-medium text-heading bg-neutral-primary-soft hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand">Back to the defaults</button>
+                </div>
+                <p id="settings-kept" role="status" class="mt-2 min-h-5 text-xs text-body"></p>
+              </section>
               <label for="in-step" class="sr-only">Tuning step</label>
               <select id="in-step" title="Tuning step for the arrows and the +/- buttons" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8">
-                <option value="1000">step 1 kHz</option><option value="5000">step 5 kHz</option>
+                <option value="100">step 100 Hz</option><option value="1000">step 1 kHz</option><option value="5000">step 5 kHz</option>
                 <option value="6250">step 6.25 kHz</option><option value="8333">step 8.33 kHz</option>
                 <option value="10000">step 10 kHz</option><option value="12500">step 12.5 kHz</option>
                 <option value="25000">step 25 kHz</option><option value="50000">step 50 kHz</option>
@@ -530,13 +546,14 @@
                 </div>
               </div>
               <div data-hear="data" inert class="invisible flex items-center gap-2">
-                <p class="flex-1 min-w-0 text-xs text-body">Data, not sound.</p>
+                <p id="hear-none" class="flex-1 min-w-0 text-xs text-body">Data, not sound.</p>
                 <button id="btn-hear" type="button" class="inline-flex shrink-0 min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium lg:min-h-8">Listen anyway</button>
               </div>
             </div>
             <div>
               <div class="flex justify-between gap-2 text-xs">
-                <span class="shrink-0"><span class="font-medium text-heading">Signal</span> <span id="squelch-state" class="text-body">open</span></span>
+                <span id="squelch-said" class="shrink-0"><span class="font-medium text-heading">Signal</span> <span id="squelch-state" class="text-body">open</span></span>
+                <span id="squelch-why" hidden title="The squelch opens by itself for a signal strong enough. A weak station can still be there, or one with a steady carrier beside it: open it to hear the channel with its noise. The slider closes it again." class="shrink-0 font-medium text-heading">Silent: the squelch is shut</span>
                 <span id="smeter-text" title="Signal above the noise floor, dB" class="min-w-0 truncate tabular-nums text-body">–</span>
               </div>
               <div id="smeter" class="relative w-full h-2 mt-1 bg-neutral-quaternary rounded-full" role="meter" aria-label="Signal above the noise floor, dB" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0">
@@ -547,12 +564,15 @@
             <div class="grid grid-cols-1 *:[grid-area:1/1]">
               <div data-hear="sound" class="space-y-2 lg:space-y-1">
               <div class="flex items-center gap-2 text-xs">
-                <label for="in-squelch" class="font-medium text-heading">Squelch</label>
+                <label for="in-squelch" class="min-w-0 font-medium text-heading">Squelch <span id="squelch-rule" class="font-normal text-body lg:sr-only">by level</span></label>
                 <input id="in-squelch" type="range" min="0" max="40" step="1" value="0" class="flex-1 min-w-24 h-11 cursor-pointer lg:h-6">
-                <span id="out-squelch" class="w-16 shrink-0 text-right tabular-nums text-body">off</span>
+                <span id="out-squelch" class="w-16 lg:w-14 shrink-0 text-right tabular-nums text-body">off</span>
               </div>
               <div class="flex items-center gap-2">
-                <canvas id="scope" class="flex-1 min-w-0 h-8 rounded-md bg-neutral-secondary" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
+                <div class="grid flex-1 min-w-0 grid-cols-1 items-center *:[grid-area:1/1]">
+                  <canvas id="scope" class="w-full min-w-0 h-8 rounded-md bg-neutral-secondary" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
+                  <button id="btn-unsquelch" type="button" hidden title="The squelch opens by itself for a signal strong enough. A weak station can still be there, or one with a steady carrier beside it: open it to hear the channel with its noise. The slider closes it again." class="inline-flex justify-self-center min-h-11 min-w-11 items-center justify-center px-1 whitespace-nowrap text-xs font-medium text-fg-brand bg-neutral-primary-soft rounded-base hover:underline focus:ring-4 focus:ring-neutral-tertiary lg:min-h-8">Open it</button>
+                </div>
                 <div class="inline-flex shrink-0" role="group" aria-label="Recording">
                   <button id="btn-record" type="button" disabled aria-pressed="false" title="Record what you hear, for as long as you like (R)" class="inline-flex items-center gap-1.5 px-2.5 rounded-s-base text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium focus:z-10 focus:ring-4 focus:ring-neutral-tertiary font-medium text-xs min-h-11 lg:min-h-8 disabled:opacity-50 disabled:cursor-not-allowed">
                     <span class="w-2 h-2 rounded-full bg-danger" aria-hidden="true"></span><span id="record-label">Record</span>
@@ -701,12 +721,15 @@
         <a id="oscilla-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">OSCILLA ↗</a>
         <button id="clip-close" type="button" class="inline-flex h-11 w-11 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium lg:h-8 lg:w-8"><span class="sr-only">Close</span><svg class="w-3 h-3" fill="none" viewBox="0 0 14 14" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/></svg></button>
       </div>
-      <div id="taken" class="hidden fixed inset-x-3 bottom-17 z-40 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium sm:left-auto sm:max-w-md lg:bottom-3">
-        <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
-        <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
-        <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
+      <!-- both may stand at once: who has the radio, and what a tune said; one above the other, and neither over the other's buttons -->
+      <div id="notes" class="fixed inset-x-3 bottom-17 z-40 flex flex-col items-end gap-2 pointer-events-none lg:bottom-3">
+        <div id="taken" class="hidden pointer-events-auto w-full sm:w-auto sm:max-w-md flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium">
+          <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
+          <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
+          <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
+        </div>
+        <p id="tune-error" class="hidden pointer-events-auto max-w-sm break-words p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle" role="alert"></p>
       </div>
-      <p id="tune-error" class="hidden fixed right-3 bottom-17 z-40 max-w-sm break-words p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle lg:bottom-3" role="alert"></p>
     </main>
   </div>
 
@@ -860,6 +883,8 @@
   <script data-inline-src="./hush.js"></script>
   <script data-inline-src="./rows.js"></script>
   <script data-inline-src="./audio.js"></script>
+  <script data-inline-src="./unheard.js"></script>
+  <script data-inline-src="./rules.js"></script>
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
   <script data-inline-src="./demo.js"></script>
@@ -872,6 +897,7 @@
   <script data-inline-src="./flipper/view.js"></script>
   <script data-inline-src="./webmcp.js"></script>
   <script data-inline-src="./panels/kit.js"></script>
+  <script data-inline-src="./panels/constellation.js"></script>
   <script data-inline-src="./device-panel.js"></script>
   <script data-inline-src="./recording.js"></script>
   <script data-inline-src="./board.js"></script>
@@ -880,6 +906,7 @@
   <script data-inline-src="./steady.js"></script>
   <script data-inline-src="./typed.js"></script>
   <script data-inline-src="./stations.js"></script>
+  <script data-inline-src="./floor.js"></script>
   <script data-inline-src="./even-row.js"></script>
   <script data-inline-src="./interference.js"></script>
   <script data-inline-src="./signals.js"></script>

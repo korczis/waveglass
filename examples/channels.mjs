@@ -4,6 +4,7 @@
 //   node examples/channels.mjs [server] [band] [seconds]
 //   node examples/channels.mjs http://127.0.0.1:8073 gsm-900 10
 import { readFileSync } from 'node:fs';
+import '../src/floor.js';
 import '../src/activity.js';
 
 const [server = 'http://127.0.0.1:8073', id = 'pmr446', seconds = '10'] = process.argv.slice(2);

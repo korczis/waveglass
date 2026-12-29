@@ -17,7 +17,7 @@ path = "lib.rs"
 
 [dependencies]
 # One revision of algoglyph ; Cargo.lock pins it.
-algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "69c129c451d058a126298c3934285b745ca43808", default-features = false, features = ["dsp-abi"] }
 
 # The devices heard (devices.rs) are records in and JSON out.
 serde_json = "1"

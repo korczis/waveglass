@@ -281,7 +281,9 @@ fn what_the_page_is_built_from_is_answered_without_a_radio() {
     assert!(index["entities"].as_array().unwrap().contains(&one));
     assert_eq!(one["facts"]["frequency_mhz"], 99.1);
     assert!(a.tool("entity", json!({ "kind": "planet" })).unwrap_err().starts_with("unknown kind: planet (one of guides, stations, bands"));
-    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am, analog-fm-citizens-band, analysis-spectrum)");
+    let modes: Vec<_> = index["entities"].as_array().unwrap().iter().filter(|e| e["kind"] == "mode").map(|e| e["id"].as_str().unwrap()).collect();
+    assert!(modes.contains(&"usb") && modes.contains(&"qpsk"), "{modes:?}");
+    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), format!("no mode ssb (one of {})", modes.join(", ")));
 
     // what is no request, no tool, no method, no radio
     a.say("\nnot json");
@@ -308,6 +310,17 @@ fn the_token_and_the_bridge_go_where_they_must() {
     a.tool("status", json!({})).unwrap();
     assert!(radio.last().starts_with("GET /api/status?bridge=the%20garden ") && !radio.last().contains("secret"), "reading needs no token");
     assert_eq!(a.tool("listen", json!({})).unwrap_err(), "no radio bridge gone is known here");
+    a.end();
+}
+
+#[test]
+fn a_receiver_of_symbols_has_nothing_to_listen_to_and_says_so_at_once() {
+    let radio = Fake::new(false, |path| match path {
+        "/api/plan" => ok(json!({ "configuration": 1, "plan": { "gives": ["level", "symbols"] } })),
+        other => panic!("{other} is not to be asked: no sound will come"),
+    });
+    let mut a = Agent::new(&radio.url, &[]);
+    assert!(a.tool("listen", json!({})).unwrap_err().contains("gives points and no sound"));
     a.end();
 }
 

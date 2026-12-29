@@ -1,6 +1,7 @@
 // src/even-row.js: the lines of a spectrum and the rows among them, by itself: no station, no dial.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import '../src/floor.js';
 import '../src/even-row.js';
 
 const { find, isRow, off, lines, bareBins, READINGS } = globalThis.WaveglassEvenRow;
@@ -18,11 +19,12 @@ for (const c of cases.find) {
 for (const c of cases.airs) {
   check(`as the server, off a spectrum: ${c.what}`, () => {
     const seen = lines();
-    const frame = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60 };
+    const frame = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60, floors: c.floors };
+    const under = globalThis.WaveglassFloor.bins(frame);
     for (let t = 1; t <= c.looks; t++) {
-      frame.db = new Array(1024).fill(-60);
+      frame.db = [...under];
       const there = c.lines.filter(([, , , gap]) => !gap || t === 1 || t % gap);
-      for (const [bin, up, half] of there) frame.db.fill(up - 60, Math.max(0, bin - half), bin + half + 1);
+      for (const [bin, up, half] of there) frame.db.fill(under[bin] + up, Math.max(0, bin - half), bin + half + 1);
       seen.look(frame);
     }
     assert.equal(seen.settled(), c.looks >= READINGS);

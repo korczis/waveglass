@@ -25,6 +25,7 @@ const PANEL: &str = "panel.rhai";
 /// What else a folder may hold; the server reads none of it.
 const BESIDE: [&str; 3] = ["README.md", "proof.lean", "tests"];
 
+/// The device protocols a server reads: those it ships and those in the folder of its owner.
 pub struct Protocols {
     root: PathBuf,
     own: PathBuf,
@@ -32,7 +33,9 @@ pub struct Protocols {
 /// What is installed.
 #[derive(Default)]
 pub struct Installed {
+    /// The records, as the decoder takes them.
     pub records: Vec<Value>,
+    /// What each kind of reading is: its unit and its name.
     pub kinds: Value,
     /// Each folder left out, and why, a line each.
     pub left_out: Vec<String>,

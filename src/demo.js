@@ -20,6 +20,7 @@
   const MERGED = 4; // transform bins under one bin of the display
   const LOBE_DB = 3.3; // how fast the window's lobe falls: so many dB at one transform bin, and by the square (Blackman-Harris)
   const NOISE_DBFS = -67.3; // the converter's mean noise in one transform bin at 4096 points
+  const HEARD_DBFS = -70; // the noise its receiver is given, over the whole span, as native/sim.rs makes it
   const AIR_DBFS = -87; // the noise off the antenna in it at the stock gain; it rises with the gain
 
   // Seeded PRNG (mulberry32) and a Gaussian, so a demo run is reproducible.
@@ -49,15 +50,17 @@
       const f = st.mhz * 1e6;
       if (f <= lo || f >= lo + p.rate || (st.burst && t % st.burst.every_s >= st.burst.on_s)) continue;
       const level = st.dbfs + gainDb(p);
-      const width = st.kind === 'fm' ? 2 * ((st.deviation_hz || 75000) + st.tone_hz) : step; // a carrier has one top, not a flat one
+      // a carrier has one top, not a flat one
+      const flat = st.kind === 'fm' ? 2 * ((st.deviation_hz || 75000) + st.tone_hz) : st.symbol_rate || 0;
+      const width = Math.max(flat, step);
       const c = (f - lo) / step - 0.5;
       const half = Math.max(0.5, width / step / 2);
       // a carrier nobody modulates or keys is as narrow as the receiver's window makes it, wherever between two bins it stands
-      const fall = st.kind === 'fm' || st.tone_hz || st.burst ? 6 : LOBE_DB * (p.fft / bins) ** 2;
+      const fall = st.kind === 'fm' || st.tone_hz || st.burst || st.symbol_rate ? 6 : LOBE_DB * (p.fft / bins) ** 2;
       for (let i = Math.max(0, Math.floor(c - half - 3)); i <= Math.min(bins - 1, Math.ceil(c + half + 3)); i++) {
         const d = Math.abs(i - c);
         const shape = d <= half ? 0 : -fall * (d - half) * (d - half);
-        lin[i] += Math.pow(10, (level - (st.kind === 'fm' ? 10 * Math.log10(Math.max(1, width / step)) - 6 : 0) + shape) / 10);
+        lin[i] += Math.pow(10, (level - (st.kind === 'fm' ? 10 * Math.log10(Math.max(1, width / step)) - 6 : st.symbol_rate ? 10 * Math.log10(width / step) : 0) + shape) / 10);
       }
     }
     lin[bins / 2] += Math.pow(10, -30 / 10);
@@ -65,14 +68,16 @@
   }
 
   // A port of dsp.find_peaks.
-  function findPeaks(db, freq, rate, count = 16, minSep = 8, margin = 6) {
+  // `under` is the floor of each bin, where it is not one number for all.
+  function findPeaks(db, freq, rate, count = 16, minSep = 8, margin = 6, under = null) {
     const bins = db.length;
     const sorted = db.slice().sort((a, b) => a - b);
     const floor = sorted[Math.floor(bins / 2)];
-    const order = db.map((v, i) => i).sort((a, b) => db[b] - db[a]);
+    const over = (i) => db[i] - (under ? under[i] : floor);
+    const order = db.map((v, i) => i).sort((a, b) => over(b) - over(a));
     const peaks = [];
     for (const i of order) {
-      if (db[i] < floor + margin || peaks.length >= count) break;
+      if (over(i) < margin || peaks.length >= count) break;
       if (Math.abs(i - bins / 2) <= 1) continue;
       if (db[i] < Math.max(db[i - 1] ?? -1e9, db[i + 1] ?? -1e9)) continue;
       if (peaks.some((q) => Math.abs(i - q.bin) < minSep)) continue;
@@ -93,6 +98,10 @@
     if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);
     if (!(p.freq >= limits.freq[0] && p.freq <= limits.freq[1])) throw new Error(`freq must be within ${limits.freq[0]}..${limits.freq[1]} Hz`);
     if (!limits.rates.includes(p.rate)) throw new Error('rate must be one of ' + limits.rates.join(', '));
+    if (!limits.ffts.includes(p.fft)) throw new Error('fft must be one of ' + limits.ffts.join(', '));
+    for (const g of limits.gains) {
+      if (!(p[g.id] >= g.min && p[g.id] <= g.max && (p[g.id] - g.min) % g.step === 0)) throw new Error(`${g.id} must be ${g.min}..${g.max} in steps of ${g.step} dB`);
+    }
     if (p.listen && Math.abs(p.listen - p.freq) > Math.min(p.rate * 0.45, p.rate / 2 - 190000)) { // reach() of src/pan.js
       if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)');
       p.listen = 0;
@@ -141,6 +150,7 @@
     stations = stations.map((st) => (st.protocol ? { ...st, burst: burst(st) } : st));
     const ears = rng(11);
     const pick = window.WaveglassProfiles.chosen(all);
+    const asks = window.WaveglassRules.late(() => window.WaveglassDsp.rules());
     const HERE = { rate: DSP_RATE, offset: 0 };
     pick.set(pick.ask({}, HERE));
     let params = { ...DEFAULTS, ...pick.told };
@@ -154,14 +164,20 @@
     const r = rng(7);
     const subs = new Set();
     let timer = null;
-    let listening = false;
+    let listening = null; // the receiver running now; one that ends after another began takes nothing with it
     const frame = () => {
       seq += 1;
       const db = synthSpectrum(stations, params, 1024, r, performance.now() / 1000);
-      const { peaks, floor } = findPeaks(db, params.freq, params.rate);
+      const seen = findPeaks(db, params.freq, params.rate);
+      const { floor } = seen;
+      const { rules } = pick.how;
+      const ask = asks(rules);
+      const by = window.WaveglassRules.floors(ask, seen);
+      const floors = by && by.value;
+      const { peaks } = floors ? findPeaks(db, params.freq, params.rate, undefined, undefined, undefined, window.WaveglassFloor.bins({ bins: 1024, floor, floors })) : seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: AVERAGES, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, peaks, db, devices: ear(params, ears, Date.now() / 1000),
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, ...(floors && { floors }), noise: [HEARD_DBFS - 10 * Math.log10(params.rate)], peaks, db, rules: window.WaveglassRules.said(rules, by, ask), devices: ear(params, ears, Date.now() / 1000),
         channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop
@@ -199,8 +215,12 @@
             const near = stations.filter((st) => params.listen && !st.protocol && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
             // the noise rides on a silent carrier, so it is there with or without a station
             const txs = [{ mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0,
-              noise: -70 + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
+              noise: HEARD_DBFS + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
             for (const st of near) {
+              if (st.symbol_rate) {
+                txs.push({ symbols: { row: st.kind, symbolRate: st.symbol_rate, rolloff: st.rolloff }, offset: Math.round(st.mhz * 1e6 - params.listen), level: st.dbfs + gainDb(params) });
+                continue;
+              }
               txs.push({ mode: KIND[st.kind] || 'nfm', offset: Math.round(st.mhz * 1e6 - params.listen),
                 level: st.dbfs + gainDb(params), tone: st.tone_hz || 0,
                 deviation: st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0,
@@ -211,12 +231,12 @@
             return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
               listen: params.listen, how: pick.how, rate: DSP_RATE, block: DSP_BLOCK, lead: 0.3, txs };
           };
-          listening = true;
+          const mine = {};
+          listening = mine;
           try {
-            await dsp.receive(plan, (q) => { quality = q; airBlocks++; })(push, signal);
+            await dsp.receive(plan, (q) => { if (listening !== mine) return; quality = q; airBlocks++; })(push, signal);
           } finally {
-            listening = false;
-            quality = null;
+            if (listening === mine) { listening = null; quality = null; }
           }
         };
       },

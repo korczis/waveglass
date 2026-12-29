@@ -199,7 +199,9 @@ async function recovery(browser) {
   });
   await page.goto(new URL('cs/app/', root).href);
   await page.waitForFunction(() => window.__sdr?.frames > 1);
+  // with no address the page is back where the catalogue left it: narrow FM at 434 MHz, where nobody speaks
   await page.click('#btn-play');
+  await page.click('#btn-unsquelch'); // it says that it is silent, and opens
   await page.waitForFunction(() => window.__sdr.audioRms > 0.01);
   await page.evaluate(() => {
     const { src, dial, player, frames } = window.__sdr;

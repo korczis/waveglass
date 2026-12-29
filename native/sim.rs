@@ -7,6 +7,7 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
 
 use crate::rds_code;
+use crate::symbols::{self, Message};
 
 const PILOT: i64 = 19_000;
 const FULL_HZ: f64 = 75_000.0; // the full deviation of broadcast FM, of which the next two are parts
@@ -32,6 +33,8 @@ enum Sound {
     Carrier,
     Angle { deviation: f64, tone: i64, right: Option<i64>, pilot: bool, rds: Vec<f32> },
     Amplitude { depth: f64, tone: i64 },
+    /// A row of algoglyph's that is received as points.
+    Symbols(Message),
 }
 enum Keyed {
     /// On for this long of every so long, in seconds.
@@ -51,7 +54,7 @@ impl Keyed {
     /// The share of sample `k` it is on for: an edge falls inside a sample, as at a real radio. A pulse
     /// of Mode S is 1.2 samples at 2.4 MS/s, and one of whole samples is no pulse a receiver knows.
     fn share(&self, k: i64, rate: i64) -> f32 {
-        let per = |s: f64| (s * rate as f64) as i64;
+        let per = |s: f64| ((s * rate as f64) as i64).max(1); // what is shorter than a sample is one
         match self {
             Keyed::Burst(on, every) => f32::from(u8::from(k % per(*every) < per(*on))),
             Keyed::Runs(edges, every) => {
@@ -86,6 +89,10 @@ impl Station {
                 rds: if r["rds"].is_null() { Vec::new() } else { rds_code::levels(&r["rds"]).ok_or_else(|| format!("{name}: rds needs pi and ps"))? },
             },
             "am" => Sound::Amplitude { depth: r["depth"].as_f64().unwrap_or(0.5), tone: tone()? },
+            row if symbols::table(row).is_some() => {
+                let rate = need("symbol_rate")?;
+                Sound::Symbols(Message::new(row, rate as u32, need("rolloff")?).ok_or_else(|| format!("{name}: no receiver of {row} takes its symbol_rate or its rolloff"))?)
+            }
             _ => Sound::Carrier,
         };
         let keyed = if let Some(b) = r.get("burst") {
@@ -95,7 +102,7 @@ impl Station {
             let runs = protocols["protocols"].as_array().into_iter().flatten().find(|p| p["id"] == id)
                 .and_then(|p| p["example"]["runs"].as_array()).ok_or_else(|| format!("{name}: no example of {id}"))?;
             let edges = runs.iter().filter_map(Value::as_f64).scan(0.0, |at, us| { *at += us; Some(*at) }).collect();
-            Some(Keyed::Runs(edges, need("every_s")?))
+            Some(Keyed::Runs(edges, need("every_s").and_then(|s| if s > 0.0 { Ok(s) } else { Err(format!("{name}: every_s is no time")) })?))
         } else {
             None
         };
@@ -142,6 +149,9 @@ impl Station {
     fn add(&self, from: i64, out: &mut [C32], rate: i64, freq: i64, gain: f64) {
         let off = self.hz - freq;
         let level = gain * linear(self.dbfs);
+        if let Sound::Symbols(message) = &self.sound {
+            return symbols::add(message, off, level, from, out, rate, |k| self.keyed.as_ref().map_or(1.0, |key| key.share(k, rate)));
+        }
         let step = (1..=(rate / GRID_HZ).max(1)).rev().find(|d| rate % d == 0).unwrap_or(1);
         let end = from + out.len() as i64;
         let mut j = from - from % step;
@@ -206,6 +216,23 @@ fn draws(seed: u64, n: u64) -> u64 {
     z ^ z >> 31
 }
 
+/// The simulated receiver: tuned to 100 MHz at 8 MS/s and at the gain its stations are recorded for, until told
+/// otherwise.
+///
+/// ```
+/// use serde_json::json;
+/// use waveglass_dsp::{sim::Sim, C32};
+///
+/// let air = json!({ "stations": [{ "name": "a carrier", "mhz": 100.5, "dbfs": -20 }] });
+/// let mut sim = Sim::new(&air, &json!({}), 1).unwrap();
+/// let mut whole = [C32::new(0.0, 0.0); 64];
+/// sim.read(&mut whole);
+///
+/// sim.seek(32); // the same air again, from its middle
+/// let mut half = [C32::new(0.0, 0.0); 32];
+/// sim.read(&mut half);
+/// assert_eq!(half, whole[32..]);
+/// ```
 pub struct Sim {
     stations: Vec<Station>,
     noise: Vec<f32>, // the receiver's own, by 16-bit draw
@@ -231,6 +258,8 @@ impl Sim {
         let each = linear(dbfs) / 2f64.sqrt();
         self.noise = (0..1 << 16).map(|i| (each * normal((f64::from(i) + 0.5) / 65_536.0)) as f32).collect();
     }
+    /// Listens around `freq` Hz, `rate` samples a second wide. The number of the next sample stays, so the time it
+    /// stands for changes with the rate.
     pub fn tune(&mut self, freq: i64, rate: u32) {
         (self.freq, self.rate) = (freq, i64::from(rate.max(1)));
     }

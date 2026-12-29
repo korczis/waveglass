@@ -24,6 +24,12 @@ impl Drop for Program {
         let _ = self.0.wait();
     }
 }
+/// How many receive profiles are shipped, as the page counts them.
+fn shipped() -> usize {
+    let all: Value = serde_json::from_str(include_str!("../../../server/profiles.json")).unwrap();
+    all["profiles"].as_object().unwrap().len()
+}
+
 fn command(args: &[&str]) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_waveglass"));
     c.args(args).env("WAVEGLASS_ROOT", ROOT).env("WAVEGLASS_STATE", std::env::temp_dir().join("waveglass-web-none")).env("WAVEGLASS_BRIDGES", "");
@@ -109,7 +115,7 @@ fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
     assert_eq!((status, &next["plan"]["profile"], &next["restarts"]), (200, &json!("waveglass.profile.analog.am.voice"), &json!(true)), "{next}");
     assert_eq!((tune(at, "/api/plan", "{", &[]).0, tune(at, "/api/plan", r#"{"profile":"ssb"}"#, &[]).0), (400, 400));
     assert_eq!(get(at, "/api/plan").1["plan"]["profile"], "waveglass.profile.analog.fm.broadcast");
-    assert_eq!(get(at, "/api/profiles").1["profiles"].as_array().unwrap().len(), waveglass_profile::shipped().len());
+    assert_eq!(get(at, "/api/profiles").1["profiles"].as_array().unwrap().len(), shipped());
     for path in ["/api/nothing", "/api/radios", "/api/switches"] {
         assert_eq!(get(at, path).0, 404, "{path}");
     }

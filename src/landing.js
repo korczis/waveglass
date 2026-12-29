@@ -49,13 +49,17 @@
     const t = x - i;
     return PALETTE[i].map((c, k) => Math.round(c + (PALETTE[i + 1][k] - c) * t));
   }
+  /** The level that column `x` of `w` shows, of `n`. */
+  const sample = (w, n, x) => Math.floor((x * n) / w);
+  /** What the peaks are looked for in: it falls slowly and rises at once. */
+  const held = (was, now) => Math.max(was - 0.6, now);
   function waterfallRow(db) {
     const cv = $('live-waterfall');
     const ctx = cv.getContext('2d');
     ctx.drawImage(cv, 0, 1);
     const row = ctx.createImageData(cv.width, 1);
     for (let x = 0; x < cv.width; x++) {
-      const rgb = colour((db[Math.floor((x * db.length) / cv.width)] + 80) / 60);
+      const rgb = colour((db[sample(cv.width, db.length, x)] + 80) / 60);
       row.data.set([...rgb, 255], x * 4);
     }
     ctx.putImageData(row, 0, 0);
@@ -89,7 +93,7 @@
   }
   function frame() {
     const db = D.synthSpectrum(stations, params(), 1024, live.rng);
-    live.hold = live.hold ? live.hold.map((v, i) => Math.max(v - 0.6, db[i])) : db;
+    live.hold = live.hold ? live.hold.map((v, i) => held(v, db[i])) : db;
     paint(db);
     waterfallRow(db);
   }
@@ -202,5 +206,5 @@
   if (reduce) for (let i = 0; i < 40; i++) frame();
   if (start.get('max') && $(start.get('max')) && document.querySelector(`[data-max="${start.get('max')}"]`)) maximize(start.get('max'), true);
   loop();
-  window.WaveglassLanding = { live, topology, data, retune, renderMatrix, maximize };
+  window.WaveglassLanding = { live, topology, data, retune, renderMatrix, maximize, colour, sample, held };
 })();

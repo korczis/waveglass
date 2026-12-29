@@ -22,18 +22,22 @@ use waveglass_survey::{Seen, Survey};
 
 use super::{values, Frame, Job, Keep, Kind, Wrong};
 
-/// How long it looks at a window, in ms, when it does not say; and the bounds of what it may say.
+/// How long it looks at a window, in ms, when it does not say.
 pub const LOOK_MS: u64 = 500;
+/// The shortest look it may ask for, ms.
 pub const LOOK_LEAST_MS: u64 = 200;
+/// The longest, ms.
 pub const LOOK_MOST_MS: u64 = 60_000;
-/// The narrowest and the widest window, and the highest frequency.
+/// The narrowest and the widest window, Hz.
 pub const RATES: (u64, u64) = (250_000, 20_000_000);
+/// The highest frequency of a range, Hz.
 pub const TOP_HZ: u64 = 10_000_000_000;
 /// The most windows of one pass: at the usual look, a pass of an hour.
 pub const WINDOWS_MAX: usize = 7_200;
 /// The most signals of a card.
 const CARD: u64 = 3;
 
+/// The kind `scan`.
 pub static KIND: Kind = Kind {
     id: "scan",
     station: false,
@@ -157,7 +161,7 @@ impl Keep for Scan {
             self.stood = Some(self.stood.map_or(0.0, |s| s + passed));
         }
         let Some(floor) = f.floor else { return };
-        let peaks = f.peaks.into_iter().map(|p| (p.hz, p.db, p.name)).collect();
+        let peaks = f.peaks.into_iter().map(|p| waveglass_survey::Peak { hz: p.hz, db: p.db, above: p.above, name: p.name }).collect();
         self.survey.look(Seen { t: f.t, freq: f.freq, rate: f.rate, floor, between: f.between, db: f.db.iter().map(|d| *d as f32).collect(), peaks }, f.t);
     }
 

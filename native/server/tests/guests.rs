@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
-use waveglass::guests::{command, now, Guests, MOST};
+use waveglass::guests::{command, now, Guest, Guests, MOST};
 
 /// A folder of the test's own, gone with it.
 struct Folder(PathBuf);
@@ -25,6 +25,12 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn a_guest_that_is_printed_says_no_key() {
+    let guest = Guest { name: "Ann".into(), key: "an invented key".into(), tune: true, until: None };
+    assert_eq!(format!("{guest:?}"), "Guest { name: \"Ann\", tune: true, until: None, .. }");
 }
 
 #[test]

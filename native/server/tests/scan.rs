@@ -389,6 +389,24 @@ fn a_clock_set_back_does_not_stop_it_and_a_pass_is_told_as_long_as_it_takes() {
 }
 
 #[test]
+fn how_far_a_signal_stands_out_is_the_radios_word_where_it_has_one() {
+    let job = job(scan(&json!({ "look_ms": 200 })));
+    let mut kept: Box<dyn Keep> = (job.kind().unwrap().keeper)(&job);
+    let first = kept.centre().unwrap();
+    // one stands on a hill of the floor, the other comes from a radio that does not say it
+    for t in [1.0, 1.1, 1.2, 1.3] {
+        let (hill, plain) = (first as f64 - 5e5, first as f64 + 5e5);
+        let said = json!({ "t": t, "freq": first, "rate": RATE, "floor": -90.0, "db": vec![-90.0; 256], "peaks": [{ "hz": hill, "db": -50.0, "above": 12.0 }, { "hz": plain, "db": -50.0 }] });
+        kept.take(Frame::read(format!("data: {said}\n\n").as_bytes()).unwrap());
+    }
+    assert_ne!(kept.centre(), Some(first));
+    let told = kept.ask("emissions", &serde_json::Map::new(), 1.3).unwrap().unwrap();
+    let mut out: Vec<f64> = told["emissions"].as_array().unwrap().iter().map(|e| e["best_snr_db"].as_f64().unwrap()).collect();
+    out.sort_by(f64::total_cmp);
+    assert_eq!(out, [12.0, 40.0], "{told}");
+}
+
+#[test]
 fn it_says_nothing_before_a_frame_and_takes_no_spectrum_for_silence() {
     let job = job(scan(&json!({})));
     let mut kept: Box<dyn Keep> = (job.kind().unwrap().keeper)(&job);

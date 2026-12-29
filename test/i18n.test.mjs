@@ -54,6 +54,12 @@ check('a page\'s words are translated; its names, code, links and quotes stand',
   assert.equal(translateHtml('<p>exactly `n` values</p>', cs({ 'exactly `n` values': 'přesně `n` hodnot' }).t), '<p>přesně `n` hodnot</p>');
 });
 
+check('a text is translated once: of two entries JSON keeps the last and says nothing', () => {
+  const twice = (text) => { const all = [...text.matchAll(/^ {2}"((?:[^"\\]|\\.)*)":/gm)].map((m) => m[1]); return all.filter((k, i) => all.indexOf(k) !== i); };
+  assert.deepEqual(twice('{\n  "Read": "Číst",\n  "a \\"b\\"": {\n   "one": "1"\n  },\n  "Read": "Čti"\n}'), ['Read']);
+  assert.deepEqual(twice(readFileSync(join(ROOT, 'i18n/cs.json'), 'utf8')), []);
+});
+
 check('the build refuses a message without a translation, and a translation nothing says', () => {
   const tr = cs({ Used: 'Použité', Stale: 'Staré' }, ['SoapySDR']);
   assert.deepEqual(['Used', 'As JSON', '98 MHz', 'FFT', 'commit'].map(tr.t), ['Použité', 'As JSON', '98 MHz', 'FFT', 'commit']);
@@ -85,7 +91,7 @@ check('a script says its messages in the page\'s language, English when the page
   delete globalThis.document;
   // what a server and a Worker answer: found in their sources, told in the page's language, values too
   const answers = raised(ROOT, ['src/demo.js', 'src/dsp.js', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/receiver.rs', 'native/server/worker.rs', 'native/server/gateway.rs', 'native/server/registry.rs', 'native/server/front.rs']);
-  for (const a of ['rate must be one of {1}', 'reconnecting: {1}', 'the server ended the IQ stream', 'freq must be within {1}..{2} Hz', 'the radio bridge {1} does not answer', 'too many tunes: at most 20 per second', 'this changed since: revision {1} is in force', 'managing the radios needs the admin key']) assert.ok(answers.includes(a), a);
+  for (const a of ['rate must be one of {1}', 'reconnecting: {1}', 'the server ended the IQ stream', 'freq must be within {1}..{2} Hz', 'the radio bridge {1} does not answer', 'too many tunes: at most {1} per second', 'this changed since: revision {1} is in force', 'managing the radios needs the admin key']) assert.ok(answers.includes(a), a);
 });
 
 check('a line of the log is no answer to a page, whichever macro writes it', () => {

@@ -89,6 +89,9 @@ pub struct Parameter {
     pub step: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub values: Option<Vec<i64>>,
+    /// How many of these whole numbers make one of the kernel's own; none where they are the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per: Option<u32>,
     pub default: Value,
 }
 /// A whole number, also when it is written 5000.0 or, in a form, "5000".
@@ -168,6 +171,10 @@ pub struct Guard {
     pub half_of: Option<String>,
     pub beyond: i64,
 }
+/// Which half of an AM signal is received; without one the channel lies on both sides of the dial.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Side { Upper, Lower }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Block {
@@ -181,6 +188,12 @@ pub struct Block {
     pub outputs: BTreeMap<String, Port>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guard: Option<Guard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<Side>,
+    /// Where the points of a receiver of symbols lie when nothing disturbs them: I and Q in thousandths
+    /// of the signal's mean level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<Vec<[i32; 2]>>,
     pub parameters: BTreeMap<String, Parameter>,
 }
 /// What a composition is built of: the samples it begins with and the blocks there are.
@@ -189,9 +202,12 @@ pub struct Contracts {
     pub source: Port,
     pub blocks: Vec<Block>,
 }
-/// The contracts of what is compiled in.
+/// The contracts of what is compiled in: those written here, and those native/examples/blocks.rs reads
+/// from algoglyph's list.
 pub fn contracts() -> Contracts {
-    serde_json::from_str(include_str!("blocks.json")).expect("blocks.json holds to its form")
+    let mut c: Contracts = serde_json::from_str(include_str!("blocks.json")).expect("blocks.json holds to its form");
+    c.blocks.extend(serde_json::from_str::<Vec<Block>>(include_str!("live.json")).expect("live.json holds to its form"));
+    c
 }
 /// The blocks compiled in.
 pub fn blocks() -> Vec<Block> {
@@ -250,6 +266,8 @@ struct Manifest {
     compose: BTreeMap<String, Node>,
     #[serde(default)]
     parameters: BTreeMap<String, Map<String, Value>>,
+    #[serde(default)]
+    rules: BTreeMap<String, String>,
     presentation: Presentation,
 }
 /// A profile that holds: every block is there, every link fits.
@@ -270,6 +288,16 @@ pub struct Profile {
     pub parameters: BTreeMap<String, Parameter>,
     /// The domains that leave it: `audio`, `station`, `spectrum`...
     pub gives: Vec<String>,
+    /// The side of the dial its receiver listens on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side: Option<Side>,
+    /// Where its points lie when nothing disturbs them ([`Block::table`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub table: Option<Vec<[i32; 2]>>,
+    /// Expressions in the place of decisions, by the decision's name; native/rhai/rules.rs holds them to
+    /// their form and asks them.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub rules: BTreeMap<String, String>,
     pub presentation: Presentation,
 }
 
@@ -388,8 +416,10 @@ impl Registry {
         if !wrong.is_empty() {
             return Err(wrong);
         }
-        Ok(Profile { id: m.id, version: m.version, origin: origin.into(), label: m.label, short: m.short, about: m.about, group: m.group, aliases: m.aliases,
-            compose: m.compose, order, parameters, gives, presentation: m.presentation })
+        let side = order.iter().find_map(|n| self.blocks[&m.compose[n].block].side);
+        let table = order.iter().find_map(|n| self.blocks[&m.compose[n].block].table.clone());
+        Ok(Profile { side, table, id: m.id, version: m.version, origin: origin.into(), label: m.label, short: m.short, about: m.about, group: m.group, aliases: m.aliases,
+            compose: m.compose, order, parameters, gives, rules: m.rules, presentation: m.presentation })
     }
     /// The nodes in the order they run and what leaves them, or every link that does not hold.
     fn linked(&self, file: &str, nodes: &BTreeMap<String, Node>) -> Refused<(Vec<String>, Vec<String>)> {
@@ -477,7 +507,7 @@ impl Registry {
             // an explicit wish, else what was saved, else the profile's own (proofs/Waveglass/Profile.lean)
             let (value, origin) = ask.parameters.get(name).map(|v| (v, "request")).or_else(|| ask.saved.get(name).map(|v| (v, "saved"))).unwrap_or((&spec.default, "profile"));
             match spec.take(value) {
-                Ok(effective) => { parameters.insert(name.clone(), Effective { requested: value.clone(), value: effective, unit: spec.unit.clone(), origin }); }
+                Ok(effective) => { parameters.insert(name.clone(), Effective { requested: value.clone(), value: effective, unit: spec.unit.clone(), per: spec.per, origin }); }
                 Err(why) => wrong.push(Refusal::new("bad_value", &p.id, name, value.clone(), format!("{name} {why}"), "Choose a value it takes.")),
             }
         }
@@ -501,7 +531,7 @@ impl Registry {
                 format!("a channel {} Hz from the centre does not fit: at {rate} samples a second it reaches {} Hz", ask.offset, reach.max(0)), "Tune the radio nearer, take a higher rate or a narrower channel.")]);
         }
         Ok(Plan { authority: self.authority.clone(), registry: self.revision.clone(), profile: p.id.clone(), version: p.version.clone(), target: ask.target.clone(),
-            rate: ask.rate, offset: ask.offset, guard: guard.unwrap_or(0), gives: p.gives.clone(), parameters,
+            rate: ask.rate, offset: ask.offset, guard: guard.unwrap_or(0), gives: p.gives.clone(), parameters, rules: p.rules.clone(),
             nodes: p.order.iter().map(|n| Step { node: n.clone(), block: p.compose[n].block.clone(), version: self.blocks[&p.compose[n].block].version.clone(), from: p.compose[n].from.clone() }).collect() })
     }
 }
@@ -532,6 +562,9 @@ pub struct Effective {
     pub value: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// [`Parameter::per`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per: Option<u32>,
     /// `request`, `saved` or `profile`.
     pub origin: &'static str,
 }
@@ -555,9 +588,17 @@ pub struct Plan {
     pub guard: i64,
     pub gives: Vec<String>,
     pub parameters: BTreeMap<String, Effective>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub rules: BTreeMap<String, String>,
     pub nodes: Vec<Step>,
 }
 impl Plan {
     pub fn number(&self, name: &str) -> Option<i64> { self.parameters.get(name)?.value.as_i64() }
     pub fn on(&self, name: &str) -> bool { self.parameters.get(name).is_some_and(|p| p.value == true) }
+    /// The value as the kernel takes it: divided by `per`, and a switch as 0 or 1 (proofs/Waveglass/Symbols.lean).
+    pub fn told(&self, name: &str) -> Option<f64> {
+        let p = self.parameters.get(name)?;
+        let number = || Some(p.value.as_i64()? as f64 / f64::from(p.per.unwrap_or(1)));
+        p.value.as_bool().map(|on| f64::from(u8::from(on))).or_else(number)
+    }
 }

@@ -14,9 +14,10 @@ use serde_json::{json, Map, Value};
 use waveglass_survey::{Survey, QUESTIONS};
 use crate::watch::Watch;
 
+/// The version of MCP `initialize` answers with, whatever the agent asked for.
 pub const PROTOCOL: &str = "2025-06-18";
 /// What an agent over HTTP may say it speaks: the tools are the same in each.
-pub const VERSIONS: [&str; 3] = [PROTOCOL, "2025-03-26", "2024-11-05"];
+pub(crate) const VERSIONS: [&str; 3] = [PROTOCOL, "2025-03-26", "2024-11-05"];
 const HOME: &str = "http://127.0.0.1:8073";
 const AUDIO_RATE: usize = 48_000;
 /// Two channels of 16 bits.
@@ -71,6 +72,9 @@ pub struct Api {
 }
 
 impl Api {
+    /// The API at `base`, or at port 8073 of this machine when that is empty. `token` goes with what changes the
+    /// radio, and `bridge` with every request, unless they are empty. Nothing is asked yet; what the radio shows is
+    /// remembered for as long as this value lives.
     pub fn new(base: &str, token: &str, bridge: &str) -> Self {
         let base = if base.is_empty() { HOME } else { base };
         Self { base: base.trim_end_matches('/').into(), token: token.into(), bridge: bridge.into(),
@@ -95,11 +99,13 @@ impl Api {
         }
     }
 
+    /// What GET of `path` answers, within 15 s. A refusal is the error, in the radio's own words.
     pub fn get(&self, path: &str) -> Told {
         let req = self.agent.get(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build();
         Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call())
     }
 
+    /// The same for POST, with the token.
     pub fn post(&self, path: &str, body: &Value) -> Told {
         let mut req = self.agent.post(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build()
             .header("Content-Type", "application/json");
@@ -294,9 +300,14 @@ fn levels(db: &Value, points: usize) -> Vec<f64> {
     }).collect()
 }
 
+/// How far a peak stands above the noise where it is; above the frame's one floor when the radio is older than that.
+pub(crate) fn above(peak: &Value, frame: &Value) -> f64 {
+    peak["above"].as_f64().unwrap_or_else(|| num(&peak["db"]) - num(&frame["floor"]))
+}
+
 fn spectrum(f: &Value, name: &str, args: &Value) -> Value {
     let peaks: Value = list(&f["peaks"]).map(|p| json!({ "mhz": round(num(&p["hz"]) / 1e6, 4), "dbfs": p["db"],
-        "above_floor_db": round(num(&p["db"]) - num(&f["floor"]), 1), "station": p["name"], "interference": p["interference"] })).collect();
+        "above_floor_db": round(above(p, f), 1), "station": p["name"], "interference": p["interference"] })).collect();
     let centre = num(&f["freq"]) / 1e6;
     if name == "peaks" {
         return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "interference": f["interference"], "simulated": f["simulated"] });
@@ -324,7 +335,8 @@ fn lacking(need: &Value) -> Option<String> {
     })
 }
 
-pub fn call(api: &Api, name: &str, args: &Value) -> Told {
+/// The answer of the tool `name`. It blocks for as long as the tool listens or watches.
+fn call(api: &Api, name: &str, args: &Value) -> Told {
     let frame = || fresh_frame(|path| api.get(path), Duration::from_secs(5));
     match name {
         "status" => api.get("/api/status"),
@@ -401,6 +413,11 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
             if let Some(hz) = hertz(args, "listen_mhz", 1e6)? {
                 api.post("/api/tune", &json!({ "listen": hz }))?;
             }
+            // points are read with the tool `receiver`: waiting for their sound would only time out
+            let gives = api.get("/api/plan").unwrap_or_default();
+            if list(&gives["plan"]["gives"]).any(|g| g == "symbols") {
+                return Err("this receiver gives points and no sound: read them with the tool receiver, or tune another mode".into());
+            }
             let hz = num(&api.get("/api/params")?["listen"]);
             if hz == 0.0 {
                 return Err("no channel: pass listen_mhz inside the tuned band".into());
@@ -415,7 +432,7 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
 }
 
 /// One JSON-RPC message in, the response out; none for a notification.
-pub fn handle(api: &Api, msg: &Value) -> Option<Value> {
+pub(crate) fn handle(api: &Api, msg: &Value) -> Option<Value> {
     let id = msg.get("id").filter(|id| !id.is_null())?;
     let method = msg["method"].as_str().unwrap_or_default();
     let result = match method {

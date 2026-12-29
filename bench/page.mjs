@@ -51,6 +51,7 @@ import '../src/flac.js';
 import '../src/recorder.js';
 import '../src/clip.js';
 import '../src/setup-model.js';
+import '../src/floor.js';
 import '../src/job-model.js';
 import '../src/watch.js';
 import '../src/wave.js';

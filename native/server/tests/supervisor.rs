@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use waveglass::registry::Radio;
-use waveglass::supervisor::{Device, Process, Supervisor, Times, View, SECRET_HEADER};
+use waveglass::supervisor::{Device, Process, Supervisor, Times, View, Way, SECRET_HEADER};
 
 const fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
@@ -64,6 +64,12 @@ fn answers(v: &View) -> bool {
 fn pids(mark: &str) -> Vec<String> {
     let out = Command::new("pgrep").args(["-f", mark]).output().unwrap();
     String::from_utf8(out.stdout).unwrap().lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn the_way_to_a_worker_that_is_printed_says_no_secret() {
+    let way = Way { base: "http://127.0.0.1:1".into(), secret: "an invented secret".into() };
+    assert_eq!(format!("{way:?}"), "Way { base: \"http://127.0.0.1:1\", .. }");
 }
 
 #[test]

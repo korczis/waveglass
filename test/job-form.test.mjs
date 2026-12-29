@@ -134,12 +134,14 @@ test('a decoder takes any of the devices, and the first of them says what is wro
 test('another receiver brings its own settings', () => {
   paint();
   pick('listen');
-  const of = () => shown().filter((k) => k.startsWith('receiver-'));
-  const before = of();
+  const settings = () => shown().filter((k) => k.startsWith('receiver-'));
+  /** The settings of a receiver by its record, under the keys of the form. */
+  const of = (mode) => { const i = profiles.findIndex((p) => p.aliases.includes(mode)); return Object.keys(profiles[i].parameters).sort().map((k) => `receiver-${i}-${k.replace(/_/g, '-')}`); };
+  assert.deepEqual(settings().sort(), of('nfm'));
   put('tuning-profile', profiles.find((p) => p.aliases.includes('am')).id);
-  assert.deepEqual([of().length, before.length, before.includes(of()[0])], [1, 3, false]);
+  assert.deepEqual(settings().sort(), of('am'));
   document.getElementById('j-defaults').click();
-  assert.equal(of().length, 4);
+  assert.deepEqual(settings().sort(), of('wfm'));
 });
 
 test('a draft stays while the radio is read again, and somebody else\'s job is not written over unseen', async () => {

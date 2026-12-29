@@ -50,6 +50,12 @@ export function judge({ files, registry, baseline, was, read }) {
   return wrong;
 }
 
+/** The modules a registry names twice: two branches joined may leave both entries, and JSON keeps only the last. */
+export function twice(text) {
+  const all = [...text.matchAll(/"((?:src|native)\/[^"]+)"\s*:/g)].map((m) => m[1]);
+  return [...new Set(all.filter((f, i) => all.indexOf(f) !== i))];
+}
+
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
@@ -188,6 +194,10 @@ export async function differs(lines, {
   return '';
 }
 
+/** Whether Node's coverage report has a row for the module: one no test loads is left out, and the rest reads 100 %. */
+export const reported = (report, file) => report.split('start of coverage report').slice(1).join('')
+  .split('\n').some((l) => l.split('|')[0].replace(/^\S+\s+/, '').trim() === file.split('/').pop());
+
 async function main() {
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const json = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -196,6 +206,7 @@ async function main() {
   let was = null;
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
+  wrong.push(...twice(readFileSync(join(ROOT, 'proofs/registry.json'), 'utf8')).map((f) => `${f}: twice in proofs/registry.json, and only the last entry counts`));
   if (!process.argv.includes('--list') && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
       const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
@@ -204,8 +215,9 @@ async function main() {
     };
     const pages = Object.entries(registry).filter(([f]) => f.endsWith('.js'));
     for (const [f, { test }] of pages) {
-      run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
+      const report = run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
         '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
+      if (!reported(report, f)) wrong.push(`${f}: ${test} never loads it`);
     }
     // V8 that counts what ran is several times slower: a figure is taken without it. Empty, not
     // left out: Node hands the variable on to a child whose environment lacks it.
@@ -261,7 +273,7 @@ async function main() {
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
   for (const w of wrong) console.error(`proven: ${w}`);
-  console.log(`proven: ${Object.keys(registry).length} module(s) tested whole, measured and proven, ${json('scripts/proven-baseline.json').length} older than the rule`);
+  console.log(`proven: ${Object.keys(registry).length} module(s) tested, measured and proven, the page's covered whole (Rust lines: scripts/coverage.mjs), ${json('scripts/proven-baseline.json').length} older than the rule`);
   if (wrong.length) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

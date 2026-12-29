@@ -15,6 +15,12 @@ use waveglass_radio::engine::Kind;
 use waveglass_radio::fan::Fan;
 use waveglass_radio::tuning::Record;
 
+/// How many receive profiles are shipped, as the page counts them.
+fn shipped() -> usize {
+    let all: Value = serde_json::from_str(include_str!("../../../server/profiles.json")).unwrap();
+    all["profiles"].as_object().unwrap().len()
+}
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
 }
@@ -89,6 +95,12 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
     assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).1["listen"], 99_100_000);
     assert_eq!(w.tune("").0, 200);
     assert_eq!(w.tune(r#"{"mode":"auto"}"#).1["mode"], "wfm");
+    // the receiver of the band comes with a squelch of its own, not with the one set for the receiver before
+    let nfm = w.tune(r#"{"mode":"nfm"}"#).1["parameters"]["squelch"].clone();
+    assert_eq!(w.tune(r#"{"mode":"am","parameters":{"squelch":9}}"#).1["parameters"]["squelch"], 9);
+    let auto = w.tune(r#"{"freq":446000000,"listen":446056250,"mode":"auto"}"#).1;
+    assert!(auto["mode"] == "nfm" && nfm.as_f64() > Some(0.0) && auto["parameters"]["squelch"] == nfm, "{auto}");
+    assert_eq!(w.tune(r#"{"freq":98500000,"listen":99100000,"mode":"auto"}"#).1["mode"], "wfm");
     assert_eq!(w.tune("{").0, 400);
     assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
     assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));
@@ -303,5 +315,5 @@ fn packages_come_whole_or_are_refused() {
     for body in ["", "{", "{}", r#"{"own":[]}"#, r#"{"own":{"a":1}}"#] {
         assert_eq!(w.send("POST", "/api/profiles", body).0, 400, "{body}");
     }
-    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), waveglass_profile::shipped().len());
+    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), shipped());
 }

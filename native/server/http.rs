@@ -23,14 +23,15 @@ const SEND: Duration = Duration::from_secs(10);
 const LINGER: Duration = Duration::from_secs(1);
 
 /// The headers of an answer in JSON that any page may read: nothing here depends on cookies.
-pub const ANY_PAGE: &[(&str, &str)] = &[
+pub(crate) const ANY_PAGE: &[(&str, &str)] = &[
     ("Content-Type", "application/json"), ("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"),
     ("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"),
 ];
 
 /// A status and its JSON; None is an answer without a body.
 pub type Said = (u16, Option<String>);
-pub fn refused(status: u16, why: &str) -> Said {
+/// A refusal with its reason, as JSON.
+pub(crate) fn refused(status: u16, why: &str) -> Said {
     (status, Some(json!({ "error": why }).to_string()))
 }
 
@@ -40,15 +41,24 @@ pub fn digest(secret: &str) -> String {
 }
 
 /// Works on so many requests at once, and tells one more to come later.
-pub struct Held(AtomicUsize, usize);
+pub(crate) struct Held(AtomicUsize, usize);
 impl Held {
-    pub fn new(most: usize) -> Self {
+    /// Room for `most` requests.
+    pub(crate) fn new(most: usize) -> Self {
         Self(AtomicUsize::new(0), most)
     }
-    pub fn run(&self, work: impl FnOnce() -> Said) -> Said {
-        let said = if self.0.fetch_add(1, Ordering::SeqCst) < self.1 { work() } else { refused(429, "too many requests at once") };
-        self.0.fetch_sub(1, Ordering::SeqCst);
-        said
+    /// What `work` says, or 429 without calling it when there is no room.
+    pub(crate) fn run(&self, work: impl FnOnce() -> Said) -> Said {
+        /// Gives the place back however the work ends, a panic included.
+        struct Place<'a>(&'a AtomicUsize);
+        impl Drop for Place<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let before = self.0.fetch_add(1, Ordering::SeqCst);
+        let _place = Place(&self.0);
+        if before < self.1 { work() } else { refused(429, "too many requests at once") }
     }
 }
 
@@ -78,14 +88,16 @@ enum Body {
 
 /// An answer: a status, headers of its own, and a body or a stream.
 pub struct Answer {
-    status: u16,
+    pub(crate) status: u16,
     headers: Vec<(&'static str, String)>,
     body: Body,
 }
 impl Answer {
+    /// An answer with a body of the media type `kind`. Its length is known, so it is sent whole.
     pub fn new(status: u16, kind: &str, body: impl Into<Vec<u8>>) -> Self {
         Self { status, headers: Vec::new(), body: Body::Whole(body.into()) }.with("Content-Type", kind)
     }
+    /// A status and nothing else, such as 204.
     pub fn empty(status: u16) -> Self {
         Self { status, headers: Vec::new(), body: Body::None }
     }
@@ -119,7 +131,9 @@ impl Drop for Open {
 
 /// A request whose head was read.
 pub struct Asked {
+    /// As it was sent, in capitals by custom.
     pub method: String,
+    /// The request's target with its query, not decoded.
     pub path: String,
     headers: Vec<(String, String)>,
     /// What came behind the head.
@@ -130,7 +144,9 @@ pub struct Asked {
 /// Why a body was not read.
 #[derive(Debug, PartialEq)]
 pub enum Unread {
+    /// It is longer than was allowed; what came of it is thrown away.
     TooLarge,
+    /// It ended early, came too slowly, or its length makes no sense.
     Broken,
 }
 
@@ -243,15 +259,40 @@ impl Asked {
     }
 }
 
+/// A bound port and who answers on it.
+///
+/// ```
+/// use std::io::{Read, Write};
+/// use std::net::TcpStream;
+/// use std::sync::Arc;
+/// use waveglass::http::{Answer, Server};
+///
+/// let server = Arc::new(Server::bind("127.0.0.1:0").unwrap()); // a port of the system's choice
+/// let serves = server.clone();
+/// let thread = std::thread::spawn(move || {
+///     serves.serve(&[], |asked| Answer::new(200, "text/plain", asked.path.clone()));
+/// });
+///
+/// let mut to = TcpStream::connect(server.addr()).unwrap();
+/// to.write_all(b"GET /healthz HTTP/1.1\r\n\r\n").unwrap();
+/// let mut said = String::new();
+/// to.read_to_string(&mut said).unwrap();
+/// assert!(said.starts_with("HTTP/1.1 200") && said.ends_with("/healthz"));
+///
+/// server.stop();
+/// thread.join().unwrap();
+/// ```
 pub struct Server {
     listener: TcpListener,
     over: AtomicBool,
 }
 
 impl Server {
+    /// Takes `addr`, `<address>:<port>`. Connections wait from now on, and are answered once [`Server::serve`] runs.
     pub fn bind(addr: &str) -> io::Result<Self> {
         Ok(Self { listener: TcpListener::bind(addr)?, over: AtomicBool::new(false) })
     }
+    /// Where it listens, with the port the system chose when 0 was asked for.
     pub fn addr(&self) -> SocketAddr {
         self.listener.local_addr().expect("a bound listener has an address")
     }
@@ -288,6 +329,7 @@ impl Server {
         }
     }
 
+    /// Makes [`Server::serve`] return. Requests that are being answered go on in their threads.
     pub fn stop(&self) {
         self.over.store(true, Ordering::SeqCst);
         let _ = TcpStream::connect(self.addr()); // the listener wakes and sees it
@@ -298,6 +340,15 @@ impl Server {
 mod tests {
     use super::*;
 
+    #[test]
+    fn work_that_panics_gives_its_place_back() {
+        let held = Held::new(1);
+        for _ in 0..3 {
+            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| held.run(|| panic!("on purpose")))).is_err());
+        }
+        assert_eq!(held.run(|| held.run(|| (200, None))).0, 429, "one place, and it is taken");
+        assert_eq!(held.run(|| (200, None)).0, 200);
+    }
     #[test]
     fn a_reader_that_is_late_reads_nothing_even_when_bytes_are_there() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

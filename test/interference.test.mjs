@@ -2,6 +2,7 @@
 // server's display has it (the most of 16 transform bins, 8 averages), and lines, voices and data on it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import '../src/floor.js';
 import '../src/even-row.js';
 import '../src/interference.js';
 import '../src/steady.js';
@@ -219,12 +220,14 @@ const cases = JSON.parse(readFileSync(new URL('interference-cases.json', import.
 for (const c of cases.airs) {
   check(`as the server: ${c.what}`, () => {
     const lines = create();
+    const place = { freq: c.freq, rate: c.rate, fft: c.fft, bins: 1024, floor: -60, floors: c.floors };
+    const under = globalThis.WaveglassFloor.bins(place);
     for (let t = 1; t <= c.looks; t++) {
-      const db = new Array(1024).fill(-60);
+      const db = [...under];
       const there = c.lines.filter(([, , , gap]) => !gap || t % gap);
-      for (const [bin, up, half] of there) db.fill(up - 60, Math.max(0, bin - half), bin + half + 1);
-      const peaks = there.map(([bin, up]) => ({ hz: c.freq - c.rate / 2 + ((bin + 0.5) * c.rate) / 1024, db: up - 60 }));
-      lines.read({ freq: c.freq, rate: c.rate, fft: c.fft, bins: 1024, floor: -60, db, peaks }, { bands: plan(c.bands || []), step: c.step, occupied: c.occupied, named: (hz) => c.named.some((n) => Math.abs(n - hz) < 5000) });
+      for (const [bin, up, half] of there) db.fill(under[bin] + up, Math.max(0, bin - half), bin + half + 1);
+      const peaks = there.map(([bin, up]) => ({ hz: c.freq - c.rate / 2 + ((bin + 0.5) * c.rate) / 1024, db: under[bin] + up }));
+      lines.read({ ...place, db, peaks }, { bands: plan(c.bands || []), step: c.step, occupied: c.occupied, named: (hz) => c.named.some((n) => Math.abs(n - hz) < 5000) });
     }
     assert.equal(lines.judged(), !!c.rows);
     const rows = lines.rows();

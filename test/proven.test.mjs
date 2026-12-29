@@ -1,5 +1,6 @@
 // The gate of project.proven-and-measured refuses what it must. Run: node test/proven.test.mjs
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/keep-up.js';
@@ -19,7 +20,7 @@ import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
 import '../src/flipper/view.js';
-import { differs, judge } from '../scripts/proven.mjs';
+import { differs, judge, reported, twice } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
 const text = { 'bench/b.mjs': 'src/a.js', 'proofs/A.lean': '/-- no sorry here -/\ntheorem a : True := trivial' };
@@ -86,12 +87,39 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
   assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
   assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
-  // five lines are a row among six and none among seven, where chance makes one
-  page.evenRow = globalThis.WaveglassEvenRow;
-  assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
-  assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
   // a receiver the job names is not the saved one's: 8000 is what the radio is saved with
   page.jobs = globalThis.WaveglassJobModel;
   assert.equal(await differs(['["setting",true,null,8000,12000,12000]', '["setting",true,6000,8000,12000,6000]', '["setting",false,null,8000,12000,8000]', '["setting",false,null,null,12000,12000]'], page), '');
   assert.match(await differs(['["setting",true,null,8000,12000,8000]'], page), /the page says 12000/);
+  // five lines are a row among six and none among seven, where chance makes one
+  page.evenRow = globalThis.WaveglassEvenRow;
+  assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
+  assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
 });
+{
+  const report = (row) => `# src/address.js passes\n# start of coverage report\n# file | line %\n# src  |  |\n${row}# all files | 100.00 |\n# end of coverage report\n`;
+  assert.deepEqual([reported(report('#  address.js | 100.00 |\n'), 'src/address.js'), reported(report(''), 'src/address.js'), reported(report('#  my-address.js | 100.00 |\n'), 'src/address.js'), reported('', 'src/address.js')], [true, false, false, false]);
+  console.log('ok   a module its test never loads is not covered, though the report reads 100 %');
+}
+{
+  // a test no job names is run by nobody: the registry's own are run by scripts/proven.mjs
+  const file = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const named = `${file('.github/workflows/ci.yml')}${file('proofs/registry.json')}`;
+  const alone = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.test.mjs') && !named.includes(`test/${f}`));
+  assert.deepEqual(alone, [], 'no CI job runs these');
+  console.log('ok   every unit test is run by a CI job');
+}
+{
+  // lake builds what proofs/Waveglass.lean imports: a proof it leaves out is checked by nobody
+  const all = readFileSync(new URL('../proofs/Waveglass.lean', import.meta.url), 'utf8').split('\n');
+  const alone = readdirSync(new URL('../proofs/Waveglass/', import.meta.url)).filter((f) => f.endsWith('.lean') && !all.includes(`import Waveglass.${f.slice(0, -5)}`));
+  assert.deepEqual(alone, [], 'no build checks these proofs');
+  console.log('ok   every proof is built');
+}
+{
+  // a module two joined branches both registered: JSON alone would drop one entry in silence
+  const entry = (f) => `"${f}": { "test": "test/a.test.mjs", "bench": "bench/a.mjs", "proof": "proofs/Waveglass/A.lean" }`;
+  assert.deepEqual(twice(`{ ${entry('src/a.js')}, ${entry('native/b.rs')} }`), []);
+  assert.deepEqual(twice(`{ ${entry('src/a.js')}, ${entry('native/b.rs')}, ${entry('src/a.js')}, ${entry('src/a.js')} }`), ['src/a.js']);
+  console.log('ok   a module registered twice is named');
+}

@@ -6,16 +6,19 @@
   const PORT = '8073';
   const sentence = (t) => t[0].toUpperCase() + t.slice(1);
   const HERE = `http://127.0.0.1:${PORT}`;
-  /** "192.0.2.20", "attic.local:9000", "https://radio.example/" as the radio's base; '' for no address. */
+  /** "192.0.2.20", "attic.local:9000", "https://radio.example/" as the radio's base; '' for no address.
+   *  A URL leaves http's own port 80 unsaid, and read again that would mean 8073, so here it is said. */
   function base(text) {
     const t = String(text).trim();
     if (!t) return '';
     let u;
     try { u = new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`); } catch (_) { return ''; }
     if (!/^[\w.-]+$|^\[[0-9a-f:]+\]$/i.test(u.hostname)) return '';
-    if (!u.port && u.protocol === 'http:' && !/:80(\/|$)/.test(t)) u.port = PORT;
-    return u.origin;
+    if (u.port || u.protocol !== 'http:') return u.origin;
+    return `${u.origin}:${/^(https?:\/\/)?[^/?#\\]*:0*80($|[/?#\\])/i.test(t) ? '80' : PORT}`;
   }
+  /** The origin of a radio's page leaves http's port 80 unsaid: with it said, `base` keeps it. */
+  const origin = (text) => (/^http:\/\/([^/:]+|\[[^\]]+\])\/?$/i.test(text) ? `${text.replace(/\/$/, '')}:80` : text);
   // An https page may ask for a plain http address only where the browser can tell from the address
   // itself that it is a local one.
   const plain = (url) => /^http:/.test(url) && !/^http:\/\/(\d+\.\d+\.\d+\.\d+|\[|localhost\b|[\w.-]+\.local\b)/.test(url);
@@ -82,9 +85,13 @@
       tell('');
       return shown;
     }
+    // one kept before the port was said is the same radio, not a second one
+    board.set('radios', board.get('radios').map((r) => ({ ...r, url: origin(r.url) })));
     board.on('radios', paint);
     paint();
     return { choose, paint, base, permission, remote, HERE,
+      /** The radio whose page has this origin: a link brings it, and it is shown for a yes. */
+      page: (link) => base(origin(link)),
       /** What answers on this computer, put in the list. By a click only: the browser may ask its reader. `said` words it. */
       async find(said) {
         said(remote(HERE) && await permission(HERE) === 'prompt' ? say('The browser asks whether this page may reach your network: allow it.') : say('looking on this computer…'));

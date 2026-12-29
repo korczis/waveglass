@@ -8,7 +8,9 @@ use crate::block::{Block, Join, Joint};
 /// Samples with no gap among them, and how they follow the piece before.
 #[derive(Clone, Debug)]
 pub struct Piece<B> {
+    /// Which samples they are.
     pub block: Block,
+    /// How they follow the piece before.
     pub join: Join,
     bytes: B,
     /// Bytes at the start that are not of the piece: a cut begins inside them.
@@ -16,6 +18,7 @@ pub struct Piece<B> {
 }
 
 impl<B: AsRef<[u8]>> Piece<B> {
+    /// The samples as they were given, those a cut left out not among them.
     pub fn bytes(&self) -> &[u8] { &self.bytes.as_ref()[self.skip..] }
 }
 
@@ -28,6 +31,7 @@ pub enum Refused {
     Behind(u64),
 }
 
+/// The newest pieces, oldest first, within the room it was given.
 #[derive(Clone, Debug)]
 pub struct Ring<B> {
     room: usize,

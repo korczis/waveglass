@@ -66,8 +66,9 @@ fn a_device_is_found_opened_set_read_and_let_go() {
     assert!(dev.gain("a\0b", 1).is_err() && dev.setting("a\0b", "1").is_err());
     dev.stop().unwrap();
     dev.start().unwrap();
+    dev.start().unwrap(); // asked again, as after a start the device refused
     drop(dev);
-    assert_eq!(said(), "stop 0, close 0, stream CF32 1, start 0, stop 0, close 0, unmake 0", "a new stream after a stop: nothing old is read");
+    assert_eq!(said(), "stop 0, close 0, stream CF32 1, start 0, start 0, stop 0, close 0, unmake 0", "a new stream after a stop: nothing old is read; and one stream however often it is started");
 
     assert_eq!(soapy.open("fail=make").err().unwrap(), "the device did not open: no such device");
     assert_eq!(soapy.open("fail=stream").unwrap().start().unwrap_err(), "the device gives no stream: no such device");

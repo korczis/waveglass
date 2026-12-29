@@ -5,6 +5,7 @@
 //! or carry one station's name within its channel: a wideband station's peak swings with its sound.
 //! A signal counts once a frame, so its share of the time is never above the whole.
 use serde_json::{json, Value};
+use crate::mcp::above;
 
 /// Signals told, the strongest first.
 const MOST: usize = 24;
@@ -15,6 +16,7 @@ const SWING: f64 = 150_000.0;
 
 struct Signal { hz: f64, db: f64, above: f64, frames: u32, last: u32, station: Value }
 
+/// What was seen since the first frame, or since the last change of tuning.
 #[derive(Default)]
 pub struct Watch {
     tuning: (f64, f64),
@@ -45,13 +47,13 @@ impl Watch {
         self.simulated = f["simulated"].clone();
         self.frames += 1;
         for p in f["peaks"].as_array().into_iter().flatten() {
-            self.peak(num(&p["hz"]), num(&p["db"]), floor, WANDER * num(&f["rbw"]), &p["name"]);
+            self.peak(num(&p["hz"]), num(&p["db"]), above(p, f), WANDER * num(&f["rbw"]), &p["name"]);
         }
     }
 
-    fn peak(&mut self, hz: f64, db: f64, floor: f64, near: f64, station: &Value) {
+    fn peak(&mut self, hz: f64, db: f64, above: f64, near: f64, station: &Value) {
         let at = self.signals.iter().position(|s| (s.hz - hz).abs() <= if !station.is_null() && *station == s.station { SWING } else { near }).unwrap_or_else(|| {
-            self.signals.push(Signal { hz, db, above: db - floor, frames: 0, last: 0, station: Value::Null });
+            self.signals.push(Signal { hz, db, above, frames: 0, last: 0, station: Value::Null });
             self.signals.len() - 1
         });
         let s = &mut self.signals[at];
@@ -62,12 +64,14 @@ impl Watch {
         if db > s.db {
             (s.hz, s.db) = (hz, db);
         }
-        s.above = s.above.max(db - floor);
+        s.above = s.above.max(above);
         if !station.is_null() {
             s.station = station.clone();
         }
     }
 
+    /// The digest, in the form the tool `watch` answers with. `retuned` says that earlier frames of another tuning
+    /// were thrown away. Take a frame first: without one the figures mean nothing.
     pub fn told(&self) -> Value {
         let mut all: Vec<&Signal> = self.signals.iter().collect();
         all.sort_by(|a, b| b.db.total_cmp(&a.db).then(a.hz.total_cmp(&b.hz)));

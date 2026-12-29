@@ -17,7 +17,9 @@ const NONE = JSON.parse(readFileSync(join(ROOT, 'test/no-radio/env.json'), 'utf8
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
 
 // what opens a radio, or starts a program that can
-const RUST = /CARGO_BIN_EXE_waveglass|\bSoapy::load\(|\bsoapy::|\bOwn::open\(|\bsupervised\(|\bworker::\{?\w|current_exe\(/;
+const RUST = /CARGO_BIN_EXE_waveglass|\bSoapy::load\(|\bsoapy::|\bOwn::open\(|\bsupervised\(|\bworker::\{?\w/;
+// the crates that hold the drivers, by what each is made of: whatever a test of theirs starts, itself too, goes through the lock
+const CRATES = ['radio', 'server'];
 const PROGRAM = /native\/waveglass|WAVEGLASS_PROGRAM/;
 const STARTS = /(?<![.\w])(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\(/;
 const OTHERS = /\((?:process\.execPath|'(?:cc|git|node|jq|sh|bash|ffmpeg)')/;
@@ -29,7 +31,7 @@ function loose(file, text) {
   const at = (i, why) => said.push(`${file}:${i + 1}: ${why}`);
   if (file.endsWith('.rs')) {
     const first = lines.findIndex((l) => RUST.test(l) && !/^\s*\/\//.test(l));
-    const crate = /^native\/(?:server|radio)\//.test(file);
+    const crate = CRATES.some((c) => file.startsWith(`native/${c}/`));
     if ((first >= 0 || crate) && !lines.includes('mod no_radio;')) at(Math.max(0, first), first < 0 ? 'a test of a crate that opens radios has no `mod no_radio;`' : 'it can start a radio and has no `mod no_radio;`');
     lines.forEach((l, i) => { if (/env_clear\(\)|env_remove\("(?:WAVEGLASS_SOAPYSDR|SOAPY_SDR_\w+)"\)/.test(l)) at(i, 'it takes the lock away from what it starts'); });
     return said;
@@ -57,6 +59,13 @@ test('every test that can start a radio goes through the lock', () => {
   assert.ok(all.length > 100 && all.includes('native/server/tests/front.rs') && all.includes('native/radio/bench.rs') && all.includes('test/many.cjs'), `${all.length} files`);
   assert.deepEqual(all.flatMap((f) => loose(f, read(f))), []);
   assert.ok(all.filter((f) => f.endsWith('.cjs') && /\balone\(/.test(read(f))).length >= 7, 'the suites that start the program are seen');
+});
+
+test('the crates that hold the drivers are the ones named here', () => {
+  const made = Object.fromEntries(execFileSync('git', ['ls-files', 'native/*/Cargo.toml', 'native/Cargo.toml'], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n')
+    .map((f) => [dirname(f), [...read(f).matchAll(/^\S+ = \{ path = "([^"]+)"/gm)].map(([, p]) => join(dirname(f), p))]));
+  const holds = (c) => c === 'native/radio' || made[c].some(holds);
+  assert.deepEqual(Object.keys(made).filter(holds), CRATES.map((c) => `native/${c}`));
 });
 
 test('a start beside the lock is refused, by its line', () => {

@@ -135,7 +135,7 @@
     let pulse = [];
     let second = 0;
     let looks = [];     // [{ freq, rate, from, to }]: where the radio looked, and when
-    let quiet = null;   // { key, floor }: the lowest noise floor of this tuning
+    let quiet = null;   // { key, floors }: the lowest noise of this tuning, at each place it is given at
 
     /** Of the bins inside the channel, without the radio's own spike at the centre: the strongest
      *  (top), the strongest at its middle (core), the middle of its power (at), and the ends of the
@@ -201,13 +201,14 @@
         [c.open, c.below, c.snr] = [null, 0, 0];
       }
     }
-    /** The noise under channels as wide as the span: a sender that fills the span is its median, so
-     *  the lowest since the tuning is the noise. */
+    /** The frame with the noise under its channels (src/floor.js). Under channels as wide as the span a
+     *  sender passes for the noise, so there it is the lowest since the tuning, place by place. */
     function noise(frame, shared) {
-      const key = [frame.freq, frame.rate, JSON.stringify(frame.gain)].join();
-      if (!quiet || quiet.key !== key) quiet = { key, floor: frame.floor };
-      quiet.floor = Math.min(quiet.floor, frame.floor);
-      return shared ? quiet.floor : frame.floor;
+      const floors = g.WaveglassFloor.given(frame);
+      const key = [frame.freq, frame.rate, JSON.stringify(frame.gain), floors.length].join();
+      if (!quiet || quiet.key !== key) quiet = { key, floors };
+      quiet.floors = quiet.floors.map((v, i) => Math.min(v, floors[i]));
+      return shared ? { ...frame, floors: quiet.floors } : frame;
     }
     /** The share of the band's part of the span that is in use. */
     function use(up, frame, parts) {
@@ -257,16 +258,17 @@
       look(frame, t);
       // one that nobody planned and nobody used for a whole window is nothing any more
       for (const [hz, c] of channels) if (!c.planned && !c.open && t - Math.max(c.last || 0, c.met) > WINDOW_MS) channels.delete(hz);
-      const floor = noise(frame, [...channels.values()].some((c) => c.shared));
+      const over = noise(frame, [...channels.values()].some((c) => c.shared));
+      const under = g.WaveglassFloor.bins(over);
       const up = new Float64Array(frame.bins);
-      for (let i = 0; i < up.length; i++) up[i] = Math.max(0, frame.db[i] - floor);
+      for (let i = 0; i < up.length; i++) up[i] = Math.max(0, frame.db[i] - under[i]);
       const used = use(up, frame, band.parts || []);
       const s = Math.floor(t / 1000);
       if (s !== second) { second = s; pulse.push(used); pulse = pulse.slice(-WINDOW_MS / 1000); }
       else pulse[pulse.length - 1] = Math.max(pulse[pulse.length - 1], used);
       // The listed signals have lasted; a peak strong enough to open a channel needs no more proof, so
       // a burst seen in a single look is written down.
-      const heard = signals.concat(frame.peaks.filter((p) => p.db - floor >= OPEN_DB));
+      const heard = signals.concat(frame.peaks.filter((p) => p.db - g.WaveglassFloor.at(over, p.hz) >= OPEN_DB));
       for (const s of heard) {
         const taken = [...channels.values()].some((c) => Math.abs(c.hz - s.hz) < Math.max(c.width, band.step));
         if (!taken && channels.size < KEPT + band.plan.length && !echo(frame, s)) add(s.hz, '', '', false, band.width, false);
@@ -323,8 +325,9 @@
         const key = [frame.freq, frame.rate].join();
         if (key !== place) { place = key; cells.fill(0); }
         for (let i = 0; i < cells.length; i++) cells[i] *= fade;
+        const under = g.WaveglassFloor.bins(frame);
         for (let i = 0; i < frame.bins; i++) {
-          const up = (frame.db[i] - (frame.floor - 6)) / span;
+          const up = (frame.db[i] - (under[i] - 6)) / span;
           const row = Math.max(0, Math.min(rows - 1, Math.floor((1 - up) * rows)));
           cells[row * columns + Math.floor((i * columns) / frame.bins)] += columns / frame.bins;
         }

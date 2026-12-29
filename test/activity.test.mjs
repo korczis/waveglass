@@ -1,6 +1,8 @@
 // src/activity.js: who transmitted, where and for how long, read from frames by a clock the test holds.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import '../src/floor.js';
+import '../src/floor.js';
 import '../src/activity.js';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -364,6 +366,35 @@ check('one that nobody planned is forgotten after two minutes of silence, and th
   assert.equal(w.act.channels().length, 2);
   w.see([[448e6, 30]], 11, { freq: 448.1e6 });
   assert.equal(w.act.pulse().at(-1), 0, 'nor is anything where the band is not in sight');
+});
+check('where the noise slopes along the span, each channel is judged by the noise of its own place', () => {
+  const floors = [-60, -40];
+  const act = create();
+  const f = frame([[446006250, 5]], { floors });
+  f.db = f.db.map((_, i) => -60 + (20 * (i + 0.5)) / 1000);
+  act.read(f, PMR, []);
+  assert.deepEqual([act.channels().filter((c) => c.open).length, act.pulse()[0], act.log().length], [0, 0, 0], 'a slope is nobody');
+  f.db[506] = -30; // 20 dB over the noise there
+  f.peaks = [{ hz: 446006500, db: -30 }];
+  act.read({ ...f }, PMR, []);
+  assert.deepEqual(act.log().map((e) => [e.name, Math.round(e.snr)]), [['1', 20]]);
+});
+check('under channels wider than their gaps the noise is the lowest seen at each place since the tuning', () => {
+  const wide = { id: 'wide', width: 400000, step: 100000, plan: [{ name: 'a', mhz: 445.9 }, { name: 'b', mhz: 446 }] };
+  let t = 1000;
+  const act = create({ now: () => t });
+  const see = (floors, loud, o = {}) => {
+    const f = frame([], { floors, ...o });
+    if (loud) for (let i = 224; i < 576; i++) f.db[i] = -30; // 352 kHz around 445.9
+    t += 100;
+    act.read(f, wide, []);
+    return act.channels().filter((c) => c.open).map((c) => c.name);
+  };
+  assert.deepEqual(see([-60, -60, -60], false), []);
+  assert.deepEqual(see([-60, -30, -60], true), ['a'], 'a sender that passes for the noise is still one');
+  assert.deepEqual(see([-30, -30, -30], true, { gain: { lna: 8 } }), ['a'], 'a silence that short closes nothing');
+  t += 60000;
+  assert.deepEqual(see([-30, -30, -30], true, { gain: { lna: 8 } }), [], 'with another gain there is nothing to compare with');
 });
 check('the page\'s own clock and measures, and a band without words for its channels', () => {
   const act = create();

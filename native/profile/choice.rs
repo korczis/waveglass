@@ -84,8 +84,10 @@ impl Registry {
         };
         let mut next = Choice { profile: to.id.clone(), wishes: now.wishes.clone(), words: now.words.clone(), asked: BTreeSet::new() };
         if to.id != now.profile {
-            // another profile's width means nothing here: only a choice that fits it goes along
-            next.wishes.retain(|k, v| self.parameter(k).is_some_and(|p| p.range().is_none()) && to.parameters.get(k).is_none_or(|p| p.take(v).is_ok()));
+            // another profile's width means nothing here: only a choice that fits it goes along. A station of
+            // symbols keeps its symbol rate while one table after another is tried on it.
+            let tables = to.table.is_some() && self.profile(&now.profile).is_ok_and(|p| p.table.is_some());
+            next.wishes.retain(|k, v| self.parameter(k).is_some_and(|p| tables || p.range().is_none()) && to.parameters.get(k).is_none_or(|p| p.take(v).is_ok()));
         }
         let none = Map::new();
         let own = match update.get("parameters") {
@@ -94,7 +96,9 @@ impl Registry {
         };
         let old = OLD.iter().filter_map(|k| Some(((*k).to_owned(), update.get(*k)?, false)));
         for (name, value, strict) in old.chain(own.iter().map(|(k, v)| (k.clone(), v, true))) {
-            let spec = to.parameters.get(&name).or_else(|| if strict { None } else { self.parameter(&name) });
+            // one the profile has not is kept for a later one, so whichever block takes it will do
+            let elsewhere = || self.blocks.values().filter_map(|b| b.parameters.get(&name)).find(|p| p.take(value).is_ok()).or_else(|| self.parameter(&name));
+            let spec = to.parameters.get(&name).or_else(|| if strict { None } else { elsewhere() });
             let no = |code, message: String, remedy: &str| Wrong::of(vec![Refusal::new(code, &to.id, &name, value.clone(), message, remedy)])
                 .at(if strict { format!("parameters.{name}") } else { name.clone() });
             let spec = spec.ok_or_else(|| no("unknown_parameter", format!("{} has no parameter {name}", to.label), "Ask for its parameters first."))?;

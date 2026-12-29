@@ -52,6 +52,7 @@ fn what_is_refused_names_its_place() {
         ("x.rhai", on("browser: [#{ api: \"page\", code: \"hackrf\" }]"), "2:3 x.browser[0] must match exactly one of its forms"),
         ("x.rhai", on("gains: [#{ id: \"a\", element: \"A\", label: \"A\", min: 0, max: 9, step: 2, \"default\": 3 }]"), "the default of \"a\" is no step of its range"),
         ("x.rhai", on("default_rate: 400_000"), "2:3 x: default_rate is none of its rates"),
+        ("x.rhai", on("freq: #{ min: 2_000_000, max: 1_000_000 }"), "2:12 x: freq.min is above freq.max"),
         ("x.rhai", on("library: #{ name: \"x\", command: [\"rm\"] }"), "2:3 x: a driver of one's own names no program"),
         ("rtlsdr.rhai", "1".into(), "1:1 rtlsdr is a shipped driver"),
         ("x.py", "1".into(), "1:1 x.py: a driver is a .rhai or a .json file"),

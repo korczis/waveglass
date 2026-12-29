@@ -15,6 +15,9 @@ test('five steps say what the frequency led to', () => {
   assert.deepEqual(steps(AIR, WORDS).map((s) => [s.title, s.value, !!s.off]), [['Frequency, MHz', '121.500 · Emergency', false], ['Module', 'Airband', false],
     ['Receiver', 'AM', true], ['Decoder', 'not needed', true], ['View', 'Activity', false]]);
 });
+test('a dial between two kilohertz is shown whole', () => {
+  assert.deepEqual([14285500, 7100050, 3699999, 100e6].map((hz) => of({ hz, by: 'part' }).frequency.value), ['14.2855', '7.10005', '3.699999', '100.000']);
+});
 test('the module says why it was chosen, each way in its own words', () => {
   const said = ['named', 'opened', 'channel', 'part', 'range', 'view', ''].map((by) => of({ by }).module.says);
   assert.equal(new Set(said).size, 7);
@@ -28,6 +31,8 @@ test('another receiver than the module uses is shown and can be put right', () =
   const look = of({ hears: false, receiver: 'Look' }).receiver;
   assert.deepEqual([look.value, look.off], ['spectrum', true]);
   assert.match(look.says, /^Nothing is made into sound/);
+  const points = of({ hears: false, draws: true, receiver: 'QPSK' }).receiver;
+  assert.deepEqual([points.value, points.says], ['QPSK', 'It turns the signal into points, in QPSK, and there is nothing to hear.']);
   assert.equal(of({ hears: false, receiver: 'Look', own: 'AM' }).receiver.value, 'spectrum → AM');
 });
 test('one decoder is named, more are counted, and the sentence names them', () => {

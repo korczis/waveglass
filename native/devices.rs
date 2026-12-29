@@ -788,6 +788,21 @@ mod tests {
     }
 
     #[test]
+    fn a_message_with_nothing_to_show_is_no_reading() {
+        let mut d = Devices::new(4_000_000, vec![record("mode-s")]).unwrap();
+        let mut sky = Squitters::new(4e6, -5e5);
+        sky.add(Aircraft { callsign: *b"        ", ..craft() }); // who it is, with no name in it
+        sky.set_noise(-55.0, 3);
+        let mut iq = Vec::new();
+        sky.process(12_000_000, &mut iq);
+        for (k, b) in iq.chunks(65_536).enumerate() {
+            d.process(&block(4_000_000, 1_090_500_000.0, k * 65_536, b.len()), b, (k * 65_536 + b.len()) as f64 / 4e6);
+        }
+        assert!(d.read > 0 && d.bursts > d.read, "{} of {}", d.read, d.bursts);
+        assert!(d.report()["devices"][0]["values"].get("callsign").is_none());
+    }
+
+    #[test]
     fn an_aircraft_is_put_together_from_its_messages_and_its_address_stays_here() {
         let centre = 1_090_500_000.0; // the receiver needs 1 MHz between 1090 and the edge of the span
         let mut d = Devices::new(4_000_000, vec![record("mode-s"), record("nexus-th")]).unwrap();

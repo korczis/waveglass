@@ -3,6 +3,7 @@
 //! src/even-row.js, with the reason for each number (test/even-row-cases.json, read by the tests of both); its place
 //! is algoglyph (https://github.com/korczis/algoglyph/issues/204). Proof: proofs/Waveglass/EvenRow.lean.
 
+/// Lines a row has at least.
 pub const LINES: usize = 5;
 const CROWD: usize = 6;
 const FAR: i64 = 20;
@@ -104,12 +105,16 @@ pub fn find(xs: &[i64], tol: i64, rasters: &[i64]) -> Option<(i64, Vec<i64>)> {
 /// One look at the spectrum around `freq`.
 #[derive(Clone, Copy)]
 pub struct Spectrum<'a> {
+    /// The middle of what is received, Hz.
     pub freq: i64,
+    /// How much of the band is received, Hz.
     pub rate: i64,
     /// Bins of the transform; `db` shows the most of several.
     pub fft: usize,
+    /// The levels of the display, dBFS, lowest frequency first.
     pub db: &'a [f32],
-    pub floor: f32,
+    /// The floor under each level of `db`: the noise does not stand equally high all along a band.
+    pub floor: &'a [f32],
 }
 impl Spectrum<'_> {
     fn low(&self) -> f64 {
@@ -141,7 +146,7 @@ impl Track {
                 top = i;
             }
         }
-        let up = s.db[top] - s.floor;
+        let up = s.db[top] - s.floor[top];
         self.n += 1;
         let share = 1.0 / f64::from(self.n.min(MEMORY));
         self.present += (f64::from(u8::from(up >= KEEP_DB)) - self.present) * share;
@@ -159,7 +164,9 @@ impl Track {
 /// A row of steady lines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
+    /// How far apart its lines stand, Hz.
     pub spacing: i64,
+    /// The lines themselves, Hz, lowest first.
     pub at: Vec<i64>,
     /// The rasters too fine for this display to tell on which it may stand; whether channels are there is not known here.
     pub fine: Vec<i64>,
@@ -175,7 +182,7 @@ impl Lines {
     pub fn look(&mut self, s: &Spectrum) {
         for (b, db) in s.db.iter().enumerate() {
             // the radio's own spike is in the middle
-            if db - s.floor < ENTER_DB || b.abs_diff(s.db.len() / 2) <= 1 || !s.tops(b) {
+            if db - s.floor[b] < ENTER_DB || b.abs_diff(s.db.len() / 2) <= 1 || !s.tops(b) {
                 continue;
             }
             let bin = b as f64;

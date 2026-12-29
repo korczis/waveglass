@@ -18,7 +18,7 @@
    "title": "Stations",
    "about": "The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.",
    "source": "sim/stations.json",
-   "count": 16,
+   "count": 17,
    "page": "https://korczis.github.io/waveglass/stations/",
    "api": "https://korczis.github.io/waveglass/api/stations.json"
   },
@@ -88,7 +88,7 @@
    "title": "Modes",
    "about": "What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.",
    "source": "profiles/receive",
-   "count": 5,
+   "count": 22,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"
   },
@@ -98,7 +98,7 @@
    "title": "DSP stages",
    "about": "The receiver's DSP stages in the order a sample meets them, each with the algoglyph plate that explains it.",
    "source": "server/dsp-chain.json",
-   "count": 13,
+   "count": 15,
    "page": "https://korczis.github.io/waveglass/stages/",
    "api": "https://korczis.github.io/waveglass/api/stages.json"
   },
@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 43,
+   "count": 46,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -719,6 +719,28 @@
     "band": [
      "ads-b"
     ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "1296-2-mhz",
+   "title": "Sim QPSK, 1296.2 MHz",
+   "summary": "A simulated QPSK station at 1296.2 MHz, -35 dBFS, 4800 symbols a second.",
+   "page": "https://korczis.github.io/waveglass/stations/1296-2-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/1296-2-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=1295.700&m=qpsk&listen=1296.2",
+   "facts": {
+    "frequency_mhz": 1296.2,
+    "kind": "qpsk",
+    "level_dbfs": -35,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [
+     "qpsk"
+    ],
+    "protocol": [],
+    "band": []
    }
   },
   {
@@ -7905,6 +7927,70 @@
   },
   {
    "kind": "mode",
+   "id": "usb",
+   "title": "USB",
+   "summary": "Upper sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/usb/",
+   "api": "https://korczis.github.io/waveglass/api/modes/usb.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.analog.ssb.upper",
+    "version": "1.0.0",
+    "gives": "audio, level",
+    "default_hz": 2800,
+    "min_hz": 1200,
+    "max_hz": 4000,
+    "step_hz": 100
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "sideband",
+     "resampler"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "lsb",
+   "title": "LSB",
+   "summary": "Lower sideband: a channel filter of 1.2 kHz to 4 kHz in steps of 0.1 kHz, 2.8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/lsb/",
+   "api": "https://korczis.github.io/waveglass/api/modes/lsb.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.analog.ssb.lower",
+    "version": "1.0.0",
+    "gives": "audio, level",
+    "default_hz": 2800,
+    "min_hz": 1200,
+    "max_hz": 4000,
+    "step_hz": 100
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "sideband",
+     "resampler"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
    "id": "analog-fm-citizens-band",
    "title": "CB FM",
    "summary": "Narrowband FM (CB radio): a channel filter of 4 kHz to 10 kHz in steps of 0.5 kHz, 8 kHz by default.",
@@ -7961,8 +8047,7 @@
      "waterfall",
      "nco",
      "decimation",
-     "channel-filter",
-     "resampler"
+     "channel-filter"
     ],
     "station": [],
     "band": [
@@ -7971,6 +8056,473 @@
      "ads-b",
      "wi-fi-2-4-ghz"
     ]
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "apsk-16",
+   "title": "APSK-16",
+   "summary": "16-APSK, rate 2/3: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/apsk-16/",
+   "api": "https://korczis.github.io/waveglass/api/modes/apsk-16.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.apsk-16",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "apsk-32",
+   "title": "APSK-32",
+   "summary": "32-APSK, rate 3/4: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/apsk-32/",
+   "api": "https://korczis.github.io/waveglass/api/modes/apsk-32.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.apsk-32",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "bpsk",
+   "title": "BPSK",
+   "summary": "BPSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/bpsk/",
+   "api": "https://korczis.github.io/waveglass/api/modes/bpsk.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.bpsk",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "bpsk-pi2",
+   "title": "BPSK-PI2",
+   "summary": "π/2-BPSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/bpsk-pi2/",
+   "api": "https://korczis.github.io/waveglass/api/modes/bpsk-pi2.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.bpsk-pi2",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "d8psk",
+   "title": "D8PSK",
+   "summary": "D8PSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/d8psk/",
+   "api": "https://korczis.github.io/waveglass/api/modes/d8psk.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.d8psk",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "dbpsk",
+   "title": "DBPSK",
+   "summary": "DBPSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/dbpsk/",
+   "api": "https://korczis.github.io/waveglass/api/modes/dbpsk.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.dbpsk",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "dqpsk",
+   "title": "DQPSK",
+   "summary": "DQPSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/dqpsk/",
+   "api": "https://korczis.github.io/waveglass/api/modes/dqpsk.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.dqpsk",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "dqpsk-pi4",
+   "title": "DQPSK-PI4",
+   "summary": "π/4-DQPSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/dqpsk-pi4/",
+   "api": "https://korczis.github.io/waveglass/api/modes/dqpsk-pi4.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.dqpsk-pi4",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "psk-8",
+   "title": "PSK-8",
+   "summary": "8-PSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/psk-8/",
+   "api": "https://korczis.github.io/waveglass/api/modes/psk-8.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.psk-8",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "psk-8-3pi8",
+   "title": "PSK-8-3PI8",
+   "summary": "3π/8-8-PSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/psk-8-3pi8/",
+   "api": "https://korczis.github.io/waveglass/api/modes/psk-8-3pi8.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.psk-8-3pi8",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "qam-16",
+   "title": "QAM-16",
+   "summary": "16-QAM: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/qam-16/",
+   "api": "https://korczis.github.io/waveglass/api/modes/qam-16.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.qam-16",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "qam-32",
+   "title": "QAM-32",
+   "summary": "32-QAM: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/qam-32/",
+   "api": "https://korczis.github.io/waveglass/api/modes/qam-32.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.qam-32",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "qam-4",
+   "title": "QAM-4",
+   "summary": "4-QAM: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/qam-4/",
+   "api": "https://korczis.github.io/waveglass/api/modes/qam-4.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.qam-4",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "qam-64",
+   "title": "QAM-64",
+   "summary": "64-QAM: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/qam-64/",
+   "api": "https://korczis.github.io/waveglass/api/modes/qam-64.json",
+   "app": null,
+   "facts": {
+    "profile": "waveglass.profile.symbols.qam-64",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "qpsk",
+   "title": "QPSK",
+   "summary": "QPSK: A digital signal, shown as the points it is made of, with its lock, symbol rate and carrier offset. It gives no sound. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.",
+   "page": "https://korczis.github.io/waveglass/modes/qpsk/",
+   "api": "https://korczis.github.io/waveglass/api/modes/qpsk.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=1295.700&m=qpsk&listen=1296.2",
+   "facts": {
+    "profile": "waveglass.profile.symbols.qpsk",
+    "version": "1.0.0",
+    "gives": "level, symbols",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "symbols"
+    ],
+    "station": [
+     "1296-2-mhz"
+    ],
+    "band": []
    }
   },
   {
@@ -7991,8 +8543,25 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
-     "analysis-spectrum"
+     "analysis-spectrum",
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
     ],
     "guide": [
      "principle"
@@ -8017,8 +8586,25 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
-     "analysis-spectrum"
+     "analysis-spectrum",
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
     ],
     "guide": [
      "principle"
@@ -8043,8 +8629,25 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
-     "analysis-spectrum"
+     "analysis-spectrum",
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
     ],
     "guide": [
      "principle"
@@ -8069,8 +8672,25 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
-     "analysis-spectrum"
+     "analysis-spectrum",
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
     ],
     "guide": [
      "principle"
@@ -8095,8 +8715,25 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
-     "analysis-spectrum"
+     "analysis-spectrum",
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
     ],
     "guide": [
      "principle"
@@ -8121,8 +8758,25 @@
      "wfm",
      "nfm",
      "am",
+     "usb",
+     "lsb",
      "analog-fm-citizens-band",
-     "analysis-spectrum"
+     "analysis-spectrum",
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
     ],
     "guide": [
      "principle"
@@ -8177,6 +8831,78 @@
     ],
     "guide": [
      "principle"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "sideband",
+   "title": "Sideband detector",
+   "summary": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
+   "page": "https://korczis.github.io/waveglass/stages/sideband/",
+   "api": "https://korczis.github.io/waveglass/api/stages/sideband.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "usb",
+     "lsb"
+    ],
+    "plate": "none"
+   },
+   "relations": {
+    "mode": [
+     "usb",
+     "lsb"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "symbols",
+   "title": "Symbol receiver",
+   "summary": "A matched filter, a timing loop and a carrier loop: one point for each symbol, held against the places of its modulation. It makes no sound.",
+   "page": "https://korczis.github.io/waveglass/stages/symbols/",
+   "api": "https://korczis.github.io/waveglass/api/stages/symbols.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
+    ],
+    "plate": "none"
+   },
+   "relations": {
+    "mode": [
+     "apsk-16",
+     "apsk-32",
+     "bpsk",
+     "bpsk-pi2",
+     "d8psk",
+     "dbpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "psk-8-3pi8",
+     "qam-16",
+     "qam-32",
+     "qam-4",
+     "qam-64",
+     "qpsk"
     ]
    }
   },
@@ -8286,7 +9012,13 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am",
+     "usb",
+     "lsb"
+    ],
     "plate": "planned"
    },
    "relations": {
@@ -8294,8 +9026,9 @@
      "wfm",
      "nfm",
      "am",
-     "analog-fm-citizens-band",
-     "analysis-spectrum"
+     "usb",
+     "lsb",
+     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -8373,7 +9106,7 @@
   {
    "kind": "feature",
    "id": "receiver",
-   "title": "WFM, NFM and AM receiver",
+   "title": "WFM, NFM, AM and SSB receiver",
    "summary": "Hear broadcast FM, PMR and airband from the very samples the spectrum shows.",
    "page": "https://korczis.github.io/waveglass/features/receiver/",
    "api": "https://korczis.github.io/waveglass/api/features/receiver.json",
@@ -8415,6 +9148,73 @@
     ],
     "guide": [
      "architecture"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "receiver-settings",
+   "title": "Receiver settings",
+   "summary": "Set the receiver for the station you hear, and have it set the same next time.",
+   "page": "https://korczis.github.io/waveglass/features/receiver-settings/",
+   "api": "https://korczis.github.io/waveglass/api/features/receiver-settings.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.000&m=nfm&listen=446.00625",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "listen"
+    ],
+    "operation": [
+     "get-api-params"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "constellation",
+   "title": "Constellation",
+   "summary": "Tune a digital signal and see whether the receiver holds it.",
+   "page": "https://korczis.github.io/waveglass/features/constellation/",
+   "api": "https://korczis.github.io/waveglass/api/features/constellation.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=1295.700&m=qpsk&listen=1296.2",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "receiver"
+    ],
+    "operation": [
+     "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "voice-squelch",
+   "title": "Squelch and carrier following",
+   "summary": "An empty voice channel is silent, a transmitter off its frequency is followed, and the tone that names a group is read.",
+   "page": "https://korczis.github.io/waveglass/features/voice-squelch/",
+   "api": "https://korczis.github.io/waveglass/api/features/voice-squelch.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "receiver-apply"
+    ],
+    "operation": [
+     "get-api-profiles",
+     "post-api-profiles"
     ]
    }
   },
@@ -9502,7 +10302,7 @@
    "kind": "tool",
    "id": "receiver",
    "title": "receiver",
-   "summary": "What the receiver reads of the channel it listens to: level, and in WFM the audio SNR, where the high blend cuts, the stereo pilot, how much stereo it mixes in, and the station's RDS (name, RadioText, programme type, PI, block counts); `demodulated_in` says which receiver read it: the server's, or (on the page, with Demodulate in: this browser) the page's own.",
+   "summary": "What the receiver reads of the channel it listens to: level, and in WFM the audio SNR, where the high blend cuts, the stereo pilot, how much stereo it mixes in, and the station's RDS (name, RadioText, programme type, PI, block counts); of a digital signal (PSK, QAM, APSK) the lock, symbol rate, error, carrier offset and newest points, and no sound; `demodulated_in` says which receiver read it: the server's, or (on the page, with Demodulate in: this browser) the page's own.",
    "page": "https://korczis.github.io/waveglass/tools/receiver/",
    "api": "https://korczis.github.io/waveglass/api/tools/receiver.json",
    "app": null,
@@ -9511,6 +10311,7 @@
    },
    "relations": {
     "feature": [
+     "constellation",
      "stereo-rds",
      "high-blend",
      "browser-receiver"
@@ -9576,6 +10377,7 @@
    "relations": {
     "feature": [
      "receive-profiles",
+     "voice-squelch",
      "agents"
     ]
    }
@@ -9594,6 +10396,7 @@
    "relations": {
     "feature": [
      "receiver",
+     "receiver-settings",
      "recorder"
     ],
     "guide": [
@@ -10065,7 +10868,9 @@
     "responses": "200 503"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "receiver-settings"
+    ]
    }
   },
   {
@@ -10083,7 +10888,8 @@
    },
    "relations": {
     "feature": [
-     "receive-profiles"
+     "receive-profiles",
+     "voice-squelch"
     ]
    }
   },
@@ -10102,7 +10908,8 @@
    },
    "relations": {
     "feature": [
-     "receive-profiles"
+     "receive-profiles",
+     "voice-squelch"
     ]
    }
   },
@@ -10387,6 +11194,7 @@
    "relations": {
     "feature": [
      "spectrum-waterfall",
+     "constellation",
      "station-names",
      "interference"
     ],

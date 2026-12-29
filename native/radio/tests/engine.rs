@@ -24,7 +24,7 @@ fn set(name: &str, times: Times, open: impl Fn() -> Result<Box<dyn Source>, Stri
     let record = std::fs::read_to_string(format!("{}/../../drivers/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let protocols: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
     Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), profiles: waveglass_profile::Registry::shipped(), open: Box::new(open),
-        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
+        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, rules: |_| None, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
 }
 fn air(times: Times) -> Radio {
     Radio::new(set("sim", times, || Ok(Box::new(Air::shipped()?))))
@@ -53,6 +53,9 @@ fn a_band_is_shown_heard_and_named() {
     let f = until(&frames, "the name of the station listened to", |f| f["channel"]["rds"]["ps"] == "SIM FM 3" && f["stations"][0]["name"] == "SIM FM 3");
     assert_eq!((&f["schema"], &f["bins"], &f["rbw"], &f["gain"]["lna"]), (&json!("frame/1"), &json!(1024), &json!(2e6 / 4096.0), &json!(24)));
     assert_eq!((f["db"].as_array().unwrap().len(), &f["stations"][0]["pi"], &f["devices"]), (1024, &json!("C0DE"), &Value::Null));
+    let floors: Vec<f64> = f["floors"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+    assert!(floors.len() == 33 && floors.contains(&f["floor"].as_f64().unwrap()), "{floors:?}");
+    assert!(f["peaks"].as_array().unwrap().iter().all(|p| p["above"].as_f64().unwrap() >= 5.9), "{}", f["peaks"]);
     assert!(f["peaks"].as_array().unwrap().iter().any(|p| p["name"] == "SIM FM 3" && (p["hz"].as_f64().unwrap() - 99.1e6).abs() < 1e5), "{}", f["peaks"]);
     assert!(f["between"].is_null() && f["channel"]["bandwidth"] == 220_000 && f["simulated"] == true);
     assert_eq!(iq.next(WAIT).unwrap().len(), 32_000);
@@ -101,6 +104,34 @@ fn a_device_heard_is_in_the_frames_of_its_band_and_stays_over_a_retune() {
     assert!(!f["devices"]["devices"].as_array().unwrap().is_empty() && f["devices"]["lost"].is_u64());
     tune(&radio, json!({ "rate": 4_000_000 }));
     until(&frames, "the new rate", |f| f["rate"] == 4_000_000 && f["devices"].is_object());
+}
+
+/// A profile's own floor is what the frame stands on, and a rule that is not followed is said with its reason.
+#[test]
+fn the_rules_of_a_profile_decide_and_a_wrong_one_is_said() {
+    use waveglass_profile::{shipped, Package, Registry};
+    let own = json!({ "schema": 1, "host": 1, "id": "local.profile.ruled", "version": "1.0.0", "label": "Ruled voice", "short": "R", "about": "Voice.", "group": [],
+        "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "squelch": { "default": 4 } }, "rules": { "floor": "-20", "squelch": "broken" }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 0 } });
+    let all = shipped().into_iter().map(|(file, v)| Package { origin: "shipped".into(), file, record: Ok(v) })
+        .chain([Package { origin: "test".into(), file: "own".into(), record: Ok(own) }]).collect();
+    let mut how = set("sim", Times::default(), || Ok(Box::new(Air::shipped()?)));
+    how.profiles = Registry::new("test", all).unwrap();
+    how.rules = |texts| {
+        let floor: f64 = texts.get("floor")?.parse().ok()?;
+        Some(Box::new(move |name, given| match name {
+            "floor" => Some((json!(vec![floor; given["usual"].as_array()?.len()]), None)),
+            "squelch" => Some((json!(true), Some("nobody knows broken".into()))),
+            _ => None,
+        }))
+    };
+    let radio = Radio::new(how);
+    let (frames, _audio) = (radio.read(Kind::Frames), radio.read(Kind::Audio));
+    tune(&radio, json!({ "freq": 446_000_000, "rate": 2_000_000, "listen": 446_056_250, "mode": "nfm" }));
+    let f = until(&frames, "the shipped one", |f| f["mode"] == "nfm" && f["channel"].is_object());
+    assert!(f["rules"].is_null() && f["floor"].as_f64() < Some(-30.0), "{}", f["floor"]);
+    tune(&radio, json!({ "profile": "local.profile.ruled" }));
+    let f = until(&frames, "the reason", |f| f["rules"]["wrong"] == "nobody knows broken");
+    assert_eq!((&f["rules"]["for"], &f["floor"], &f["floors"]), (&json!(["floor", "squelch"]), &json!(-20.0), &json!(vec![-20.0; 33])));
 }
 
 #[test]
@@ -422,6 +453,25 @@ fn what_is_over_is_cut_out_and_a_retune_is_a_gap_in_it() {
     // a cut is as long as asked for, to the sample
     let samples = |s| radio.last(s).0.iter().map(|p| p.block.count).sum::<u32>();
     assert_eq!((samples(0.0125), samples(0.0), samples(-1.0)), (5_000, 0, 0));
+}
+
+/// A receiver of symbols runs for whoever sees the frames, its points go with them, and a listener gets nothing.
+#[test]
+fn points_go_with_the_frames_and_make_no_sound() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 1_296_500_000_i64, "rate": 2_000_000, "listen": 1_296_200_000_i64, "mode": "qpsk" }));
+    let frames = radio.read(Kind::Frames);
+    let f = until(&frames, "a receiver that holds: the first frame that says locked is still finding the points", |f| f["channel"]["symbols"]["locked"] == true && f["channel"]["symbols"]["evm"].as_f64().is_some_and(|e| e < 0.15) && f["channel"]["symbols"]["points"].as_array().unwrap().len() == 512);
+    let s = &f["channel"]["symbols"];
+    assert!((s["rate"].as_f64().unwrap() - 4_800.0).abs() < 5.0 && s["carrier"].as_f64().unwrap().abs() < 20.0, "{s}");
+    assert_eq!((&f["mode"], &f["channel"]["bandwidth"]), (&json!("qpsk"), &json!(6_480)));
+    let audio = radio.read(Kind::Audio);
+    assert!(audio.next(ms(400)).is_none(), "points are not sound");
+    let told = tune(&radio, json!({ "parameters": { "symbol-rate": 9_600 } }));
+    assert_eq!((&told["parameters"]["symbol-rate"], &told["width"]), (&json!(9_600), &Value::Null));
+    until(&frames, "another receiver, which finds no 9600 there", |f| f["channel"]["bandwidth"] == 12_960 && f["channel"]["symbols"]["locked"] == false);
+    tune(&radio, json!({ "mode": "nfm" }));
+    until(&frames, "no symbols", |f| f["mode"] == "nfm" && f["channel"]["symbols"].is_null() && !f["channel"].is_null());
 }
 
 /// A driver with buffers of its own, as SoapyHackRF and SoapyRTLSDR have them: the radio fills one after another

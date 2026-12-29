@@ -5,6 +5,11 @@ exports.pane = async (page, kind) => {
   if (!(await page.isVisible(`#pane-${kind}`))) await page.click(`#rail [data-pane-open="${kind}"]`);
   await page.waitForSelector(`#pane-${kind}`);
 };
+/** Takes the stations kept at these frequencies out of the browser's memory: what a step that failed left there. */
+exports.forget = (page, ...hz) => page.evaluate((all) => {
+  const kept = JSON.parse(localStorage.getItem('waveglass.memories') || '[]');
+  localStorage.setItem('waveglass.memories', JSON.stringify(kept.filter((m) => !all.includes(m.hz))));
+}, hz);
 /** Sets controls of the radio's pane as a reader does, { id: value }, and sends the form. */
 exports.tuneForm = async (page, fill) => {
   await exports.pane(page, 'radio');

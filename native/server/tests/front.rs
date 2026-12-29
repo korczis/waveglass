@@ -1093,6 +1093,14 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
     assert_eq!(said(send("POST", &format!("{}/api/profiles", s.base), &[("Authorization", &key)], "{}")).0, 415);
     assert_eq!(installed("a"), before);
 
+    // one that decides by expressions of its own is refused with them, until they are accepted
+    let ruled = NARROW.replace("presentation:", r#"rules: #{ squelch: "usual && tone_hz == 88.5" }, presentation:"#);
+    let (status, e) = package("POST", "", json!({ "source": ruled }));
+    assert_eq!((status, e["refusals"][0]["code"].as_str(), &e["refusals"][0]["value"]), (400, Some("carries_rules"), &json!({ "squelch": "usual && tone_hz == 88.5" })), "{e}");
+    assert_eq!(installed("a"), before);
+    assert_eq!(package("POST", "", json!({ "source": ruled, "accept_rules": true })).0, 200);
+    assert!(installed("b")["profiles"].as_array().unwrap().iter().any(|p| p["rules"]["squelch"] == "usual && tone_hz == 88.5"));
+
     let (status, now) = package("POST", "", json!({ "source": NARROW }));
     assert_eq!((status, &now["behind"]), (200, &json!([])), "{now}");
     assert_ne!(now["revision"], before["revision"]);
@@ -1123,6 +1131,14 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
     assert_eq!(get(&format!("{}/api/plan", s.base)).1["plan"], agent("receiver_plan", json!({})).unwrap()["plan"]);
     until("the frames say so", || frame(&format!("{}/api/stream", s.base))["profile"] == NARROW_ID);
 
+    // an agent sets what a voice receiver does beside demodulating, and is told what does not fit
+    let voice = json!({ "squelch": 5, "hang": 500, "afc": 1_500, "ctcss": false });
+    let took = agent("receiver_apply", json!({ "profile": "nfm", "parameters": voice })).unwrap();
+    for (name, v) in voice.as_object().unwrap() { assert_eq!(&took["parameters"][name], v, "{name}: {took}"); }
+    let states = agent("receiver_profile", json!({ "profile": "nfm" })).unwrap();
+    assert_eq!((&states["parameters"]["hang"]["max"], &states["parameters"]["squelch"]["default"]), (&json!(3000), &json!(4)));
+    assert!(agent("receiver_apply", json!({ "profile": "nfm", "parameters": { "hang": 9_000 } })).unwrap_err().contains("hang must be 0..3000 ms"));
+    assert_eq!(agent("receiver_apply", wish.clone()).unwrap()["parameters"]["width"], 7_000);
     // it cannot go while a radio runs on it; another radio's choice is not touched
     let (status, e) = package("DELETE", &format!("/{NARROW_ID}"), Value::Null);
     assert_eq!((status, e["refusals"][0]["code"].as_str()), (409, Some("unknown_profile")), "{e}");

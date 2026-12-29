@@ -45,6 +45,7 @@ impl Default for Times {
 pub enum Tuned {
     /// The band it is on now, its middle and its width in Hz, and all that it is tuned to.
     Band(f64, f64, Value),
+    /// It does not take the tuning, and says why.
     Refused(String),
     /// Somebody tuned it since the frame this tuning was decided on.
     Since,
@@ -54,6 +55,7 @@ pub enum Tuned {
 
 /// What a job needs of the server.
 pub trait Reach: Send + Sync {
+    /// The radio as it is now; none where there is no such radio.
     fn view(&self, id: &str) -> Option<View>;
     /// The record of its driver.
     fn record(&self, radio: &Radio) -> Result<Value, String>;
@@ -224,6 +226,7 @@ pub fn leaves(update: &Value, station: &Value) -> bool {
 }
 
 impl Runner {
+    /// One that has no job yet, over what it needs of the server.
     pub fn new(reach: Arc<dyn Reach>, times: Times) -> Self {
         Self { reach, times, shifts: Mutex::default(), leaving: Mutex::default() }
     }

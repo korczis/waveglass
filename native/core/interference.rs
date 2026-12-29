@@ -11,8 +11,11 @@ const EVERY: u32 = 5;
 /// The channels of a band (server/bands.json): from the lowest to the highest, `step` apart, Hz.
 #[derive(Clone, Copy)]
 pub struct Band {
+    /// How far apart its channels stand, Hz.
     pub step: i64,
+    /// The lowest of them, Hz.
     pub from: i64,
+    /// The highest, Hz.
     pub to: i64,
 }
 /// The channel rasters of a view: of the bands in it, of the receiver (`step`) and the usual ones.
@@ -36,22 +39,31 @@ fn maybe_channels(bands: &[Band], row: &Found) -> bool {
 /// One spectrum and what is received there.
 #[derive(Clone, Copy)]
 pub struct Sight<'a> {
+    /// The middle of what is received, Hz.
     pub freq: i64,
+    /// How much of the band is received, Hz.
     pub rate: i64,
     /// Bins of the transform; `db` shows the most of several.
     pub fft: usize,
+    /// The levels of the display, dBFS, lowest frequency first.
     pub db: &'a [f32],
-    pub floor: f32,
-    /// The bands there are, the receiver's own step and how wide a signal is on the air, Hz.
+    /// The floor under each level of `db`: the noise does not stand equally high all along a band.
+    pub floor: &'a [f32],
+    /// The bands there are.
     pub bands: &'a [Band],
+    /// The receiver's own step, Hz.
     pub step: i64,
+    /// How wide a signal is on the air, Hz.
     pub occupied: i64,
 }
+/// A row of lines that looks like interference, or may.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
+    /// How far apart its lines stand, Hz.
     pub spacing: i64,
     /// The display is too coarse to tell a bare line from a modulated one, or its places from a channel raster.
     pub coarse: bool,
+    /// The lines themselves, Hz, lowest first.
     pub at: Vec<i64>,
     /// Width of a bin of the display, Hz.
     pub bin: f64,

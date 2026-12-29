@@ -28,6 +28,10 @@ fn quick() -> Times {
     Times { prove_gap: MS(10), ..Times::default() }
 }
 
+/// A radio that is away. The system gives nobody port 1 by itself: one that was free a moment ago may already be the
+/// machine of a test beside this one.
+const AWAY: &str = "http://127.0.0.1:1";
+
 /// A server that gives each connection the next raw answer, then closes it.
 fn canned(answers: Vec<Vec<u8>>) -> String {
     let s = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -229,7 +233,7 @@ fn a_radio_at_work_says_so_through_the_gateway() {
 fn a_heard_bridge_never_becomes_the_default_of_a_configured_one() {
     let (heard, table) = (Machine::new(about("eager"), 0), Arc::new(Table::default()));
     hear(&table, &heard, None);
-    let g = Gateway::new(&[&canned(vec![])], table, quick()).unwrap(); // configured, and away
+    let g = Gateway::new(&[AWAY], table, quick()).unwrap(); // configured, and away
     until("both", || g.bridges().len() == 2);
     assert_eq!(listed(&g), [entry("configured-1", "bridge 1", false), entry("eager", "Bench", true)]);
     assert_eq!(g.find("").unwrap().status(), Err(no(503, "the radio bridge 1 does not answer")));
@@ -313,7 +317,7 @@ fn a_bridge_configured_and_heard_is_one_and_a_newer_frame_is_said() {
     for m in [&real, &newer, &twin] {
         hear(&table, m, None);
     }
-    let g = Gateway::new(&[&canned(vec![]), &real.base()], table, quick()).unwrap();
+    let g = Gateway::new(&[AWAY, &real.base()], table, quick()).unwrap();
     until("asked", || g.bridges().len() == 3 && g.bridges()[0]["online"] == true && !twin.asked().is_empty());
     sleep(MS(100));
     assert_eq!(listed(&g), [entry("configured-2", "Bench", true), entry("configured-1", "bridge 1", false), entry("b2", "Newer", true)]);

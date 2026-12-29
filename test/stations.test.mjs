@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import '../src/steady.js';
+import '../src/floor.js';
 import '../src/stations.js';
+import { guards } from './guards.mjs';
 
 const { create, scale, snap, next, origin, ENTER, SETTLE } = globalThis.WaveglassStations;
 const { FIRST_MS: LINGER_MS } = globalThis.WaveglassSteady;
@@ -50,6 +52,8 @@ check('a name this page hears itself counts once it stood, at the frequency it w
   hear({ pi: 'FFFF', ps: '', pty: 0, rt: '' });
   assert.equal(w.air.at(97300000).name, null, 'another programme does not inherit the name');
   w.air.hear(frame({ listen: 97300000, channel: { rds: null } }));
+  w.air.hear(frame({ listen: NAMED.hz, stations: [NAMED], channel: { rds: { pi: 'C0DE', ps: 'SIM', pty: 1 } } }));
+  assert.equal(w.air.at(NAMED.hz).name, 'SIM FM 3', 'the server hears that one better');
 });
 check('a new band\'s first signals come together, a known name with its neighbours', () => {
   const w = watched();
@@ -141,6 +145,15 @@ check('simulated and real air never share a name', () => {
   air.hear(frame({ simulated: true, stations: [NAMED] }));
   air.hear(frame());
   assert.equal(air.at(NAMED.hz), null);
+});
+check('the nearest channel and the axis are the proven ones', () => {
+  const { snap } = globalThis.WaveglassStations;
+  for (const [[hz, step], is, line] of guards('Stations', 'snap')) assert.equal(snap(hz, step), is, line);
+  const db = (t) => t / 10;
+  for (const [[was, floor, top], is, line] of guards('Stations', 'scale')) assert.deepEqual(scale(was && was.map(db), db(floor), db(top)), is.map(db), line);
+  const air = create(); // on the page's own clock
+  for (let i = 0; i < SETTLE; i++) air.signals(frame({ peaks: [{ hz: 97.7e6, db: -20 }] }), FM);
+  assert.equal(air.signals(frame({ peaks: [{ hz: 97.7e6, db: -20 }] }), FM)[0].live, true);
 });
 if (failed) { console.log(`stations: ${failed} failed`); process.exit(1); }
 console.log(`stations: ${held} cases held`);

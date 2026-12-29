@@ -26,6 +26,7 @@
   {"what":"a raster too fine to tell, on which the row may stand","looks":60,"rasters":[100],"anyWidth":false,"skip":[],"lines":[[100,12,0,0],[141,12,0,0],[182,12,0,0],[223,12,0,0],[264,12,0,0],[305,12,0,0],[346,12,0,0],[387,12,0,0]],"rows":[[96094,8,[100]]]},
   {"what":"two rows","looks":60,"rasters":[],"anyWidth":false,"skip":[],"lines":[[60,12,0,0],[101,12,0,0],[142,12,0,0],[183,12,0,0],[224,12,0,0],[265,12,0,0],[520,20,0,0],[587,20,0,0],[654,20,0,0],[721,20,0,0],[788,20,0,0],[855,20,0,0],[922,20,0,0]],"rows":[[157031,7,[]],[96094,6,[]]]},
   {"what":"lines at both edges, and one too weak to follow","looks":60,"rasters":[],"anyWidth":false,"skip":[],"lines":[[0,20,1,0],[1023,20,1,0],[500,7,0,0]],"rows":[]},
-  {"what":"a raster too fine to tell, off which it stands all the same","looks":60,"rasters":[10000],"anyWidth":false,"skip":[],"lines":[[100,12,0,0],[141,12,0,0],[182,12,0,0],[223,12,0,0],[264,12,0,0],[305,12,0,0],[346,12,0,0],[387,12,0,0]],"rows":[[96094,8,[]]]}
+  {"what":"a raster too fine to tell, off which it stands all the same","looks":60,"rasters":[10000],"anyWidth":false,"skip":[],"lines":[[100,12,0,0],[141,12,0,0],[182,12,0,0],[223,12,0,0],[264,12,0,0],[305,12,0,0],[346,12,0,0],[387,12,0,0]],"rows":[[96094,8,[]]]},
+  {"what":"a row along a band whose noise rises by 24 dB","looks":60,"rasters":[],"anyWidth":false,"skip":[],"floors":[-72,-48],"lines":[[100,12,0,0],[264,12,0,0],[428,12,0,0],[592,12,0,0],[756,12,0,0],[920,12,0,0]],"rows":[[384375,6,[]]]}
  ]
 }

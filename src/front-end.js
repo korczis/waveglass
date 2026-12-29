@@ -145,8 +145,11 @@
     const read = () => P.update(valued().map((d) => [d, get(d)]));
     /** The switches that an address would turn on and that no address touches, by their names. */
     const heldBack = (q) => params.filter((d) => d.powers && q.get(d.key) === '1').map((d) => word(d.name));
+    /** The switches that put a voltage on the antenna and are on in this tuning, by their keys. */
+    const powered = (p) => params.filter((d) => d.powers && P.held(d, p)).map((d) => d.key);
     /** What the address asks of this device; what it says of another one is left out. */
-    const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key) && !d.powers).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
+    const says = (d, v) => d.kind !== 'range' || (v.trim() !== '' && Number.isFinite(Number(v))); // `lna=loud` asks for nothing, not for the least
+    const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key) && !d.powers && says(d, q.get(d.key))).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
     function toUrl(q, p) {
       for (const id of past) q.delete(id);
       for (const [id, v] of Object.entries(values(p))) q.set(id, String(v));
@@ -155,7 +158,7 @@
     /** Every setting of a tuning by its key, a switch as 0 or 1. */
     const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
     const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' ? !!P.held(d, p) : P.held(d, p)])));
-    return { paint, show, fill, unpower, refuse, working, read, heldBack, fromUrl, toUrl, values, text };
+    return { paint, show, fill, unpower, refuse, working, read, heldBack, powered, fromUrl, toUrl, values, text };
   };
   /** A frame's gains in words: the stages with their dB, and the switches that are on. */
   window.WaveglassFrontEnd.text = (gain) => {

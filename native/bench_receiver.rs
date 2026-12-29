@@ -11,9 +11,11 @@ use std::time::Instant;
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 use waveglass_dsp::aside::Aside;
-use waveglass_dsp::receiver::{Channel, How, Receiver, AUDIO_RATE};
+use waveglass_dsp::look;
+use waveglass_dsp::receiver::{live_blocks, Channel, How, Receiver, AUDIO_RATE, Voice};
 use waveglass_dsp::spectrum::Analyzer;
 use waveglass_dsp::stations::Stations;
+use waveglass_dsp::symbols::{add, Message, MOST};
 
 const RATE: u32 = 8_000_000;
 const OFFSET: i64 = 300_000;
@@ -106,6 +108,38 @@ fn main() {
         figure(&format!("a stereo broadcast {scene}, its tones uneven by"), uneven, "dB", uneven < 1.0);
         figure("native/receiver.rs: WFM at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
     }
+    let message = Message::new("qam-64", 40_000, 0.5).expect("a message");
+    let mut air = vec![C32::new(0.0, 0.0); RATE as usize];
+    let t = Instant::now();
+    air.chunks_mut(65_536).enumerate().for_each(|(k, b)| add(&message, OFFSET, 0.1, (k * 65_536) as i64, b, i64::from(RATE), |_| 1.0));
+    let share = t.elapsed().as_secs_f64();
+    figure("native/symbols.rs: a station of 40000 symbols a second sent at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
+    let fastest = |id: &str| Some(match id { "symbol-rate" => 40_000.0, "rolloff" => 0.5, _ => 1.0 });
+    let mut r = Receiver::new(RATE, OFFSET as f64, How::live("qam-64", fastest).expect("a row")).expect("a receiver");
+    let t = Instant::now();
+    air.chunks(65_536).for_each(|b| r.process(b, &mut Vec::new()));
+    let share = t.elapsed().as_secs_f64();
+    figure("native/receiver.rs: 40000 symbols a second of 64-QAM at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0 && r.symbols().is_some_and(|s| s.points.len() == 2 * MOST));
+    let mut r = Receiver::new(RATE, OFFSET as f64, How::live("usb", |_| None).expect("a row")).expect("a receiver");
+    let mut x = Vec::new();
+    let t = Instant::now();
+    clean.chunks(65_536).for_each(|b| r.process(b, &mut x));
+    let share = t.elapsed().as_secs_f64();
+    figure("native/receiver.rs: one sideband at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0 && x.len() > 47_000);
+    // native/voice.rs beside the bare receiver: a voice with its squelch, its AFC and its tone
+    let voice = Voice { squelch: 6, hang: 250, afc: 2_000, ctcss: true };
+    for (what, voice) in [("bare", Voice::default()), ("with squelch, AFC and CTCSS", voice)] {
+        let mut r = Receiver::new(RATE, OFFSET as f64, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice }).expect("a receiver");
+        let mut x = Vec::new();
+        let t = Instant::now();
+        clean.chunks(65_536).for_each(|b| r.process(b, &mut x));
+        let share = t.elapsed().as_secs_f64();
+        figure(&format!("native/voice.rs: a voice at 8 MS/s {what}, share of one core"), 100.0 * share, "%", share < 1.0 && x.len() > 47_000);
+    }
+    let t = Instant::now();
+    let wrote: usize = (0..100).map(|_| live_blocks().len()).sum();
+    let us = t.elapsed().as_secs_f64() * 1e6 / 100.0;
+    figure("native/examples/blocks.rs: the live blocks written", us, "us", us < 20_000.0 && wrote > 0);
     let mut c = Channel::new(RATE, OFFSET as f64).expect("a channel");
     let mut out = Vec::new();
     let t = Instant::now();
@@ -117,6 +151,18 @@ fn main() {
     let peaks: usize = (0..200).map(|i| a.look(&clean[i * 32_768..][..32_768], 1e8, 8e6).map_or(0, |l| l.peaks.len())).sum();
     let us = t.elapsed().as_secs_f64() * 1e6 / 200.0;
     figure("native/spectrum.rs: a look at 32768 samples", us, "us", us < 2_000.0 && peaks >= 200);
+    // the same for a page: a HackRF's bytes in, a frame's JSON out
+    let page = look::wg_look_new(4096, 0);
+    let room = look::wg_look_input_i8(page, 32_768);
+    for (i, z) in clean[..32_768].iter().enumerate() {
+        // SAFETY: the room is for 32768 pairs, and nothing else has it.
+        unsafe { room.add(2 * i).write((z.re * 127.0) as i8); room.add(2 * i + 1).write((z.im * 127.0) as i8); }
+    }
+    let t = Instant::now();
+    let wrote: usize = (0..200).map(|_| { look::wg_look_run(page); look::wg_look_take(page, 1e8, 8e6) }).sum();
+    let us = t.elapsed().as_secs_f64() * 1e6 / 200.0;
+    look::wg_look_free(page);
+    figure("native/look.rs: a look at 32768 samples, as the page reads it", us, "us", us < 6_000.0 && wrote > 200 * 4096);
     let mut s = Stations::default();
     let said: Vec<RdsState> = (0..16).map(|i| RdsState { pi: Some(i), ps: Some(format!("STATION{i}")), rt: Some("x".repeat(64)), ..RdsState::default() }).collect();
     let t = Instant::now();
