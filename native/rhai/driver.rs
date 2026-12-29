@@ -31,6 +31,17 @@ fn powers(s: &Value) -> bool {
     s["powers_antenna"] == true
 }
 
+/// The place of the first switch that sets something of the device and does not say whether that powers the antenna, or
+/// nothing where each says it. One that sets a gain is an amplifier and may leave it out.
+fn silent(r: &Value) -> Option<usize> {
+    list(r, "switches").position(|s| s["setting"].is_object() && s.get("powers_antenna").is_none())
+}
+/// The record of a file that is stored already. One that its switch keeps silent about counts as powering the antenna, and
+/// so is off at the start, until the file says otherwise: a server whose drivers are older than that demand runs on.
+pub fn stored(file: &str, source: &str, shipped: &Map<String, Value>, own: &Map<String, Value>) -> Result<Value, No> {
+    made(file, source, shipped, own, true)
+}
+
 /// What the schema cannot say of a record: its defaults are among what it offers, and its range is one. The error is a path and a reason.
 fn sound(r: &Value) -> Result<(), (String, String)> {
     if r["freq"]["min"].as_i64() > r["freq"]["max"].as_i64() {
@@ -141,6 +152,9 @@ fn path_of(why: &str) -> String {
 /// The record in `file` (`attic.rhai`, `attic.json`). `shipped` and `own` are the texts of the other records
 /// by their names: what a script may stand on.
 pub fn read(file: &str, source: &str, shipped: &Map<String, Value>, own: &Map<String, Value>) -> Result<Value, No> {
+    made(file, source, shipped, own, false)
+}
+fn made(file: &str, source: &str, shipped: &Map<String, Value>, own: &Map<String, Value>, stored: bool) -> Result<Value, No> {
     let no = |message: String, (line, column): (usize, usize)| No { message, line, column };
     let (id, kind) = file.rsplit_once('.').unwrap_or((file, ""));
     if !matches!(kind, "rhai" | "json") {
@@ -155,7 +169,7 @@ pub fn read(file: &str, source: &str, shipped: &Map<String, Value>, own: &Map<St
     if source.len() > MAX_SOURCE {
         return Err(no(format!("{} bytes, more than {MAX_SOURCE}", source.len()), (1, 1)));
     }
-    let (record, mut stood) = if kind == "json" {
+    let (mut record, mut stood) = if kind == "json" {
         (serde_json::from_str(source).map_err(|e| {
             let said = e.to_string(); // which says the place once more
             no(said.split(" at line ").next().unwrap_or_default().into(), (e.line().max(1), e.column().max(1)))
@@ -173,6 +187,13 @@ pub fn read(file: &str, source: &str, shipped: &Map<String, Value>, own: &Map<St
     };
     let found = |path: &str, why: String| no(why, place(source, path));
     let rule = schema();
+    while let Some(i) = silent(&record) {
+        let s = &mut record["switches"][i];
+        if !stored {
+            return Err(found(&format!(".switches[{i}].id"), format!("{id}: {} sets something of the device: say powers_antenna, true when it puts a voltage on the antenna and false when it does not", s["id"])));
+        }
+        (s["powers_antenna"], s["default"]) = (json!(true), json!(false));
+    }
     // the form of its kind first: it names what is missing
     let form = &rule["oneOf"][usize::from(record["kind"] == "device")];
     for part in [&json!({ "required": rule["required"] }), form, &rule] {

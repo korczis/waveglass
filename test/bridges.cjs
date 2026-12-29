@@ -253,18 +253,30 @@ const tcpPort = () => new Promise((resolve) => {
   });
 
   await step('another kind of radio brings its own controls, and takes none of the last one\'s', async () => {
-    const rtl = await serve(['bridge', '--device', 'driver=rtlsdr', '--antenna-power', '--port', '0', '--discover', '--discovery-addr', '127.0.0.1',
-      '--discovery-port', udp, '--id', 'stick'], { WAVEGLASS_STATION: 'Stick', WAVEGLASS_SOAPYSDR: soapy() });
+    // one that may power the antenna has a token, and a token goes only to a bridge of the web server's own list
+    const rtl = await serve(['bridge', '--device', 'driver=rtlsdr', '--antenna-power', '--port', '0', '--id', 'stick'],
+      { WAVEGLASS_STATION: 'Stick', WAVEGLASS_SOAPYSDR: soapy(), WAVEGLASS_TOKEN: 'opensesame' });
+    const two = await serve(['web', '--port', '0', '--page', PAGE, '--bridges', `${second.url},${rtl.url}`]);
+    const there = `${two.url}/`;
     const controls = () => page.$$eval('#front-end [data-param]', (all) => all.map((i) => i.dataset.param));
     await page.setViewportSize({ width: 1600, height: 1000 });
-    await page.goto(`${URL}?bridge=garden`);
+    await page.goto(`${there}?bridge=configured-1`);
     await frames();
-    await listed(3);
+    await listed(2);
     assert.deepEqual(await controls(), ['lna', 'vga', 'amp']);
     assert.match(page.url(), /[?&]lna=\d+/);
     await radios(page);
-    await page.click('[data-bridge="stick"]');
+    await page.click('[data-bridge="configured-2"]');
     await title('Stick');
+    // choosing it closed the list; a tune it refuses for want of its token opens it again, at the field the token goes into
+    await page.waitForFunction(() => !document.getElementById('radio-panel').offsetParent && window.__sdr.last && window.__sdr.last.gain.tuner === 30, null, { timeout: 20000 });
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).catch(() => {}));
+    await page.locator('#tune-error', { hasText: 'needs the bearer token' }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'in-token');
+    await page.fill('#in-token', 'opensesame');
+    await page.click('#token-form button');
+    await page.waitForFunction(() => /with the access token kept here/.test(document.getElementById('station-list').textContent));
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.gain.tuner === 30, null, { timeout: 20000 });
     assert.deepEqual(await controls(), ['tuner', 'biastee']);
     assert.doesNotMatch(page.url(), /[?&](lna|vga|amp)=/, 'the last radio\'s gains left the address');
@@ -294,7 +306,7 @@ const tcpPort = () => new Promise((resolve) => {
     assert.equal(await page.evaluate(() => window.__sdr.params.freq), 125e6, 'the radio stays where it was');
     // the voltage on the antenna is on since the form turned it on: a link neither turns it off nor carries it
     const linked = async (query, tuner, biastee) => {
-      await page.goto(`${URL}?bridge=stick&f=98.000&${query}`);
+      await page.goto(`${there}?bridge=configured-2&f=98.000&${query}`);
       await frames();
       await page.waitForFunction(([t, on]) => window.__sdr.last?.gain.tuner === t && window.__sdr.last.gain.biastee === on && !/biastee/.test(location.search), [tuner, biastee]);
     };
@@ -306,7 +318,7 @@ const tcpPort = () => new Promise((resolve) => {
     await linked('tuner=22&biastee=1', 22, false);
     assert.match(await notice(), /^Bias tee.* was left as it was: it puts a voltage on the antenna/);
     // what the link's own tune says stays beside it
-    await page.goto(`${URL}?bridge=stick&f=5000.000&biastee=1`);
+    await page.goto(`${there}?bridge=configured-2&f=5000.000&biastee=1`);
     await frames();
     await page.waitForFunction(() => /was left as it was/.test(document.getElementById('tune-error').textContent));
     assert.match(await notice(), /^(?!Bias tee).+ Bias tee.* was left as it was/);
@@ -315,6 +327,7 @@ const tcpPort = () => new Promise((resolve) => {
     assert.equal(await page.inputValue('#in-tuner'), '20');
     await pane(page, 'radio');
     await page.locator('#settings').screenshot({ path: path.join(OUT, 'bridges-rtl.png') });
+    await stop(two.child);
     await stop(rtl.child);
   });
 

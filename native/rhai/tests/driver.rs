@@ -76,20 +76,46 @@ fn a_switch_that_powers_the_antenna_keeps_its_mark_and_is_off() {
     for base in ["rtlsdr", "sim"] {
         for hardware in ["", other] {
             let source = |more: &str| format!("compose([base(\"{base}\"), #{{ {hardware}{} }}])", tee(more));
-            assert!(no("x.rhai", &source(""), json!({})).contains("keep powers_antenna"), "{base} {hardware}");
+            assert!(no("x.rhai", &source(", powers_antenna: false"), json!({})).contains("keep powers_antenna"), "{base} {hardware}");
+            assert!(no("x.rhai", &source(""), json!({})).contains("\"tee\" sets something of the device: say powers_antenna"), "{base} {hardware}");
             assert!(ask("x.rhai", &source(", powers_antenna: true"), json!({}))["ok"].is_object(), "{base} {hardware}");
         }
     }
     // the page sends a server elsewhere the id: it keeps the mark whatever the file says that it sets
     let quiet = |more: &str| format!("compose([base(\"rtlsdr\"), #{{\n  switches: [#{{ label: \"Noise filter\", \"default\": false, setting: #{{ key: \"invented\", on: \"1\", off: \"0\" }}, {more} }}] }}])");
-    let why = no("x.rhai", &quiet("\n  id: \"biastee\""), json!({}));
+    let why = no("x.rhai", &quiet("\n  id: \"biastee\", powers_antenna: false"), json!({}));
     assert!(why.starts_with("3:3 ") && why.contains("\"biastee\" puts a voltage on the antenna: keep powers_antenna"), "{why}");
     assert!(ask("x.rhai", &quiet("id: \"biastee\", powers_antenna: true"), json!({}))["ok"].is_object(), "it says so itself");
-    assert!(ask("x.rhai", &quiet("id: \"filter\""), json!({}))["ok"].is_object(), "another id, another key: another switch");
+    assert!(ask("x.rhai", &quiet("id: \"filter\", powers_antenna: false"), json!({}))["ok"].is_object(), "another id, another key: another switch");
     // a mark that a driver of one's own set is kept by those that stand on it
     let own = json!({ "lnb": format!("compose([base(\"sim\"), #{{ {} }}])", tee(", powers_antenna: true").replace("biastee", "volts")) });
-    assert!(no("x.rhai", "let r = base(\"lnb\"); r.switches[0].remove(\"powers_antenna\"); r", own.clone()).contains("keep powers_antenna"));
+    assert!(no("x.rhai", "let r = base(\"lnb\"); r.switches[0].powers_antenna = false; r", own.clone()).contains("keep powers_antenna"));
     assert!(ask("x.rhai", "base(\"lnb\")", own.clone())["ok"].is_object());
     // on by default is refused, and named where it is written
     assert!(no("x.rhai", "let r = base(\"lnb\");\nr.switches[0][\"default\"] = true; r", own).starts_with("2:15 x: \"tee\" puts a voltage on the antenna, so it is off by default"));
+}
+
+/// A switch that sets something of the device says whether it powers the antenna, or the record is refused, where it is
+/// written. A file that was stored before that was asked runs on: its switch counts as powering, and is off.
+#[test]
+fn a_switch_that_keeps_silent_is_refused_when_new_and_powers_the_antenna_when_stored() {
+    let source = "let r = base(\"hackrf\");\nr.switches = [#{ id: \"amp\", label: \"A\", \"default\": true, gain: #{ element: \"AMP\", on: 14, off: 0 } },\n  #{ id: \"preamp\", label: \"Preamp feed\", \"default\": true,\n    setting: #{ key: \"bias_tx\", on: \"true\", off: \"false\" } }];\nr";
+    let why = no("x.rhai", source, json!({}));
+    assert!(why.starts_with("3:6 x: \"preamp\" sets something of the device: say powers_antenna"), "{why}");
+    let stored = |source: &str| driver::stored("x.rhai", source, &shipped(), &Map::new());
+    let kept = stored(source).unwrap();
+    assert_eq!((&kept["switches"][0]["default"], kept["switches"][0].get("powers_antenna")), (&json!(true), None), "an amplifier may say nothing");
+    assert_eq!((&kept["switches"][1]["default"], &kept["switches"][1]["powers_antenna"]), (&json!(false), &json!(true)));
+    for word in ["true", "false"] {
+        let said = source.replace("\"false\" } }]", &format!("\"false\" }}, powers_antenna: {word} }}]")).replace("feed\", \"default\": true", "feed\", \"default\": false");
+        assert_eq!((ask("x.rhai", &said, json!({}))["ok"].clone(), stored(&said).unwrap()["switches"][1]["powers_antenna"].to_string()), (stored(&said).unwrap(), word.into()));
+    }
+    // one that stands on a stored file which keeps silent brings no "no" along: it is silent too, until its own file says it
+    let own = json!({ "old": source });
+    assert!(no("y.rhai", "base(\"old\")", own.clone()).contains("say powers_antenna"));
+    let kept = driver::stored("y.rhai", "let r = base(\"old\"); r.label = \"Y\"; r", &shipped(), own.as_object().unwrap()).unwrap();
+    assert_eq!((&kept["label"], &kept["switches"][1]["default"], &kept["switches"][1]["powers_antenna"]), (&json!("Y"), &json!(false), &json!(true)));
+    // what is no "yes" and no "no" is refused either way, and so is all that was before
+    assert!(stored(&source.replace("\"false\" } }]", "\"false\" }, powers_antenna: () }]")).unwrap_err().message.contains("powers_antenna"));
+    assert!(stored("#{ label: 1 }").is_err());
 }

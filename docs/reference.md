@@ -67,7 +67,7 @@ An option wins over its variable.
 | `--device` | `WAVEGLASS_DEVICE` | `driver=hackrf` | `bridge` | SoapySDR's arguments of the device, or driver=sim for the simulated radio |
 | `--id` | `WAVEGLASS_BRIDGE_ID` |  | `bridge` | The id a page's address names this radio by; a new one for each start when not set |
 | `--page` | `WAVEGLASS_PAGE` |  | `bridge` | A page to serve at /, such as dist/app/index.html; without one it is a bridge alone |
-| `--antenna-power` | `WAVEGLASS_ANTENNA_POWER` |  | `bridge` | Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected |
+| `--antenna-power` | `WAVEGLASS_ANTENNA_POWER` |  | `bridge` | Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected. It needs WAVEGLASS_TOKEN; without one the program does not start |
 | `--discover` | `WAVEGLASS_DISCOVERY` |  | `bridge` | Announce this radio to the web servers of the network |
 | `--discovery-port` | `WAVEGLASS_DISCOVERY_PORT` | `8074` | `bridge`, `web` | The UDP port of the beacons |
 | `--discovery-addr` | `WAVEGLASS_DISCOVERY_ADDR` | `255.255.255.255` | `bridge` | Where the beacon goes: the broadcast address of the network, or one web server |

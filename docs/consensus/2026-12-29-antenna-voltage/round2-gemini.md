@@ -1,0 +1,13 @@
+**1. First review: what is open or refuted**
+Nothing I can verify from the diff was refuted wrongly; the `native/server/tests/volts/mod.rs` runs settle switch parsing and job/import paths, and the owner's decision closes turning voltage off. Two points remain open in narrower form:
+- **Host header (`own_page`):** I am sure requiring a token for `--antenna-power` closes *applying voltage* via dotless/`.local` DNS/mDNS rebinding. Without `--antenna-power` and without `WAVEGLASS_TOKEN`, a loopback-only bridge remains reachable to that local-network attack for tuning and turning voltage *off* (e.g. `POST /api/tune` with `{"biastee": false}`).
+- **Latent `limits.params` gaps (until `params` exist):** In `native/radio/engine.rs`, `Radio::switches()` omits `limits.params`; in `native/radio/tuning.rs`, `Record::begins` only has a comment to clear settings; in `native/server/front.rs`, `radio.start.remove("settings")` leaves any flat `params` key in `radio.start`.
+
+**2. New bypasses or lockouts in the change**
+Gravest first:
+- **Relay bypass via `SHORT` (`lna`, `vga`, `amp`) in `rests()` (sure if `limits.params` can use those keys):** In `native/server/drivers.rs`, `rests` returns `false` when `SHORT.contains(&k)` and `v.is_number()`. If radio 1 has `limits.params` with `key: "lna", powers: false`, `{"lna": 10}` passes `allowed` in `native/server/remote.rs` without `"judged"`. If radio 2 (with `--antenna-power`) answers there and its `"lna"` setting powers the antenna, `{"lna": 10}` skips `still()` in `native/server/web.rs` and applies voltage. Likewise, any flat `params` key in `NO_SWITCH` (e.g. `{"freq": 10}`) skips `may_switch()` and `Gate::judge` (I suspect `params` keys are meant never to match `SHORT` or `NO_SWITCH`, though `powering` does not reject them).
+- **Lockout on `Many` when a powering switch is already on (sure):** In `Gate::judge`, `many` rejects switches on `Gate::Many`. A non-admin request `{"freq": 100000000, "switches": {"biastee": true}}` when `biastee` is already `true` gets `401`, whereas `Bridge` and `Relay` strip `biastee` and succeed.
+- **Silent failed turn-off on mixed switch keys (sure):** When `said["params"]["switches"]["biastee"] == true`, `{"biastee": false, "switches": {"biastee": true}}` satisfies `stands` (`*is == true`) in `Gate::judge`, stripping both keys so `biastee` stays on without error.
+
+**3. Verdict**
+**Yes, with a condition:** drop the `SHORT` numeric exception from `rests()` (or forbid `SHORT`/`NO_SWITCH` keys in `limits.params`), and decide whether `Gate::Many` should strip standing switches like `Bridge` and `Relay`.
