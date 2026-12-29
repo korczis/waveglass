@@ -14,7 +14,7 @@ const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
 Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
 await import('../src/panels/kit.js');
-for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
+for (const kind of ['constellation', 'log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
 const { WaveglassPanels: panels, WaveglassPanelKit: kit } = window;
 
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
@@ -126,6 +126,43 @@ test('log: the newest sixty, each with its name, length and strength, and a clic
   assert.deepEqual(rows().map((li) => [text(li, 'name'), text(li, 'length')]), [['7.000 · interference', ''], ['8.000 · cannot tell', 'on air']]);
 });
 
+test('constellation: a dot stands where it is, inside the drawing, as proven', () => {
+  for (const [w, reach, x, is] of cases('Symbols', 'place')) assert.equal(panels.constellation.place(w, reach, x), is, `${x} of ${reach}`);
+  assert.equal(panels.constellation.reachOf([[707, 707], [-707, -1341]]), 1788);
+  assert.equal(panels.constellation.reachOf([]), 4000 / 3);
+});
+test('constellation: the points, the places and the words agree, locked or not', () => {
+  const dots = [];
+  window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() { dots.length = 0; }, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() { dots.at(-1).push('dot'); }, arc: (x, y, r) => dots.push([x, y, r]) });
+  Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, value: 150 });
+  const profile = { label: 'qpsk', table: [[707, 707], [-707, 707], [-707, -707], [707, -707]] };
+  const p = open('constellation', { receiver: () => profile, tones: { green: 'on', gray: 'off' } });
+  const shown = (channel) => { p.paint({ frame: { channel } }); return ['state', 'reading'].map((k) => p.text(p.root, k)); };
+  const own = (id) => p.root.querySelector(`#symbols-${id}`).textContent;
+  const tips = () => !kit.part(p.root, 'advice').classList.contains('hidden');
+  assert.equal(panels.constellation.title(say), 'Constellation');
+  assert.deepEqual(shown(null), ['nothing received yet', 'Put the dial on a digital signal: its points appear here.']);
+  assert.deepEqual([tips(), dots.length, own('rate'), own('level')], [true, 4, '–', '–'], 'the places alone');
+  const symbols = { rate: 4799.8, locked: true, evm: 0.0312, carrier: 12.4, points: [1, 0, 0, -1] };
+  assert.deepEqual(shown({ db: -31.24, symbols }), ['locked', '2 dots stand around the 4 places, 3.1 % away from them on average.']);
+  assert.deepEqual(['rate', 'evm', 'carrier', 'level'].map(own), ['4800 Bd', '3.1 %', '+12 Hz', '-31.2 dBFS']);
+  assert.equal(tips(), false);
+  const canvas = p.root.querySelector('canvas');
+  assert.deepEqual([canvas.width, canvas.height, canvas.getAttribute('role'), canvas.getAttribute('aria-label')], [300, 300, 'img', 'Constellation: QPSK. locked']);
+  // reach 4/3: right of the middle by three quarters of its half, and minus one on Q is below it
+  assert.deepEqual(dots.slice(0, 2), [[262, 150, 4, 'dot'], [150, 263, 4, 'dot']]);
+  assert.equal(dots.length, 6);
+  assert.deepEqual(shown({ db: null, symbols: { ...symbols, locked: false, evm: 0.7, carrier: null } }), ['not locked', '2 dots, and no pattern the receiver can hold.']);
+  assert.deepEqual([tips(), own('rate'), own('evm'), own('carrier'), own('level')], [true, '–', '–', '–', '–'], 'a rate is worth something only while it is held');
+  assert.equal(kit.part(p.root, 'state').className.endsWith('off'), true);
+  shown({ db: -30, symbols: { ...symbols, evm: null, carrier: -3 } });
+  assert.deepEqual([own('evm'), own('carrier')], ['–', '-3 Hz']);
+  // beside "locked" stands what it does not prove, and only there
+  const warned = () => !kit.part(p.root, 'rate').classList.contains('hidden');
+  assert.deepEqual([warned(), p.text(p.root, 'rate')], [true, 'The receiver can say locked at a wrong symbol rate too, so the rate has to be known.']);
+  shown({ db: -30, symbols: { ...symbols, locked: false } });
+  assert.equal(warned(), false, 'not locked');
+});
 test('occupancy: the bars, the sentence under them and the tooltip agree', () => {
   for (const [n, d, percent, busy] of cases('Panels', 'share')) assert.deepEqual([panels.occupancy.percent(n / d), panels.occupancy.busy(n / d)], [percent, busy], `${n}/${d}`);
   const { root, heard, drawn, on, base, paint } = open('occupancy');

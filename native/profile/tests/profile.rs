@@ -196,3 +196,17 @@ fn a_profile_listens_on_the_side_of_its_receiver() {
     let shown = serde_json::to_value(all.profile("usb").unwrap()).unwrap();
     assert_eq!((&shown["side"], shown["short"].as_str()), (&json!("upper"), Some("USB")));
 }
+/// A receiver of symbols: its points and their places come from its block, its numbers reach the kernel in the
+/// kernel's own size (`told` of proofs/Waveglass/Symbols.lean), and it lists no audio.
+#[test]
+fn a_receiver_of_symbols_gives_points_and_tells_its_kernel_shares() {
+    let all = Registry::shipped();
+    let p = all.profile("qpsk").unwrap();
+    assert_eq!((&p.gives[..], p.table.as_ref().map(Vec::len), p.side), (&["level".to_owned(), "symbols".into()][..], Some(4), None));
+    assert!(all.profile("nfm").unwrap().table.is_none());
+    let plan = all.resolve(&ask("qpsk", json!({ "rolloff": 25, "carrier-loop": 2 }))).unwrap();
+    assert_eq!((plan.told("symbol-rate"), plan.told("rolloff"), plan.told("carrier-loop"), plan.told("width")), (Some(4_800.0), Some(0.25), Some(0.2), None));
+    assert_eq!((plan.parameters["rolloff"].per, plan.parameters["symbol-rate"].per, plan.guard), (Some(100), None, 70_000));
+    let wfm = all.resolve(&ask("wfm", json!({ "stereo": false }))).unwrap();
+    assert_eq!((wfm.told("stereo"), wfm.told("blend"), wfm.told("width")), (Some(0.0), Some(1.0), Some(220_000.0)));
+}

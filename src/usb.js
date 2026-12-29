@@ -249,10 +249,11 @@
       // The receiver in a Worker, fed from the radio's stream as it arrives.
       audioSource() {
         // nothing listened to (a new centre left the station outside): the centre itself
+        let mine = null; // one that ends after another began leaves the other its samples
         return window.WaveglassDsp.receive(() => ({ feed: true, rate: params.rate, offset: params.listen ? params.listen - params.freq : 0,
           listen: params.listen, how: pick.how }),
         (q, perf) => { inFlight = Math.max(0, inFlight - 1); onBlock(q, perf); },
-        null, (w) => { worker = w; inFlight = 0; });
+        null, (w) => { if (!w && worker !== mine) return; mine = w; worker = w; inFlight = 0; });
       },
       // the page's: the receiver's readings and what it costs, as each block comes back
       set onBlock(fn) { onBlock = fn; },

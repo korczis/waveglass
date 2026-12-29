@@ -46,6 +46,14 @@ test('the spectrum shows each station where it is, for as long as it sends, over
   const median = (l) => l.slice().sort((a, b) => a - b)[512];
   assert.ok(median(synthSpectrum([], { ...p, lna: 40, vga: 40, amp: true }, 1024, rng(1))) > median(db) + 20);
 });
+test('a station of symbols is as wide as its symbol rate, and its power is spread over it', () => {
+  const p = { ...DEFAULTS, freq: 100e6, rate: 2.048e6, lna: 24, vga: 20, amp: false }; // 2 kHz a bin, the level as it is told
+  const sent = (kind, more) => synthSpectrum([{ kind, mhz: 100.401, dbfs: -20, ...more }], p, 1024, rng(1));
+  const [carrier, symbols] = [sent('cw'), sent('qpsk', { symbol_rate: 40000, rolloff: 0.35 })];
+  assert.deepEqual([712, 704, 720].map((bin) => symbols[bin]), [-33, -33, -33], 'twenty bins, 13 dB under one');
+  assert.equal(carrier[712], -20);
+  assert.ok(symbols[728] < -60 && carrier[704] < -60, 'and nothing beside it');
+});
 test('peaks stand apart, over the floor and never on the radio\'s own spike, as proven', () => {
   for (const [[sep, most, margin, db], bins, line] of guards('Demo', 'peaks')) {
     assert.deepEqual(findPeaks(db, 100e6, 12e6, most, sep, margin).peaks.map((q) => q.bin), bins, line);
@@ -206,15 +214,26 @@ test('what is listened to goes on the air: the stations in reach, the band\'s no
   assert.deepEqual([am.how.block, am.how.station], ['waveglass.block.receiver.am-voice', false]);
   await demo.tune({ freq: 145e6, listen: 144.8e6, mode: 'nfm' });
   assert.equal(plan().txs[1].mode, 'nfm', 'a carrier has no sound of its own');
+  await demo.tune({ freq: 1296e6, listen: 1296.21e6 });
+  const { symbol_rate: symbolRate, rolloff, dbfs } = stations.find((s) => s.symbol_rate);
+  assert.deepEqual(plan().txs[1], { symbols: { row: 'qpsk', symbolRate, rolloff }, offset: -10000, level: dbfs - 8 }, 'a digital station is sent as its symbols');
+  await demo.tune({ freq: 145e6, listen: 144.8e6 });
   block({ listen: 144.8e6, snr: 9 });
   end(new Error('the Worker failed'));
   await assert.rejects(plays, /the Worker failed/);
   tick();
   assert.equal(f.channel, null);
   const again = demo.audioSource()(() => {}, null);
-  block({ listen: 144.8e6, snr: 9 });
-  stop();
+  const [older, stopOlder] = [block, stop];
+  const newer = demo.audioSource()(() => {}, null);
+  older({ listen: 144.8e6, snr: 1 });
+  stopOlder();
   await again;
+  block({ listen: 144.8e6, snr: 9 });
+  tick();
+  assert.equal(f.channel.snr, 9, 'a receiver that ends after another began takes nothing with it');
+  stop();
+  await newer;
   tick();
   assert.equal(f.channel, null, 'stopped: nobody receives');
 });

@@ -100,5 +100,1894 @@
       "wasm"
     ],
     "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.bpsk",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "BPSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        -1000,
+        0
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.bpsk-pi2",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "π/2-BPSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        -1000,
+        0
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.qpsk",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "QPSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        707,
+        707
+      ],
+      [
+        -707,
+        707
+      ],
+      [
+        707,
+        -707
+      ],
+      [
+        -707,
+        -707
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.psk-8",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "8-PSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        707,
+        707
+      ],
+      [
+        -707,
+        707
+      ],
+      [
+        0,
+        1000
+      ],
+      [
+        707,
+        -707
+      ],
+      [
+        0,
+        -1000
+      ],
+      [
+        -1000,
+        0
+      ],
+      [
+        -707,
+        -707
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.psk-8-3pi8",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "3π/8-8-PSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        707,
+        707
+      ],
+      [
+        -707,
+        707
+      ],
+      [
+        0,
+        1000
+      ],
+      [
+        707,
+        -707
+      ],
+      [
+        0,
+        -1000
+      ],
+      [
+        -1000,
+        0
+      ],
+      [
+        -707,
+        -707
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.dbpsk",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "DBPSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        -1000,
+        0
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.dqpsk",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "DQPSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        0,
+        1000
+      ],
+      [
+        0,
+        -1000
+      ],
+      [
+        -1000,
+        0
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.dqpsk-pi4",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "π/4-DQPSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        0,
+        1000
+      ],
+      [
+        0,
+        -1000
+      ],
+      [
+        -1000,
+        0
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.d8psk",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "D8PSK",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        1000,
+        0
+      ],
+      [
+        707,
+        707
+      ],
+      [
+        -707,
+        707
+      ],
+      [
+        0,
+        1000
+      ],
+      [
+        707,
+        -707
+      ],
+      [
+        0,
+        -1000
+      ],
+      [
+        -1000,
+        0
+      ],
+      [
+        -707,
+        -707
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.qam-4",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "4-QAM",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        707,
+        707
+      ],
+      [
+        707,
+        -707
+      ],
+      [
+        -707,
+        707
+      ],
+      [
+        -707,
+        -707
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.qam-16",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "16-QAM",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        316,
+        316
+      ],
+      [
+        316,
+        949
+      ],
+      [
+        949,
+        316
+      ],
+      [
+        949,
+        949
+      ],
+      [
+        316,
+        -316
+      ],
+      [
+        316,
+        -949
+      ],
+      [
+        949,
+        -316
+      ],
+      [
+        949,
+        -949
+      ],
+      [
+        -316,
+        316
+      ],
+      [
+        -316,
+        949
+      ],
+      [
+        -949,
+        316
+      ],
+      [
+        -949,
+        949
+      ],
+      [
+        -316,
+        -316
+      ],
+      [
+        -316,
+        -949
+      ],
+      [
+        -949,
+        -316
+      ],
+      [
+        -949,
+        -949
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.qam-32",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "32-QAM",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        671,
+        224
+      ],
+      [
+        224,
+        224
+      ],
+      [
+        671,
+        671
+      ],
+      [
+        224,
+        671
+      ],
+      [
+        1118,
+        224
+      ],
+      [
+        224,
+        1118
+      ],
+      [
+        1118,
+        671
+      ],
+      [
+        671,
+        1118
+      ],
+      [
+        671,
+        -224
+      ],
+      [
+        224,
+        -224
+      ],
+      [
+        671,
+        -671
+      ],
+      [
+        224,
+        -671
+      ],
+      [
+        1118,
+        -224
+      ],
+      [
+        224,
+        -1118
+      ],
+      [
+        1118,
+        -671
+      ],
+      [
+        671,
+        -1118
+      ],
+      [
+        -671,
+        224
+      ],
+      [
+        -224,
+        224
+      ],
+      [
+        -671,
+        671
+      ],
+      [
+        -224,
+        671
+      ],
+      [
+        -1118,
+        224
+      ],
+      [
+        -224,
+        1118
+      ],
+      [
+        -1118,
+        671
+      ],
+      [
+        -671,
+        1118
+      ],
+      [
+        -671,
+        -224
+      ],
+      [
+        -224,
+        -224
+      ],
+      [
+        -671,
+        -671
+      ],
+      [
+        -224,
+        -671
+      ],
+      [
+        -1118,
+        -224
+      ],
+      [
+        -224,
+        -1118
+      ],
+      [
+        -1118,
+        -671
+      ],
+      [
+        -671,
+        -1118
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.qam-64",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "64-QAM",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        463,
+        463
+      ],
+      [
+        463,
+        154
+      ],
+      [
+        154,
+        463
+      ],
+      [
+        154,
+        154
+      ],
+      [
+        463,
+        772
+      ],
+      [
+        463,
+        1080
+      ],
+      [
+        154,
+        772
+      ],
+      [
+        154,
+        1080
+      ],
+      [
+        772,
+        463
+      ],
+      [
+        772,
+        154
+      ],
+      [
+        1080,
+        463
+      ],
+      [
+        1080,
+        154
+      ],
+      [
+        772,
+        772
+      ],
+      [
+        772,
+        1080
+      ],
+      [
+        1080,
+        772
+      ],
+      [
+        1080,
+        1080
+      ],
+      [
+        463,
+        -463
+      ],
+      [
+        463,
+        -154
+      ],
+      [
+        154,
+        -463
+      ],
+      [
+        154,
+        -154
+      ],
+      [
+        463,
+        -772
+      ],
+      [
+        463,
+        -1080
+      ],
+      [
+        154,
+        -772
+      ],
+      [
+        154,
+        -1080
+      ],
+      [
+        772,
+        -463
+      ],
+      [
+        772,
+        -154
+      ],
+      [
+        1080,
+        -463
+      ],
+      [
+        1080,
+        -154
+      ],
+      [
+        772,
+        -772
+      ],
+      [
+        772,
+        -1080
+      ],
+      [
+        1080,
+        -772
+      ],
+      [
+        1080,
+        -1080
+      ],
+      [
+        -463,
+        463
+      ],
+      [
+        -463,
+        154
+      ],
+      [
+        -154,
+        463
+      ],
+      [
+        -154,
+        154
+      ],
+      [
+        -463,
+        772
+      ],
+      [
+        -463,
+        1080
+      ],
+      [
+        -154,
+        772
+      ],
+      [
+        -154,
+        1080
+      ],
+      [
+        -772,
+        463
+      ],
+      [
+        -772,
+        154
+      ],
+      [
+        -1080,
+        463
+      ],
+      [
+        -1080,
+        154
+      ],
+      [
+        -772,
+        772
+      ],
+      [
+        -772,
+        1080
+      ],
+      [
+        -1080,
+        772
+      ],
+      [
+        -1080,
+        1080
+      ],
+      [
+        -463,
+        -463
+      ],
+      [
+        -463,
+        -154
+      ],
+      [
+        -154,
+        -463
+      ],
+      [
+        -154,
+        -154
+      ],
+      [
+        -463,
+        -772
+      ],
+      [
+        -463,
+        -1080
+      ],
+      [
+        -154,
+        -772
+      ],
+      [
+        -154,
+        -1080
+      ],
+      [
+        -772,
+        -463
+      ],
+      [
+        -772,
+        -154
+      ],
+      [
+        -1080,
+        -463
+      ],
+      [
+        -1080,
+        -154
+      ],
+      [
+        -772,
+        -772
+      ],
+      [
+        -772,
+        -1080
+      ],
+      [
+        -1080,
+        -772
+      ],
+      [
+        -1080,
+        -1080
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.apsk-16",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "16-APSK, rate 2/3",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        803,
+        803
+      ],
+      [
+        803,
+        -803
+      ],
+      [
+        -803,
+        803
+      ],
+      [
+        -803,
+        -803
+      ],
+      [
+        1097,
+        294
+      ],
+      [
+        1097,
+        -294
+      ],
+      [
+        -1097,
+        294
+      ],
+      [
+        -1097,
+        -294
+      ],
+      [
+        294,
+        1097
+      ],
+      [
+        294,
+        -1097
+      ],
+      [
+        -294,
+        1097
+      ],
+      [
+        -294,
+        -1097
+      ],
+      [
+        255,
+        255
+      ],
+      [
+        255,
+        -255
+      ],
+      [
+        -255,
+        255
+      ],
+      [
+        -255,
+        -255
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+    "guard": {
+      "beyond": 70000
+    },
+    "id": "waveglass.block.algoglyph.apsk-32",
+    "input": {
+      "channels": [
+        1
+      ],
+      "domain": "iq",
+      "format": "complex",
+      "multiple_of": 400000
+    },
+    "label": "32-APSK, rate 3/4",
+    "opaque": true,
+    "outputs": {
+      "level": {
+        "channels": [
+          1
+        ],
+        "domain": "level",
+        "format": "f32"
+      },
+      "symbols": {
+        "channels": [
+          2
+        ],
+        "domain": "symbols",
+        "format": "f32"
+      }
+    },
+    "parameters": {
+      "carrier-loop": {
+        "default": 10,
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "label": "Carrier loop",
+        "max": 50,
+        "min": 2,
+        "per": 10,
+        "step": 1,
+        "unit": "‰"
+      },
+      "rolloff": {
+        "default": 35,
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "label": "Roll-off",
+        "max": 50,
+        "min": 10,
+        "per": 100,
+        "step": 1,
+        "unit": "%"
+      },
+      "symbol-rate": {
+        "default": 4800,
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "label": "Symbol rate",
+        "max": 40000,
+        "min": 1000,
+        "step": 1,
+        "unit": "Bd"
+      }
+    },
+    "table": [
+      [
+        487,
+        487
+      ],
+      [
+        178,
+        665
+      ],
+      [
+        487,
+        -487
+      ],
+      [
+        178,
+        -665
+      ],
+      [
+        -487,
+        487
+      ],
+      [
+        -178,
+        665
+      ],
+      [
+        -487,
+        -487
+      ],
+      [
+        -178,
+        -665
+      ],
+      [
+        1180,
+        489
+      ],
+      [
+        489,
+        1180
+      ],
+      [
+        903,
+        -903
+      ],
+      [
+        0,
+        -1277
+      ],
+      [
+        -903,
+        903
+      ],
+      [
+        0,
+        1277
+      ],
+      [
+        -1180,
+        -489
+      ],
+      [
+        -489,
+        -1180
+      ],
+      [
+        665,
+        178
+      ],
+      [
+        171,
+        171
+      ],
+      [
+        665,
+        -178
+      ],
+      [
+        171,
+        -171
+      ],
+      [
+        -665,
+        178
+      ],
+      [
+        -171,
+        171
+      ],
+      [
+        -665,
+        -178
+      ],
+      [
+        -171,
+        -171
+      ],
+      [
+        1277,
+        0
+      ],
+      [
+        903,
+        903
+      ],
+      [
+        1180,
+        -489
+      ],
+      [
+        489,
+        -1180
+      ],
+      [
+        -1180,
+        489
+      ],
+      [
+        -489,
+        1180
+      ],
+      [
+        -1277,
+        0
+      ],
+      [
+        -903,
+        -903
+      ]
+    ],
+    "targets": [
+      "native",
+      "wasm"
+    ],
+    "version": "1.0.0"
   }
 ]

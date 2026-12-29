@@ -171,6 +171,142 @@ async function serve() {
     }
   });
 
+  const DIGITAL = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.symbol_rate);
+  // A receiver begun anew (the other one, or another setting) has not found the symbols yet, and the panel is
+  // painted every 300 ms: numbers and words asked for one after the other can be of two receivers. So all of it
+  // is asked for at one moment: the newest reading, what is painted, and whose reading it is.
+  const drawn = async (p, what, { where = null, rolloff = DIGITAL.rolloff } = {}) => {
+    const ask = { hz: Math.round(DIGITAL.mhz * 1e6), rate: `${DIGITAL.symbol_rate} Bd`, width: Math.round(DIGITAL.symbol_rate * (1 + rolloff)), where };
+    const look = ({ hz, rate, width, where: from }, all) => {
+      const { last, params, player } = window.__sdr;
+      const c = (last && last.channel) || {};
+      const s = c.symbols || { points: [] };
+      const text = (q) => (document.querySelector(q) || {}).textContent || '';
+      const advice = document.querySelector('[data-advice]');
+      const canvas = document.querySelector('#band-panels canvas[role="img"]');
+      const [, dots, away] = /^(\d+) dots stand around the 4 places, ([\d.]+) %/.exec(text('[data-reading]')) || [];
+      const seen = { listen: params && params.listen, from: c.listen === undefined ? 'server' : 'browser', width: c.bandwidth, locked: s.locked, evm: s.evm, carrier: s.carrier, points: s.points.length,
+        dots, away, rate: text('#symbols-rate'), label: canvas && canvas.getAttribute('aria-label'), advice: !!advice && !!advice.offsetParent, play: document.getElementById('btn-play').disabled, player: !!player };
+      const holds = seen.listen === hz && (!from || seen.from === from) && seen.width === width && seen.locked && seen.evm < 0.15 && Math.abs(seen.carrier) < 100 && seen.points === 512
+        && dots === '256' && Number(away) < 15 && seen.rate === rate && seen.label === 'Constellation: QPSK. locked' && !seen.advice && seen.play && !seen.player;
+      return all || holds ? seen : false;
+    };
+    await p.waitForFunction(look, ask, { timeout: 30000 }).catch(async (e) => {
+      throw new Error(`${what}: ${JSON.stringify(await p.evaluate(`(${look})(${JSON.stringify(ask)}, true)`))}: ${e.message}`);
+    });
+  };
+  const digital = (at0) => `${at0}/?f=${(DIGITAL.mhz - 0.5).toFixed(3)}&sr=2&listen=${DIGITAL.mhz}&m=qpsk`;
+  await step('a digital signal is drawn as its points and gives no sound, from the server\'s receiver and from the browser\'s', async () => {
+    try {
+      await open(`${digital(at)}&rx=server`);
+      await drawn(page, 'the server\'s receiver', { where: 'server' });
+      await assert.rejects(agent('listen', { seconds: 0.5 }), /gives points and no sound/);
+      await page.keyboard.press('Space');
+      assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'Space starts nothing');
+      // the drawing has a tab of its own among those of the view: left and come back to, it stands as before
+      for (const kind of await page.$$eval('#band-tabs [role="tab"]', (l) => l.map((t) => t.dataset.panel))) {
+        await page.click(`#tab-${kind}`);
+        assert.ok(await page.isVisible(`#panel-${kind}`), kind);
+      }
+      await page.click('#tab-constellation');
+      await drawn(page, 'its tab pressed', { where: 'server' });
+      await open(`${digital(at)}&rx=browser`);
+      await drawn(page, 'the browser\'s receiver', { where: 'browser' });
+      await assert.rejects(mcp('listen', { seconds: 0.5 }), /gives points and no sound/);
+      await page.click('#btn-settings');
+      assert.equal(await page.locator('#receiver-settings #in-symbol-rate').count(), 1);
+      // a wider loop and a near roll-off hold it too
+      for (const [k, v] of [['carrier-loop', 25], ['rolloff', 30]]) {
+        await page.fill(`#receiver-settings #in-${k}`, String(v));
+        await page.press(`#receiver-settings #in-${k}`, 'Tab');
+        await page.waitForFunction(([name, x]) => window.__sdr.params.parameters[name] === x, [k, v]);
+        await drawn(page, `${k} ${v}`, { where: 'browser', rolloff: k === 'rolloff' ? v / 100 : DIGITAL.rolloff });
+      }
+      // at another rate it lets go, and says what to try
+      await page.fill('#receiver-settings [data-parameter="symbol-rate"]', '7000');
+      await page.press('#receiver-settings [data-parameter="symbol-rate"]', 'Enter');
+      await page.waitForFunction(() => !window.__sdr.last.channel.symbols.locked && document.querySelector('[data-advice]').offsetParent);
+      assert.equal(new URL(page.url()).searchParams.get('p.symbol-rate'), '7000', 'a link says it');
+      await page.click('#btn-settings-keep');
+      await page.click('#btn-settings-reset');
+      await page.waitForFunction(() => window.__sdr.params.parameters['symbol-rate'] === 4800);
+      await page.keyboard.press('Escape');
+      await drawn(page, 'back at its own rate', { where: 'browser' });
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'qpsk'));
+      assert.equal(kept.parameters['symbol-rate'], 7000);
+      await pane(page, 'memories');
+      await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="qpsk"]`);
+      await page.waitForFunction(() => window.__sdr.params.parameters['symbol-rate'] === 7000);
+      await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="qpsk"]`);
+      // a receiver that gives sound again: the drawing leaves and the player is back
+      await pane(page, 'tune');
+      await page.click('#mode-group [data-mode="nfm"]');
+      await page.waitForFunction(() => !document.querySelector('#band-panels [data-advice]') && !document.getElementById('btn-play').disabled);
+    } finally {
+      await forget(page, Math.round(DIGITAL.mhz * 1e6));
+      await page.evaluate(() => { if (!document.getElementById('receiver-settings').classList.contains('hidden')) document.getElementById('btn-settings').click(); });
+      if (await page.evaluate(() => window.__sdr.params.mode !== 'nfm')) await agent('tune', { mode: 'nfm' });
+    }
+  });
+  await step('where the channel does not reach this browser, the points come from the server\'s receiver, and the page says so', async () => {
+    const gone = (route) => route.abort();
+    await context.route('**/api/iq', gone);
+    try {
+      await open(`${digital(at)}&rx=browser`);
+      await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && /^the receiver stopped: /.test(document.getElementById('radio-state').textContent), null, { timeout: 30000 });
+      await context.unroute('**/api/iq', gone);
+      await drawn(page, 'the server\'s receiver, fallen back to', { where: 'server' });
+      await page.click('#mode-group [data-mode="nfm"]');
+      await receives('waveglass.profile.analog.fm.voice');
+    } finally {
+      await context.unroute('**/api/iq', gone);
+      await open(`${at}/?${THERE}&m=nfm`); // back to the station of the steps after this
+    }
+  });
+  await step('the public page draws a digital signal by itself, and the drawing fits a phone', async () => {
+    const p = await context.newPage();
+    try {
+      await open(digital(`${SITE}/app`), p);
+      await drawn(p, 'the public page');
+      for (const width of [390, 768, 1024, 1440]) {
+        await p.setViewportSize({ width, height: 844 });
+        const box = await p.locator('#band-panels canvas[role="img"]').boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 150 && Math.abs(box.width - box.height) < 2, `${width}: ${JSON.stringify(box)}`);
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no sideways scroll`);
+      }
+      assert.equal(await p.textContent('[data-rate]'), 'The receiver can say locked at a wrong symbol rate too, so the rate has to be known.');
+      assert.equal(await p.isVisible('[data-rate]'), true, 'it stands beside the lock');
+      // The receiver of the longest name. No station here sends its modulation, so the words of a lock are put into
+      // the panel it painted, and measured before it is painted again.
+      const { profiles } = JSON.parse(fs.readFileSync(path.join(ROOT, 'server/profiles.json'), 'utf8')).registry;
+      const [long] = profiles.filter((x) => x.table).sort((x, y) => y.label.length - x.label.length);
+      await open(`${digital(`${SITE}/app`).replace(/m=qpsk$/, '')}m=${long.aliases[0]}`, p);
+      await p.waitForFunction((label) => document.querySelector('#band-panels [data-name]')?.textContent === label, long.label);
+      for (const width of [320, 390, 1024, 1440]) {
+        await p.setViewportSize({ width, height: 844 });
+        const seen = await p.evaluate((places) => {
+          const at = (q) => document.querySelector(`#band-panels ${q}`);
+          at('[data-state]').textContent = 'locked';
+          at('[data-reading]').textContent = `256 dots stand around the ${places} places, 12.3 % away from them on average.`;
+          at('[data-rate]').classList.remove('hidden');
+          at('[data-advice]').classList.add('hidden');
+          const box = (e) => { const { left, right, top, bottom } = e.getBoundingClientRect(); return { left, right, top, bottom }; };
+          return { panel: box(document.getElementById('band-panels')), drawing: box(at('canvas[role="img"]')), over: document.documentElement.scrollWidth - innerWidth,
+            words: ['state', 'name', 'reading', 'rate'].map((k) => { const e = at(`[data-${k}]`); return { k, ...box(e), cut: getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth }; }) };
+        }, long.table.length);
+        const { panel, drawing, words, over } = seen;
+        const said = `${width}: ${JSON.stringify(seen)}`;
+        assert.ok(over <= 0, said);
+        for (const w of words) {
+          assert.ok(w.right > w.left && !w.cut && w.left >= Math.max(0, panel.left) && w.right <= Math.min(width, panel.right) + 1, `${w.k} at ${said}`);
+          assert.ok(w.bottom <= drawing.top || w.left >= drawing.right || w.right <= drawing.left, `${w.k} lies on the drawing at ${said}`);
+        }
+      }
+    } finally {
+      await p.close();
+    }
+  });
+
   await step('a package that does not hold is refused in words, and nothing of it is published', async () => {
     const was = await get('/api/profiles');
     await editor();
@@ -302,7 +438,9 @@ async function serve() {
     await page.click(`[data-remove="${NARROW}"]`);
     await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
     await page.click('#profile-close');
-    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [SHIPPED.length, SHIPPED.filter((p) => !p.presentation.quick).length]);
+    assert.equal((await get('/api/profiles')).profiles.length, SHIPPED.length);
+    // in the menu too, those that are a modulation under its family
+    assert.deepEqual((await page.$$eval('#in-profile option:not([disabled], [data-used])', (all) => all.map((o) => o.value).filter(Boolean))).sort(), SHIPPED.map((p) => p.id).sort());
   });
 
   await step('on the public page the browser keeps it, receives with it, and the server says it has none', async () => {

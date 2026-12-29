@@ -8,7 +8,9 @@ import { afterEach, mock, test } from 'node:test';
 import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
 import { load } from './load.mjs';
-import { how, registry } from './receivers.mjs';
+import { cases } from './lean-cases.mjs';
+import { how, kinds, registry } from './receivers.mjs';
+import { sent } from './symbols-air.mjs';
 
 globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
@@ -85,7 +87,149 @@ test('a receiver algoglyph refuses is said by its name, and nothing of it stays'
   const live = (row, width) => Dsp.receiver(counted, { block: `waveglass.block.algoglyph.${row}`, values: { width } }, RATE, 0);
   assert.throws(() => live('none', 2800), /^Error: the none receiver refused \(-?\d+\)$/);
   assert.throws(() => live('usb', 9000), /^Error: the receiver refused a width of 9000 Hz$/);
-  assert.equal(freed.mock.callCount(), 2);
+  assert.throws(() => Dsp.receiver(counted, how('qpsk', { 'symbol-rate': 10 }), RATE, 0), /^Error: the qpsk receiver refused symbol-rate 10$/);
+  assert.equal(freed.mock.callCount(), 3);
+});
+
+// ---- a receiver of symbols ---------------------------------------------------------------------------
+const DRAWN = kinds.list.filter((p) => kinds.draws(p.id));
+/** What a receiver says after `iq`, in blocks as the Worker gives them, and that none of it is sound. */
+function points(rx, iq) {
+  for (let i = 0; i < iq.length; i += 80000) assert.equal(rx.frames(iq.subarray(i, i + 80000)), null, 'points are no sound');
+  return rx.symbols();
+}
+test('the newest points are kept, however the stream was cut, as proven', () => {
+  for (const [most, was, block, is] of cases('Symbols', 'window')) assert.deepEqual(Dsp.newest(was, Float32Array.from(block), most), is);
+});
+test('every modulation of symbols is locked to and its points stand on its own table', () => {
+  assert.equal(DRAWN.length, 15);
+  for (const { aliases: [row], table } of DRAWN) {
+    // the wider loop finds the densest tables within the second and a half
+    const rx = Dsp.receiver(x, how(row, { 'carrier-loop': 30 }), RATE, 20000);
+    const { bandwidth, symbols: s } = points(rx, sent({ row, table, rate: RATE, seconds: 1.6, off: 20020 }));
+    const said = `${row}: ${JSON.stringify({ ...s, points: s.points.length })}`;
+    assert.ok(s.locked && s.evm < 0.05 && Math.abs(s.rate - 4800) < 5 && Math.abs(s.carrier - 20) < 3, said);
+    assert.deepEqual([bandwidth, s.points.length], [6480, 2 * Dsp.MOST], said);
+    const far = (i, q) => Math.min(...table.map(([a, b]) => Math.hypot(i - a / 1000, q - b / 1000)));
+    let worst = 0;
+    for (let k = 0; k < s.points.length; k += 2) worst = Math.max(worst, far(s.points[k], s.points[k + 1]));
+    assert.ok(worst < 0.12, `${said}: ${worst} from the nearest place`);
+    assert.ok(Number.isFinite(rx.level), said);
+    rx.free();
+  }
+});
+test('the example of a TETRA carrier is a receiver of its own, and holds such a carrier 60 Hz off the dial', async () => {
+  const all = await registry();
+  const tetra = await all.install(readFileSync(new URL('../docs/examples/profiles/tetra-carrier.rhai', import.meta.url), 'utf8'));
+  const mine = globalThis.WaveglassProfiles.of(all.registry.profiles);
+  assert.deepEqual([mine.draws(tetra.id), mine.hears(tetra.id), mine.wide({ mode: tetra.id }), tetra.table], [true, false, 24300, kinds.get('dqpsk-pi4').table]);
+  const rx = Dsp.receiver(x, mine.how({ mode: tetra.id }), RATE, 0);
+  const { bandwidth, symbols: s } = points(rx, sent({ row: 'dqpsk-pi4', table: tetra.table, rate: RATE, seconds: 0.5, symbolRate: 18000, off: 60 }));
+  rx.free();
+  assert.ok(bandwidth === 24300 && s.locked && s.evm < 0.05 && Math.abs(s.rate - 18000) < 20 && Math.abs(s.carrier - 60) < 5, JSON.stringify({ ...s, points: 0 }));
+  assert.throws(() => all.choose(undefined, { profile: tetra.id, parameters: { 'symbol-rate': 9600 } }, { rate: RATE, offset: 0 }), /symbol-rate/, 'its rate is the system\'s');
+});
+test('a receiver of symbols takes the sender\'s rate and roll-off, and does not lock to another rate or to noise', () => {
+  const { table } = kinds.get('qpsk');
+  const air = { row: 'qpsk', table, rate: RATE, seconds: 1, symbolRate: 9600, rolloff: 0.2 };
+  const run = (parameters, iq) => { const rx = Dsp.receiver(x, how('qpsk', parameters), RATE, 0); const said = points(rx, iq); rx.free(); return said; };
+  const right = run({ 'symbol-rate': 9600, rolloff: 20 }, sent(air));
+  assert.ok(right.symbols.locked && right.bandwidth === 11520, JSON.stringify(right.symbols));
+  assert.equal(run({ 'symbol-rate': 7000, rolloff: 20 }, sent(air)).symbols.locked, false);
+  assert.equal(run({}, sent({ ...air, level: 0 })).symbols.locked, false);
+  // a bare carrier holds the loops as well: one place has all the points, as the feature's record says
+  const bare = run({}, Float32Array.from({ length: 2 * RATE }, (_, i) => (i % 2 ? 0 : 0.1) + 0.002 * Math.sin(i * i))).symbols;
+  assert.ok(bare.locked && bare.points.every((v, i) => Math.abs(v - bare.points[i % 2]) < 0.05), JSON.stringify(bare.evm));
+  const none = Dsp.receiver(x, how('qpsk'), RATE, 0);
+  assert.deepEqual(none.symbols(), { bandwidth: 6480, symbols: { rate: 4800, locked: false, evm: 1, carrier: 0, points: [] } });
+  none.status = () => ({ rate: 4800, locked: false, evm: NaN, carrier: NaN });
+  assert.deepEqual([none.symbols().symbols.evm, none.symbols().symbols.carrier], [null, null], 'what is not known is no number');
+  none.free();
+  const usb = Dsp.receiver(x, how('usb'), RATE, 0);
+  assert.deepEqual(usb.symbols(), {}, 'one that gives sound says nothing of points');
+  usb.free();
+});
+test('locked is said only of points that hold: not of a receiver begun anew, nor long after samples are lost', () => {
+  const { table } = kinds.get('qpsk');
+  const air = sent({ row: 'qpsk', table, rate: RATE, seconds: 3.6 });
+  const BLOCK = 20000; // the Worker's: 240 symbols, fewer than are shown
+  let at = 0;
+  const next = (rx, what) => {
+    rx.frames(air.subarray(2 * at, 2 * (at + BLOCK)));
+    at += BLOCK;
+    const { symbols: s } = rx.symbols();
+    // the lock and the error are one reading: four places hold under 34 %
+    assert.ok(!s.locked || s.evm < 0.342, `${what}: locked at ${s.evm}`);
+    return s;
+  };
+  for (const start of [0, 3371, 7919, 15013]) {
+    for (const parameters of [{}, { 'carrier-loop': 25 }, { 'carrier-loop': 25, rolloff: 30 }, { 'symbol-rate': 7000 }, {}]) {
+      at = start;
+      const what = `${JSON.stringify(parameters)} from ${start}`;
+      const rx = Dsp.receiver(x, how('qpsk', parameters), RATE, 0);
+      assert.ok(!next(rx, what).locked, `${what}: locked after one block`);
+      let s;
+      for (let i = 0; i < 10; i++) s = next(rx, what);
+      assert.equal(s.locked, !parameters['symbol-rate'], what);
+      if (s.locked) for (const lost of [7, 41, 4037, BLOCK]) {
+        at += lost;
+        for (let i = 0; i < 10; i++) s = next(rx, `${what}, ${lost} lost`);
+        assert.ok(s.locked, `${what}: ${lost} lost, and it finds the symbols again`);
+      }
+      rx.free();
+    }
+  }
+});
+
+test('a receiver can say locked at a wrong symbol rate, which is why the page says so beside it', () => {
+  // two places at another rate, four at twice the sender's
+  for (const [row, symbolRate, told] of [['bpsk', 4800, 7000], ['qpsk', 2400, 4800]]) {
+    const air = sent({ row, table: kinds.get(row).table, rate: RATE, seconds: 2.5, symbolRate });
+    const rx = Dsp.receiver(x, how(row, { 'symbol-rate': told }), RATE, 0);
+    let held = 0;
+    for (let k = 0; k < air.length; k += 40000) { rx.frames(air.subarray(k, k + 40000)); held += rx.symbols().symbols.locked; }
+    assert.ok(held > 10, `${row} at ${told} for ${symbolRate}: ${held}`);
+    rx.free();
+  }
+});
+
+/** The exports of native/symbols.rs as the page calls them, over the sender of the tests. */
+function stations(real) {
+  const open = new Map();
+  let last = 0;
+  const room = (n) => real.ag_dsp_input(spare(real), n);
+  return { open, wg_symbols_new: (rate, offset, level) => { open.set(++last, { rate, offset, level }); return last; },
+    wg_symbols_text: (h, n) => { const s = open.get(h); s.len = n; s.at = room(64); return s.at; },
+    wg_symbols_open: (h, symbolRate, rolloff) => {
+      const s = open.get(h);
+      const row = new TextDecoder().decode(new Uint8Array(real.memory.buffer, s.at, s.len));
+      if (!kinds.draws(row)) return false;
+      s.iq = sent({ row, table: kinds.get(row).table, rate: s.rate, seconds: 1.2, symbolRate, rolloff, off: s.offset, level: 10 ** (s.level / 20) });
+      s.from = 0;
+      return true;
+    },
+    wg_symbols_run: (h, n) => {
+      const s = open.get(h);
+      const at = room(n);
+      new Float32Array(real.memory.buffer, at, 2 * n).set(s.iq.subarray(2 * s.from, 2 * (s.from + n)));
+      s.from += n;
+      return at;
+    },
+    wg_symbols_free: (h) => open.delete(h) };
+}
+let kept = 0;
+const spare = (real) => { kept ||= real.ag_dsp_tx_new(RATE, 0, 0, -300, 0, 0); return kept; };
+test('a station of symbols is named, sent and freed, and one nobody sends is refused', () => {
+  const air = stations(x);
+  const both = { ...x, memory: x.memory, ...air };
+  const s = Dsp.sender(both, RATE, 0, -20, { row: 'qpsk', symbolRate: 4800, rolloff: 0.35 });
+  const iq = s.make(40000);
+  assert.equal(iq.length, 80000);
+  const power = iq.reduce((a, v) => a + v * v, 0) / 40000;
+  assert.ok(Math.abs(10 * Math.log10(power) + 20) < 1, `${power}`);
+  s.free();
+  assert.throws(() => Dsp.sender(both, RATE, 0, -20, { row: 'usb', symbolRate: 4800, rolloff: 0.35 }), /^Error: no station sends usb at 4800 symbols a second$/);
+  assert.equal(air.open.size, 0);
 });
 await import('../src/signals.js');
 /** Noise of -20 dBFS over the whole band, as it comes from the air and as a radio's bytes. */
@@ -219,6 +363,18 @@ test('the demo\'s air: its stations are sent, received and paced ahead of the cl
   w.next();
   assert.deepEqual(w.said.at(-1), { error: 'this receiver gives nothing to hear' });
   assert.equal(w.later.length, 0, 'it ends there');
+});
+test('the demo\'s air sends symbols too: its receiver answers with points and no sound', async () => {
+  const instantiate = WebAssembly.instantiate;
+  mock.method(WebAssembly, 'instantiate', async (...a) => { const i = await instantiate(...a); kept = 0; return { exports: { ...i.exports, ...stations(i.exports) } }; });
+  const w = worker();
+  await w.tell({ module, plan: { txKey: '1', how: how('qpsk'), rate: RATE, block: 40000, lead: 0.3, listen: 1296.2e6,
+    txs: [noise, { symbols: { row: 'qpsk', symbolRate: 4800, rolloff: 0.35 }, offset: 0, level: -35 }] } });
+  for (let i = 0; i < 10; i++) { assert.ok(w.later.length, JSON.stringify(w.said.at(-1))); w.next(); }
+  const { frames, quality } = w.said.at(-1);
+  assert.equal(frames, null);
+  assert.deepEqual([quality.listen, quality.bandwidth, quality.symbols.locked, quality.rds], [1296.2e6, 6480, true, null]);
+  kept = 0;
 });
 test('Listen on the public page: its first dial sounds, an empty voice channel is silent until it is opened, a sender is heard', async () => {
   await import('../src/demo.js');

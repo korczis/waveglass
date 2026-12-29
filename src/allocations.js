@@ -67,6 +67,12 @@
   /** The modulations those signals are sent in, each once: what is used at a frequency. */
   const modulated = (known, hz, near = 0) => [...new Set(signals(known, hz, near).flatMap((id) => known.uses[id]))].filter((id) => known.modulations[id]);
 
+  /** Those of them that are there only on the many carriers of an OFDM signal: no receiver of one carrier gets them. */
+  const carried = (known, hz, near = 0) => {
+    const sent = signals(known, hz, near).map((id) => known.uses[id]);
+    return modulated(known, hz, near).filter((id) => id !== 'ofdm' && sent.every((of) => !of.includes(id) || of.includes('ofdm')));
+  };
+
   /** Somebody has written a script for it: the same limits, to a twentieth of its width. */
   const written = (bands, from, to) => bands.some((b) => { const e = edges(b); return Math.abs(e.from - from) + Math.abs(e.to - to) <= (to - from) / 20; });
 
@@ -123,5 +129,5 @@
     return `<dl class="space-y-1">${line(say('Given to'), [...new Set(services)].join(', '))}${line(say('Used by'), uses.map((u) => esc(plan.uses[u.id].name[lang])).join(', '))}${line(say('Channel'), channels.map((c) => `${esc(plan.uses[c.id].name[lang])} ${esc(c.name)}`).join(', '))}${line(say('Modulation'), sent)}${line(say('Learn about'), told)}</dl>
       <a class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-8" target="_blank" rel="noopener" href="${esc(plan.source.page[lang] + encodeURI(block.page[lang]))}">${esc(plan.source.authority[lang])}${newTab}</a>`;
   }
-  g.WaveglassAllocations = { trim, ask, signals, modulated, NEAR, views, script, here };
+  g.WaveglassAllocations = { trim, ask, signals, modulated, carried, NEAR, views, script, here };
 })(globalThis);

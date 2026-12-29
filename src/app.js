@@ -71,7 +71,7 @@
   // The channel filter: the profile's range for it, none where it has no such filter, and its width: a gesture's
   // preview first, then a width on its way to the receiver, then the receiver's.
   const widthLimits = (m = mode()) => profile(m).parameters.width || null;
-  const committedWidth = () => (pending && pending.width) || (state.params && state.params.width) || (widthLimits() ? widthLimits().default : profile().presentation.occupied);
+  const committedWidth = () => (pending && pending.width) || (state.params && (state.params.width || kinds.wide(state.params))) || (widthLimits() ? widthLimits().default : profile().presentation.occupied);
   const width = () => state.preview || committedWidth();
   // the channel's two edges on the dial, MHz; on a sideband one of them is the dial itself and does not move
   const sides = () => window.WaveglassProfiles.span(profile(), width());
@@ -765,7 +765,8 @@
     if (!state.params) return [];
     const hz = state.dial || state.params.freq;
     const band = bandNow();
-    return window.WaveglassModulations.used(window.WaveglassAllocations.modulated(PLAN.known, hz, window.WaveglassAllocations.NEAR), PLAN.known.modulations, MODULATIONS.modulations, kinds, DEVICES.protocols, band ? band.mode : mode());
+    const { modulated, carried, NEAR } = window.WaveglassAllocations;
+    return window.WaveglassModulations.used(modulated(PLAN.known, hz, NEAR), PLAN.known.modulations, MODULATIONS.modulations, kinds, DEVICES.protocols, band ? band.mode : mode(), carried(PLAN.known, hz, NEAR));
   }
   // What this radio offers: the quick ones as buttons, every other in the list beside them.
   function paintReceivers() {
@@ -875,7 +876,9 @@
   }
   async function setMode(m, step) {
     if (!kinds.has(m)) return false;
-    const ok = await tune({ mode: kinds.name(m) }); // a radio older than profiles knows only the older name
+    // points need no Listen, only a place: the dial, where nothing is received yet
+    const here = kinds.draws(m) && state.params && !state.params.listen ? listenUpdate(state.dial || state.params.freq) : {};
+    const ok = await tune({ ...here, mode: kinds.name(m) }); // a radio older than profiles knows only the older name
     if (ok) setStep(step || profile().presentation.step);
     return ok;
   }
@@ -945,7 +948,7 @@
     chart.setOption({ graphic: [0, 1].map((i) => {
       const x = at.length ? at[i] : 0;
       return { id: `edge-${i}`, type: 'rect', x: x - handle / 2, y: top, z: 50, cursor: 'ew-resize',
-        draggable: 'horizontal', ignore: !at.length || !sides()[i] || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
+        draggable: 'horizontal', ignore: !at.length || !widthLimits() || !sides()[i] || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
         shape: { x: 0, y: 0, width: handle, height: bottom - top }, style: { fill: 'rgba(0,0,0,0)' },
         // the pointer, not the handle, decides: a redraw puts the handle back on the step
         ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); widthHeld = width(); },
@@ -1016,11 +1019,13 @@
   function paintPath() {
     const { band, by, name } = moduleNow();
     const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode) && profile().id !== profile(band.mode).id;
-    path.paint({ hz: state.params.listen || state.dial || state.params.freq, by, name, band, receiver: profile().short, own: other ? profile(band.mode).short : '', hears: kinds.hears(mode()),
+    path.paint({ hz: state.params.listen || state.dial || state.params.freq, by, name, band, receiver: profile().short, own: other ? profile(band.mode).short : '', hears: kinds.hears(mode()), draws: kinds.draws(mode()),
       decoders: band ? window.WaveglassModules.decoders(band, DEVICES.protocols).map((p) => p.label) : [],
       panels: bandView.band().panels.map((k) => window.WaveglassPanels[k].title(say)), open: window.WaveglassPanels[bandView.open()].title(say) });
   }
   // Outside every band the view is that of a band nobody described.
+  /** A receiver of points brings their drawing: it stands before the band's own panels. */
+  const viewed = (band) => (kinds.draws(mode()) ? { ...band, panels: ['constellation', ...band.panels.filter((k) => k !== 'constellation')] } : band);
   const elsewhere = () => window.WaveglassBands.complete('', { label: say('Outside the bands'), mhz: state.params.freq / 1e6, mode: mode(), step: state.step, panels: ['activity', 'log', 'density'] }, kinds);
   // The choices the source allows: another source (a radio over USB) allows others.
   // A band's span on this radio: its own, else the widest this radio has below it.
@@ -1850,7 +1855,11 @@
     signalList.paint(state.signals, (window.WaveglassProfiles.tuned(profile(), state.signals, state.dial) || {}).hz, air.settled());
     paintHeard(frame);
     const band = bandNow() || elsewhere();
-    bandView.show(band);
+    bandView.show(viewed(band));
+    const draws = kinds.draws(mode());
+    if (draws && !state.drawn) bandView.go('constellation');
+    state.drawn = draws;
+    receiveQuietly();
     if (state.words) paintPath();
     bandView.frame(frame, state.signals, state.dial, air.settled());
     scanView.paint(state.dial);
@@ -1888,7 +1897,7 @@
   }
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), receiver: () => profile(), chart: panelChart, survey: () => survey,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
     heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
@@ -1914,7 +1923,7 @@
       putView(id, band);
       paintBands();
       if (state.params) writeUrl();
-      if (state.last) bandView.show(bandNow() || elsewhere());
+      if (state.last) bandView.show(viewed(bandNow() || elsewhere()));
     } });
   /** A module changed, added or, without one, taken away. One written here is asked first, so it wins a tie. */
   function putView(id, band) {
@@ -2037,9 +2046,13 @@
     onScan: (s) => { state.seeking = s.looking; applyVolume(); } });
   // A band says whether it can be heard. Where it cannot, its pulse stands in for the controls,
   // unless you ask for them or something still plays.
+  const LISTEN = $('btn-play').title;
   const pulse = window.WaveglassPulse({ canvas: $('pulse'), tokens });
   function paintHearing(band) {
-    const sound = band.audible || !!state.player || state.hearAnyway === band.id;
+    const draws = kinds.draws(mode());
+    const sound = !draws && (band.audible || !!state.player || state.hearAnyway === band.id);
+    $('hear-none').textContent = draws ? say('Points, not sound: see the constellation.') : say('Data, not sound.');
+    if (state.silent !== draws) { state.silent = draws; $('btn-play').disabled = draws; $('btn-play').title = draws ? say('This receiver gives points, and nothing to hear') : LISTEN; }
     for (const el of document.querySelectorAll('[data-hear]')) {
       const on = (el.dataset.hear === 'sound') === sound;
       el.classList.toggle('invisible', !on);
@@ -2156,7 +2169,19 @@
   // ---- where the receiver runs: the server, or this browser ---------------------------------------
   // the server's channel demodulated here, or the radio on this computer's USB
   const serverRadio = () => !state.demo && !state.src.usb && !state.src.remote; // the only one that can send its channel here
-  const browserListening = () => (!!state.src.usb || (serverRadio() && state.rxWhere === 'browser')) && !!state.player;
+  const browserListening = () => (!!state.src.usb || (serverRadio() && state.rxWhere === 'browser')) && (!!state.player || quiet.on);
+  // A receiver of points runs without a player: at a server's radio by itself, in this page from here.
+  const quiet = window.WaveglassUnheard((e) => {
+    if (serverRadio()) { state.fellBack = e.message; setRxWhere('server'); }
+    $('radio-state').textContent = say('the receiver stopped: {1}', heard(e.message));
+  });
+  function receiveQuietly() {
+    const wanted = kinds.draws(mode()) && !!state.params.listen && !state.player && !state.src.remote && (!serverRadio() || state.rxWhere === 'browser');
+    const src = state.src;
+    const key = wanted ? src : null;
+    if (key === null && quiet.on) { state.local = null; state.perf = null; }
+    quiet.want(key, () => src.audioSource());
+  }
   function paintRxWhere() {
     $('rx-where-row').classList.toggle('hidden', !serverRadio());
     $('rx-' + state.rxWhere).checked = true;
@@ -2184,7 +2209,7 @@
   }
   async function togglePlay() {
     if (state.player) return stopAudio();
-    if (!state.params) return undefined; // no radio has answered yet
+    if (!state.params || kinds.draws(mode())) return undefined; // no radio has answered yet, or there is nothing to hear
     if (!state.params.listen && !(await toSignal(firstStation()))) return undefined; // the refused tune said why
     return startAudio();
   }
@@ -2212,7 +2237,8 @@
       state.player = null;
       silent(say('audio failed: {1}', heard(e.message)));
     } finally {
-      starting = $('btn-play').disabled = false;
+      starting = false;
+      $('btn-play').disabled = kinds.draws(mode());
       paintPlay();
       clip.paint();
     }
@@ -2874,6 +2900,7 @@
     async listen(a) {
       if ('listen_mhz' in a) await agentTune(listenUpdate(Math.round(Number(a.listen_mhz) * 1e6)));
       if (!state.params.listen) throw new Error('no channel: pass listen_mhz inside the tuned band');
+      if (kinds.draws(mode())) throw new Error('this receiver gives points and no sound: read them with the tool receiver, or tune another mode');
       const seconds = Math.max(0.5, Math.min(10, Number(a.seconds || 2)));
       return Object.assign(await capture(seconds), { listen_mhz: state.params.listen / 1e6 });
     },
@@ -2905,6 +2932,7 @@
     supersede(); // a reply of the radio before is not this one's
     state.view = wanted = null;
     const stopped = stopAudio();
+    quiet.want(null);
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
     state.job = null;

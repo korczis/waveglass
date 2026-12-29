@@ -26,6 +26,7 @@ test('every modulation is in the menu once, under its family, and only what the 
   assert.equal(html.match(/data-modulation=/g).length, modulations.length);
   for (const [, state, rest] of html.matchAll(/data-state="(\w+)"([^>]*)>/g)) assert.equal(rest.includes('disabled'), state !== 'here');
   assert.match(html, /<option value="waveglass\.profile\.analysis\.spectrum"/, 'a receiver that is no modulation stays');
+  assert.deepEqual([...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]).sort(), profiles.map((p) => p.id).sort(), 'every receiver is offered once');
 });
 test('beside the menu and the steps stand only squares, so both can be read on a phone', () => {
   const { document } = new JSDOM(readFileSync(new URL('../src/index.html', import.meta.url), 'utf8')).window;
@@ -45,9 +46,11 @@ test('beside the menu and the steps stand only squares, so both can be read on a
 });
 test('a row opens by itself once a profile brings its block, and one receiver is offered once', () => {
   const own = { ...profiles[0], id: 'x.phase', aliases: [], compose: { receiver: { block: 'waveglass.block.algoglyph.qpsk' } }, presentation: { ...profiles[0].presentation, quick: undefined } };
-  const more = globalThis.WaveglassProfiles.of([...profiles, own]);
+  const before = profiles.filter((p) => !p.table); // as a radio older than the receivers of symbols has them
+  const [older, more] = [before, [...before, own]].map(globalThis.WaveglassProfiles.of);
   const at = (k, id) => families(modulations, k).flatMap((g) => g.rows).find((r) => r.id === id);
-  assert.deepEqual([at(kinds, 'qpsk').state, at(more, 'qpsk').state, at(more, 'qpsk').receiver], ['live', 'here', 'x.phase']);
+  assert.equal(at(kinds, 'qpsk').receiver, 'waveglass.profile.symbols.qpsk', 'the shipped one');
+  assert.deepEqual([at(older, 'qpsk').state, at(more, 'qpsk').state, at(more, 'qpsk').receiver], ['live', 'here', 'x.phase']);
   assert.equal(at(kinds, 'ofdm').state, 'read');
   const heard = families(modulations, kinds, json('server/protocols.json').protocols).flatMap((g) => g.rows).filter((r) => r.state === 'devices').map((r) => r.id);
   assert.deepEqual(heard, ['ook', 'ppm'], 'remotes and aircraft are read without choosing a receiver');
@@ -67,6 +70,10 @@ test('what is used at a frequency stands first, with the receiver of the band th
   assert.deepEqual([at(['fm'], CB)[0], at(['am-dsb'], CB)[0].receiver].map((r) => r.receiver || r), [CB, 'waveglass.profile.analog.am.voice'], 'FM on CB is the receiver of CB');
   assert.equal(kinds.name(at(['fm'], 'x.unknown')[0].receiver), 'nfm', 'a band whose receiver this radio lacks');
   assert.deepEqual(at(['ofdm', 'odd'], 'nfm').map((r) => [r.state, r.receiver]), [['read', null], ['read', null]]);
+  // TETRA sends pi/4-DQPSK by itself, DAB+ on the carriers of OFDM
+  const digital = (carried) => used(['ofdm', 'pi4-dqpsk'], names, modulations, kinds, protocols, 'nfm', carried).map((r) => [r.state, !!r.receiver]);
+  assert.deepEqual([digital([]), digital(['pi4-dqpsk'])], [[['read', false], ['here', true]], [['read', false], ['carried', false]]]);
+  assert.match(menu(modulations, kinds, plain, protocols, used(['pi4-dqpsk'], { 'pi4-dqpsk': 'D' }, modulations, kinds, protocols, 'nfm', ['pi4-dqpsk'])), /data-used="pi4-dqpsk" data-state="carried" disabled>D · here only inside OFDM</);
   const html = menu(modulations, kinds, plain, protocols, at(['am-dsb', 'ofdm'], 'am'));
   assert.match(html, /<optgroup label="Used at this frequency"><option value="[^"]+" data-used="am-dsb" data-state="here">AM \(A3E\)<\/option><option value="" data-used="ofdm" data-state="read" disabled>/);
   // every modulation a signal of the knowledge base is sent in has its row

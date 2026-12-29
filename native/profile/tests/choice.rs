@@ -8,6 +8,8 @@ fn narrow() -> Value {
     json!({ "schema": 1, "host": 1, "id": "local.profile.narrow", "version": "1.0.0", "label": "Narrow voice", "short": "N", "about": "Voice.", "group": [],
         "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "width": { "default": 6000 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 6000, "dc_guard": 0 } })
 }
+/// The names of the receivers of symbols, as they are offered.
+fn symbols(all: &Registry) -> Vec<String> { all.offered().iter().filter(|p| p.table.is_some()).map(|p| p.mode().to_owned()).collect() }
 fn chosen(all: &Registry, now: &Choice, update: Value) -> Choice { all.choose(now, update.as_object().unwrap()).unwrap() }
 
 #[test]
@@ -23,6 +25,19 @@ fn a_choice_is_told_in_the_new_form_and_in_the_old() {
     assert_eq!((said(&voice)["width"].clone(), said(&voice)["deemph"].clone()), (json!(12_000), json!(75)));
     assert_eq!(said(&chosen(&all, &voice, json!({ "profile": "waveglass.profile.analog.fm.broadcast" })))["parameters"], json!({ "width": 220_000, "deemph": 75, "blend": true, "stereo": true }));
     assert!(["mode", "profile", "parameters", "width", "deemph", "blend", "stereo"].into_iter().all(chooses) && !chooses("freq"));
+}
+/// One table after another is tried on a station, so what is known of it goes along; to a voice it does not.
+#[test]
+fn a_symbol_rate_goes_along_to_another_table() {
+    let all = Registry::shipped();
+    let c = chosen(&all, &all.first(), json!({ "mode": "qpsk", "parameters": { "symbol-rate": 9_600, "rolloff": 20 } }));
+    let own = |c: &Choice| Value::from(all.told(c, &all.plan(c, HERE).unwrap()));
+    assert_eq!((own(&c)["width"].clone(), own(&c)["parameters"].clone()), (Value::Null, json!({ "symbol-rate": 9_600, "rolloff": 20, "carrier-loop": 10 })));
+    let next = chosen(&all, &c, json!({ "mode": "psk-8" }));
+    assert_eq!(own(&next)["parameters"], own(&c)["parameters"]);
+    let voice = chosen(&all, &next, json!({ "mode": "nfm" }));
+    assert!(!voice.wishes.contains_key("symbol-rate"));
+    assert_eq!(own(&chosen(&all, &voice, json!({ "mode": "qpsk" })))["parameters"]["symbol-rate"], 4_800);
 }
 #[test]
 fn a_plan_says_who_asked_for_a_value_and_in_what_words() {
@@ -64,7 +79,7 @@ fn a_choice_that_does_not_fit_stays_behind_and_one_refused_changes_nothing() {
     let look = chosen(&all, &fifty, json!({ "profile": "waveglass.profile.analysis.spectrum", "width": 10_000 }));
     assert_eq!(look.wishes["width"], json!(10_000), "a receiver takes it, though not the first one that has a width");
     let no = |update: Value| { let e = all.choose(&fifty, update.as_object().unwrap()).unwrap_err(); (e.why, e.refusals.first().map(|r| r.code)) };
-    assert_eq!(no(json!({ "mode": "ssb" })), ("mode must be one of wfm, nfm, am, usb, lsb, local.profile.american, local.profile.narrow, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum".into(), Some("unknown_profile")));
+    assert_eq!(no(json!({ "mode": "ssb" })), (format!("mode must be one of wfm, nfm, am, usb, lsb, local.profile.american, local.profile.narrow, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum, {}", symbols(&all).join(", ")), Some("unknown_profile")));
     assert_eq!(no(json!({ "mode": "am", "profile": "waveglass.profile.analog.fm.voice" })).1, None);
     assert_eq!(no(json!({ "parameters": [1] })), ("parameters must be an object".into(), None));
     assert_eq!(no(json!({ "parameters": { "squelch": 3 } })).1, Some("unknown_parameter"));

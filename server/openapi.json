@@ -1668,7 +1668,8 @@
           {
             "$ref": "#/components/parameters/bridge"
           }
-        ]
+        ],
+        "description": "A receiver that gives points (PSK, QAM, APSK) has no sound: while one runs nothing is sent here, and its points are in the frames of /api/stream, in `channel.symbols`."
       }
     },
     "/api/ws": {
@@ -2382,6 +2383,49 @@
               },
               "separation": {
                 "type": "number"
+              },
+              "symbols": {
+                "type": "object",
+                "description": "A receiver of symbols (PSK, QAM, APSK), which gives no sound: what it reads and its newest points. Absent of every other receiver. It is sent to whoever reads the frames",
+                "required": [
+                  "rate",
+                  "locked",
+                  "evm",
+                  "carrier",
+                  "points"
+                ],
+                "properties": {
+                  "rate": {
+                    "type": "number",
+                    "description": "The symbol rate followed, symbols a second"
+                  },
+                  "locked": {
+                    "type": "boolean",
+                    "description": "Whether its loops hold the signal; the other readings are worth something only while they do. The receiver can say locked at a wrong symbol rate too, so the rate has to be known"
+                  },
+                  "evm": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How far the points lie from the places of their modulation on average, a fraction of the mean level; null while unknown"
+                  },
+                  "carrier": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How far the carrier lies from the dial, Hz; null while unknown"
+                  },
+                  "points": {
+                    "type": "array",
+                    "maxItems": 512,
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "The newest 256 points at most, oldest first, I and Q in turn, 1 the mean level of the signal"
+                  }
+                }
               },
               "rds": {
                 "type": [
@@ -3120,6 +3164,11 @@
               "integer",
               "boolean"
             ]
+          },
+          "per": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many of these whole numbers make one of the kernel's own (100: a roll-off in per cent); absent where they are the same"
           }
         }
       },
@@ -3167,7 +3216,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What it puts out: audio, level, station, spectrum"
+            "description": "What it puts out: audio, level, station, spectrum, symbols. One that gives symbols gives no sound: its points are in the frames"
           },
           "origin": {
             "type": "string",
@@ -3201,6 +3250,18 @@
               "type": "string"
             },
             "description": "The nodes in the order the signal runs through them"
+          },
+          "table": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer"
+              }
+            },
+            "description": "Where the points of a receiver of symbols lie when nothing disturbs them: I and Q in thousandths of the mean level. Absent of every other receiver"
           },
           "rules": {
             "type": "object",

@@ -53,7 +53,7 @@
             <span id="radio-waiting" class="hidden absolute -top-1.5 -end-1.5 h-5 min-w-5 px-1 text-center text-xs font-semibold leading-5 text-white bg-brand-strong rounded-full"><span id="waiting-count" aria-hidden="true"></span><span id="waiting-said" class="sr-only"></span></span>
           </button>
           <button data-needs-radio id="btn-play" type="button" aria-pressed="false" title="Listen or stop (Space)"
-            class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium sm:w-28">
+            class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium disabled:bg-neutral-tertiary disabled:text-body disabled:cursor-not-allowed sm:w-28">
             <svg id="play-icon" class="w-5 h-5 sm:mr-1.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.34-5.89a1.5 1.5 0 000-2.54L6.3 2.84z"/></svg>
             <svg id="stop-icon" class="hidden w-5 h-5 sm:mr-1.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1.5"/></svg>
             <span id="play-label" class="hidden sm:inline">Listen</span>
@@ -546,7 +546,7 @@
                 </div>
               </div>
               <div data-hear="data" inert class="invisible flex items-center gap-2">
-                <p class="flex-1 min-w-0 text-xs text-body">Data, not sound.</p>
+                <p id="hear-none" class="flex-1 min-w-0 text-xs text-body">Data, not sound.</p>
                 <button id="btn-hear" type="button" class="inline-flex shrink-0 min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium lg:min-h-8">Listen anyway</button>
               </div>
             </div>
@@ -883,6 +883,7 @@
   <script data-inline-src="./hush.js"></script>
   <script data-inline-src="./rows.js"></script>
   <script data-inline-src="./audio.js"></script>
+  <script data-inline-src="./unheard.js"></script>
   <script data-inline-src="./rules.js"></script>
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
@@ -896,6 +897,7 @@
   <script data-inline-src="./flipper/view.js"></script>
   <script data-inline-src="./webmcp.js"></script>
   <script data-inline-src="./panels/kit.js"></script>
+  <script data-inline-src="./panels/constellation.js"></script>
   <script data-inline-src="./device-panel.js"></script>
   <script data-inline-src="./recording.js"></script>
   <script data-inline-src="./board.js"></script>

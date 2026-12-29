@@ -413,6 +413,11 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             if let Some(hz) = hertz(args, "listen_mhz", 1e6)? {
                 api.post("/api/tune", &json!({ "listen": hz }))?;
             }
+            // points are read with the tool `receiver`: waiting for their sound would only time out
+            let gives = api.get("/api/plan").unwrap_or_default();
+            if list(&gives["plan"]["gives"]).any(|g| g == "symbols") {
+                return Err("this receiver gives points and no sound: read them with the tool receiver, or tune another mode".into());
+            }
             let hz = num(&api.get("/api/params")?["listen"]);
             if hz == 0.0 {
                 return Err("no channel: pass listen_mhz inside the tuned band".into());

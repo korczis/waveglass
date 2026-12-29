@@ -89,6 +89,9 @@ pub struct Parameter {
     pub step: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub values: Option<Vec<i64>>,
+    /// How many of these whole numbers make one of the kernel's own; none where they are the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per: Option<u32>,
     pub default: Value,
 }
 /// A whole number, also when it is written 5000.0 or, in a form, "5000".
@@ -187,6 +190,10 @@ pub struct Block {
     pub guard: Option<Guard>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
+    /// Where the points of a receiver of symbols lie when nothing disturbs them: I and Q in thousandths
+    /// of the signal's mean level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<Vec<[i32; 2]>>,
     pub parameters: BTreeMap<String, Parameter>,
 }
 /// What a composition is built of: the samples it begins with and the blocks there are.
@@ -284,6 +291,9 @@ pub struct Profile {
     /// The side of the dial its receiver listens on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
+    /// Where its points lie when nothing disturbs them ([`Block::table`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub table: Option<Vec<[i32; 2]>>,
     /// Expressions in the place of decisions, by the decision's name; native/rhai/rules.rs holds them to
     /// their form and asks them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -407,7 +417,8 @@ impl Registry {
             return Err(wrong);
         }
         let side = order.iter().find_map(|n| self.blocks[&m.compose[n].block].side);
-        Ok(Profile { side, id: m.id, version: m.version, origin: origin.into(), label: m.label, short: m.short, about: m.about, group: m.group, aliases: m.aliases,
+        let table = order.iter().find_map(|n| self.blocks[&m.compose[n].block].table.clone());
+        Ok(Profile { side, table, id: m.id, version: m.version, origin: origin.into(), label: m.label, short: m.short, about: m.about, group: m.group, aliases: m.aliases,
             compose: m.compose, order, parameters, gives, rules: m.rules, presentation: m.presentation })
     }
     /// The nodes in the order they run and what leaves them, or every link that does not hold.
@@ -496,7 +507,7 @@ impl Registry {
             // an explicit wish, else what was saved, else the profile's own (proofs/Waveglass/Profile.lean)
             let (value, origin) = ask.parameters.get(name).map(|v| (v, "request")).or_else(|| ask.saved.get(name).map(|v| (v, "saved"))).unwrap_or((&spec.default, "profile"));
             match spec.take(value) {
-                Ok(effective) => { parameters.insert(name.clone(), Effective { requested: value.clone(), value: effective, unit: spec.unit.clone(), origin }); }
+                Ok(effective) => { parameters.insert(name.clone(), Effective { requested: value.clone(), value: effective, unit: spec.unit.clone(), per: spec.per, origin }); }
                 Err(why) => wrong.push(Refusal::new("bad_value", &p.id, name, value.clone(), format!("{name} {why}"), "Choose a value it takes.")),
             }
         }
@@ -551,6 +562,9 @@ pub struct Effective {
     pub value: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// [`Parameter::per`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per: Option<u32>,
     /// `request`, `saved` or `profile`.
     pub origin: &'static str,
 }
@@ -581,4 +595,10 @@ pub struct Plan {
 impl Plan {
     pub fn number(&self, name: &str) -> Option<i64> { self.parameters.get(name)?.value.as_i64() }
     pub fn on(&self, name: &str) -> bool { self.parameters.get(name).is_some_and(|p| p.value == true) }
+    /// The value as the kernel takes it: divided by `per`, and a switch as 0 or 1 (proofs/Waveglass/Symbols.lean).
+    pub fn told(&self, name: &str) -> Option<f64> {
+        let p = self.parameters.get(name)?;
+        let number = || Some(p.value.as_i64()? as f64 / f64::from(p.per.unwrap_or(1)));
+        p.value.as_bool().map(|on| f64::from(u8::from(on))).or_else(number)
+    }
 }

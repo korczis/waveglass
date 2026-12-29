@@ -1946,6 +1946,32 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await listenAndHear(700, 'AM');
     });
   }
+  if (simulated) await step('a digital station is drawn as its points and has no sound, and the station before it is heard again after', async () => {
+    const at = async (mhz, mode) => {
+      await page.fill('#goto', mhz);
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction((hz) => window.__sdr.params.listen === hz, Math.round(Number(mhz) * 1e6));
+      await mode();
+    };
+    try {
+      await at('1296.2', () => page.selectOption('#in-profile', 'waveglass.profile.symbols.qpsk'));
+      await page.waitForFunction(() => { const c = window.__sdr.last.channel; return window.__sdr.params.mode === 'qpsk' && c && c.symbols && c.symbols.locked; }, null, { timeout: 30000 });
+      await page.waitForFunction(() => /dots stand around the 4 places/.test((document.querySelector('[data-reading]') || {}).textContent));
+      assert.match(await page.getAttribute('#band-panels canvas[role="img"]', 'aria-label'), /^Constellation: QPSK\. locked$/);
+      assert.deepEqual([await page.isDisabled('#btn-play'), await page.evaluate(() => !!window.__sdr.player), await page.textContent('#hear-none')], [true, false, 'Points, not sound: see the constellation.']);
+      await at('124.45', async () => { // the receiver stays for a moment where nobody sends symbols, and lets go
+        await page.waitForFunction(() => { const c = window.__sdr.last.channel; return c && c.symbols && !c.symbols.locked && window.__sdr.last.listen === 124450000; }, null, { timeout: 30000 });
+        await page.click('#mode-group [data-mode="am"]');
+      });
+      await page.waitForFunction(() => window.__sdr.params.mode === 'am' && !document.getElementById('btn-play').disabled);
+      await page.click('#btn-play');
+      await page.waitForFunction(() => !!window.__sdr.player);
+    } finally {
+      // the next step records what is heard: a receiver of points would leave it nothing
+      if (await page.evaluate(() => window.__sdr.params.mode !== 'am')) await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.5, listen_mhz: 124.45, mode: 'am' }));
+      if (!(await page.evaluate(() => !!window.__sdr.player))) await page.click('#btn-play');
+    }
+  });
 
   await step('R records a WAV clip of what you hear, with a link to OSCILLA, for as long as it is let: past ten seconds, over a change of station', async () => {
     await page.locator('#spectrum-title').click();

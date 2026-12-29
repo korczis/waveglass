@@ -5,7 +5,7 @@
   'use strict';
   const BLOCK = 'waveglass.block.algoglyph.';
   /** From what works here to what is only planned. */
-  const STATES = ['here', 'devices', 'live', 'read', 'planned'];
+  const STATES = ['here', 'devices', 'live', 'read', 'planned', 'carried'];
 
   /** The profile that receives a row: called so, or composed of algoglyph's block of that name. */
   const receiver = (row, kinds) => kinds.list.find((p) => (p.aliases || []).includes(row.id)
@@ -16,7 +16,8 @@
   const decoded = (protocols) => new Set(protocols.map((p) => (p.radio.kind === 'mode-s' ? 'ppm' : 'ook')));
 
   /** 'here': this radio receives it. 'devices': its decoders read it, under Devices. 'live': algoglyph follows it live, no profile here does. 'read':
-   *  algoglyph reads recorded samples of it. 'planned': it is in algoglyph's catalogue and not made. */
+   *  algoglyph reads recorded samples of it. 'planned': it is in algoglyph's catalogue and not made. 'carried': received by
+   *  itself, but at this frequency it is only on the carriers of OFDM ({@link used}). */
   const state = (row, has, heard) => (has ? 'here' : heard.has(row.id) ? 'devices' : row.planned ? 'planned' : row.live ? 'live' : 'read');
 
   /** The rows by family, in algoglyph's order: [{ id, name, rows: [{ id, name, state, receiver }] }]. */
@@ -34,14 +35,16 @@
   // What the knowledge base calls a modulation, as algoglyph's rows: a family stands for its usual members.
   const ROWS = { 'am-dsb': ['am'], fm: ['nfm', 'wfm'], fsk: ['fsk-2'], ask: ['ask-4'], '4fsk': ['fsk-4'], 'pi4-dqpsk': ['dqpsk-pi4'], qam: ['qam-16'], ssb: ['usb', 'lsb'] };
   /** Those used at a frequency: [{ id, name, state, receiver }], `mode` being the receiver of the band there:
-   *  it is the one offered for a modulation it receives, as that of CB for FM. */
-  function used(ids, names, rows, kinds, protocols, mode) {
+   *  it is the one offered for a modulation it receives, as that of CB for FM. `carried` are those that ride on
+   *  OFDM there: a receiver of theirs would lock on nothing. */
+  function used(ids, names, rows, kinds, protocols, mode, carried = []) {
     const heard = decoded(protocols);
     const [band, like] = [kinds.get(mode), kinds.kin(mode)];
     return ids.map((id) => {
       const some = (ROWS[id] || [id]).map((row) => rows.find((r) => r.id === row)).filter(Boolean).map((row) => ({ row, own: receiver(row, kinds) }));
       const its = some.find((s) => s.own && (s.own.id === band.id || (like && kinds.name(s.own.id) === like)));
       const { row, own } = its ? { ...its, own: band } : some.find((s) => s.own) || some[0] || {};
+      if (own && carried.includes(id)) return { id, name: names[id], state: 'carried', receiver: null };
       return { id, name: names[id], state: row ? state(row, own, heard) : 'read', receiver: own ? own.id : null };
     });
   }
@@ -50,7 +53,7 @@
   function menu(rows, kinds, { esc, word, say }, protocols, here = []) {
     const groups = families(rows, kinds, protocols);
     const shown = new Set(groups.flatMap((g) => g.rows.map((r) => r.receiver)));
-    const why = { here: '', devices: say('decoded by itself, under Devices'), live: say('not connected to this radio yet'), read: say('only from a recording, in algoglyph'), planned: say('planned') };
+    const why = { here: '', devices: say('decoded by itself, under Devices'), live: say('not connected to this radio yet'), read: say('only from a recording, in algoglyph'), planned: say('planned'), carried: say('here only inside OFDM') };
     const own = kinds.others.filter((p) => !shown.has(p.id));
     const said = new Set(); // one receiver of two rows is offered once: a menu has one place for a value
     const option = (r) => {

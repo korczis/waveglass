@@ -37,6 +37,8 @@ await test('the build refuses a package that does not hold, and a list that lags
   try {
     cpSync(join(ROOT, 'profiles'), join(dir, 'profiles'), { recursive: true });
     mkdirSync(join(dir, 'server'));
+    mkdirSync(join(dir, 'native/profile'), { recursive: true });
+    cpSync(join(ROOT, 'native/profile/live.json'), join(dir, 'native/profile/live.json')); // the receivers of symbols are derived from it
     assert.equal(run().status, 0);
     assert.equal(readFileSync(join(dir, 'server/profiles.json'), 'utf8'), read('server/profiles.json'), 'the committed one is what the packages say');
     assert.equal(run('--check').status, 0);
@@ -134,10 +136,17 @@ await test('the tools and the HTTP API say the limits the blocks have, and a dif
 
 await test('what one radio offers is looked up by id and by older name, and what is missing is no other one', () => {
   const kinds = of(SHIPPED.profiles);
-  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM', 'USB', 'LSB'], [CB, LOOK]]);
+  const symbols = kinds.list.filter((p) => kinds.draws(p.id));
+  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM', 'USB', 'LSB'], [CB, LOOK, ...symbols.map((p) => p.id)]]);
   assert.deepEqual([kinds.get('wfm').id, kinds.name(FM), kinds.kin(FM), kinds.kin(LOOK), kinds.kin('x')], [FM, 'wfm', 'wfm', null, null]);
   assert.deepEqual([kinds.hears('am'), kinds.hears(LOOK), kinds.hears('x'), kinds.has('x'), kinds.name('x')], [true, false, false, false, 'x']);
   assert.equal(kinds.name(LOOK), LOOK, 'one with no older name keeps its id');
+  // a receiver of symbols: its points are no sound, and its whole numbers become what the kernel takes
+  assert.deepEqual([symbols.length, kinds.hears('qpsk'), kinds.draws('qpsk'), kinds.draws('am'), kinds.draws('x')], [15, false, true, false, false]);
+  assert.ok(symbols.every((p) => p.about.endsWith(' The receiver can say locked at a wrong symbol rate too, so the rate has to be known.')), 'each says what its lock does not prove');
+  assert.ok(symbols.every((p) => p.table.length === kinds.get(p.id).table.length && p.table.length > 1 && !p.parameters.width));
+  assert.deepEqual(kinds.how({ mode: 'qpsk', parameters: { rolloff: 20 } }), { block: 'waveglass.block.algoglyph.qpsk', station: false, values: { 'carrier-loop': 1, rolloff: 0.2, 'symbol-rate': 4800 } });
+  assert.deepEqual([kinds.wide({ mode: 'qpsk', parameters: { rolloff: 20 } }), kinds.wide({ mode: 'am' })], [5760, 0]);
   const gone = kinds.get('local.profile.gone');
   assert.deepEqual([gone.missing, gone.short, gone.parameters, gone.gives], [true, 'gone', {}, []]);
   assert.deepEqual(kinds.how({ mode: 'wfm', width: 150000, parameters: { stereo: false } }), { block: 'waveglass.block.receiver.fm-broadcast', station: true, values: { blend: true, deemph: 50, stereo: false, width: 150000 } });

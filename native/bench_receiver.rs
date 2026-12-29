@@ -15,6 +15,7 @@ use waveglass_dsp::look;
 use waveglass_dsp::receiver::{live_blocks, Channel, How, Receiver, AUDIO_RATE, Voice};
 use waveglass_dsp::spectrum::Analyzer;
 use waveglass_dsp::stations::Stations;
+use waveglass_dsp::symbols::{add, Message, MOST};
 
 const RATE: u32 = 8_000_000;
 const OFFSET: i64 = 300_000;
@@ -107,7 +108,19 @@ fn main() {
         figure(&format!("a stereo broadcast {scene}, its tones uneven by"), uneven, "dB", uneven < 1.0);
         figure("native/receiver.rs: WFM at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
     }
-    let mut r = Receiver::new(RATE, OFFSET as f64, How::Live { row: "usb", width: 2_800 }).expect("a receiver");
+    let message = Message::new("qam-64", 40_000, 0.5).expect("a message");
+    let mut air = vec![C32::new(0.0, 0.0); RATE as usize];
+    let t = Instant::now();
+    air.chunks_mut(65_536).enumerate().for_each(|(k, b)| add(&message, OFFSET, 0.1, (k * 65_536) as i64, b, i64::from(RATE), |_| 1.0));
+    let share = t.elapsed().as_secs_f64();
+    figure("native/symbols.rs: a station of 40000 symbols a second sent at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
+    let fastest = |id: &str| Some(match id { "symbol-rate" => 40_000.0, "rolloff" => 0.5, _ => 1.0 });
+    let mut r = Receiver::new(RATE, OFFSET as f64, How::live("qam-64", fastest).expect("a row")).expect("a receiver");
+    let t = Instant::now();
+    air.chunks(65_536).for_each(|b| r.process(b, &mut Vec::new()));
+    let share = t.elapsed().as_secs_f64();
+    figure("native/receiver.rs: 40000 symbols a second of 64-QAM at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0 && r.symbols().is_some_and(|s| s.points.len() == 2 * MOST));
+    let mut r = Receiver::new(RATE, OFFSET as f64, How::live("usb", |_| None).expect("a row")).expect("a receiver");
     let mut x = Vec::new();
     let t = Instant::now();
     clean.chunks(65_536).for_each(|b| r.process(b, &mut x));

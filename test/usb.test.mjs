@@ -260,6 +260,22 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
   assert.equal(plan().how.values.hang, 3000, 'how long its squelch stays open is told to the receiver too');
   await r.close();
 });
+test('a receiver that ends after another began leaves the other its samples', async () => {
+  const ons = [];
+  mock.method(window.WaveglassDsp, 'receive', (p, block, note, on) => { ons.push(on); });
+  const { d, r } = await radio({});
+  r.audioSource();
+  r.audioSource();
+  const got = [0, 0];
+  ons.forEach((on, i) => on({ postMessage: () => { got[i] += 1; } })); // the heard one, then the unheard one
+  ons[0](null);
+  await d.give(4096);
+  assert.deepEqual([got, (await r.status()).radio.listeners], [[0, 1], 1]);
+  ons[1](null);
+  await d.give(4096);
+  assert.deepEqual([got, (await r.status()).radio.listeners], [[0, 1], 0]);
+  await r.close();
+});
 test('a profile\'s rule for the floor holds the radio\'s frames against it, once its interpreter is there', async () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
   let tick;

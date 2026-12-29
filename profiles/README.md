@@ -78,6 +78,17 @@ package says only what differs. `default` is a word of Rhai's own, so it stands 
 | `waveglass.block.receiver.am-voice` | audio, level | `width`, `squelch`, `hang`, `afc` |
 | `waveglass.block.analysis.spectrum` | spectrum | none |
 | `waveglass.block.sink.audio` | what you hear | none |
+| `waveglass.block.algoglyph.<row>` (15: PSK, QAM, APSK) | level, symbols; no sound | `symbol-rate`, `rolloff`, `carrier-loop` |
+
+The fifteen receivers of symbols have no package here. Their profiles, `waveglass.profile.symbols.<row>`, are
+derived from algoglyph's list by `scripts/profiles.mjs`, with every range, default and text. Numbers are whole:
+where a kernel wants a fraction, `per` in the parameter says how many units make one (`rolloff` 35 is 0.35).
+The receiver can say locked at a wrong symbol rate too, so the rate has to be known.
+
+A package may stand on one of them. [`tetra-carrier.rhai`](../docs/examples/profiles/tetra-carrier.rhai) says of
+the π/4-DQPSK receiver what a TETRA carrier has: 18,000 symbols a second, a roll-off of 0.35 and channels 25 kHz
+apart. Its points show whether the carrier is held, how clean it is and how far off its frequency; what is sent
+over it is not read. `test/dsp.test.mjs` holds it to a carrier made in the test; it was not tried on the air.
 
 Their contracts are in [`blocks.json`](../native/profile/blocks.json) and in the answer of `GET /api/profiles`.
 `server/mcp.json` and `server/openapi.json` repeat some of their limits, and `node test/profiles.test.mjs`

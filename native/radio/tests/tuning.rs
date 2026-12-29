@@ -48,12 +48,15 @@ fn everything_asked_for_is_taken_together() {
 #[test]
 fn each_refusal_says_what_would_be_taken() {
     let (r, rtl) = (record("hackrf"), record("rtlsdr"));
+    let shipped = Registry::shipped();
+    let modes = format!("mode must be one of {}", shipped.offered().iter().map(|p| p.mode()).collect::<Vec<_>>().join(", "));
+    assert!(modes.starts_with("mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum") && modes.contains(", qpsk"), "{modes}");
     assert_eq!(all(&r, &r.defaults(&Registry::shipped()), &[json!([]), json!({ "nope": 1 }), json!({ "freq": 9 }), json!({ "freq": "x" }), json!({ "freq": "inf" }), json!({ "rate": 1 }), json!({ "rate": -1 }), json!({ "fft": 1000 }),
         json!({ "deemph": 60 }), json!({ "blend": 1 }), json!({ "mode": 3 }), json!({ "width": -4 }), json!({ "gains": 3 }), json!({ "gains": { "amp": 1 } }), json!({ "switches": { "lna": true } }), json!({ "lna": 7 }),
         json!({ "listen": 90_000_000 })]), [
         "body must be a JSON object", "unknown parameter: nope", "freq must be within 1000000..6000000000 Hz", "freq must be a number", "freq must be a number",
         "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000", "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000",
-        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", "mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum",
+        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", modes.as_str(),
         "width must be 100000..260000 Hz", "gains must be an object", "this radio's gains are lna, vga, not amp", "this radio's switches are amp, not lna",
         "lna must be 0..40 in steps of 8 dB", "listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)"]);
     assert_eq!(all(&rtl, &rtl.defaults(&Registry::shipped()), &[json!({ "lna": 8 }), json!({ "gains": { "tuner": 50 } })]), ["unknown parameter: lna", "tuner must be 0..49 in steps of 1 dB"]);
