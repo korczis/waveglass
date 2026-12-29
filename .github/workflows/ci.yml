@@ -207,7 +207,7 @@ jobs:
       - uses: ./.github/actions/zola
       - name: README figures are current
         run: NODE_V8_COVERAGE=$NODECOV node scripts/figures.mjs --check
-      - name: Published Markdown, no broken relative link or anchor and no skipped heading level, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
+      - name: Published Markdown holds, tells what there is and nothing that is gone, and a changed source came with its document (rules fleet.public-surfaces-stay-modern, project.markdown-in-sync)
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/markdown.mjs

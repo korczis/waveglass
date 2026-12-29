@@ -90,7 +90,8 @@ export function pushedPaths(root, lines, remote) {
   return [...paths];
 }
 
-const sh = (root, command) => spawnSync('sh', ['-c', command], { cwd: root, stdio: 'inherit' }).status;
+// a gate is told which hook asks: before a commit no message is written yet (scripts/markdown.mjs)
+const sh = (root, command, stage) => spawnSync('sh', ['-c', command], { cwd: root, stdio: 'inherit', env: { ...process.env, SURFACE_STAGE: stage } }).status;
 
 export function main(argv, { root = ROOT, stdin = '', run = sh } = {}) {
   const [stage, remote = 'origin'] = argv;
@@ -103,8 +104,8 @@ export function main(argv, { root = ROOT, stdin = '', run = sh } = {}) {
     console.error('usage: node scripts/surface-hook.mjs pre-commit | pre-push [<remote>] | wired');
     return 2;
   }
-  if (stage === 'pre-commit' && run(root, 'node scripts/figures.mjs --check') !== 0) {
-    run(root, 'node scripts/figures.mjs');
+  if (stage === 'pre-commit' && run(root, 'node scripts/figures.mjs --check', stage) !== 0) {
+    run(root, 'node scripts/figures.mjs', stage);
     console.error('surface-hook: the derived figures or README regions were stale and are rewritten '
       + 'now: review them, stage them and commit again');
     return 1;
@@ -118,7 +119,7 @@ export function main(argv, { root = ROOT, stdin = '', run = sh } = {}) {
     + `${gates.length ? gates.map((g) => g.id).join(', ') : 'no surface gate selected'}`);
   const failed = gates.filter((g) => {
     console.log(`surface-hook: gate ${g.id}: ${g.runs}`);
-    return run(root, g.runs) !== 0;
+    return run(root, g.runs, stage) !== 0;
   });
   for (const g of failed) console.error(`surface-hook: gate ${g.id} refused the ${stage.slice(4)}`);
   return failed.length ? 1 : 0;

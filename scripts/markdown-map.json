@@ -1,0 +1,17 @@
+{
+  "about": "Which document describes which source. When a source changes and none of its documents does, node scripts/markdown.mjs refuses, unless a commit message says 'Markdown: <id>: <reason>' (rule project.markdown-in-sync). With `lines`, only a change to the lines that expression matches counts: the limits, times and names a reader is told, not how they are kept. What a table can be derived from stands in docs/reference.md and needs no entry here. Keep it few: an entry that is waved through teaches people to wave.",
+  "lines": { "told": "^\"|\\b(?:const|static) [A-Z]|\\b(?:ms|secs|from_secs|from_millis)\\(\\d" },
+  "rules": [
+    { "id": "jobs", "sources": ["native/server/jobs.rs", "native/server/runner.rs", "server/jobs.json"], "lines": "told", "documents": ["docs/guides/jobs.md", "README.md#several-radios-on-one-machine"] },
+    { "id": "far-radio", "sources": ["native/server/remote.rs", "native/server/rendezvous.rs", "native/server/gate.rs", "native/server/guests.rs"], "lines": "told", "documents": ["README.md#a-radio-behind-nat-from-the-public-page", "docs/guides/topology.md"] },
+    { "id": "bridges", "sources": ["native/server/discovery.rs", "server/bridge-beacon.schema.json"], "lines": "told", "documents": ["README.md#radio-bridges-the-radio-on-one-machine-the-page-on-another", "docs/guides/topology.md"] },
+    { "id": "streams", "sources": ["native/server/ws.rs", "native/server/watch.rs"], "lines": "told", "documents": ["README.md#programs-and-agents-at-your-radios", "README.md#tools-for-agents-mcp"] },
+    { "id": "webusb", "sources": ["src/usb.js"], "lines": "told", "documents": ["README.md#a-hackrf-on-this-computer-webusb", "docs/guides/hardware.md"] },
+    { "id": "drivers", "sources": ["drivers/*.json", "server/driver.schema.json"], "documents": ["README.md#another-radio", "docs/guides/hardware.md"] },
+    { "id": "receivers", "sources": ["native/profile/blocks.json", "profiles/receive/**"], "documents": ["profiles/README.md"] },
+    { "id": "bands", "sources": ["server/band.schema.json"], "documents": ["bands/README.md"] },
+    { "id": "protocols", "sources": ["server/protocol.schema.json", "native/rhai/record.rs"], "documents": ["protocols/README.md"] },
+    { "id": "tree", "sources": ["src/tree.d.ts"], "documents": ["docs/tree.md"] },
+    { "id": "service", "sources": ["deploy/*.service"], "documents": ["README.md#run-it-next-to-your-radio", "README.md#a-radio-behind-nat-from-the-public-page", "docs/guides/hardware.md"] }
+  ]
+}
