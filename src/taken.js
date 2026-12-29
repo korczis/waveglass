@@ -82,7 +82,9 @@
       kind = '';
       hide();
     }
-    return { refused, show, leave };
+    /** What the question was about is settled otherwise: it goes, and what the radio does stays said. */
+    function drop() { if (wish) hide(); }
+    return { refused, show, leave, drop };
   };
   /** Whether a radio refused a tuning because it is at work: then the card asks about it. */
   window.WaveglassTaken.atWork = (message) => REFUSED.test(message);

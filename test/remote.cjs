@@ -499,6 +499,7 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-remote-leave');
     await state(/^disconnected$/);
     assert.equal(await page.isVisible('#btn-remote-leave'), false);
+    assert.doesNotMatch(page.url(), /remote=/, 'loaded again, the page does not call the radio that was left');
     await page.evaluate(() => window.dispatchEvent(new Event('online'))); // and the call that was due is not made
     await page.waitForTimeout(500);
     assert.equal(await page.textContent('#remote-state'), 'disconnected');
@@ -1000,25 +1001,23 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-play');
     await plays();
     await stays(HELD, 'Play plays what the radio has');
-    // the receiver somebody left on it is not the band's own. Where the radio still counts the page's connection without
-    // the key, the page takes that one for another listener and keeps the receiver for them, which proves nothing here
+    // the receiver somebody left on it is not the band's own, and nobody is there any more
     const NARROW = { ...HELD, mode: 'nfm' };
-    const HEEDED = 'Another listener chose the receiver';
-    let heeded = true;
-    for (let n = 0; heeded && n < 3; n += 1) {
-      await somebody(NARROW);
-      await page.evaluate(() => localStorage.clear());
-      await link('remote=attic');
-      await state(/listening only: tuning needs its key$/, CALLED);
-      await page.click('#btn-play');
-      await page.waitForFunction(() => window.__sdr.player, null, { timeout: 25000 });
-      await useKey(KEY);
-      await state(MAY, CALLED);
-      await page.waitForFunction(() => window.__sdr.src?.mayTune && window.__sdr.player, null, { timeout: 25000 });
-      await stays(NARROW, 'a key is no wish to tune');
-      heeded = (await page.textContent('#tune-error')).includes(HEEDED);
-    }
-    assert.equal(heeded, false, 'the page never came alone, so nothing was proven');
+    await somebody(NARROW);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('about:blank');
+    const there = async () => { const { radio: { viewers = 0, listeners = 0 } } = await (await fetch(`${host.url}/api/status`)).json(); return viewers + listeners; };
+    for (const end = Date.now() + 25000; await there() && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 100); });
+    assert.equal(await there(), 0, 'the page has left the radio');
+    await link('remote=attic');
+    await state(/listening only: tuning needs its key$/, CALLED);
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player, null, { timeout: 25000 });
+    await useKey(KEY);
+    await state(MAY, CALLED);
+    await page.waitForFunction(() => window.__sdr.src?.mayTune && window.__sdr.player, null, { timeout: 25000 });
+    await stays(NARROW, 'a key is no wish to tune');
+    assert.doesNotMatch(await page.textContent('#tune-error'), /Another listener/, 'the page takes its own old connection for nobody else');
     await page.keyboard.press('Escape');
     await page.click('#btn-play');
     await page.waitForFunction(() => !window.__sdr.player);
@@ -1129,9 +1128,36 @@ const pages = () => new Promise((resolve) => {
       await page.click('#offer-yes');
       await page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
       await noOffer();
-      assert.equal((await at(server.url)).freq, 433.92e6, 'the question moves nothing');
+      const asks = () => page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent) && !document.getElementById('taken').classList.contains('hidden'), null, { timeout: 25000 });
+      await stays(await at(server.url), 'the question moves nothing', false, server.url);
+      assert.equal((await at(server.url)).freq, 433.92e6);
+      // left there, the link is answered
+      await page.click('#taken-no');
+      await page.waitForFunction(() => !/[?&]f=98(\.0+)?(&|$)/.test(location.search));
+      await stays(await at(server.url), 'left alone, it works on', false, server.url);
+      await is('running');
+      // a take-over the connection lost brings the link's card back
+      await link('remote=booth&f=98&module=airband');
+      await state(MAY, CALLED);
+      await offer(/^The link asked for 98\.000 MHz, AM\./);
+      await page.click('#offer-yes');
+      await asks();
+      away = true;
+      try {
+        await page.evaluate(() => window.__pcs.at(-1).close());
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+        await state(/^reconnecting$/);
+        await page.click('#taken-yes');
+        await offer(/^The link asked for 98\.000 MHz, AM\./);
+      } finally { away = false; }
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await state(MAY, CALLED);
+      await is('running');
+      await page.click('#offer-yes');
+      await asks();
       await page.click('#taken-yes');
-      await comes('the frequency of the link', ({ listen, mode }) => listen === 98e6 && mode === 'wfm', server.url);
+      await comes('the frequency of the link', ({ listen, mode }) => listen === 98e6 && mode === 'am', server.url);
+      await page.waitForFunction(() => /module=airband/.test(location.search)); // the module it named came along
       assert.equal((await is('paused')).held.by, 'remote');
       // who comes by a link now sees both: what it asked for, and who has the radio
       other = await context.newPage();

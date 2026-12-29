@@ -51,6 +51,13 @@ test('a tuning the job stands in the way of is offered again, as a take-over', (
   alone.refused(REFUSED, { freq: 98e6 });
   $('taken-no').click();
   assert.equal(seen(), false, 'and nobody has to be told');
+  card.refused(REFUSED, { freq: 98e6 });
+  card.drop();
+  assert.equal(seen(), false, 'settled otherwise, the question goes');
+  card.show(states.paused);
+  card.drop();
+  assert.equal(seen(), true, 'who has the radio stays said');
+  card.leave();
 });
 
 test('a job keeps the band and the gain only while it is what the radio does', () => {

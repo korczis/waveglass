@@ -723,7 +723,7 @@ does, with a key or without one: others may be listening to that radio. The page
   module, and where the radio stands. **Tune to …** goes there; a radio at work asks first whether you take it over.
 - **Without one**, the strip *Listen only* names it, and *Enter key* tunes to it once the key is verified.
 
-The card is gone once the radio took what it asks or you leave it (a take-over that fails brings it back), and once anybody tunes the radio otherwise; a scan
+The card is gone once the radio took what it asks or you leave it (a take-over that fails brings it back, *Leave it* there ends it too), and once anybody tunes the radio otherwise, the question of the take-over with it; a scan
 that goes on under it does not end it. Until then the address stays the link's, so loaded again or in the other
 language it asks again. Afterwards the address says where the radio stands, and going back to it or loading it again
 asks nothing. Nothing else you press, Play included, takes anything from the link. A radio that stands there already, or

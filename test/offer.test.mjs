@@ -21,11 +21,12 @@ const SCAN = { kind: 'scan' };
 let went;
 let takes;
 let ended;
+let others;
 let offer;
 beforeEach(() => {
   for (const id of ['offer-yes', 'offer-no']) $(id).replaceWith($(id).cloneNode(true));
-  [went, takes, ended] = [[], async () => true, 0];
-  offer = window.WaveglassOffer({ $, say, shown, go: (ask) => { went.push(ask); return takes(); }, ended: () => { ended += 1; } });
+  [went, takes, ended, others] = [[], async () => true, 0, []];
+  offer = window.WaveglassOffer({ $, say, shown, go: (ask) => { went.push(ask); return takes(); }, ended: (passed) => { ended += 1; others.push(passed); } });
   offer.hide();
 });
 const press = async () => { $('offer-yes').click(); await new Promise(setImmediate); };
@@ -123,8 +124,14 @@ test('while another card asks about it, it waits: refused there it comes back, a
   offer.show('it', HERE, null); // the take-over failed
   assert.deepEqual([seen(), offer.passed()], [true, null]);
   await press();
-  offer.end();
-  assert.deepEqual([offer.passed(), ended], [null, 1]);
+  offer.moved({ ...HERE, freq: 88e6 }, SCAN);
+  assert.equal(offer.passed(), ASK, 'its job goes on');
+  offer.moved(THERE, null); // somebody else took the radio over
+  assert.deepEqual([offer.passed(), ended, others], [null, 1, [true]], 'the other card is told to go as well');
+  offer.asks(ASK);
+  offer.pass(HERE); // asked for with the key, before any card
+  offer.moved(THERE, null);
+  assert.deepEqual([offer.open(), ended], [null, 2]);
 });
 
 test('what is read aloud is written once, however often a scan moves on', async () => {

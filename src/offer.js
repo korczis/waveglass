@@ -5,13 +5,14 @@
 // tunes it, as the README says; the card is not for it.
 //
 //   const offer = WaveglassOffer({ $, say, go, shown, ended })   go(ask) tunes to it: true once the radio has it, 'asks'
-//                                  while another card asks the reader about it; shown(hz) is a frequency in words, ended() is
-//                                  called when what was asked is answered
+//                                  while another card asks the reader about it; shown(hz) is a frequency in words, ended(passed)
+//                                  is called when what was asked is answered, `passed` while another card asked about it
 //   offer.asks(ask)                what a link asked (see `asked`); it waits until its radio is shown
 //   offer.open(), offer.of(id)     that, as long as nobody answered it; of(id) is null for another radio
 //   offer.show(name, now, job)     the card: what was asked, over the tuning in force and the job the radio works for
 //   offer.hide()                   no card, but what was asked still waits: only the radio's key may tune it
-//   offer.pass(), offer.passed()   no card while another one asks the reader about it, and what that is about, else null
+//   offer.pass(now)                no card while another one asks the reader about it, over the tuning in force
+//   offer.passed()                 what that other card is about, else null
 //   offer.moved(now, job)          the tuning in force now; `job` null when a person tuned it
 //   offer.end()                    answered
 // No DOM and no state:
@@ -79,13 +80,13 @@
     let name = '';
     let passed = false; // another card asks the reader about it
     const hide = () => $('offer').classList.add('hidden');
-    function pass() { passed = true; hide(); }
+    function pass(now = under) { passed = true; under = now; hide(); }
     function end() {
-      const open = !!ask;
+      const [open, other] = [!!ask, passed];
       ask = under = null;
       passed = false;
       hide();
-      if (open) ended();
+      if (open) ended(other);
     }
     function moved(now, job) {
       if (!under) return;

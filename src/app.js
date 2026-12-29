@@ -127,7 +127,7 @@
   }
   // a radio at work for its job, and who took it over (src/taken.js)
   // what a link asked of a radio far away (src/offer.js)
-  const offer = window.WaveglassOffer({ $, say, shown: (hz) => `${typed.shown(hz)} MHz`, ended: () => writeUrl(),
+  const offer = window.WaveglassOffer({ $, say, shown: (hz) => `${typed.shown(hz)} MHz`, ended(passed) { if (passed) taken.drop(); writeUrl(); },
     go: async (ask) => await bringTo(ask) || (window.WaveglassTaken.atWork(state.refused) && 'asks') }); // the take-over card asks then
   /** The job the shown radio works for now, else null. */
   const jobNow = () => (works() ? state.job : null);
@@ -135,7 +135,7 @@
     async tune(u, hand = state.hand) {
       const ok = await handed(hand, () => tune(u));
       const its = offer.passed(); // what a link asked, by way of this card
-      if (its && ok) offer.end(); else if (its && !window.WaveglassTaken.atWork(state.refused)) offerLinked(placeOf(its));
+      if (its && ok) { offer.end(); arrived(its); } else if (its && !window.WaveglassTaken.atWork(state.refused)) offerLinked(placeOf(its));
       return ok;
     },
     async give() {
@@ -2974,8 +2974,11 @@
     const old = state.src;
     if (!src.remote) linked = '';
     if (!src.remote && (!again || old !== src)) remotes.dropped();
-    if (old === src && !again) return true;
     if (!offer.of(src.remote)) offer.end(); // what a link asked was of another radio
+    if (old === src && !again) { writeUrl(); return true; } // a radio that was only called is let go of
+    // the same radio over another connection, as after its key: whose receiver it runs is known, and the radio may still
+    // count this page's old connection, which is nobody else
+    const kept = src.remote && old.remote === src.remote ? state.hand : null;
     // Transfer ownership before the first await. Each switch releases exactly
     // its predecessor, even if a third radio answers during shutdown.
     const version = ++sourceVersion;
@@ -3006,8 +3009,8 @@
     if (version !== sourceVersion) return false;
     gear.send({ type: s ? 'opened' : 'lost', id });
     if (s) { takeLimits(s.limits); state.params = s.params; }
-    state.hand = false; // what was picked was picked for the radio before
-    const theirs = heedOthers(s);
+    state.hand = !!kept; // what was picked for another radio is not for this one
+    const theirs = kept === null && heedOthers(s);
     paintLimits(state.limits);
     paintReceivers();
     paintRxWhere();
@@ -3111,7 +3114,7 @@
         cancelRequest();
         const ok = await (choice.band ? tuneTo(choice.band) : its && hz === choice.hz ? bringTo(ask) : setDial(choice.hz, true));
         if (ok) radios.close();
-        if (ok) offer.end(); else if (its) { if (window.WaveglassTaken.atWork(state.refused)) offer.pass(); else offerLinked(its); }
+        if (ok) offer.end(); else if (its) { if (window.WaveglassTaken.atWork(state.refused)) offer.pass(state.params); else offerLinked(its); }
       } else {
         if (choice && choice.id !== source.remote) cancelRequest();
         if (its) offerLinked(its);
@@ -3157,11 +3160,14 @@
       const url = { step: ask.step, tune: { ...at, ...(receiver.mode || !band ? receiver : receiveIn(band)) } };
       fitReceiver(url);
       const ok = await tune(url.tune);
-      if (!ok) return false;
-      if (VIEWS.some((b) => b.id === ask.module)) { state.module = ask.module; paintOpen(); }
-      setStep(url.step || ownStep());
-      return true;
+      if (ok) arrived(ask);
+      return ok;
     });
+  }
+  /** The radio is where a link asked, taken over from its job or not: the module it named is the page's now. */
+  function arrived({ module, step }) {
+    if (VIEWS.some((b) => b.id === module)) { state.module = module; paintOpen(); }
+    setStep(step || ownStep());
   }
   function paintDropped() {
     if (!locked()) dropped = 0;
