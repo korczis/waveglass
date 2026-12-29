@@ -1,4 +1,7 @@
 //! Nobody reads the log: each program starts with the reading end of its output closed, and does its work.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::fs;
 use std::io::{pipe, Error, ErrorKind, Write};
 use std::net::TcpListener;

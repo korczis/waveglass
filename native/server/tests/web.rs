@@ -1,4 +1,7 @@
 //! `waveglass bridge` and `waveglass web` (web.rs, main.rs): the programs themselves, with the simulated radio.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};

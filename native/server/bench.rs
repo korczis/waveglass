@@ -1,5 +1,8 @@
 //! What the programs cost: one line a figure, by the module it is of. `--check` refuses a figure past
 //! its bound (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
+#[path = "../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::process::Command;

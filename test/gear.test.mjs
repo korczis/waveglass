@@ -229,7 +229,7 @@ function bench(options = {}) {
   const said = [];
   const drivers = [
     { id: 'wave', api: 'usb', name: 'Invented receiver', about: 'a band', kind: 'radio', limits: { rates: [2] }, filters: [{ vendorId: 1, productId: 2 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
-      async open(h, { settings, limits }) { knobs.given = { settings, limits }; if (knobs.waits) await knobs.waits(); if (knobs.fail) throw knobs.fail; log.push('open wave'); const source = { close() { log.push('close wave'); } }; return { source, note: 'wave 1.0', close: () => source.close() }; } }) } },
+      async open(h, { settings, limits }) { knobs.given = { settings, limits }; if (knobs.waits) await knobs.waits(); if (knobs.fail) throw knobs.fail; log.push('open wave'); const source = { close() { log.push('close wave'); } }; return { source, note: 'wave 1.0', close: () => source.close(), left: () => knobs.left || '' }; } }) } },
     { id: 'box', api: 'serial', name: 'Invented box', about: 'a lamp', kind: 'device', may: ['screen'], back: true, filters: [{ usbVendorId: 3, usbProductId: 4 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
       async open(h, hooks) { if (knobs.during) await knobs.during(); if (knobs.fail) throw knobs.fail; knobs.hooks = hooks; hooks.note('waking'); log.push('open box'); return { note: 'box 2.0', params: [RANGE], async close() { log.push('close box'); } }; } }) } },
     { id: 'other', api: 'usb', name: 'Another', about: 'x', kind: 'device', filters: [{ vendorId: 9, productId: 9 }], code: { make: () => ({}) } },
@@ -332,6 +332,30 @@ test('unplugged, it is said; another device that takes the page ends its link', 
   await b.act('wave-1', 'disconnect');
   await b.act('wave-1', 'forget');
   assert.equal(b.log.at(-1), 'forget');
+});
+test('what a closed device leaves to do stands in its row, whoever closed it, until it is unplugged or opened again', async () => {
+  const b = bench();
+  const h = b.handle();
+  b.usb.allowed.push(h);
+  await b.local.refresh();
+  const row = () => [b.row('wave-1').word, b.row('wave-1').why];
+  b.knobs.left = 'unplug it';
+  await b.local.connect('local:wave-1');
+  await b.act('wave-1', 'disconnect');
+  assert.deepEqual([row(), b.said.at(-1)], [['stopped', 'unplug it'], ['unplug it', true]]);
+  await b.local.connect('local:wave-1');
+  assert.deepEqual(row(), ['in use', '']);
+  b.m.gear.send({ type: 'closed', id: 'local:wave-1' }); // another radio took the page
+  assert.deepEqual(row(), ['stopped', 'unplug it']);
+  await b.usb.fire('disconnect', { device: h });
+  assert.deepEqual(row(), ['available', '']);
+  b.knobs.waits = async () => b.select(); // another one chosen while it is opened
+  await b.local.connect('local:wave-1');
+  assert.deepEqual(row(), ['stopped', 'unplug it']);
+  b.knobs.waits = null;
+  await b.local.connect('local:wave-1');
+  await b.usb.fire('disconnect', { device: h }); // unplugged in use: nothing is left to do
+  assert.deepEqual([row(), b.said.at(-1)], [['available', ''], ['Invented receiver was unplugged', false]]);
 });
 test('the browser\'s window: chosen, closed, forbidden and broken', async () => {
   const b = bench();

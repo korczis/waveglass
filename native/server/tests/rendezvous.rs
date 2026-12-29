@@ -1,5 +1,8 @@
 //! The rendezvous over real sockets: who may wait, what a page finds, how a call goes there and back, and
 //! what bounds it.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::process::{Command, Stdio};

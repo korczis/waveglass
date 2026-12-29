@@ -1,4 +1,7 @@
 //! Drivers of one's own: the examples, what is refused, and the command line.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};

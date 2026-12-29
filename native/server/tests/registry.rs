@@ -1,4 +1,7 @@
 //! The radios' file: what is refused, what survives, and that two operators never overwrite each other unseen.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -1,5 +1,8 @@
 //! The layers stay apart (rule project.layers-stay-apart): what each may stand on, read from the crates'
 //! manifests and the modules' own words.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::fs;
 use std::path::PathBuf;
 
