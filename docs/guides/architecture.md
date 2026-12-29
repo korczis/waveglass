@@ -369,7 +369,7 @@ meets [the site bar](feature:site-bar).
 
 ## CI and the done gate
 
-CI runs its jobs in order, each only after those before it passed: {{ci_jobs}}. The first runs
+CI runs its jobs in this order, each once those it needs have passed: {{ci_jobs}}. The first runs
 the crates' tests with coverage and measures the receiver's quality and what each crate costs. The
 build makes the receiver from the pinned revision and the page, once; the jobs after it test those
 very files side by side. What all of them ran is then read together: a missing reading, a control no

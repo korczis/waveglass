@@ -1,5 +1,5 @@
 //! A radio's job: what may be saved, what happens to it (proofs/Waveglass/Jobs.lean, and test/job-states.json
-//! for the page), and the same over a real server with simulated radios in tests/front.rs.
+//! for the page), and the same over a real server with simulated radios in native/server/tests/front.rs.
 #[path = "../../radio/tests/no_radio/mod.rs"]
 mod no_radio;
 

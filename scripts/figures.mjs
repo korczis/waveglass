@@ -15,6 +15,8 @@
 //                      noise L-R adds over mono, from the f^2 noise of an FM discriminator
 //   README.md          the existence matrix (scripts/existence.mjs), the guides and every entity page
 //                      (scripts/routes.mjs, through its link function), each between its markers
+//   docs/reference.md  the commands, settings, routes, tools, scripts and suites, and the lists of the
+//                      decisions and the rules in .ai/repo (regions() of scripts/markdown.mjs)
 import { constant, find } from './rust.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,6 +25,7 @@ import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
 import { loadArticles } from './guides.mjs';
 import { writeReferences } from './papers.mjs';
+import { filled, regions, tracked } from './markdown.mjs';
 import { markdownGuides, markdownIndex, routes } from './routes.mjs';
 import '../src/bands.js';
 import '../src/profiles.js';
@@ -564,4 +567,12 @@ if (check && fresh !== readme) { console.error('stale: the existence table, the 
 if (!check) writeFileSync(readmeFile, fresh);
 // The works each article cites, between its markers.
 stale += writeReferences(root, loadArticles(root).filter((a) => a.body).map((a) => a.path), check);
+for (const region of regions(tracked(root), (f) => readFileSync(join(root, f), 'utf8'))) {
+  const file = join(root, region.file);
+  const now = readFileSync(file, 'utf8');
+  const next = filled(now, region);
+  if (next === null) throw new Error(`${region.file} has no <!-- ${region.mark}:begin --> ... end --> markers`);
+  if (check && next !== now) { console.error(`stale: ${region.mark} of ${region.file} (run: node scripts/figures.mjs)`); stale += 1; }
+  if (!check) writeFileSync(file, next);
+}
 process.exit(stale ? 1 : 0);

@@ -1,6 +1,6 @@
 ---
 title: The principle: from radio waves to sound
-description: What a software-defined radio samples and what waveglass does with the samples, with the equations, the measurements and labs you drive: IQ, the spectrum, the channel, FM and its noise, stereo, de-emphasis, AM and RDS.
+description: What a software-defined radio samples and what waveglass does with the samples, with the equations, the measurements and labs you drive: IQ, the spectrum, the channel, FM and its noise, stereo, de-emphasis, AM, SSB and RDS.
 ---
 
 ## Abstract
@@ -180,7 +180,7 @@ largest factor first, to {{dsp_rate_ks}} kS/s, each stage rejecting what would o
 into the channel; then the [channel filter](stage:channel-filter) keeps as much as the Width you
 set. Why stages: a single-stage decimator folded a station 1.9 MHz away into the channel, as
 [ADR 0002](file:.ai/repo/adrs/0002-dsp-in-algoglyph.md) measured. Each demodulator has its own range
-of widths: [WFM](mode:wfm), [NFM](mode:nfm) and [AM](mode:am).
+of widths: [WFM](mode:wfm), [NFM](mode:nfm), [AM](mode:am), [USB](mode:usb) and [LSB](mode:lsb).
 
 $$
 y[m] = \sum_{k} h[k]\; x[mD-k]\,e^{-j2\pi f_0 (mD-k)/f_s}
@@ -383,7 +383,7 @@ noise that remains under it meets the same target.
 
 <!-- lab:deemphasis -->
 
-## NFM and AM
+## NFM, AM and SSB
 
 [NFM](mode:nfm) is the same discriminator on a narrow channel, for two-way radio such as
 [PMR446](band:pmr446) and the [2 m amateur band](band:2-m-amateur): no pilot, no stereo, no
@@ -409,13 +409,14 @@ An empty voice channel would roar all day. So NFM and AM stay silent until a sig
 the voice, and NFM follows a transmitter that is a little off its frequency
 ([squelch and carrier following](feature:voice-squelch)).
 
-[USB](mode:usb) and [LSB](mode:lsb) are sent without the carrier, so there is nothing to divide by. The
-[sideband detector](stage:sideband) keeps one side of the dial, turns the other away and holds the loudness
-by itself.
+A single sideband (SSB) is one half of an AM signal, sent without the carrier. The dial stands where the
+carrier would be, and the [sideband detector](stage:sideband) keeps the voice above it ([USB](mode:usb)) or
+below it ([LSB](mode:lsb)) and turns the other side away. With no carrier to measure, the voice is held at an
+even level by its own strength.
 
-A digital signal can be received without sound. The [symbol receiver](stage:symbols) is told the rate of the symbols,
-follows them and the carrier, and gives one point for each symbol. [The drawing of the points](feature:constellation) shows whether it holds
-the signal. What the symbols say it does not read.
+Other receivers make no sound at all. The [symbol receiver](stage:symbols) is told the rate of the symbols
+of a data signal such as [QPSK](mode:qpsk), follows them and the carrier, and gives one point for each symbol.
+[The drawing of the points](feature:constellation) shows whether it holds the signal. What the symbols say it does not read.
 
 ## Audio
 

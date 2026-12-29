@@ -1,4 +1,5 @@
-// Run with node --test test/remote-keys.test.mjs
+// Which key for a radio over the internet the page keeps (src/remote-keys.js): a new one only once the radio
+// confirmed it, and never the answer to an older question. Run: node --test test/remote-keys.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../src/remote-keys.js';
