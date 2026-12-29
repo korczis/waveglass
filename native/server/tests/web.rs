@@ -1,6 +1,7 @@
 //! `waveglass bridge` and `waveglass web` (web.rs, main.rs): the programs themselves, with the simulated radio.
 #[path = "../../radio/tests/no_radio/mod.rs"]
 mod no_radio;
+mod volts;
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -351,4 +352,42 @@ fn what_a_bridge_says_goes_on_as_it_came() {
 fn a_word_the_radios_commands_do_not_know_is_told_how_they_go() {
     let server = waveglass::manage::Server { url: "http://127.0.0.1:1".into(), key: String::new() };
     assert!(server.run(&["dance"]).unwrap_err().starts_with("usage: "));
+}
+
+/// Whatever a tuning calls the switch and however it says "on": a bridge that was not started for it turns none on,
+/// and the page of another site is not heard at all.
+#[test]
+fn no_words_of_a_tuning_power_the_antenna_at_a_bridge() {
+    let root = volts::root("bridge", &volts::record());
+    let bridge = |root: &Path, args: &[&str]| {
+        let mut child = command(&[&["bridge", "--device", "driver=sim", "--port", "0"], args].concat()).env("WAVEGLASS_ROOT", root).stdout(Stdio::piped()).spawn().unwrap();
+        let (mut line, mut out) = (String::new(), BufReader::new(child.stdout.take().unwrap()));
+        out.read_line(&mut line).unwrap();
+        let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap_or_else(|| panic!("{line:?}")).to_owned();
+        Program(child, at, out)
+    };
+    let shut = bridge(&root, &[]);
+    volts::none_gets_through(|body| tune(&shut.1, "/api/tune", body, &[]), || get(&shut.1, "/api/params").1);
+    let named = volts::root("named", &volts::of(&["switches"]));
+    let odd = bridge(&named, &[]);
+    volts::none_gets_through(|body| tune(&odd.1, "/api/tune", body, &[]), || get(&odd.1, "/api/params").1);
+    std::fs::remove_dir_all(named).unwrap();
+    // a plan is looked at, and nothing else
+    assert_eq!(tune(&shut.1, "/api/plan", r#"{"switches":{"volts":true}}"#, &[]).0, 200);
+    assert_eq!(volts::on(&get(&shut.1, "/api/params").1), Vec::<String>::new());
+
+    // one that was started for it, without a token: a program of this network may, by the owner's word; no other site's page
+    let open = bridge(&root, &["--antenna-power"]);
+    let port = open.1.rsplit(':').next().unwrap();
+    let evil = format!("evil.example:{port}");
+    let ask = |headers: &[(&str, &str)]| tune(&open.1, "/api/tune", r#"{"switches":{"volts":true}}"#, headers).0;
+    for (origin, host) in [("https://evil.example", ""), ("null", ""), (&*format!("http://{evil}"), &*evil), ("http://evil.example", "evil.example"), (&*format!("http://{evil}."), &*format!("{evil}."))] {
+        let host = if host.is_empty() { vec![] } else { vec![("Host", host)] };
+        let status = ask(&[&[("Origin", origin)][..], &host].concat());
+        assert_eq!((status, volts::on(&get(&open.1, "/api/params").1)), (403, vec![]), "{origin} at {host:?}");
+    }
+    // no browser leaves the site out of a POST: who names none is a program, whatever it calls this one
+    assert_eq!(tune(&shut.1, "/api/tune", r#"{"switches":{"volts":true}}"#, &[("Host", &evil)]).0, 403);
+    assert_eq!((ask(&[("Host", &evil)]), volts::on(&get(&open.1, "/api/params").1)), (200, vec!["volts".to_owned()]), "that switch works");
+    std::fs::remove_dir_all(root).unwrap();
 }

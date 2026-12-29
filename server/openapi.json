@@ -1904,6 +1904,10 @@
                 ],
                 "description": "Takes the radio over from its job, which waits; it says who does, true is a program. Sent again, it says that the radio is still wanted, and so does every tuning"
               },
+              "judged": {
+                "type": "string",
+                "description": "What the sender judged this tuning on: a hash of the driver and of what its switches and settings do. A radio of which that is not so refuses the tuning with 409"
+              },
               "give": {
                 "const": true,
                 "description": "Gives the radio back to its job. Nothing may stand beside it"

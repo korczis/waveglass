@@ -72,6 +72,48 @@ theorem a_default_is_a_step {min max step default : Int} (h : onStep min max ste
   obtain ⟨⟨lo, hi⟩, m⟩ := h
   exact ⟨(default - min) / step, by have := Int.mul_ediv_add_emod (default - min) step; omega, lo, hi⟩
 
+/-! A switch, and the way of a tuning from who judged it to the radio that takes it. -/
+
+/-- Whether a switch powers the antenna: the `word` of the program that runs, and what the shipped record knows of that
+switch; either may be silent. -/
+def powers (word known : Option Bool) : Bool := known == some true || word.getD known.isNone
+
+/-- A shipped "yes" stands, whatever the program says. -/
+theorem a_shipped_yes_stands (word : Option Bool) : powers word (some true) = true := by simp [powers]
+/-- What nobody says anything of counts as powering the antenna. -/
+theorem nobody_knows_powers : powers none none = true := rfl
+/-- Only a plain "no" clears a switch: the program's, or the shipped record's where the program is silent. -/
+theorem cleared_by_a_no {word known : Option Bool} (h : powers word known = false) :
+    word = some false ∨ (word = none ∧ known = some false) := by
+  match word, known with
+  | some false, _ => exact .inl rfl
+  | none, some false => exact .inr ⟨rfl, rfl⟩
+  | some true, k => simp [powers] at h
+  | none, none => simp [powers] at h
+  | none, some true => simp [powers] at h
+
+-- held to by powering in native/server/drivers.rs
+#guard [none, some false, some true].map (fun word => [none, some false, some true].map (powers word))
+  = [[true, false, true], [false, false, true], [true, true, true]]
+
+/-- What answers at the radio's address when the tuning comes: a program older than the word `judged`, or one that holds
+that word against what its own switches do. -/
+inductive Program where
+  | older
+  | knows (own : List Switch)
+
+/-- Whether it takes a tuning that was judged on `said` and turns something on. The older one refuses the word itself. -/
+def Program.takes (said : List Switch) : Program → Prop
+  | .older => False
+  | .knows own => said = own
+
+/-- Whatever program answers by then: a switch that was let through as harmless powers no antenna there. -/
+theorem what_was_judged_is_what_stands {said own : List Switch} {id : Nat} (harmless : asksKey said id = false)
+    (taken : (Program.knows own).takes said) : asksKey own id = false := by
+  cases taken; exact harmless
+/-- And one too old to say is never trusted. -/
+theorem an_older_program_takes_nothing (said : List Switch) : ¬ Program.older.takes said := id
+
 /-! A setting that a radio describes itself, on its way to the radio. -/
 
 /-- What is sent for a setting, and what it stands at. `null` is a word somebody may send, and where it is what the

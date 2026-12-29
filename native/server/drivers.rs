@@ -31,6 +31,43 @@ pub fn may_switch(update: &Value) -> bool {
     update.as_object().is_none_or(|u| u.keys().any(|k| !chooses(k) && !NO_SWITCH.contains(&k.as_str())))
 }
 
+/// What the shipped record of a driver says of a switch: whether it powers the antenna, or nothing where it has none.
+fn shipped(driver: &Value, id: &Value) -> Option<bool> {
+    let record: Value = SHIPPED.iter().find(|(name, _)| driver == name).and_then(|(_, text)| serde_json::from_str(text).ok())?;
+    let all = record["switches"].as_array()?;
+    all.iter().find(|s| s["id"] == *id).map(|s| s["powers_antenna"] == true)
+}
+/// Whether a switch powers the antenna, by its driver's word and by the shipped record's (`powers` in
+/// proofs/Waveglass/Drivers.lean). A shipped "yes" stands, whatever a program that runs says of it. One older than the
+/// word does not say it: then the shipped record does, and with none nobody can tell, which is taken for a voltage.
+fn powers(driver: &Value, switch: &Value) -> bool {
+    let known = shipped(driver, &switch["id"]);
+    known == Some(true) || switch["powers_antenna"].as_bool().unwrap_or(known.is_none())
+}
+
+/// The word of a tuning that says on what it was judged (`judged_on`), for the radio to hold against itself.
+pub const JUDGED: &str = "judged";
+/// What a judgement rests on, as one hash: the driver, and what its switches and settings are said to do.
+pub fn judged_on(said: &Value) -> String {
+    let limits = &said["limits"];
+    crate::http::digest(&json!([said["driver"]["id"], limits["switches"], limits["params"]]).to_string())
+}
+/// Whether a tuning still does something once it was judged by what `said` told: it turns a switch on, or names a
+/// setting. Only then does it rest on that word. A number for a gain's short name is no switch's "on".
+pub fn rests(said: &Value, update: &Value) -> bool {
+    let on = |v: &Value| *v != json!(false);
+    let switch = |id: &str| said["limits"]["switches"].as_array().is_some_and(|all| all.iter().any(|s| s["id"] == *id));
+    update["switches"].as_object().is_some_and(|all| all.values().any(on)) || update["settings"].as_object().is_some_and(|all| !all.is_empty())
+        || update.as_object().into_iter().flatten().any(|(k, v)| {
+            !(chooses(k) || NO_SWITCH.contains(&k.as_str()) || ["switches", "settings"].contains(&k.as_str()) || (FLAT.contains(&k.as_str()) && v.is_number())) && (on(v) || !switch(k))
+        })
+}
+/// Refuses a tuning that was judged on something else than what this radio, `said`, says of itself: it was meant for
+/// the one that stood at this address before.
+pub fn still(judged: &Value, said: &Value) -> Result<(), String> {
+    if *judged == json!(judged_on(said)) { Ok(()) } else { Err("another radio answers here than the one this tuning was judged for: read its state again".into()) }
+}
+
 /// What a tuning turns on that puts a voltage on the antenna.
 #[derive(Debug)]
 pub struct Powering<'a> {
@@ -56,17 +93,15 @@ pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<Powering<'a>>
     if let Some((id, _)) = update["settings"].as_object().into_iter().flatten().find(|(id, _)| !described.iter().any(|d| d["key"] == **id)) {
         return Err(format!("this radio has no setting {id}"));
     }
-    // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
-    let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
-    let known = |s: &Value| shipped["switches"].as_array().into_iter().flatten().find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
+    let driver = &said["driver"]["id"];
     // a switch counts when it goes on. "Off" may be the dangerous side of a setting (one that holds a voltage back), so
     // any value of it counts
     let asked = |part: &str, id: &str| [update.get(id), update[part].get(id)].into_iter().flatten().any(|v| part == "settings" || on(v));
-    let switches = all.iter().filter(|s| s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).map(|s| ("switches", &s["id"], &s["label"], "this switch"));
+    let switches = all.iter().filter(|s| powers(driver, s)).map(|s| ("switches", &s["id"], &s["label"], "this switch"));
     // no shipped record describes a setting, so it is the running program's word that counts, unless the record knows the
     // name as a switch that powers the antenna. Whoever put a driver of their own on this machine is trusted with that
     // word: their program opens the device
-    let settings = described.iter().filter(|d| d["powers"] != json!(false) || shipped["switches"].as_array().is_some_and(|all| all.iter().any(|k| k["id"] == d["key"] && k["powers_antenna"] == true))).map(|d| ("settings", &d["key"], &d["name"], "this setting"));
+    let settings = described.iter().filter(|d| d["powers"] != json!(false) || shipped(driver, &d["key"]) == Some(true)).map(|d| ("settings", &d["key"], &d["name"], "this setting"));
     Ok(switches.chain(settings).filter_map(|(part, id, label, unnamed)| Some(Powering { part, id: id.as_str()?, label: label.as_str().unwrap_or(unnamed) }))
         .filter(|p| asked(p.part, p.id)).collect())
 }
@@ -178,8 +213,15 @@ impl Drivers {
         Self { shipped, own }
     }
 
+    /// A shipped record as its file is now. Which switches power the antenna is this program's to say, not the file's: an
+    /// import, a job and the radio itself go by that mark.
     fn known(&self, id: &str) -> Option<Value> {
-        serde_json::from_slice(&std::fs::read(self.shipped.join(format!("{id}.json"))).ok()?).ok()
+        let mut record: Value = serde_json::from_slice(&std::fs::read(self.shipped.join(format!("{id}.json"))).ok()?).ok()?;
+        let driver = record["match"]["driver"].clone();
+        for s in record["switches"].as_array_mut().into_iter().flatten().filter(|s| shipped(&driver, &s["id"]) == Some(true)) {
+            s["powers_antenna"] = json!(true);
+        }
+        Some(record)
     }
     fn mine(&self) -> Vec<(String, String, String)> {
         texts(&self.own, &["rhai", "json"])

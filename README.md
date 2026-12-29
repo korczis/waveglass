@@ -831,7 +831,10 @@ its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF'
 `limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
 on (the program of one radio, `bridge`, does so only when it was started with `--antenna-power`), and over the
 internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
-a switch the id of a harmless one (`amp`).
+a switch the id of a harmless one (`amp`). A "yes" of the shipped record stands, whatever a program says of its switch. Any other switch
+turned on over the internet carries what it was judged on (`judged`): a radio whose switches say otherwise by then refuses it
+(409), and so does a program too old for that word. Reviews, tests and what is still open:
+[`docs/consensus/2026-12-29-antenna-voltage/`](docs/consensus/2026-12-29-antenna-voltage/decision.md).
 
 A setting that a radio describes itself (`limits.params`) is held stricter, as nobody can tell which of its values is the safe
 one: "off" of what holds a voltage back puts it on. Unless it says `powers: false`, it goes on only at the value it stands at,

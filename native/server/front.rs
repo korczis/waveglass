@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::{may_switch, powering, Drivers, Gate};
+use crate::drivers::{may_switch, powering, still, Drivers, Gate, JUDGED};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
@@ -596,7 +596,7 @@ impl Front {
         }
         let mut update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
         let mut word = |name: &str| update.as_object_mut().and_then(|u| u.remove(name)).filter(|v| *v != json!(false));
-        let (take, give) = (word("take"), word("give"));
+        let (take, give, judged) = (word("take"), word("give"), word(JUDGED));
         if give.is_some() {
             if give != Some(json!(true)) || take.is_some() || update != json!({}) {
                 return Err((400, "give takes true, and nothing beside it".into()));
@@ -612,12 +612,13 @@ impl Front {
         };
         let way = self.way(radio)?; // one run of the radio: another one may have other switches, and does not answer here
         // who may power the antenna needs no answer, unless the radio has a job
-        let powers = may_switch(&update) && (!admin || radio.job.is_some()) && match self.switches(&way, radio) {
+        let powers = (judged.is_some() || (may_switch(&update) && (!admin || radio.job.is_some()))) && match self.switches(&way, radio) {
             Ok(said) => {
+                judged.map_or(Ok(()), |on| still(&on, &said)).map_err(|why| (409, why))?;
                 update = Gate::Many { admin }.judge(&said, &update).map_err(|held| held.answer(401, |label| format!("{label}: only with the admin key, it can damage what is connected")))?;
                 powering(&said, &update).map_or(true, |its| !its.is_empty()) // and what nobody can tell is taken for a voltage
             }
-            Err(no) if !admin => return Err(no),
+            Err(no) if !admin || judged.is_some() => return Err(no),
             Err(_) => true,
         };
         let body = update.to_string();

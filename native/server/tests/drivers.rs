@@ -5,7 +5,7 @@ mod no_radio;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use waveglass::drivers::{command, may_switch, powering, Drivers, Gate, Held, SHIPPED};
+use waveglass::drivers::{command, may_switch, powering, Drivers, Gate, Held, SHIPPED, judged_on, rests, still};
 use waveglass::registry::Radio;
 
 struct Dir(PathBuf);
@@ -153,6 +153,40 @@ fn a_switch_nobody_can_tell_about_counts_as_powering_the_antenna() {
         assert_eq!((asked(driver.clone(), "amp"), asked(driver.clone(), "biastee")), (1, 1), "{driver}");
     }
     assert_eq!((asked(json!({ "id": "rtlsdr" }), "biastee"), asked(json!({ "id": "rtlsdr" }), "amp"), asked(json!({ "id": "hackrf" }), "amp")), (1, 1, 0));
+}
+
+/// The cases of `powers` in proofs/Waveglass/Drivers.lean: what a program says of its switch, and what is shipped of it.
+#[test]
+fn a_switch_powers_the_antenna_as_it_is_proven() {
+    let proven = [[true, false, true], [false, false, true], [true, true, true]];
+    for (word, row) in [None, Some(false), Some(true)].into_iter().zip(proven) {
+        for ((driver, id), powers) in [("attic", "amp"), ("hackrf", "amp"), ("rtlsdr", "biastee")].into_iter().zip(row) {
+            let mut switch = json!({ "id": id });
+            word.map(|w| switch["powers_antenna"] = json!(w));
+            let said = json!({ "driver": { "id": driver }, "limits": { "switches": [switch] } });
+            assert_eq!(!powering(&said, &json!({ "switches": { id: true } })).unwrap().is_empty(), powers, "{driver} says {word:?}");
+        }
+    }
+}
+
+/// What a tuning was judged on goes with it when it turns something on, and another radio does not hold with that.
+#[test]
+fn a_tuning_that_turns_something_on_rests_on_what_the_radio_said() {
+    let said = |mark: bool| json!({ "driver": { "id": "attic" }, "limits": { "switches": [{ "id": "amp", "powers_antenna": mark }], "params": [{ "key": "taper", "name": "Taper", "powers": false }], "rates": [1] }, "params": { "freq": 1 } });
+    let one = said(false);
+    for update in [json!({ "amp": true }), json!({ "switches": { "amp": true } }), json!({ "settings": { "taper": false } }), json!({ "taper": false }), json!({ "lna": true })] {
+        assert!(rests(&one, &update), "{update}");
+    }
+    for update in [json!({ "freq": 1, "mode": "am", "lna": 8, "gains": { "lna": 8 }, "take": "remote" }), json!({ "amp": false, "switches": { "amp": false }, "settings": {} })] {
+        assert!(!rests(&one, &update), "{update}");
+    }
+    let judged = json!(judged_on(&one));
+    assert_eq!(still(&judged, &json!({ "driver": one["driver"], "limits": { "switches": one["limits"]["switches"], "params": one["limits"]["params"] } })), Ok(()), "by its switches and settings alone");
+    let mut other = one.clone();
+    other["driver"]["id"] = json!("sim");
+    for its in [said(true), other, json!({})] {
+        assert!(still(&judged, &its).unwrap_err().starts_with("another radio answers here"));
+    }
 }
 
 #[test]

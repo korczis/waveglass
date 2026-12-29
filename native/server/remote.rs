@@ -44,7 +44,7 @@ use webrtc::peer_connection::{
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
-use crate::drivers::Gate;
+use crate::drivers::{judged_on, rests, Gate, JUDGED};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 use crate::log::Went;
@@ -317,11 +317,18 @@ impl Host {
     }
 
     /// A tuning as it may go on to the radio; most hold no switch, and then the radio need not be asked what it has.
+    /// Another radio may answer at that address a moment later: a tuning that turns something on says what it was judged
+    /// on, and the radio refuses it if it is not that one. A program older than this word refuses the word itself.
     fn allowed(&self, update: &Value) -> Result<Value, Refused> {
         if !Gate::Relay.asks(update) {
             return Ok(update.clone());
         }
-        unpowered(&self.bridge.status()?, update)
+        let said = self.bridge.status()?;
+        let mut update = unpowered(&said, update)?;
+        if rests(&said, &update) {
+            update[JUDGED] = json!(judged_on(&said));
+        }
+        Ok(update)
     }
 
     /// The answer to one question on the channel `api`.
@@ -337,7 +344,10 @@ impl Host {
             Some("readings") => self.bridge.read("/api/readings?limit=100"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
-            Some("tune") => self.bridge.tune(&by_remote(&self.allowed(&ask["update"])?), &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
+            Some("tune") => {
+                let tuned = self.bridge.tune(&by_remote(&self.allowed(&ask["update"])?), &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) });
+                tuned.map_err(|no| if no.error == format!("unknown parameter: {JUDGED}") { Refused::new(403, "the program of this radio is older than the one that brings it here, so nothing is switched on from here: update it") } else { no })
+            }
             _ => Err(Refused::new(400, "ask for hello, status, tuning, plan, readings or tune")),
         }
     }

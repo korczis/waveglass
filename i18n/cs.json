@@ -2121,6 +2121,8 @@
   "{1} was on when this station was kept, and is off now: it puts a voltage on the antenna, so a recall does not turn it on. That is done by hand.": "{1} bylo zapnuté, když se stanice ukládala, a teď je vypnuté: pouští napětí do antény, takže ho vyvolání stanice nezapne. Dělá se to ručně.",
   "the radio {1} did not say what its switches do, so nothing was changed": "rádio {1} nesdělilo, co jeho přepínače dělají, proto se nic nezměnilo",
   "this radio has no switch {1}": "toto rádio nemá přepínač {1}",
+  "another radio answers here than the one this tuning was judged for: read its state again": "odpovídá tu jiné rádio než to, pro které se toto ladění posuzovalo: načtěte jeho stav znovu",
+  "the program of this radio is older than the one that brings it here, so nothing is switched on from here: update it": "program tohoto rádia je starší než ten, který ho sem přivádí, proto se odsud nic nezapne: aktualizujte ho",
   "this radio has no setting {1}": "toto rádio nemá nastavení {1}",
   "{1} is no driver's name": "{1} není jméno ovladače",
   "the driver {1} is for a device that is no radio of a server; for a radio there is {2}": "ovladač {1} je pro zařízení, které není rádiem serveru; pro rádio je na výběr {2}",
