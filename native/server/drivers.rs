@@ -10,7 +10,6 @@ use waveglass_rhai::driver;
 
 use crate::registry::{is_id, Radio};
 use waveglass_profile::choice::chooses;
-use waveglass_radio::tuning::FLAT;
 
 /// The two folders of records. No record is kept in memory: every question reads the files again.
 pub struct Drivers {
@@ -25,6 +24,10 @@ pub const SHIPPED: [(&str, &str); 3] =
 /// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own; anything else is
 /// looked at before it goes on. `lna` and `vga` can be switches: a driver of one's own names them.
 const NO_SWITCH: [&str; 8] = ["expect", "freq", "rate", "fft", "listen", "gains", "take", "give"];
+
+/// The short names by which a radio takes one of its own gains or switches, and nothing else (`FLAT` of
+/// native/radio/tuning.rs, which this layer does not reach: tests/drivers.rs holds the two alike).
+pub const SHORT: [&str; 3] = ["lna", "vga", "amp"];
 
 /// Whether a tuning may name a switch. Most name none, and then the radio need not be asked what it has.
 pub fn may_switch(update: &Value) -> bool {
@@ -132,7 +135,7 @@ impl Gate {
         let its = powering(said, update).map_err(Held::Unknown)?;
         let named = |list: &str, key: &str, id: &str| said["limits"][list].as_array().is_some_and(|all| all.iter().any(|x| x[key] == *id));
         if let Some(id) = update.as_object().into_iter().flat_map(Map::keys).find(|k| {
-            !(chooses(k) || NO_SWITCH.contains(&k.as_str()) || FLAT.contains(&k.as_str()) || ["switches", "settings"].contains(&k.as_str()) || named("switches", "id", k) || named("params", "key", k))
+            !(chooses(k) || NO_SWITCH.contains(&k.as_str()) || SHORT.contains(&k.as_str()) || ["switches", "settings"].contains(&k.as_str()) || named("switches", "id", k) || named("params", "key", k))
         }) {
             return Err(Held::Stray(id.clone()));
         }
