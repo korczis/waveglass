@@ -2362,8 +2362,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((w) => window.__sdr.wfWindow[0] > w + 0.01, zoomed.win[0]);
     assert.equal((await at()).freq, zoomed.freq, 'the radio stays');
     await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
-    // a tune the radio refuses puts the view back
-    await page.evaluate(() => { const s = window.__sdr.src; window.realTune = s.tune; s.tune = async () => { s.tune = window.realTune; throw new Error('tuning needs the bearer token'); }; });
+    // a tune the radio refuses puts the view back; not for want of a token, which brings the reader to its field, and the keys with them
+    await page.evaluate(() => { const s = window.__sdr.src; window.realTune = s.tune; s.tune = async () => { s.tune = window.realTune; throw new Error('the radio did not take it'); }; });
     await page.keyboard.press(',');
     await page.waitForFunction(() => !document.getElementById('tune-error').classList.contains('hidden'));
     await page.waitForFunction(() => window.__sdr.view === null);
