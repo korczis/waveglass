@@ -1,0 +1,611 @@
+// The two sides of a shared device as the page shows them (src/gear/share.js), over the real room, store and
+// face, with a gate of a few lines. Two browsers do the same in test/share.cjs. Run: node --test test/share.test.mjs
+import assert from 'node:assert/strict';
+import { after as finished, test } from 'node:test';
+import '../src/gear/state.js';
+import '../src/gear/face.js';
+import '../src/gear/room.js';
+import '../src/gear/share.js';
+import { page } from './fake-dom.mjs';
+
+const { WaveglassGear: Gear, WaveglassFace: Face, WaveglassShare: Share, WaveglassRoom: Room } = globalThis;
+// a room calls its gate for as long as its page is open; after the last test the gate answers no more, or the
+// process would never end
+let over = false;
+finished(() => { over = true; });
+const later = (ms = 0) => new Promise((r) => { setTimeout(() => { if (!over) r(); }, ms); });
+const until = async (is, what) => { const end = Date.now() + 20_000; while (Date.now() < end) { if (is()) return; await later(3); } throw new Error(`never: ${what}`); };
+const store = () => { const { next } = store; store.next = null; if (next) return next; const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), size: () => m.size }; };
+globalThis.WaveglassPatience = { nap: () => later(1), pause: () => 1, chance: () => 0 };
+const beats = [];
+let ahead = 0;
+const clock = () => Date.now() + ahead;
+globalThis.addEventListener = () => {}; // another tab's changes: one test hears them
+globalThis.setInterval = (fn) => beats.push(fn); // the clock goes when the test says
+globalThis.clearInterval = (n) => { beats[n - 1] = () => {}; };
+const beat = async () => { for (const b of beats) b(); await later(10); };
+
+/** The gate: a guest finds nobody in a room without its host. */
+function place() {
+  const rooms = new Map();
+  return { rooms, async post(id, side, { after, say }) {
+    if (!rooms.has(id)) { if (side === 'guest') throw Object.assign(new Error('nobody'), { status: 404 }); rooms.set(id, { host: [], guest: [] }); }
+    const r = rooms.get(id);
+    r[side].push(...say);
+    const other = r[side === 'host' ? 'guest' : 'host'];
+    for (let i = 0; after !== null && other.length === after && i < 5; i++) await later(1);
+    return { at: other.length, heard: after === null ? [] : other.slice(after) };
+  } };
+}
+const KEYS = [{ key: 'ok', label: 'OK', on: 'Enter', at: 5 }];
+/** One page: its elements, its store of devices, its face and its sharing. */
+function side(post, now = clock, name = '', more = {}) {
+  const dom = page();
+  globalThis.document = dom.document;
+  globalThis.localStorage = store();
+  globalThis.sessionStorage = store();
+  if (name) globalThis.localStorage.setItem('waveglass.name', name);
+  const kept = [globalThis.localStorage, globalThis.sessionStorage];
+  const gear = Gear.create();
+  const at = { opened: [], failed: [], bad: {}, whose: () => 'guest', is: new Map() };
+  const say = (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]);
+  const face = Face({ $: dom.$, say, open: () => (Gear.opened(gear.get()) || {}).id, failed: (e) => at.failed.push(e.message) });
+  gear.on(() => face.follow());
+  const share = Share({ $: dom.$, say, danger(el, on) { el.bad = on; }, gear, face, post, now, ...more, identity: (id) => at.is.get(id) || null, link: (key, radio) => `page#${key}${radio ? ` ${radio.remote} ${radio.key}` : ''}`, whose: async (...of) => at.whose(...of), opened: (id) => at.opened.push(id),
+    put: (found) => gear.send({ type: 'seen', way: 'room', devices: found.map((d) => ({ ...d, id: `room:${d.id}`, reach: d.here, can: ['screen', 'buttons', 'asks'] })) }) });
+  return { ...dom, gear, face, share, at, kept, text: (id) => dom.$(id).textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
+    click: (id) => dom.$(id).fire('click'), device: (n = 0) => gear.get().devices[n] };
+}
+/** The owner's: a device with a screen on this computer, and more of them when asked. */
+function owner(post, now, kept, more) {
+  if (kept) store.next = kept;
+  const o = side(post, now, '', more);
+  o.pressed = [];
+  o.wait = () => { ahead += 1001; for (const b of beats) b(); };
+  o.names = [];
+  o.add = (n = 1, name = 'Thing', is = `number ${n}`, keys = null) => {
+    const id = `local:${n}`;
+    o.at.is.set(id, is);
+    if (!o.names.some(([x]) => x === id)) o.names.push([id, name]);
+    o.gear.send({ type: 'seen', way: 'local', devices: o.names.map(([x, y]) => ({ id: x, name: y, about: 'full', can: ['screen', 'buttons'] })) });
+    o.gear.send({ type: 'open', id });
+    const own = o.face.put(id, { width: 128, height: 64, keys: keys || KEYS, press: async (...k) => { o.pressed.push([n, ...k]); } });
+    o.gear.send({ type: 'opened', id, note: 'ready' });
+    o.gear.send({ type: 'inspect', id });
+    own.draw(new Uint8Array(1024).fill(n));
+    return own;
+  };
+  o.own = o.add();
+  /** The bar shows a wish of `said`; a second later it can be confirmed. */
+  o.asked = async (said) => { await until(() => !o.hidden('share-bar') && said.test(o.text('share-said')), `the bar: ${said}`); o.wait(); };
+  /** The owner's own click: what it stores is this browser's. */
+  o.does = async (id, type = 'click') => { globalThis.localStorage = o.kept[0]; await o.$(id).fire(type); };
+  return o;
+}
+const key = (o) => o.$('share-link').value.slice(5).split(' ')[0];
+
+test('a link is made, a friend sees the screen and wishes a button, and the owner presses it once or drops it', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  assert.deepEqual([o.hidden('share-on'), o.hidden('share-bar'), gate.rooms.size], [true, true, 0]);
+  await o.does('btn-share');
+  assert.deepEqual([o.hidden('share-on'), o.$('share-link').selected, Room.good(key(o))], [false, true, true]);
+  await until(() => o.text('share-who') === 'Nobody says that they watch now.', 'the gate answers');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'the screen is there');
+  assert.deepEqual([f.device().name, f.device().about, f.at.opened.length], ['Thing', 'full', 1]);
+  assert.match(f.text('unit-word'), /^Press a button, and its owner/);
+  await until(() => o.text('share-who') === 'At least these watch now: A guest', 'the owner sees who watches');
+  f.$('in-unit-name').value = ' Petr ';
+  f.$('in-unit-name').fire('change');
+  await f.button('ok').fire('click');
+  assert.deepEqual([f.button('ok').disabled, f.text('unit-word')], [true, 'You wish OK. Its owner sees it, and decides.'], 'one wish at a time');
+  await until(() => o.text('share-said') === `Petr (${f.text('unit-sign')}) wishes the button OK on Thing`, 'the owner is asked, with the sign the friend sees');
+  assert.match(f.text('unit-sign'), /^\w{4}-\w{4}$/);
+  assert.match(o.text('share-left'), /^(1:00|0:5\d)$/);
+  assert.deepEqual([o.$('btn-share-press').disabled, o.$('share-screen').painted.length, o.hidden('btn-share-looked'), o.text('share-moved')], [true, 128 * 64 * 4, true, ''], 'the live picture stands beside it, and it cannot be pressed before it was seen');
+  o.click('btn-share-press');
+  await later(20);
+  o.wait();
+  assert.equal(o.$('btn-share-press').disabled, false);
+  assert.deepEqual(o.pressed, [], 'nothing by itself');
+  o.click('btn-share-drop');
+  await until(() => /did not press OK/.test(f.text('unit-word')), 'dropped');
+  assert.deepEqual([o.hidden('share-bar'), f.button('ok').disabled, o.pressed], [true, false, []]);
+  f.button('ok').fire('pointerdown', { timeStamp: 1 });
+  await f.button('ok').fire('click', { timeStamp: 900 });
+  await later(20);
+  assert.equal(o.hidden('share-bar'), true, 'not at once: a hand may still be on its way to the last one');
+  o.wait();
+  await o.asked(/wishes the button OK, held, on Thing$/);
+  await o.click('btn-share-press');
+  assert.deepEqual([o.pressed, o.hidden('share-bar')], [[[1, 'ok', true]], true]);
+  await until(() => /^The owner pressed OK/.test(f.text('unit-word')), 'the friend is told');
+  // the device's own words change on the way
+  o.gear.send({ type: 'seen', way: 'local', devices: [{ id: 'local:1', name: 'Thing', about: 'half' }] });
+  await until(() => f.device().about === 'half', 'the friend reads it too');
+  o.gear.send({ type: 'named', id: 'local:1', title: 'My own' });
+  o.wait();
+  await f.button('ok').fire('click');
+  await o.asked(/on My own$/);
+  await beat();
+});
+test('a picture that changes under a wish holds it back until the owner says that they have looked', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'here');
+  await f.button('ok').fire('click');
+  await o.asked(/^A guest/);
+  assert.equal(o.$('btn-share-press').disabled, false);
+  const drawn = o.$('share-screen').painted;
+  o.own.draw(new Uint8Array(1024).fill(9));
+  assert.deepEqual([o.$('btn-share-press').disabled, o.hidden('btn-share-looked'), /^The screen has changed/.test(o.text('share-moved'))], [true, false, true]);
+  assert.notDeepEqual(o.$('share-screen').painted, drawn, 'the bar shows what is there now');
+  await o.click('btn-share-press');
+  assert.deepEqual(o.pressed, []);
+  o.click('btn-share-looked');
+  assert.deepEqual([o.$('btn-share-press').disabled, o.hidden('btn-share-looked'), o.text('share-moved')], [false, true, '']);
+  await o.click('btn-share-press');
+  assert.deepEqual(o.pressed, [[1, 'ok', false]]);
+});
+test('the link comes back with the device and with the page, and ends when it is revoked', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const first = key(o);
+  const f = side(gate.post);
+  await f.share.join(first);
+  await until(() => f.device().phase === 'on', 'here');
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  o.own.end();
+  await until(() => f.device().phase === 'lost', 'its owner left');
+  assert.match(f.device().why, /does not share it now/);
+  await beat();
+  assert.equal(f.text('unit-word'), '');
+  o.own = o.add();
+  assert.equal(key(o), first, 'the same link');
+  await until(() => f.device().phase === 'on', 'back');
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  const again = owner(gate.post, clock, o.kept[0]);
+  assert.equal(key(again), first, 'and after the page was loaded again');
+  await until(() => f.device().phase === 'on', 'the friend has it again');
+  await again.does('btn-share-revoke');
+  assert.deepEqual([again.hidden('share-on'), again.kept[0].size(), again.text('share-revoked')], [true, 0, 'The link opens nothing any more.']);
+  await until(() => f.device().phase === 'lost', 'ended');
+  await again.does('btn-share');
+  assert.notEqual(key(again), first);
+  assert.equal(again.text('share-revoked'), '');
+  const broken = store();
+  for (const what of ['{', 'null', '{"key":"short"}']) {
+    broken.setItem('waveglass.share', what);
+    assert.equal(owner(gate.post, clock, broken).hidden('share-standing'), true, 'a link that cannot be read is none');
+  }
+});
+test('one link opens every device added to it: each is asked for alone, and one is taken out alone', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const link = key(o);
+  assert.equal(o.text('share-opens'), 'It opens: Thing');
+  o.add(2, 'Other');
+  assert.deepEqual([o.hidden('share-on'), o.text('btn-share')], [true, 'Add it to your link'], 'a second device is not shared by itself');
+  await o.does('btn-share');
+  assert.deepEqual([key(o), o.text('share-opens')], [link, 'It opens: Thing, Other']);
+  const f = side(gate.post);
+  await f.share.join(link);
+  await until(() => f.device(1) && f.device(0).phase === 'on' && f.device(1).phase === 'on', 'both are in the list');
+  assert.deepEqual(f.gear.get().devices.map((d) => d.name).sort(), ['Other', 'Thing']);
+  const [thing, other] = ['Thing', 'Other'].map((n) => f.gear.get().devices.find((d) => d.name === n).id);
+  f.share.choose(other.slice(5));
+  assert.equal(Gear.opened(f.gear.get()).id, other);
+  await until(() => f.$('unit-screen').painted, 'its screen');
+  await f.button('ok').fire('click');
+  await o.asked(/on Other$/);
+  await o.click('btn-share-press');
+  assert.deepEqual(o.pressed, [[2, 'ok', false]], 'the one he looks at');
+  await until(() => !f.button('ok').disabled, 'told');
+  o.wait();
+  await f.button('ok').fire('click');
+  await o.asked(/on Other$/);
+  f.share.choose(thing.slice(5));
+  assert.deepEqual([f.button('ok').disabled, /^One wish at a time/.test(f.text('unit-word'))], [true, true]);
+  await o.does('btn-share-end');
+  assert.equal(o.hidden('share-bar'), true, 'a device taken out is pressed by nobody');
+
+  await until(() => f.gear.get().devices.find((d) => d.id === other).phase === 'lost', 'it is away');
+  assert.equal(f.gear.get().devices.find((d) => d.id === thing).phase, 'on');
+  await beat();
+  o.gear.send({ type: 'inspect', id: 'local:1' });
+  assert.deepEqual([key(o), o.text('share-opens')], [link, 'It opens: Thing'], 'and the link is the one it was');
+  // the page is loaded again with one of the two unplugged
+  o.gear.send({ type: 'inspect', id: 'local:2' });
+  await o.does('btn-share');
+  const again = owner(place().post, clock, o.kept[0]);
+  assert.equal(again.text('share-opens'), 'It opens: Thing, Other (not here now)');
+  again.gear.send({ type: 'lost', id: 'local:1' });
+  assert.deepEqual([again.hidden('share-standing'), again.text('share-standing-opens'), again.text('share-standing-who')], [false, 'It opens: Thing (not here now), Other (not here now)', 'None of its devices is connected in this page, so it shows none now.'], 'the link stands while its devices are away');
+  globalThis.document = f.document;
+  f.share.acts(f.device())[0].run();
+  assert.deepEqual(f.gear.get().devices.map((d) => d.phase), ['idle', 'idle'], 'left at once, for it is one link');
+});
+test('the friend is given the buttons the device has, and new ones when those change', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  o.own.end();
+  o.own = o.add(1, 'Thing', 'number 1', [{ key: 'rec', label: 'Record', on: 'r', at: 1 }]);
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.button('rec'), 'the button');
+  assert.deepEqual(f.$('unit-keys').kids.map((b) => [b.textContent, b.style.gridArea, b.disabled]), [['Record', '1 / 1', false]]);
+  o.own.end();
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  o.own = o.add();
+  await until(() => f.button('ok'), 'another button');
+  assert.equal(f.button('rec'), undefined);
+});
+test('a link revoked in another tab of the owner opens nothing here either', async () => {
+  const heard = [];
+  globalThis.addEventListener = (type, fn) => heard.push([type, fn]);
+  const gate = place();
+  const o = owner(gate.post);
+  globalThis.addEventListener = () => {};
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  const changed = (what) => { globalThis.localStorage = o.kept[0]; for (const [type, fn] of heard) if (type === 'storage') fn({ key: what }); };
+  o.kept[0].removeItem('waveglass.share');
+  changed('waveglass.name');
+  assert.equal(o.hidden('share-on'), false);
+  changed('waveglass.share');
+  assert.equal(o.hidden('share-on'), true);
+  await until(() => f.device().phase === 'lost', 'its guests are let go');
+  changed(null);
+});
+test('a radio is in the same link by a guest\'s key, and never by its main one', async () => {
+  const o = owner(place().post);
+  await o.does('btn-share');
+  const link = key(o);
+  const asked = [];
+  let answer = 'guest';
+  o.at.whose = (...of) => { asked.push(of); if (answer instanceof Error) throw answer; return answer; };
+  const give = async (text) => { o.$('in-share-radio').value = text; await o.does('share-radio-form', 'submit'); return o.text('share-radio-state'); };
+  for (const bad of ['', 'attic', 'https://x.example/app/?remote=attic', 'https://x.example/app/#key=abc', 'https://x.example/app/?remote=At%20tic#key=abc']) assert.match(await give(bad), /^that is no link to a radio/, bad);
+  assert.deepEqual([asked, o.$('share-radio-state').bad], [[], true]);
+  const good = ' https://x.example/app/?remote=attic#key=abc ';
+  answer = 'main';
+  assert.match(await give(good), /main key: it never goes into a link/);
+  answer = undefined;
+  assert.match(await give(good), /does not say/);
+  answer = new Error('nobody is there');
+  assert.equal(await give(good), 'the radio could not be asked: nobody is there');
+  assert.equal(o.$('share-link').value, `page#${link}`, 'nothing of it came into the link');
+  answer = 'guest';
+  assert.equal(await give(good), 'the link opens the radio attic too: send it again');
+  assert.deepEqual([asked.at(-1), o.$('share-link').value, o.text('share-opens'), o.$('in-share-radio').value, o.hidden('share-radio-form'), o.hidden('btn-share-radio-out')],
+    [['attic', 'abc'], `page#${link} attic abc`, 'It opens: Thing, attic', '', true, false]);
+  await o.does('btn-share-radio-out');
+  assert.equal(o.$('share-link').value, `page#${link}`);
+  assert.match(o.text('share-radio-state'), /until you revoke its key at the radio/);
+  await give(good);
+  await o.does('btn-share-revoke');
+  assert.match(o.text('share-revoked'), /key of the radio attic is good until you revoke it there/);
+  // the link is revoked while the radio is asked
+  await o.does('btn-share');
+  let say;
+  o.at.whose = () => new Promise((r) => { say = r; });
+  const waiting = give(good);
+  await until(() => say, 'the question');
+  assert.equal(o.$('btn-share-radio').disabled, true);
+  await o.does('btn-share-revoke');
+  say('guest');
+  await waiting;
+  assert.equal(o.kept[0].size(), 0);
+});
+test('the link is copied, or left selected where the browser forbids it', async () => {
+  const o = owner(place().post);
+  const copied = [];
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { if (copied.length) throw new Error('no'); copied.push(t); } } } });
+  await o.does('btn-share');
+  await o.click('btn-share-copy');
+  assert.deepEqual([copied, o.text('share-copied')], [[o.$('share-link').value], 'link copied']);
+  await o.click('btn-share-copy');
+  assert.match(o.text('share-copied'), /yourself/);
+});
+test('a link nobody answers says so, is left, and is forgotten; a wrong one is no device', async () => {
+  const gate = place();
+  const f = side(gate.post, Date.now, 'Eva');
+  assert.equal(f.$('in-unit-name').value, 'Eva', 'the name given before');
+  await f.share.join('short');
+  assert.match(f.text('local-state'), /not whole/);
+  await f.share.join(null);
+  assert.equal(f.device(), undefined);
+  const { key: k } = await Room.create();
+  await f.share.join(k);
+  assert.equal(f.device().phase, 'opening');
+  await beat();
+  await until(() => f.device().phase === 'lost', 'nobody is there');
+  await f.share.join(null); // the page loads again: this tab keeps its key
+  assert.equal(f.share.acts(f.device())[0].act, 'disconnect');
+  f.share.choose();
+  assert.equal(f.at.opened.length, 3, 'a second press looks at it');
+  f.share.acts(f.device())[0].run();
+  assert.equal(f.device().phase, 'idle');
+  f.share.choose();
+  await later(5);
+  f.share.acts(f.device())[0].run();
+  const forget = f.share.acts(f.device())[0];
+  assert.equal(forget.act, 'forget');
+  forget.run();
+  assert.deepEqual([f.device(), f.kept[1].size()], [undefined, 0]);
+});
+test('one that is left while its screen comes does not speak again, and a device without a name keeps the page\'s', async () => {
+  const gate = place();
+  const f = side(gate.post);
+  const link = await Room.create();
+  const k = link.key;
+  const room = Room.host({ ...link, post: gate.post, press: async () => {}, nap: () => later(1), pause: () => 1, timer: (fn) => setTimeout(fn, 1) });
+  const h = room.unit('thing');
+  h.facts({ about: 'plain', width: 128, height: 64 });
+  h.frame(new Uint8Array(1024));
+  await f.share.join(k);
+  await until(() => f.device().phase === 'on', 'here');
+  assert.equal(f.device().name, 'A shared device');
+  f.$('unit-screen').painted = null;
+  h.frame(new Uint8Array(1024));
+  await until(() => f.$('unit-screen').painted, 'the next frame');
+  assert.equal(f.device().name, 'A shared device', 'and keeps it');
+  h.frame(new Uint8Array(1024).fill(2));
+  f.share.acts(f.device())[0].run();
+  await later(20);
+  assert.equal(f.device().phase, 'idle');
+});
+test('the wish of a guest who leaves goes with them, and one nobody answers is over; a device pulled out for good is shared no more', async () => {
+  const gate = place();
+  let ms = Date.now();
+  const o = owner(gate.post, () => ms);
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  await f.button('ok').fire('click');
+  await until(() => !o.hidden('share-bar'), 'asked');
+  assert.match(o.text('share-said'), /^A guest \(\S+\) wishes/);
+  f.share.acts(f.device())[0].run();
+  await later(20);
+  ms += Room.GONE_MS + 1;
+  await beat();
+  assert.equal(o.text('share-who'), 'Nobody says that they watch now.');
+  assert.equal(o.hidden('share-bar'), true);
+  o.gear.send({ type: 'seen', way: 'local', devices: [] });
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  assert.deepEqual([o.gear.get().devices.length, o.hidden('share-on')], [0, true]);
+});
+test('the friend reads how a wish ended, also when nobody answered or the device failed', async () => {
+  const gate = place();
+  let ms = Date.now();
+  const o = owner(gate.post, () => ms);
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  await f.button('ok').fire('click');
+  await until(() => !o.hidden('share-bar'), 'asked');
+  // the friend says that they are here before the clock goes on: one not heard for 40 s would be gone
+  const [room] = gate.rooms.values();
+  const passes = async (by) => { const n = room.host.length; ms += by; await beat(); await until(() => room.host.length > n, 'the friend is heard'); };
+  for (let i = 0; i < 4; i++) await passes(Room.HERE_MS + 1);
+  await until(() => /^Nobody answered in a minute, so OK/.test(f.text('unit-word')), 'too late');
+  assert.deepEqual([o.hidden('share-bar'), o.pressed], [true, []]);
+  o.own.end();
+  o.own = o.face.put('local:1', { width: 128, height: 64, keys: KEYS, press: async () => { throw new Error('unplugged'); } });
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  await until(() => f.device().phase !== 'on', 'the friend hears that it is gone');
+  o.gear.send({ type: 'open', id: 'local:1' });
+  o.gear.send({ type: 'opened', id: 'local:1' });
+  o.own.draw(new Uint8Array(1024));
+  await until(() => f.device().phase === 'on' && !f.button('ok').disabled, 'back');
+  ms += 1001;
+  await beat();
+  await f.button('ok').fire('click');
+  await until(() => !o.hidden('share-bar'), 'asked again');
+  ms += 1001;
+  await beat();
+  await o.click('btn-share-press');
+  await until(() => /device did not take OK/.test(f.text('unit-word')), 'told so');
+});
+test('a page with no meeting place shares nothing, and says so', async () => {
+  const o = owner(null);
+  assert.deepEqual([o.$('btn-share').disabled, o.hidden('share-none')], [true, false]);
+  await o.share.join((await Room.create()).key);
+  assert.equal(o.gear.get().devices.length, 1);
+});
+test('the owner answers the wish on the screen, not whichever comes just before the click', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const [eva, petr] = [side(gate.post, clock, 'Eva'), side(gate.post, clock, 'Petr')];
+  await eva.share.join(key(o)); // she is first in the list
+  await until(() => eva.device().phase === 'on', 'Eva');
+  await petr.share.join(key(o));
+  await until(() => petr.device().phase === 'on', 'Petr');
+  await petr.button('ok').fire('click');
+  await until(() => o.text('share-said').startsWith('Petr ('), 'Petr wishes');
+  await eva.button('ok').fire('click');
+  await until(() => o.text('share-more') === 'Wishes that wait behind this one: 1', 'she wishes too');
+  assert.match(o.text('share-said'), /^Petr \(/, 'his stays');
+  o.wait();
+  await o.click('btn-share-press');
+  assert.deepEqual([o.pressed.length, o.hidden('share-bar')], [1, true], 'one word, one press; the next one comes a moment later');
+  o.wait();
+  assert.match(o.text('share-said'), /^Eva \(/);
+  assert.equal(o.$('btn-share-press').disabled, true);
+  // the one who asked goes, and the next one is not in the same place at once
+  await until(() => !petr.button('ok').disabled, 'he is told');
+  await petr.button('ok').fire('click');
+  await until(() => o.text('share-more'), 'Petr again');
+  assert.match(o.text('share-said'), /^Eva \(/);
+  o.click('btn-share-drop');
+  assert.equal(o.hidden('share-bar'), true);
+  o.wait();
+  assert.match(o.text('share-said'), /^Petr \(/);
+  assert.equal(o.text('share-more'), '');
+  await o.does('btn-share-revoke');
+  assert.equal(o.hidden('share-bar'), true, 'a link that is revoked takes its wishes along');
+});
+test('two guests of one name are shown with their signs, and the owner is warned', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const two = [side(gate.post, clock, 'Petr'), side(gate.post, clock, ' petr')];
+  for (const f of two) { await f.share.join(key(o)); await until(() => f.device().phase === 'on', 'here'); }
+  assert.equal(o.text('share-who'), `At least these watch now: Petr (${two[0].text('unit-sign')}), petr (${two[1].text('unit-sign')})`);
+  await two[1].button('ok').fire('click');
+  await until(() => !o.hidden('share-bar'), 'asked');
+  assert.match(o.text('share-twin'), /same name/);
+});
+test('a link is seen and revoked without its device, and after the last one was taken out', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  assert.equal(o.hidden('share-standing'), true);
+  await o.does('btn-share');
+  await o.does('btn-share-end');
+  assert.deepEqual([o.hidden('share-on'), o.hidden('share-standing'), o.text('share-standing-opens')], [true, false, 'It opens nothing now, and stays good until you revoke it.']);
+  await o.does('btn-share');
+  o.own.end();
+  o.gear.send({ type: 'seen', way: 'local', devices: [] });
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  assert.deepEqual([o.gear.get().devices.length, o.hidden('share-standing')], [0, false]);
+  await o.does('btn-share-standing-revoke');
+  assert.deepEqual([o.kept[0].size(), o.hidden('share-standing'), o.text('share-standing-ended'), o.$('radio-panel').focused], [0, true, 'The link opens nothing any more.', true]);
+});
+test('a link opens the device it was made for, and no other in its row, on its port or of its name', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  // another of the kind is connected under the same id, after a loss
+  o.gear.send({ type: 'failed', id: 'local:1', why: 'pulled out' });
+  o.own.end();
+  o.own = o.add(1, 'Thing', 'number 9');
+  await until(() => f.device().phase === 'lost', 'it is not the one that was shared');
+  assert.deepEqual([o.hidden('share-on'), o.text('share-standing-opens')], [true, 'It opens: Thing (not here now)']);
+  // and after the page was loaded again, where ids are counted anew
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  const again = owner(gate.post, clock, o.kept[0]);
+  again.gear.send({ type: 'closed', id: 'local:1' });
+  again.own.end();
+  again.add(1, 'Thing', 'number 9');
+  await later(20);
+  assert.deepEqual([again.hidden('share-on'), f.device().phase], [true, 'lost']);
+  again.add(2, 'Thing', 'number 1');
+  await until(() => f.device().phase === 'on', 'the right one, whatever its row is');
+  assert.equal(again.hidden('share-on'), false);
+  const passed = JSON.stringify([...gate.rooms.values()]);
+  assert.ok(!passed.includes('number 1'), 'which one it is stays in this browser');
+  const { on } = JSON.parse(o.kept[0].getItem('waveglass.share'));
+  assert.ok(!on[0].d.includes('number') && on[0].d.length === 8);
+});
+test('a device that does not say which one it is is shared by a click, for as long as it stays connected', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  o.own.end();
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  o.own = o.add(1, 'Thing', '');
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  o.gear.send({ type: 'failed', id: 'local:1', why: 'pulled out' });
+  o.own.end();
+  o.own = o.add(1, 'Thing', '');
+  await until(() => f.device().phase === 'lost', 'it may be another');
+  assert.equal(o.hidden('share-on'), true);
+  await o.does('btn-share');
+  assert.equal(o.text('share-opens'), 'It opens: Thing', 'the old entry is gone');
+  await until(() => f.gear.get().devices.some((d) => d.phase === 'on'), 'after a click');
+});
+test('while the owner uses the device for something else, the guest reads it and presses nothing', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  await f.button('ok').fire('click');
+  await until(() => !o.hidden('share-bar'), 'asked');
+  o.own.rest(true);
+  assert.equal(o.hidden('share-bar'), true, 'the wish is over: its picture is gone');
+  await until(() => /uses it for something else/.test(f.text('unit-word')), 'it waits');
+  assert.equal(f.button('ok').disabled, true);
+  o.own.rest(false);
+  await until(() => !f.button('ok').disabled, 'and goes on');
+});
+test('each side reads why nobody is there', async () => {
+  const gate = place();
+  let status = 0;
+  const post = async (...a) => { if (status !== 0) throw Object.assign(new Error('no'), { status }); return gate.post(...a); };
+  const o = owner(post);
+  await o.does('btn-share');
+  assert.equal(o.text('share-who'), 'Opening the meeting place…');
+  const f = side(post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  status = undefined;
+  await until(() => /^This page does not reach/.test(o.text('share-who')) && /is it online/.test(f.device().why), 'the network is away');
+  status = 429;
+  await until(() => /^The meeting place is full/.test(o.text('share-who')) && /as many guests/.test(f.device().why), 'it is full');
+  status = 404;
+  await until(() => /^Sharing is not available now: the meeting place this page uses has no rooms/.test(o.text('share-who')), 'an older gate');
+  assert.equal(o.text('share-standing-who'), o.text('share-who'), 'the list of devices says it too');
+  status = 0;
+  await until(() => f.device().phase === 'on' && /^At least/.test(o.text('share-who')), 'and back');
+});
+test('the radio\'s key is named when the link is revoked, also when the radio was taken out before', async () => {
+  const o = owner(place().post);
+  await o.does('btn-share');
+  o.$('in-share-radio').value = 'https://x.example/app/?remote=attic#key=abc';
+  await o.does('share-radio-form', 'submit');
+  await o.does('btn-share-radio-out');
+  await o.does('btn-share-revoke');
+  assert.match(o.text('share-revoked'), /key of the radio attic is good until/);
+});
+test('of two tabs of the owner one answers for the link; the other says so and takes over', async () => {
+  // the browser's locks, as far as they are asked for
+  let held = null;
+  const line = [];
+  const locks = { async request(name, how, fn = how) {
+    if (held && how.ifAvailable) return fn(null);
+    while (held) await new Promise((r) => { line.push(r); });
+    held = name;
+    try { return await fn({ name }); } finally { held = null; line.splice(0).forEach((r) => r()); }
+  } };
+  const gate = place();
+  const one = owner(gate.post, clock, null, { locks });
+  await one.does('btn-share');
+  await until(() => one.text('share-who') === 'Nobody says that they watch now.', 'the first tab');
+  const two = owner(gate.post, clock, one.kept[0], { locks });
+  await until(() => /^Another tab/.test(two.text('share-who')), 'the second waits');
+  assert.equal(two.text('share-standing-who'), two.text('share-who'));
+  const f = side(gate.post);
+  await f.share.join(key(one));
+  await until(() => f.device().phase === 'on', 'here');
+  assert.match(one.text('share-who'), /^At least/);
+  one.gear.send({ type: 'closed', id: 'local:1' });
+  one.own.end();
+  await until(() => /^At least/.test(two.text('share-who')), 'the second takes over');
+  await until(() => f.device().phase === 'on', 'the friend goes on');
+  // nothing left to answer for: the turn is given back
+  two.gear.send({ type: 'closed', id: 'local:1' });
+  two.own.end();
+  await until(() => held === null, 'free');
+  two.own = two.add();
+  await until(() => held, 'and taken again');
+});

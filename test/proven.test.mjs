@@ -12,6 +12,7 @@ import '../src/radios.js';
 import '../src/auto-gain.js';
 import '../src/gear/state.js';
 import '../src/gear/params.js';
+import '../src/gear/room.js';
 import '../src/bands.js';
 import '../src/setup-model.js';
 import '../src/even-row.js';
@@ -82,6 +83,10 @@ await check('an answer other than the proven one is named', async () => {
   Object.assign(page, { gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams });
   assert.equal(await differs(['["snap",0,40,8,13,16]', '["gear",[["seen",1],["open",1],["show",1],["unseen",1],["tick",0]],"- opening74 - 1"]', '["gear",[["seen",2],["open",2],["show",2]],"- - opening75 -"]'], page), '');
   assert.match(await differs(['["snap",0,40,8,13,8]'], page), /the page says 16/);
+  page.room = globalThis.WaveglassRoom;
+  const wish = '["share",[["wish",0,1,2,9,0],["confirm",1,3],["shown",1],["picture",1,4],["confirm",1,3],["looked",1],["confirm",1,3],["confirm",1,4],["wish",0,1,2,9,4],["drop",2],["revoke"]],[[0,1,2,1]]]';
+  assert.equal(await differs([wish], page), '');
+  assert.match(await differs([wish.replace('[[0,1,2,1]]]', '[]]')], page), /the page says 0,1,2,1/);
   const climb = '["climb",[[-90,-70],[-90,-60],[-90,-5]],1,"strong"]';
   assert.equal(await differs(['["gain",0,8,16,[0,0,8,16]]'.replace('0,0,8,16', '0,0,0,0,8,8,8,8,8,8,16,16,16,16'), climb], page), '');
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);

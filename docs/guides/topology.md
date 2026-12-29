@@ -162,6 +162,23 @@ the fingerprint of that browser's own end of the encrypted connection, so the pr
 the rendezvous or on another connection. A direct connection shows each side the other's public
 address, and the stations a radio hears say roughly where it stands.
 
+## A device shown to a friend
+
+[One link](feature:guest-link) shows a device with a screen and buttons, plugged into your computer, in a friend's page.
+Your page is its host: it stays open, and it alone reaches the device. The two pages meet in a room at the gate, two
+short lists in memory asked by HTTPS requests that wait, so it works where UDP is blocked too. Every item is sealed with
+a key that stands behind the `#` of the link, so the gate passes on what it cannot read, and each side signs what it says.
+
+The friend sees each screen as it changes. A button they press travels as a wish and stops in your page, beside the live
+picture: you press it once, or drop it. A wish is over after a minute, and one made over a picture that has changed since
+needs a look at the new one first.
+[Proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Share.lean): nothing is pressed without your word,
+and one word is one press. The link works until you revoke it.
+
+The gate has 32 rooms and knows no accounts, so a stranger can take them all. Rooms already open go on, and so do the
+radios. Your page says that the meeting place is full and asks again by itself; a room its host has left is free after
+90 seconds. A gate older than this one has no rooms at all, and the page says that sharing is not available there.
+
 ## Agents everywhere: WebMCP
 
 In every arrangement the page also offers its tools to an agent in the same browser, over

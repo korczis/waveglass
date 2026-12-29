@@ -49,6 +49,8 @@ with a broken display is a whole device again.
   shown and not sent. A copy opens nothing, and it can put the owner's own remote out of step.
 - **No agent transmits by itself.** A tool for agents that transmits needs the same word of a person in
   the page. A shared radio transmits for its owner only, never for a visitor.
+- **A guest's button is pressed by the owner** (ADR 0019, the owner's answer of 2026-12-29). A device's own menus can
+  transmit, so a friend who sees its screen can only wish for a button; the owner confirms each press beside the picture.
 
 ## Consequences
 

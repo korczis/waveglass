@@ -48,7 +48,7 @@
       const pairs = (is, o) => many(is, Object.entries(o).map(([k, v]) => [...w.block(1, k), ...w.block(2, v)]));
       const needsApp = (fn) => { if (!app) answer(id, 4, [], { status: 21 }); else fn(); };
       switch (kind) {
-        case K.info: pairs(K.infoIs, { hardware_name: 'Testing', firmware_version: 'fake-1' }); break;
+        case K.info: pairs(K.infoIs, { hardware_name: 'Testing', hardware_uid: globalThis.flipperUid ?? ((globalThis.sessionStorage && sessionStorage.getItem('flipper-uid')) || '01FA4E0000000001'), firmware_version: 'fake-1' }); break;
         case K.power: pairs(K.powerIs, { charge_level: '87' }); break;
         case K.list: { const l = CARD[w.text(body, 1)] || [];
           many(K.listIs, l.map(([name, dir]) => w.block(1, [...w.number(1, dir), ...w.block(2, name), ...w.number(3, dir ? 0 : 1200)]))); break; }

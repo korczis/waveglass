@@ -3007,12 +3007,17 @@
   let host = null;
   const records = () => ({ shipped: RECORDS, server: served || {}, own: ownDrivers.records() });
   const browser = window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {};
+  const tellUnit = (text, bad = false) => { $('unit-state').textContent = text; danger($('unit-state'), bad); };
+  // the screen and the buttons of the device whose pane is open, wherever it is
+  const fault = (e, id) => { if (id === face.open()) tellUnit(heard(e.message), true); };
+  const face = window.WaveglassFace({ $, say, open: () => (window.WaveglassGear.opened(gear.get()) || {}).id, failed: fault });
+  gear.on(() => face.follow());
   const unit = window.WaveglassFrontEnd({ box: $('unit-params'), esc, word, say, prefix: 'unit', onSet: async (u, d) => {
     const link = nearby.link(gear.get().inspected);
     let said = '';
     try { await link.set(u, d); } catch (e) { said = heard(e.message); }
     unit.fill(link.values()); // what is in force, whatever was asked for
-    $('unit-state').textContent = said;
+    tellUnit(said);
   } });
   let begun = null; // called once
   const ready = new Promise((resolve) => { begun = resolve; }); // the page has a source of its own to give up
@@ -3026,7 +3031,7 @@
   }
   const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
     async take(source) { await ready; return take(source); },
-    context: { $, say, heard, danger, records: DEVICES.protocols,
+    context: { $, say, heard, danger, face, fault, records: DEVICES.protocols,
       // the tuning goes along; another radio keeps its own stages and switches
       async tuning() { await ready; const { gains, switches, settings, ...tuning } = state.params || {}; return tuning; }, profiles: ownProfiles,
       onBlock(q, perf) { state.local = q; state.perf = perf; paintReceiverCost(); } },
@@ -3035,12 +3040,28 @@
   function initLocal() {
     let inspected = null;
     gear.on((s, e) => { // the settings of a device worked by itself
-      if (s.inspected !== inspected) { inspected = s.inspected; $('unit-state').textContent = ''; } // what was said of another one
+      if (s.inspected !== inspected) { inspected = s.inspected; tellUnit(''); } // what was said of another one
       const link = ['inspect', 'opened'].includes(e.type) && nearby.link(s.inspected);
       if (link && link.params) { unit.paint({ params: link.params }); unit.fill(link.values()); }
     });
     window.addEventListener('pagehide', () => nearby.letGo());
     return nearby.refresh();
+  }
+
+  // ---- devices shared by their owner, or with a guest (src/gear/share.js) ----------------------------
+  const MEET = JSON.parse($('remote-spec').textContent).rendezvous;
+  const share = window.WaveglassShare({ $, say, danger, gear, face, identity: (id) => nearby.identity(id), locks: navigator.locks || null, post: MEET && window.isSecureContext ? window.WaveglassRoom.gate(MEET) : null,
+    put: (found) => putShared(found), opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); },
+    // the public page, wherever this one is served from; the key stands after the #, which reaches no server
+    link: (key, radio) => `${document.querySelector('link[rel=canonical]').href}${radio ? `?${new URLSearchParams({ remote: radio.remote })}` : ''}#${new URLSearchParams({ ...(radio && { key: radio.key }), shared: key })}`,
+    whose: (id, key) => remotes.whose(id, key) });
+  const putShared = window.WaveglassDevicesPage.way('room', { title: say('Shared with you'), choose: (id) => share.choose(id), acts: (d) => share.acts(d) });
+  /** A link to somebody's device: its key leaves the address bar once it is read; the rest of the link stays. */
+  function openShared() {
+    const rest = new URLSearchParams(location.hash.slice(1));
+    const key = rest.get('shared');
+    if (key) { rest.delete('shared'); history.replaceState(null, '', location.pathname + location.search + (rest.size ? `#${rest}` : '')); }
+    return share.join(key);
   }
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
@@ -3305,6 +3326,7 @@
     const left = new Promise((resolve) => { linkOnly.addEventListener('abort', () => resolve(false), { once: true }); });
     const unlessLeft = (work) => Promise.race([work, left]);
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
+    openShared(); // nor keep back a device that comes from its owner's page
     const url = readUrl();
     paintSwitch(new URLSearchParams(location.search)); // the other language opens the same link
     state.rxWhere = url.rxWhere;
@@ -3384,7 +3406,11 @@
     if (url.remote && !linkOnly.aborted) { linked = url.tune.listen || url.tune.freq || 0; linkedBand = (!linked && url.band) || null; openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
     } else if (state.home.simulated) askWaiting();
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
+    window.addEventListener('hashchange', () => {
+      const given = new URLSearchParams(location.hash.slice(1)); // each takes its own out of the address
+      if (given.has('shared')) openShared();
+      if (given.has('key')) openRemote(readUrl().remote, takeKey());
+    });
     paintRadios();
     askServer();
     restore(url);

@@ -95,6 +95,10 @@ name = "web"
 path = "tests/web.rs"
 
 [[test]]
+name = "rooms"
+path = "tests/rooms.rs"
+
+[[test]]
 name = "gate"
 path = "tests/gate.rs"
 

@@ -4,9 +4,10 @@
 //
 //   { code, api: 'usb' | 'serial', may: [ability],
 //     back,                      true: it is connected again by itself when it is plugged in again
-//     make(context) → { open(handle, { note(text), gone(why), settings, limits }) → { note, close(), left?(), source?, params?, values?, set? },
+//     make(context) → { open(handle, { id, note(text), gone(why), settings, limits }) → { note, identity?, close(), left?(), source?, params?, values?, set? },
 //                       why(error) → text } }      (what `set(update, descriptor)` leaves in force, `values()` says)
 //
+// `identity` is which device it is, by its own word: the row and the port may be another's next time.
 // `source` is given by a device that receives a band (src/usb.js), `params` by one that is set. `limits` is what the
 // record says of it, `left()` is what its reader must do about it after it was closed, or '', `settings` what the reader set before it was connected. What was allowed before is listed
 // without a question; the browser's own window opens by a click only.
@@ -96,7 +97,7 @@
       k.wanted = true; // a cable that comes loose while it is being opened is no farewell
       k.returned = k.left = false;
       try {
-        k.link = await driver.open(k.handle, { settings, limits: k.driver.limits, note: (note) => gear.send({ type: 'trying', id, note }),
+        k.link = await driver.open(k.handle, { id, settings, limits: k.driver.limits, note: (note) => gear.send({ type: 'trying', id, note }),
           gone: (why) => { k.link = null; gear.send({ type: 'failed', id, why }); refresh(); } });
         if (choice && choice.aborted) { const { link } = k; k.link = null; await link.close(); gear.send({ type: 'closed', id }); warn(id, link); return; }
         const { source, params } = k.link;
@@ -190,6 +191,8 @@
     return { refresh, connect, disconnect, forget, add,
       /** The controls of a connected device that is set by itself, not by a tuning. */
       link: (id) => (known.has(id) ? known.get(id).link : null),
+      /** Which device it is, by its own word; null for one that does not say. */
+      identity: (id) => { const { link } = known.get(id) || {}; return (link && link.identity) || null; },
       acts: (d) => (['on', 'lost'].includes(d.phase) || (known.has(d.id) && known.get(d.id).link) ? [{ act: 'disconnect', label: say('Disconnect'), run: (key) => disconnect(`${WAY}:${key}`) }]
         : d.phase === 'opening' ? [] : [{ act: 'forget', label: say('Forget'), run: (key) => forget(`${WAY}:${key}`) }]),
       /** Best effort: a closing page may not finish this. */

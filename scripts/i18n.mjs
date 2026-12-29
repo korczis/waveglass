@@ -78,9 +78,9 @@ export function translator(root, lang, catalogue = null, exact = {}) {
     })) };
 }
 
-/** Every message the scripts of `files` say: each say('…'), and what the board's keys are about. */
+/** Every message the scripts of `files` say: each say('…'), what the board's keys are about, and the names of a device's buttons. */
 export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
-  .matchAll(/\b(?:say\(|about: )'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
+  .matchAll(/\b(?:say\(|about: |key: '\w+', label: )'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
 
 /** What a Rust source refuses with: its owned and formatted sentences before its own tests, a value as {1}. A word
  *  about an option or a variable is for whoever starts the program, and stands in no page; nor does a line of

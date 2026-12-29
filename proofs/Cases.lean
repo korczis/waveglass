@@ -291,6 +291,35 @@ def main : IO Unit := do
       | none => "-" | some d => match d.phase with | .idle => "idle" | .opening n => s!"opening{n}" | .on => "on" | .lost => "lost" | .failed => "failed"
     let current := match s.current with | none => "-" | some i => toString i
     IO.println s!"[\"gear\",[{String.intercalate "," said}],\"{String.intercalate " " (phases ++ [current])}\"]"
+  -- wishes of three guests about two devices, and the owner's words about them: which buttons are pressed
+  for seed in List.range 300 do
+    let mut h : Share.Host := ⟨[], 0, fun _ => 0⟩
+    let mut said : List String := []
+    let mut out : List String := []
+    let mut x := seed * 7919 + 1
+    for n in List.range 40 do
+      x := x * 48271 % 2147483647
+      let (a, b, c) := (x / 16 % 3, x / 64 % 2, x / 256 % 3)
+      let i := if h.count = 0 then 0 else h.count - x / 1024 % 2
+      let e : Share.Event := match x % 16 with
+        | 0 | 1 | 2 | 3 => .wish a b c (n + x / 4096 % 20) (x / 256 % 4)
+        | 4 | 5 => .picture b (x / 256 % 4)
+        | 6 | 7 | 8 => .shown i
+        | 9 | 10 => .looked i
+        | 11 | 12 | 13 | 14 => .confirm i n
+        | _ => if x / 1024 % 8 = 0 then .revoke else .drop i
+      said := said ++ [match e with
+        | .wish g d k t o => s!"[\"wish\",{g},{d},{k},{t},{o}]"
+        | .picture d p => s!"[\"picture\",{d},{p}]"
+        | .shown j => s!"[\"shown\",{j}]"
+        | .looked j => s!"[\"looked\",{j}]"
+        | .confirm j t => s!"[\"confirm\",{j},{t}]"
+        | .drop j => s!"[\"drop\",{j}]"
+        | .revoke => "[\"revoke\"]"]
+      let (after, press) := Share.step h e
+      if let some (g, d, k, j) := press then out := out ++ [s!"[{g},{d},{k},{j}]"]
+      h := after
+    IO.println s!"[\"share\",[{String.intercalate "," said}],[{String.intercalate "," out}]]"
   -- All names below are fixed test symbols, including the empty (missing) value.
   for previous in ["", "A"] do
     for ticket in [1, 2, 3] do

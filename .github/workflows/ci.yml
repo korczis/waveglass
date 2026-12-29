@@ -220,6 +220,10 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/devices.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/devices.mjs
           NODE_V8_COVERAGE=$NODECOV node test/gear.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/face.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/room.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/share.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node examples/share.mjs
           NODE_V8_COVERAGE=$NODECOV node test/usb-rest.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/add-radio.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/address.test.mjs
@@ -294,6 +298,8 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs
       - name: Browser test, a guest's link from the command that prints it until it is revoked
         run: node test/guest.cjs
+      - name: Browser test, a device shared between two browsers through the real gate, each press confirmed by its owner
+        run: WG_COVERAGE=test/.out/cov-share.json node test/share.cjs
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs
       - name: Browser test, a receiver put in while it runs, on a server and in the public page (it starts its server itself)

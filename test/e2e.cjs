@@ -4879,6 +4879,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await flipper(() => document.exitFullscreen());
       await page.locator('#pane-radio').screenshot({ path: path.join(OUT, `${TAG}-flipper.png`) });
     });
+    await step('a link for a friend is made for the Flipper, and revoked', async () => {
+      // an empty room: this suite asks no public gate; two people and a real gate are in test/share.cjs
+      const meets = '**/rooms/*/*';
+      await page.route(meets, async (r) => { await new Promise((done) => { setTimeout(done, 200); }); await r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"at":0,"heard":[]}' }).catch(() => {}); });
+      await page.click('#btn-share');
+      await page.waitForFunction(() => /#shared=[\w-]{43}$/.test(document.getElementById('share-link').value));
+      await page.click('#btn-share-revoke');
+      await reads('share-revoked', /./);
+      assert.deepEqual(await flipper(() => [document.getElementById('share-on').classList.contains('hidden'), localStorage.getItem('waveglass.share')]), [true, null]);
+      await page.unroute(meets);
+    });
     await step('the Flipper listens on 433.92 MHz: what it hears is listed, repeats are counted, and its screen comes back', async () => {
       await pane(page, 'radio');
       const sent = (await log()).filter((l) => l === 'on the air').length;

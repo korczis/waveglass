@@ -1,0 +1,120 @@
+---
+schema: adr/v1
+id: adr-0019
+kind: adr
+title: A device in one page is shown in another through a sealed room at the gate
+status: accepted
+date: 2026-12-26
+tags:
+  - server
+  - security
+  - ui
+provenance:
+  origin: authored
+---
+
+# ADR 0019: a device in one page is shown in another through a sealed room at the gate
+
+## Context
+
+The owner's order of 2026-12-26, verbatim: "potrebuji funkcni public link, ktery muzu poslat kamaradovi a on bude schopen
+interagovat s mym flipper, hackrf, whatever, klic v params, etc, vymysli to nejak chhytea robustne, otestuj, pokryj testy,
+otesteuj v playwright".
+
+A radio has a server that answers for it (ADR 0012). A Flipper hangs on the USB port of the owner's computer
+and only the page there reaches it (ADR 0016). Its buttons do more than show: from its menus it types keys into the
+computer it hangs on (BadUSB) and transmits what is on its card.
+
+**Asked again on 2026-12-29** (session 43177c4e-07b0-486d-a0b6-0d2a3b1f8bc5), how a guest may press the Flipper's
+buttons, with three choices: 1 the owner makes each press, 2 the picture only, 3 ten minutes of free pressing after a
+yes. The answer, verbatim: **"každý stisk potvrdím já, pokračuj"**. It is the one in force, and points 4, 6 and 11
+follow it. It replaces the answer of 26 December, kept here as it was given:
+
+Asked through the dialog that day (session afdcbfa9-116a-42b5-84d5-2ccdc1abcbe4), "Co smí kamarád dělat s Flipperem
+přes odkaz? Flipper visí na USB tohoto Macu, takže volné mačkání tlačítek znamená i BadUSB (psaní kláves do tvého
+Macu) a vysílání nahrávek z karty.", the owner answered: **"Obraz + tlačítka se schválením"**: "Vidí živou obrazovku. O
+ovládání požádá, ty ho na svém počítači povolíš na omezenou dobu a můžeš ho kdykoli utnout. Cena: musíš být u počítače."
+The link has no end until it is revoked (ADR 0018).
+
+## Decision
+
+1. **The owner's page is the host.** It has the devices, and the owner who allows a guest sits there. No new program.
+2. **They meet in a room at the gate** (`native/server/rooms.rs`): two short lists in memory, asked by HTTPS requests
+   that wait. It works wherever a page opens, also where UDP is blocked. The rooms, their items, sizes and waiting
+   requests are bounded, and a room ends 90 s after its host left.
+3. **The gate reads nothing.** Every item is sealed with AES-GCM by a key made from the link's (HKDF), which stands behind
+   the `#` and reaches no server. The room's name is made from it too, so it cannot be turned into the key.
+4. **A guest's button is a wish, and the owner presses it.** Nothing a guest sends reaches a device: the one call that
+   presses for a guest is the owner's own word about one wish (`confirm` in `src/gear/room.js`). One word is one press,
+   and the wish is taken out before it. There is no word for all of them, no time in which a guest presses freely, and
+   no list that one click confirms. A guest has one wish at a time, and a new one never takes its place. The owner's
+   word is held to three things (`may`), proven in `proofs/Waveglass/Share.lean`, whose runs the page's code repeats:
+   - **It stood before the owner**, beside the live picture of the device.
+   - **It is not old.** A wish carries the owner's own time out of the last picture the guest had, and is over 60 s after
+     that time by the owner's own clock. So one the gate kept back is as old as the picture it answers.
+   - **The picture is one the owner has looked at with it.** A wish carries the number of the picture it was made over.
+     When the device shows another one, the press is held back until the owner says that they have seen the new one, and
+     again when it changes once more. A picture shown before keeps its number, so a small animation that goes round
+     does not hold a wish back for ever.
+   An item heard twice, or said to an earlier run of the page, is not taken.
+5. **To revoke the link is to throw its key away.** A new one makes another room.
+
+6. **The page shares any device that has a screen and buttons** (`src/gear/share.js`), not a Flipper: the
+   screen and the buttons are one part of the device pane (`src/gear/face.js`), whether the device is here or a
+   friend's. The wish stands over every pane with the live picture, **Press it once** and **Drop it**.
+   The driver says which buttons there are, and they go to the guest with every frame. The guest's page takes nine at
+   most, one for a place, in short plain text, and no key that leaves the screen (Tab, Escape). The owner's page presses
+   only a button that its device has.
+7. **One link for all the owner shares.** The room carries several devices, each added and taken out by the owner. A radio
+   that waits on the internet is in the same link by a guest's key of its own (ADR 0018):
+   `?remote=<id>#key=<guest's key>&shared=<key>`. The page asks the radio whose key it is (`hello` answers `main`
+   or `guest`) and refuses the main one, and any the radio does not call a guest's.
+8. **Everybody signs what they say.** The seal is one key for all who have the link, so alone it would let one guest wish
+   under the name of another, or show a false screen as the host. Each page has an ECDSA P-256
+   pair of its own. A guest's name in the room is the digest of its public key. The key of the link is the digest of the
+   host's public key, so the link stays short and names the only host it is good for.
+9. **A guest believes only what is new.** It sends a challenge made by chance and takes a run of the host only after a
+   signed answer that carries it, again after each lost connection. So a picture of an earlier run cannot be
+   shown again, whoever gives it.
+10. **The link names the device, not its place in the list.** It keeps what the device says of itself once connected (a
+    Flipper's hardware id), in this browser only; the room knows it by a name made by chance. Another device of the
+    kind in the same row or port is not shared. One that says nothing of itself is shared by a click, until it is unplugged.
+11. **The owner answers the wish they see.** It stays until it is answered, old, or its guest or its button is gone; the
+    guest's name stays with it. It can be confirmed only after it has stood there for a second, and the next one comes a
+    second later, so a click on its way to one wish never answers another. Names are free to choose, so a sign made of the guest's key
+    stands beside each, on both sides.
+12. **One tab of the owner answers for the link** (a Web Lock), and the others say so and take over when it closes.
+
+## Alternatives rejected
+
+- **WebRTC between the two pages:** quicker, but it needs the relay's credentials in a public page for networks without a
+  direct way, and shows each side the other's address. A press and its new screen take about a quarter of a second
+  through a room on one machine.
+- **A program beside the Flipper:** it would work with the page closed, when nobody is there to press anything.
+- **A list of forbidden buttons:** the Flipper has six, and the menus behind them are what matters. The same OK opens a
+  menu and starts a transmission, and only the picture says which. So the owner looks at the picture.
+- **A yes that lasts for some minutes:** the first answer. Within it nobody agrees to a single press.
+
+## Consequences
+
+- The owner's page must stay open.
+- **It fits ADR 0016, with no exception.** Every press is the owner's own, made beside the picture it is made over. The
+  page cannot tell a press that transmits from another one, and says so beside every wish.
+- It is slow: each press waits for a person. That is the price of the answer.
+- Between the owner's last look and the click the device can still show something else for the time a click takes. The page
+  compares the picture it holds at the click; what the device has not sent yet it cannot know.
+- After the link is revoked, up to 32 of the last items stay at the gate for about 90 s. Who has the link can still
+  read those, the last screens among them, and nothing newer.
+- Who runs the gate learns that a room is in use, when, how much passes and from which addresses. It can hold back or
+  delay what passes: a wish it delays is old by the owner's clock.
+- Who has the link sees every screen and the names of the others who opened it. They can fill the room with rubbish or
+  take all eight places in it, which ends with **Revoke the link**. They can wish for buttons, one at a time. They cannot press, and cannot pass for anybody else.
+- The gate knows no accounts, so a stranger can open empty rooms until all 32 are taken, and then nobody new can share.
+  The owner's page then says that the meeting place is full and tries again by itself; rooms that are open go on, and the
+  radios are not touched. Rooms nobody keeps end after 90 s; one room holds at most ten waiting requests, so one link
+  takes no other's place.
+- A gate older than this one has no rooms. The owner's page says that sharing is not available there.
+- Who has the link and says nothing is not counted: the page calls those it names the least there are.
+- The link's secret and the device's id stand in the browser's storage for the site, as the radio's keys do. Every page of
+  `korczis.github.io` shares that storage, so each project page there could read them.
+- To revoke the link does not take back the radio's key: that is done at the radio. The page says so.

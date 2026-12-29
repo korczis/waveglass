@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 46,
+   "count": 47,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -201,8 +201,8 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 10,
-    "cites": 16
+    "sections": 11,
+    "cites": 17
    },
    "relations": {
     "guide": [
@@ -216,7 +216,8 @@
      "sdr-bridges",
      "public-demo",
      "webusb-hackrf",
-     "radio-selector"
+     "radio-selector",
+     "guest-link"
     ],
     "operation": [
      "get-api-stream",
@@ -9686,6 +9687,27 @@
     ],
     "operation": [
      "get-api-entities"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "guest-link",
+   "title": "One link for a friend",
+   "summary": "Send one link, and a friend sees your devices live and wishes for a button; you make each press yourself.",
+   "page": "https://korczis.github.io/waveglass/features/guest-link/",
+   "api": "https://korczis.github.io/waveglass/api/features/guest-link.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": [],
+    "guide": [
+     "topology"
     ]
    }
   },

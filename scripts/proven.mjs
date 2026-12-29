@@ -59,7 +59,7 @@ export function twice(text) {
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
-  gear, params, evenRow, jobs,
+  gear, params, room, evenRow, jobs,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -127,6 +127,14 @@ export async function differs(lines, {
       }
       const at = (d) => (d ? d.phase + (d.phase === 'opening' ? d.left : '') : '-');
       said = [...[0, 1, 2].map((n) => at(gear.find(s, n))), s.current ?? '-'].join(' '); proven = c[1];
+    } else if (kind === 'share') {
+      const desk = room.desk();
+      const pressed = [];
+      const does = { wish: (guest, d, key, until, over) => desk.add({ guest, d, key, until, over }), picture: (d, p) => desk.show(d, p), shown: (id) => desk.stand(id), looked: (id) => desk.look(id),
+        confirm(id, at) { const w = desk.take(id, at); if (w) pressed.push([w.guest, w.d, w.key, w.id]); }, drop: (id) => desk.out((w) => w.id === id), revoke: () => desk.out(() => true) };
+      for (const d of [0, 1]) desk.show(d, 0);
+      for (const [type, ...what] of c[0]) does[type](...what);
+      said = pressed; proven = c[1];
     } else if (kind === 'stay') {
       said = steady.stay(c[0]); proven = c[1];
     } else if (kind === 'even') {
@@ -248,6 +256,7 @@ async function main() {
     await import('../src/flipper/view.js');
     await import('../src/gear/state.js');
     await import('../src/gear/params.js');
+    await import('../src/gear/room.js');
     await import('../src/job-model.js');
     await import('../src/order.js');
     await import('../src/steady.js');
@@ -266,7 +275,7 @@ async function main() {
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
       order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
-      gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
+      gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, room: globalThis.WaveglassRoom, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
       carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
       stations: globalThis.WaveglassStations }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);

@@ -267,6 +267,17 @@ enum Who {
     Guest(String),
 }
 
+impl Who {
+    /// Whose key it proved, as the page is told: the main one goes into no link for a guest (src/gear/share.js).
+    fn key(&self) -> Option<&'static str> {
+        match self {
+            Who::Anybody => None,
+            Who::Owner => Some("main"),
+            Who::Guest(_) => Some("guest"),
+        }
+    }
+}
+
 /// The radio as callers get it: what is shown of it, and who may do what.
 struct Host {
     bridge: Bridge,
@@ -327,7 +338,7 @@ impl Host {
     /// The answer to one question on the channel `api`.
     fn answer(&self, ask: &Value, who: &Who) -> Result<Value, Refused> {
         match ask["do"].as_str() {
-            Some("hello") => Ok(json!({ "radio": self.about, "tune": self.tunes(who) })),
+            Some("hello") => Ok(json!({ "radio": self.about, "tune": self.tunes(who), "key": who.key() })),
             Some("status") => self.status(),
             Some("tuning") => self.bridge.tuning(),
             // what runs, or what a request would come to: nothing changes, so anybody may ask
