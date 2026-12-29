@@ -51,7 +51,7 @@ each run of a radio by an address and a secret of that run (read).
 - **A plan, an agent's tools, a receiver's package.** A plan changes nothing, the tools go the way of any tuning, and a
   package that names switches is refused.
 - **DNS rebinding with `http://evil.example`** (DeepSeek). `own_page` refuses a name with a dot over plain http, 403,
-  also at a program started with `--antenna-power` and no token.
+  also at a program started with `--antenna-power`, which then needed no token.
 
 ## The Host header stays as it is
 
@@ -60,15 +60,27 @@ An attacker would have to answer for such a name on the victim's own network (mD
 domain) and serve the page on the radio's port. Whoever stands there can already ask an open program directly; the
 way round matters only for a program that listens on this machine alone or behind a firewall. To hold Host against the
 program's own names would refuse reverse proxies, names of containers and aliases until each is named in `--origins`.
-A token closes it without that price, which is the first question below.
+A token closes it without that price, and the program no longer opens this way without one (below).
 
 A request without an Origin comes from a program, not a page: browsers name the site on a POST.
 
-## Waits for the owner
+## Decided by the owner
 
-1. **May `--antenna-power` start without a token?** Today it may. Against: whoever reaches the program can turn the
-   voltage on. For: one person at one machine needs no token. A refusal would stand in `bridge` in
-   `native/server/main.rs` and in README.md.
-2. **May whoever tunes turn the voltage off?** Today they may. For: "off" ends the hazard and must not wait for a key.
-   Against: a stranger can cut a supply that others need, and cannot give it back. A change would stand in `powering` and `Gate::judge`
-   (`native/server/drivers.rs`), in their proof, and on the page.
+Asked by the session that coordinates the work, and passed on by it, 2026-12-29:
+
+> Souhlasíš, aby se program s --antenna-power bez hesla nespustil a aby napětí směl vypnout každý, kdo smí ladit?
+
+> ano, souhlasím s obojím
+
+In English: "Do you agree that the program with --antenna-power does not start without a password, and that whoever
+may tune may turn the voltage off?" "Yes, I agree with both."
+
+1. **`--antenna-power` does not start without a token**, on this machine alone either: without one, whoever reaches the
+   program could turn the voltage on. A token that is empty or of blanks is none. `Own::open` in `native/server/web.rs`
+   refuses it before a radio is opened, and says how to set one; `an_open_bridge_has_a_token` in
+   `proofs/Waveglass/Drivers.lean`. The option is `bridge`'s alone: a server of many radios asks for its admin key, and
+   the relay lets nobody.
+2. **Whoever may tune may turn such a switch off**, at the program of one radio, at a server of many and over the
+   internet: "off" ends the hazard and must not wait for a key. The price is known: a stranger who may tune can cut a supply
+   that others need, and cannot give it back. A test holds it at each of the three. A setting's "off" stays a value like
+   any other, since of a setting nobody can tell which side is safe.
