@@ -26,7 +26,7 @@
 // The gate refuses, ratcheted against scripts/existence-baseline.json (the gaps it tolerates):
 // a gap the baseline does not list, a baseline entry that is no longer a gap (--shrink writes the
 // smaller one), a baseline that grew against the base commit (EXISTENCE_BASE, else COVERAGE_BASE,
-// else the merge base with origin/main), an anchor that resolves nowhere, a malformed record, a
+// else the merge base with origin/main), in CI a base it was given and cannot read, an anchor that resolves nowhere, a malformed record, a
 // "not applicable" without a reason or with evidence after all.
 //
 //   node scripts/existence.mjs [--root <dir>] [--json <file>] [--shrink | --init]
@@ -37,6 +37,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cardsHtml } from './landing.mjs';
 import { beside, listed } from './listed.mjs';
+import { lost } from './surface-baseline.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = 'scripts/existence-baseline.json';
@@ -375,7 +376,7 @@ function main(argv) {
   for (const r of m.rows) {
     for (const c of COLUMNS) if (r.cells[c].state === 'na') console.log(`not applicable: ${r.id} ${c}: ${r.cells[c].reason}`);
   }
-  const findings = judge(m, readBaseline(root), baseBaseline(root));
+  const findings = [lost(root, process.env, 'EXISTENCE_BASE') || [], judge(m, readBaseline(root), baseBaseline(root))].flat();
   for (const f of findings) console.error(`refused ${f}`);
   const count = (s) => m.rows.reduce((a, r) => a + COLUMNS.filter((c) => r.cells[c].state === s).length, 0);
   console.log(`existence: ${m.rows.length} feature(s), ${count('yes')} cell(s) hold, ${count('na')} not applicable, `
