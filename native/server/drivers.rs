@@ -29,6 +29,13 @@ const NO_SWITCH: [&str; 8] = ["expect", "freq", "rate", "fft", "listen", "gains"
 /// native/radio/tuning.rs, which this layer does not reach: tests/drivers.rs holds the two alike).
 pub const SHORT: [&str; 3] = ["lna", "vga", "amp"];
 
+/// Whether a name that a tuning says by itself is the tuning's own. It is that at every radio, also at one that has a
+/// switch of that name: such a switch is meant among `switches` alone. No radio of this program describes a setting so
+/// (`Record::read` in native/radio/tuning.rs).
+fn own_word(name: &str) -> bool {
+    chooses(name) || NO_SWITCH.contains(&name) || ["switches", "settings"].contains(&name)
+}
+
 /// Whether a tuning may name a switch. Most name none, and then the radio need not be asked what it has.
 pub fn may_switch(update: &Value) -> bool {
     update.as_object().is_none_or(|u| u.keys().any(|k| !chooses(k) && !NO_SWITCH.contains(&k.as_str())))
@@ -55,20 +62,24 @@ pub fn judged_on(said: &Value) -> String {
     let limits = &said["limits"];
     crate::http::digest(&json!([said["driver"]["id"], limits["switches"], limits["params"]]).to_string())
 }
-/// Whether a tuning still does something once it was judged by what `said` told: it turns a switch on, or names a
-/// setting. Only then does it rest on that word. A number for a gain's short name is no switch's "on".
-pub fn rests(said: &Value, update: &Value) -> bool {
+/// Whether what a tuning does depends on which radio takes it: it turns a switch on, names a setting, or says by itself a
+/// name that is one radio's switch and another's setting, whose "off" may be the dangerous side. Only then does it rest on
+/// what the radio said. A number, or "off", for a short name does not: no radio describes a setting so (`Record::read` in
+/// native/radio/tuning.rs), and "off" must reach a program too old for that word. Such a program takes no other name by itself.
+pub fn rests(update: &Value) -> bool {
     let on = |v: &Value| *v != json!(false);
-    let switch = |id: &str| said["limits"]["switches"].as_array().is_some_and(|all| all.iter().any(|s| s["id"] == *id));
     update["switches"].as_object().is_some_and(|all| all.values().any(on)) || update["settings"].as_object().is_some_and(|all| !all.is_empty())
-        || update.as_object().into_iter().flatten().any(|(k, v)| {
-            !(chooses(k) || NO_SWITCH.contains(&k.as_str()) || ["switches", "settings"].contains(&k.as_str()) || (SHORT.contains(&k.as_str()) && v.is_number())) && (on(v) || !switch(k))
-        })
+        || update.as_object().into_iter().flatten().any(|(k, v)| !own_word(k) && !(SHORT.contains(&k.as_str()) && (v.is_number() || !on(v))))
 }
 /// Refuses a tuning that was judged on something else than what this radio, `said`, says of itself: it was meant for
 /// the one that stood at this address before.
 pub fn still(judged: &Value, said: &Value) -> Result<(), String> {
     if *judged == json!(judged_on(said)) { Ok(()) } else { Err("another radio answers here than the one this tuning was judged for: read its state again".into()) }
+}
+
+/// What a tuning says of the switch or setting `id`: by itself, unless that is a word of the tuning's own, and among `part`.
+fn said_of<'a>(update: &'a Value, part: &str, id: &str) -> impl Iterator<Item = &'a Value> {
+    [update.get(id).filter(|_| !own_word(id)), update[part].get(id)].into_iter().flatten()
 }
 
 /// What a tuning turns on that puts a voltage on the antenna.
@@ -82,9 +93,10 @@ pub struct Powering<'a> {
     pub label: &'a str,
 }
 
-/// The switches and settings that this tuning turns on and that put a voltage on the antenna, by `said`, the status of
-/// the radio that runs: its driver's file may have changed since it started. Each counts by its own name or among
-/// `switches` or `settings`, and anything but a plain "off" is on. One that the radio does not have is refused. A
+/// What this tuning says that may put a voltage on the antenna, by `said`, the status of the radio that runs: its
+/// driver's file may have changed since it started. A switch, when it is turned on: anything but a plain "off" is on. A
+/// setting, at any value, "off" too. Each counts by its own name, unless that is a word of the tuning's own, or among
+/// `switches` or `settings`. One that the radio does not have is refused there. A
 /// setting that a radio describes itself (`limits.params`) powers the antenna unless it plainly says `powers: false`.
 pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<Powering<'a>>, String> {
     let all = said["limits"]["switches"].as_array().ok_or("this radio does not say what its switches do, so none is changed from here")?;
@@ -99,7 +111,7 @@ pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<Powering<'a>>
     let driver = &said["driver"]["id"];
     // a switch counts when it goes on. "Off" may be the dangerous side of a setting (one that holds a voltage back), so
     // any value of it counts
-    let asked = |part: &str, id: &str| [update.get(id), update[part].get(id)].into_iter().flatten().any(|v| part == "settings" || on(v));
+    let asked = |part: &str, id: &str| said_of(update, part, id).any(|v| part == "settings" || on(v));
     let switches = all.iter().filter(|s| powers(driver, s)).map(|s| ("switches", &s["id"], &s["label"], "this switch"));
     // no shipped record describes a setting, so it is the running program's word that counts, unless the record knows the
     // name as a switch that powers the antenna. Whoever put a driver of their own on this machine is trusted with that
@@ -159,9 +171,9 @@ impl Gate {
     pub fn asks(self, update: &Value) -> bool {
         !self.open() && may_switch(update)
     }
-    /// The tuning as it may go on to a radio that says `said` of itself. A switch may always go off. Of a setting that may
-    /// power the antenna only what it stands at may be sent (a page sends all it shows), and before one radio the same
-    /// holds for a switch that is on; it is taken out, so nobody turns it on again behind who turned it off.
+    /// The tuning as it may go on to a radio that says `said` of itself. A switch may always go off, and "off" said beside
+    /// "on" is what counts. Of a setting that may power the antenna only what it stands at may be sent (a page sends all it
+    /// shows), and the same holds for a switch that is on; it is taken out, so nobody turns it on again behind who turned it off.
     pub fn judge(self, said: &Value, update: &Value) -> Result<Value, Held> {
         let mut out = update.clone();
         if !self.asks(update) {
@@ -170,20 +182,26 @@ impl Gate {
         let its = powering(said, update).map_err(Held::Unknown)?;
         let named = |list: &str, key: &str, id: &str| said["limits"][list].as_array().is_some_and(|all| all.iter().any(|x| x[key] == *id));
         if let Some(id) = update.as_object().into_iter().flat_map(Map::keys).find(|k| {
-            !(chooses(k) || NO_SWITCH.contains(&k.as_str()) || SHORT.contains(&k.as_str()) || ["switches", "settings"].contains(&k.as_str()) || named("switches", "id", k) || named("params", "key", k))
+            !(own_word(k) || SHORT.contains(&k.as_str()) || named("switches", "id", k) || named("params", "key", k))
         }) {
             return Err(Held::Stray(id.clone()));
         }
         for Powering { part, id, label } in its {
             let is = &said["params"][part][id];
-            let stands = |sent: &Value| !is.is_null() && (sent == is || (part == "switches" && *is == true));
-            let many = part == "switches" && matches!(self, Self::Many { .. });
-            if many || ![update.get(id), update[part].get(id)].into_iter().flatten().all(stands) {
+            // 5.0 is the number 5, however either side writes it
+            let number = |v: &Value| v.as_f64();
+            let stands = |sent: &Value| !is.is_null() && (sent == is || (number(is).is_some() && number(sent) == number(is)) || (part == "switches" && *is == true));
+            let off = part == "switches" && said_of(update, part, id).any(|v| *v == json!(false));
+            if !off && !said_of(update, part, id).all(stands) {
                 return Err(Held::Powers(label.to_owned()));
             }
-            for at in [String::new(), format!("/{part}")] {
-                if let Some(its) = out.pointer_mut(&at).and_then(Value::as_object_mut) {
-                    its.remove(id);
+            if let Some(its) = out.as_object_mut().filter(|_| !own_word(id)) {
+                its.remove(id);
+            }
+            if let Some(its) = out.get_mut(part).and_then(Value::as_object_mut) {
+                its.remove(id);
+                if off { // said beside "on", so the tuning has `switches`
+                    its.insert(id.to_owned(), json!(false));
                 }
             }
         }
@@ -265,14 +283,18 @@ impl Drivers {
             return Ok(known);
         }
         match self.mine().into_iter().find(|(own, ..)| own == id) {
-            Some((_, file, source)) => self.read(&file, &source),
+            Some((_, file, source)) => self.held(&file, &source, driver::stored),
             None => Err(format!("no driver {id}: there is {}", self.all().join(", "))),
         }
     }
 
-    /// The record a file makes, held to the contract; else its line and column, and what is wrong there.
+    /// The record a file makes, held to the contract; else its line and column, and what is wrong there. It asks more than
+    /// a stored file needs to run ([`driver::stored`]).
     pub fn read(&self, file: &str, source: &str) -> Result<Value, String> {
-        driver::read(file, source, &by_id(&texts(&self.shipped, &["json"])), &by_id(&self.mine()))
+        self.held(file, source, driver::read)
+    }
+    fn held(&self, file: &str, source: &str, by: impl Fn(&str, &str, &Map<String, Value>, &Map<String, Value>) -> Result<Value, driver::No>) -> Result<Value, String> {
+        by(file, source, &by_id(&texts(&self.shipped, &["json"])), &by_id(&self.mine()))
             .map_err(|no| format!("{file}:{}:{}: {}", no.line, no.column, no.message))
     }
 

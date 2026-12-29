@@ -411,6 +411,13 @@
     $('remote-key-form').scrollIntoView({ block: 'nearest' }); // whole, with what stands under the field
     return false;
   }
+  /** The radio refused a tune for want of its access token: the reader is brought to the field it goes into, as for a key. */
+  function askToken() {
+    $('token-form').classList.remove('hidden');
+    radios.open();
+    $('in-token').focus({ preventScroll: true });
+    $('token-form').scrollIntoView({ block: 'nearest' });
+  }
   $('btn-unlock').addEventListener('click', () => askKey(dropped, droppedBand));
   let latest = 0;
   let sending = 0;
@@ -514,6 +521,7 @@
       if (!taken.refused(e.message, asked, state.hand)) {
         err.textContent = heard(e.message);
         err.classList.remove('hidden');
+        if (e.message === 'tuning needs the bearer token' && state.src.token) askToken();
       }
       if (state.src.usb && state.params) await inForce(); // it may have taken a part, and is where it says
       if (state.params && !pending) { // show what is in force

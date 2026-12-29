@@ -39,8 +39,8 @@ each run of a radio by an address and a secret of that run (read).
 ## What did not hold
 
 - **A switch named like a key of a tuning** (`rate`, `listen`; DeepSeek, Gemini, GPT-6). By itself such a name is read as the
-  tuning's own, and among `switches` it is judged. Such an id needs no refusal when a record is loaded: it can only
-  make tunings be refused that need not be.
+  tuning's own, and among `switches` it is judged. Such an id needs no refusal when a record is loaded. This was held
+  too broadly: beside the tuning's own word its "off" got lost (the second round, below).
 - **Another spelling** (`Bias`), a `switches` that is no object, `0`, `"false"`, `null`, a name said twice. All refused, or
   read alike by the guard and the radio.
 - **A stored start that keeps the switch among the others** (Gemini, DeepSeek). An import loses it in both places. A
@@ -52,6 +52,52 @@ each run of a radio by an address and a secret of that run (read).
   package that names switches is refused.
 - **DNS rebinding with `http://evil.example`** (DeepSeek). `own_page` refuses a name with a dot over plain http, 403,
   also at a program started with `--antenna-power`, which then needed no token.
+
+## The second round
+
+The same three reviewers read the mended version (`round2-codex.md`, `round2-gemini.md`, `round2-deepseek.md`). Verdicts: no; yes
+with a condition; yes with a condition. Each claim was tried again, on the program of one radio, on the server of many and
+through the relay, with an invented driver on the simulated radio (`native/server/tests/volts/mod.rs`, `off_gets_through`).
+
+| Claim | What was seen | Now |
+|---|---|---|
+| A name said by itself is one radio's switch and the next one's setting, whose "off" may be the dangerous side; `{"inhibit":false}` and `{"lna":1}` carry no `judged` (GPT-6, Gemini) | It went on without it. No radio takes such a setting yet, so no voltage came on | A name by itself carries `judged`. A number or "off" for `lna`, `vga` or `amp` does not: instead a record that calls a setting so, or like a part of a tuning, is refused as it is read |
+| `{"rate":2000000,"switches":{"rate":false}}` does not turn off a switch called `rate` (GPT-6) | True: refused by a server of many. The program of one radio and the relay answered 200 and left the voltage on | A tuning's own word says nothing of a switch: such a one is meant among `switches` alone, as the radio reads it |
+| `{"biastee":false,"switches":{"biastee":true}}` is dropped and nothing is said (Gemini) | True where the switch is on | "Off" said beside "on" counts, in either order, and goes on as "off" |
+| A server of many refuses a switch sent as it stands, 401, which the two others let by (Gemini) | True | All three take it out and let the rest go on. It stays as it is |
+| `Radio::switches()` lacks the described settings of the status, so a judgement would never agree (DeepSeek, Gemini) | True once a radio has any. It also lacked what they stand at, so a server of many could not tell what stands | Both are made by one function, `Record::told`, with what everything stands at beside it. A radio with an invented setting takes a harmless switch over the relay, 200 |
+| `Own::open` reads the token twice (GPT-6) | True. Nothing outside the program could use it | It is read once |
+
+The first round held the second of these refuted. That was another request: `{"rate":true}` alone, and `rate` among `switches`
+going **on**. Both were and are refused. Nobody had sent the sample rate beside the switch going off.
+
+What was wanted both ways could be had for a short name: "off" reaches a program older than `judged`, and no radio
+reads it as a setting. For any other name by itself an older program refuses the request with or without that word,
+so nothing is lost; "off" among `switches` never needs it. That an older program is refused harmless switches from the
+internet until it is updated (GPT-6) stands as decided. A start-up tuning may still hold a name that no record knows (Gemini):
+such a radio does not start, and says which name. Lean proves the rule for a switch (`off_gets_through`,
+`no_on_passes`, `only_what_stands_is_dropped`, `closed_gates_are_alike`, `off_alone_is_no_settings`), and
+`native/server/tests/drivers.rs` holds the program to its 480 cases.
+
+## Two gaps beside the gates
+
+A review of #169 by a session that had not seen it found no way past the three gates with the shipped records. It found
+two older gaps beside them, and suspected a third. Each was tried on the simulated radio with an invented driver.
+
+| Gap | What was seen | Now |
+|---|---|---|
+| A driver of one's own whose switch leaves `powers_antenna` out | "Not said" became "no": the switch was on from the start, and whoever may tune could turn it on | A switch that sets something of the device has to say it, or the file is refused with its line. A file that is stored already runs on, and its switch counts as powering the antenna, off at the start, until the file says otherwise |
+| An import or a stored start with a switch that this driver does not have | It was kept, and would have come on with the next driver that has it | An import drops it, and a radio that is given another driver loses it, unless the same change says it anew |
+| `device` of an import, such as `biastee=true` | It was kept, and goes to SoapySDR as what opens the device. Read in the published sources, not tried: SoapyAirspy writes each argument that is named like a setting of its own, its bias tee among them, and SoapySDRPlay writes every argument it does not use to open the device. SoapyRTLSDR and SoapyHackRF set no voltage by it | An import keeps what tells one device from another (`serial`, `label`, `index`, `tuner`, `mode`) and what this server already had for that radio. Another driver keeps the first alone. What the admin sets for a radio stands |
+
+The same review named the cause of the 401 at a server of many (above), and that the page sent a powering switch again
+after "Take over" when it could not draw it, its label being too long. The page now goes by all the radio said, drawn
+or not, and leaves a described setting that may power the antenna out of what "Apply" sends.
+
+Open: `match` of a driver of one's own goes to SoapySDR as well. Whoever writes such a file is trusted with it, as with
+its switches; it is not read for words that a module may take as a setting. The page knows the switches of all shipped
+records at once, the server those of the radio's own driver, so the page can hold a harmless setting for one that
+powers the antenna, never the other way round for a radio that says it.
 
 ## The Host header stays as it is
 

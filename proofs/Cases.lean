@@ -37,6 +37,12 @@ def sent (name : String) (s : Drivers.Sent) : String :=
   let among := s.among.toList.map fun v => s!"\"settings\":\{\"{name}\":{valued v}}"
   "{" ++ String.intercalate "," (flat ++ among) ++ "}"
 
+/-- What a tuning says of the switch `name`. -/
+def turned (name : String) (s : Drivers.Sent) : String :=
+  let flat := s.flat.toList.map fun v => s!"\"{name}\":{valued v}"
+  let among := s.among.toList.map fun v => s!"\"switches\":\{\"{name}\":{valued v}}"
+  "{" ++ String.intercalate "," (flat ++ among) ++ "}"
+
 def main : IO Unit := do
   -- who may send a setting that a radio describes itself, and what the page draws of it
   let values : List Drivers.Value := [.off, .on, .at 5, .at 12, .null]
@@ -51,6 +57,13 @@ def main : IO Unit := do
           s!"[{sent key s},\"{v}\"]"
         let told := match said with | none => "\"undescribed\"" | some (w, _) => word w
         IO.println s!"[\"described\",\"{name}\",\"{key}\",{told},{valued stands},[{String.intercalate "," answers}]]"
+    -- a switch that powers the antenna; "rate" is a word of the tuning's own, and `null` is what a radio does not say
+    for (name', own) in [("supply", false), ("rate", true)] do
+      for stands in ([.on, .off, .null] : List Drivers.Value) do
+        let answers := says.map fun s =>
+          let v := match Drivers.judgeSwitch gate own (stands = .on) s with | .passes => "passes" | .without => "without" | .off => "off" | .refused => "refused"
+          s!"[{turned name' s},\"{v}\"]"
+        IO.println s!"[\"switched\",\"{name}\",\"{name'}\",{valued stands},[{String.intercalate "," answers}]]"
   for w in [none, some true, some false] do
     for isSwitch in [false, true] do
       IO.println s!"[\"drawn\",{word w},{isSwitch},{word (Drivers.drawn w isSwitch)}]"

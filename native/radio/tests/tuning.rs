@@ -33,6 +33,31 @@ fn the_defaults_are_the_records_and_are_answered_in_both_forms() {
     assert_eq!((&limits["freq"], &limits["modes"]["nfm"]["step"]), (&json!([24_000_000, 1_766_000_000]), &json!(500)));
 }
 
+/// A setting that a radio describes itself is told as it is, and none is called like something a tuning says by itself.
+#[test]
+fn a_described_setting_has_a_name_of_its_own() {
+    use waveglass_radio::tuning::{FLAT, PARTS};
+    let with = |key: Value| {
+        let mut r: Value = serde_json::from_str(include_str!("../../../drivers/sim.json")).unwrap();
+        r["params"] = json!([{ "key": key, "powers": false }]);
+        Record::read(&r)
+    };
+    let r = with(json!("taper")).unwrap();
+    assert_eq!((&r.limits(&Registry::shipped())["params"], &r.told()["params"]), (&json!(r.params), &json!([{ "key": "taper", "powers": false }])));
+    assert!(record("sim").told().get("params").is_none(), "no record has one");
+    for key in PARTS.iter().chain(&FLAT).chain(&["mode", "profile", "parameters"]).map(|k| json!(k)).chain([Value::Null, json!(5)]) {
+        assert!(with(key.clone()).unwrap_err().contains("no setting may be called"), "{key}");
+    }
+}
+
+/// A radio never reads "not said" as "no": whoever hands it the record has asked first.
+#[test]
+fn a_record_with_a_switch_that_keeps_silent_is_not_run() {
+    let mut r: Value = serde_json::from_str(include_str!("../../../drivers/rtlsdr.json")).unwrap();
+    r["switches"][0].as_object_mut().unwrap().remove("powers_antenna");
+    assert!(Record::read(&r).unwrap_err().contains("\"biastee\" does not say whether it powers the antenna"));
+}
+
 #[test]
 fn everything_asked_for_is_taken_together() {
     let all = Registry::shipped();

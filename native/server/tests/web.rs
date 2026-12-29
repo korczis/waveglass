@@ -366,6 +366,18 @@ fn no_words_of_a_tuning_power_the_antenna_at_a_bridge() {
         let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap_or_else(|| panic!("{line:?}")).to_owned();
         Program(child, at, out)
     };
+    // from a radio that has all of them on, everybody who may tune turns them off
+    for (name, record) in [("lit", volts::lit(&volts::NAMES)), ("lit-odd", volts::lit(&["switches"]))] {
+        let root = volts::root(name, &record);
+        let lit = bridge(&root, &[]);
+        let (ask, params) = (|body: &str| tune(&lit.1, "/api/tune", body, &[]), || get(&lit.1, "/api/params").1);
+        if name == "lit" {
+            volts::off_gets_through(ask, params);
+        } else {
+            assert_eq!((volts::on(&params()), ask(r#"{"switches":{"switches":false}}"#).0, volts::on(&params())), (vec!["switches".to_owned()], 200, vec![]));
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
     let shut = bridge(&root, &[]);
     volts::none_gets_through(|body| tune(&shut.1, "/api/tune", body, &[]), || get(&shut.1, "/api/params").1);
     let named = volts::root("named", &volts::of(&["switches"]));
@@ -390,6 +402,21 @@ fn no_words_of_a_tuning_power_the_antenna_at_a_bridge() {
     assert_eq!(tune(&shut.1, "/api/tune", r#"{"switches":{"volts":true}}"#, &[("Host", &evil)]).0, 403);
     assert_eq!((ask(&[("Host", &evil)]), volts::on(&get(&open.1, "/api/params").1)), (401, vec![]));
     assert_eq!((ask(&[("Authorization", "Bearer hush")]), volts::on(&get(&open.1, "/api/params").1)), (200, vec!["volts".to_owned()]), "that switch works");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// The token that is checked at the start is the one that guards the radio then: it is read once.
+#[test]
+fn the_token_is_read_once() {
+    let root = volts::root("once", &volts::record());
+    let reads = std::cell::Cell::new(0);
+    let env = |name: &str| {
+        if name != "WAVEGLASS_TOKEN" { return String::new(); }
+        reads.set(reads.get() + 1);
+        if reads.get() == 1 { "hush".into() } else { String::new() }
+    };
+    let own = Own::open("driver=sim", "once", true, &Drivers::new(root.join("drivers"), root.join("none")), &env, root.clone()).unwrap();
+    assert_eq!((own.about()["tune_needs_token"].clone(), reads.get()), (json!(true), 1));
     std::fs::remove_dir_all(root).unwrap();
 }
 

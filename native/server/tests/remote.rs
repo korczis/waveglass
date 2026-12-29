@@ -764,6 +764,35 @@ fn no_words_of_a_tuning_power_the_antenna_over_the_internet() {
     assert_eq!((on(&radio.1)["volts"].clone(), says(r#"{"switches":{"volts":true}}"#)["code"].clone()), (json!(false), json!(403)));
 }
 
+/// What is on already may be sent along, and whatever a tuning calls it, "off" comes through.
+#[test]
+fn off_gets_through_over_the_internet() {
+    let (radio, at) = (program("lit", "sim", &volts::lit(&volts::NAMES)), place());
+    remote(&at, &Settings { radio: radio.1.clone(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(), secret: SECRET.into(), key: KEY.into(), token: "hush".into(), ..Settings::default() }, quick());
+    let (owner, _) = Page::at(&at, KEY);
+    volts::off_gets_through(|body| {
+        let said = owner.send(&format!(r#"{{"n":1,"do":"tune","update":{body}}}"#));
+        (said["code"].as_u64().unwrap_or(200) as u16, said)
+    }, || ask("GET", &format!("{}/api/params", radio.1), "", "").2);
+}
+
+/// A radio that describes settings itself says the same of them in its status, which the relay judges by, and to
+/// itself, when the tuning comes: what is harmless there is taken.
+#[test]
+fn a_radio_with_settings_of_its_own_takes_what_was_judged_on_its_status() {
+    let mut told: Value = serde_json::from_str(include_str!("../../../drivers/sim.json")).unwrap();
+    told["params"] = json!([{ "key": "taper", "name": "Taper", "powers": false }]);
+    let (radio, at) = (program("told", "sim", &told), place());
+    let status = ask("GET", &format!("{}/api/status", radio.1), "", "").2;
+    assert_eq!(status["limits"]["params"], told["params"], "the invented setting is there");
+    remote(&at, &Settings { radio: radio.1.clone(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(), secret: SECRET.into(), key: KEY.into(), token: "hush".into(), ..Settings::default() }, quick());
+    let mut owner = Page::at(&at, KEY).0;
+    let said = owner.ask("tune", json!({ "switches": { "amp": true } }));
+    assert_eq!((&said["ok"]["switches"]["amp"], on(&radio.1)["amp"].clone()), (&json!(true), json!(true)), "{said}");
+    // it is let by to the radio, which has no way yet to set one: no gate holds it
+    assert_eq!(owner.ask("tune", json!({ "settings": { "taper": 1 } }))["error"], "unknown parameter: settings");
+}
+
 /// The status of one program and, at the same address, the tuning of another; `older` than the word a tuning is judged
 /// by, that one looks at the tuning as the radio's own part always did, which knows no such word.
 fn replaced(first: String, then: String, older: bool) -> Arc<Server> {
@@ -788,6 +817,8 @@ fn replaced(first: String, then: String, older: bool) -> Arc<Server> {
 fn a_radio_replaced_between_the_look_and_the_tuning_gets_no_voltage() {
     let mut harmless = volts::record();
     harmless["switches"].as_array_mut().unwrap().iter_mut().for_each(|s| s["powers_antenna"] = json!(false));
+    // a name of its own, which the next radio might describe as a setting whose "off" is the dangerous side
+    harmless["switches"].as_array_mut().unwrap().push(json!({ "id": "inhibit", "label": "Inhibit", "default": false, "powers_antenna": false, "gain": { "element": "AMP", "on": 14, "off": 0 } }));
     let (before, after) = (program("before", "sim", &harmless), program("after", "sim", &volts::record()));
     let relay = |radio: &str| {
         let at = place();
@@ -802,6 +833,10 @@ fn a_radio_replaced_between_the_look_and_the_tuning_gets_no_voltage() {
         let (_at, mut owner) = relay(&format!("http://{}", server.addr()));
         let said = owner.ask("tune", volts.clone());
         assert_eq!((on(&after.1)["volts"].clone(), &said["code"], &said["error"]), (json!(false), &json!(code), &json!(why)));
+        let said = owner.ask("tune", json!({ "inhibit": false }));
+        // one older than the word never took such a name by itself, so nothing is lost there
+        let (code, why) = if older { (400, "unknown parameter: inhibit") } else { (code, why) };
+        assert_eq!((&said["code"], &said["error"]), (&json!(code), &json!(why)));
         assert!(owner.ask("tune", json!({ "freq": 99_000_000, "switches": { "volts": false } }))["ok"].is_object(), "a band, and off, need no such word");
         server.stop();
     }

@@ -20,6 +20,12 @@ pub fn of(names: &[&str]) -> Value {
     sim["switches"] = names.iter().map(|id| json!({ "id": id, "label": format!("Supply {id}"), "default": false, "powers_antenna": true, "gain": { "element": "AMP", "on": 14, "off": 0 } })).collect();
     sim
 }
+/// The same with every switch on from the start, as only a record in this repository could have it.
+pub fn lit(names: &[&str]) -> Value {
+    let mut sim = of(names);
+    sim["switches"].as_array_mut().unwrap().iter_mut().for_each(|s| s["default"] = json!(true));
+    sim
+}
 /// A root for the program itself whose simulated radio is `record`; everything else is the repository's.
 pub fn root(name: &str, record: &Value) -> PathBuf {
     let at = std::env::temp_dir().join(format!("waveglass-volts-{name}-{}", std::process::id()));
@@ -75,8 +81,34 @@ pub fn none_gets_through(ask: impl Fn(&str) -> (u16, Value), params: impl Fn() -
             if status != 429 { break (status, why) }
             std::thread::sleep(std::time::Duration::from_millis(100)); // only so many tunings a second
         };
-        if std::env::var("VOLTS_TOLD").is_ok() { println!("{body}\t{status}\t{}", if status == 200 { "taken" } else { why["error"].as_str().unwrap_or("") }); }
         let now = params();
         assert_eq!(on(&now), Vec::<String>::new(), "{body} answered {status} {why}");
+    }
+}
+/// Each way to say "off" that a tuning has room to misread, with the switch it is meant for: a name that is a part of
+/// the tuning too, and one said twice, where "off" is what counts.
+pub const OFFS: [(&str, &str); 9] = [
+    ("rate", r#"{"rate":2000000,"switches":{"rate":false}}"#), ("freq", r#"{"switches":{"freq":false},"freq":98000000}"#),
+    ("fft", r#"{"fft":4096,"switches":{"fft":false}}"#), ("listen", r#"{"listen":0,"switches":{"listen":false}}"#),
+    ("mode", r#"{"mode":"am","switches":{"mode":false}}"#), ("volts", r#"{"volts":false,"switches":{"volts":true}}"#),
+    ("deemph", r#"{"switches":{"deemph":false},"deemph":50}"#), ("amp", r#"{"amp":true,"switches":{"amp":false}}"#),
+    ("lna", r#"{"switches":{"lna":true},"lna":false}"#),
+];
+/// Every switch is on. What stands may be sent along and stays, each "off" comes through, and none comes on again.
+pub fn off_gets_through(ask: impl Fn(&str) -> (u16, Value), params: impl Fn() -> Value) {
+    let asked = |body: &str| loop {
+        let (status, why) = ask(body);
+        if status != 429 { break (status, why) }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    for (id, off) in OFFS {
+        assert!(on(&params()).contains(&id.to_owned()), "{id} is on");
+        let along = format!(r#"{{"freq":98000000,"switches":{{"{id}":true}}}}"#);
+        let (status, why) = asked(&along);
+        assert_eq!((status, on(&params()).contains(&id.to_owned())), (200, true), "{along}: {why}");
+        let (status, why) = asked(off);
+        assert_eq!((status, on(&params()).contains(&id.to_owned())), (200, false), "{off}: {why}");
+        let (status, why) = asked(&along);
+        assert_eq!((status == 200, on(&params()).contains(&id.to_owned())), (false, false), "{along}: {why}");
     }
 }

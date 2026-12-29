@@ -120,6 +120,26 @@ test('a setting a radio describes that may power the antenna stands in no addres
   assert.deepEqual(f.harmless({ freq: 1, bias: true, feed: true, ...on }), { freq: 1, gains: { s1: 7 }, switches: {}, settings: { lamp: true } });
   assert.deepEqual(f.harmless({ freq: 1 }), { freq: 1 });
 });
+test('a switch that powers the antenna and that the page cannot draw is not sent again either', () => {
+  const { f } = made();
+  const { warn } = console;
+  console.warn = () => {};
+  f.paint({ switches: [{ id: 'bias', label: 'B'.repeat(81), powers_antenna: true }, { id: 'amp', label: 'A'.repeat(81), powers_antenna: false }], params: [{ key: 'feed', name: 'Feed', kind: 'range', min: 0, max: 9, step: 1 }, { key: 'lamp', kind: 'switch', powers: false }, null] });
+  console.warn = warn;
+  assert.equal(at('bias'), null, 'its label is too long');
+  assert.deepEqual(f.harmless({ bias: true, feed: 3, switches: { bias: true, amp: true }, settings: { feed: 3, lamp: true } }), { switches: { amp: true }, settings: { lamp: true } });
+  f.paint({ switches: [{ id: 'bias', label: 'Bias', powers_antenna: false }] });
+  assert.deepEqual(f.harmless({ bias: true }), { bias: true }, 'another radio\'s is another switch');
+});
+test('all that the form stands at leaves out a described setting that may power the antenna: it is asked for when it is changed', () => {
+  const { f, asked } = made();
+  f.paint({ switches: [{ id: 'bias', label: 'Bias', powers_antenna: true }], params: [{ key: 'feed', name: 'Feed', kind: 'switch' }, { key: 'lamp', name: 'Lamp', kind: 'switch', powers: false }] });
+  f.fill({ switches: { bias: true } }); // what the settings stand at, this radio does not say
+  assert.deepEqual(f.read(), { switches: { bias: true }, settings: { lamp: false } });
+  at('feed').checked = true;
+  does(at('feed'), 'change');
+  assert.deepEqual(asked, [[{ settings: { feed: true } }, 'feed']]);
+});
 test('an address, and a tuning sent again, carry a described setting only where it is proven that they may', () => {
   for (const [[powers, known], may, line] of guards('Drivers', 'carried')) {
     const { f, asked } = made({ records: { one: { switches: [{ id: 'feed', powers_antenna: known }] } } });

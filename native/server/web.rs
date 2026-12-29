@@ -37,7 +37,8 @@ impl Own {
     /// whoever reaches it, from this machine too, where a tunnel, a proxy or another program calls from. No radio is
     /// opened before that is settled.
     pub fn open(device: &str, id: &str, antenna_power: bool, drivers: &Drivers, env: &dyn Fn(&str) -> String, root: PathBuf) -> Result<Self, String> {
-        if antenna_power && env("WAVEGLASS_TOKEN").trim().is_empty() {
+        let token = env("WAVEGLASS_TOKEN"); // read once: what is checked is what then guards the radio
+        if antenna_power && token.trim().is_empty() {
             return Err("--antenna-power needs a token: without one, whoever reaches this program could put a voltage on the antenna. Set one of your own in WAVEGLASS_TOKEN, such as the output of openssl rand -hex 16".into());
         }
         let hardware = device.split(',').filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == "driver").map_or("", |(_, v)| v.trim());
@@ -45,7 +46,7 @@ impl Own {
         let record = drivers.record(&known)?.to_string();
         let id = if id.is_empty() { crate::supervisor::secret().map_err(|e| e.to_string())?[..12].to_owned() } else { id.to_owned() };
         let (radio, record) = worker::radio(&id, device, &|name| if name == worker::RECORD_ENV { record.clone() } else { env(name) }, &root)?;
-        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN"), protocols: Protocols::new(root, env(protocols::DIR_ENV).into()), antenna_power };
+        let own = Self { radio, record, host: Host::of(env, &root), token, protocols: Protocols::new(root, env(protocols::DIR_ENV).into()), antenna_power };
         beacon(&own.about(), 8073)?; // an id or a name no web server would take is refused here, not there
         Ok(own)
     }
@@ -69,8 +70,7 @@ impl Own {
                 // who asks cannot be told: a tunnel or a proxy beside this program calls from this machine too
                 Ok(mut update) if gate.asks(&update) || update.get(JUDGED).is_some() => {
                     let why = |label: &str| format!("{label}: off until this radio's program is started with --antenna-power, it can damage what is connected");
-                    let mut said = self.radio.switches(); // not the status: that one starts other programs
-                    said["params"] = self.radio.tuning();
+                    let said = self.radio.switches(); // not the status: that one starts other programs
                     if let Some(on) = update.as_object_mut().and_then(|u| u.remove(JUDGED)) {
                         still(&on, &said).map_err(|why| (409, why))?;
                     }

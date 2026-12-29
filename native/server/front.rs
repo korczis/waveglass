@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::{may_switch, powering, still, Drivers, Gate, JUDGED};
+use crate::drivers::{may_switch, powering, still, Drivers, Gate, JUDGED, SHORT};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
@@ -52,6 +52,9 @@ const LOOK: Duration = Duration::from_secs(20);
 const TUNED: Duration = Duration::from_secs(5);
 /// A stream with nothing to send says so this often, so that a reader that left is noticed.
 const QUIET: Duration = Duration::from_secs(5);
+/// The arguments of SoapySDR that tell one device from another. Any other may set something: SoapyAirspy and SoapySDRPlay
+/// write what they are opened with as settings, their bias tee among them (Settings.cpp of either, read 2026-12-29).
+const TELLS: [&str; 5] = ["serial", "label", "index", "tuner", "mode"];
 /// Left and right, or I and Q: a stream is cut between these only.
 const SAMPLE: usize = 4;
 
@@ -657,20 +660,23 @@ impl Front {
         self.set.drivers.drives(&radio.driver).map_err(|why| Refused::Invalid(format!("radio {}: {why}", radio.id)))
     }
 
-    /// Takes out of a radio's start-up tuning every switch that powers the antenna.
-    fn unpower(&self, radio: &mut Radio) {
+    /// Takes out of what a radio is kept with whatever may put a voltage on the antenna, by this driver of it or by another
+    /// one it is given later: from its start every switch that powers the antenna and every one the driver does not have,
+    /// and from what opens its device all that does not tell it from another. `known` stays: this server was told it before.
+    fn unpower(&self, radio: &mut Radio, known: &BTreeMap<String, String>) {
+        radio.device.retain(|k, v| TELLS.contains(&k.as_str()) || known.get(k) == Some(v));
         let Ok(record) = self.set.drivers.record(&radio.driver) else {
             radio.start.clear(); // which of it is such a switch, nobody can say
             return;
         };
         radio.start.remove("settings"); // what a radio describes itself stands in no record
-        for s in record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true) {
-            let id = s["id"].as_str().unwrap_or_default();
-            radio.start.remove(id);
-            if let Some(Value::Object(switches)) = radio.start.get_mut("switches") {
-                switches.remove(id);
-            }
+        let has = |list: &str, id: &str| record[list].as_array().into_iter().flatten().find(|x| x["id"] == *id);
+        let stays = |id: &str| has("switches", id).is_some_and(|s| s["powers_antenna"] != true);
+        if let Some(Value::Object(switches)) = radio.start.get_mut("switches") {
+            switches.retain(|id, _| stays(id));
         }
+        // by itself a name is a switch of this driver, or a short name, which is one of the next driver's
+        radio.start.retain(|id, _| if has("switches", id).is_some() { stays(id) } else { !SHORT.contains(&id.as_str()) || has("gains", id).is_some() });
     }
 
     // ---- streams ----------------------------------------------------------------------------------
@@ -776,7 +782,7 @@ impl Front {
                 // a file from elsewhere starts nothing here and puts no voltage on an antenna
                 for r in &mut next {
                     r.enabled &= all.find(&r.id).is_ok();
-                    self.unpower(r);
+                    self.unpower(r, all.find(&r.id).map_or(&BTreeMap::new(), |was| &was.device));
                     self.driven(r, all.find(&r.id).ok().map(|was| &*was.driver))?;
                     self.may(r)?;
                     let was = all.find(&r.id).ok();
@@ -796,6 +802,9 @@ impl Front {
                 let was = (r.driver.clone(), r.job.clone());
                 if let Some(v) = field(&mut sent, "name")? { r.name = v }
                 if let Some(v) = field(&mut sent, "driver")? { r.driver = v }
+                if r.driver != was.0 { // what was meant for the other hardware; what this change says itself comes after
+                    self.unpower(r, &BTreeMap::new());
+                }
                 if let Some(v) = field(&mut sent, "device")? { r.device = v }
                 if let Some(v) = field(&mut sent, "enabled")? { r.enabled = v }
                 if let Some(v) = field(&mut sent, "start")? { r.start = v }

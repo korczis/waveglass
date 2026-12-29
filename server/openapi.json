@@ -1906,7 +1906,7 @@
               },
               "judged": {
                 "type": "string",
-                "description": "What the sender judged this tuning on: a hash of the driver and of what its switches and settings do. A radio of which that is not so refuses the tuning with 409"
+                "description": "What the sender judged this tuning on: a hash of the driver and of what its switches and settings do. It is needed where the meaning depends on the radio: a switch that goes on, a setting, a name said by itself. A radio of which that is not so refuses the tuning with 409"
               },
               "give": {
                 "const": true,

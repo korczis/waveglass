@@ -210,13 +210,14 @@ fn values(job: &Job) -> Result<(), Wrong> {
 }
 
 /// The switch or setting that `update` turns on and that puts a voltage on the antenna, by its label: judged as for a radio that
-/// runs, by what this record says. A switch that the record does not have is refused. A record names only the switches
-/// that power the antenna, so one it says nothing of does not; an older program's status leaves the word out for all. A setting (`params`, which no
+/// runs, by what this record says. A switch that the record does not have is refused. A record may say nothing of a
+/// switch that sets a gain, which powers nothing; one that sets something of the device and is silent counts as powering. An older program's status leaves the word out for all. A setting (`params`, which no
 /// record has yet) is judged as a radio's own.
 pub fn powers(record: &Value, update: &Value) -> Result<Option<String>, String> {
     let mut switches = record["switches"].as_array().cloned().unwrap_or_default();
     for s in switches.iter_mut().filter_map(Value::as_object_mut) {
-        s.entry("powers_antenna").or_insert(json!(false));
+        let sets = s.get("setting").is_some();
+        s.entry("powers_antenna").or_insert(json!(sets));
     }
     let said = json!({ "driver": { "id": record["id"] }, "limits": { "switches": switches, "params": record["params"] } });
     let on = powering(&said, update)?;

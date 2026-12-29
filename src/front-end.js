@@ -17,6 +17,7 @@
     // nor may a setting by the name of such a switch say that it is harmless
     const told = (limits) => ({ ...limits, ...(limits.params && { params: limits.params.map((x) => (x && known.get(x.key) ? { ...x, powers: true } : x)) }), switches: (limits.switches || []).map((s) => ({ ...s, powers_antenna: s.powers_antenna ?? known.get(s.id) ?? true })) });
     let params = [];
+    let guarded = new Set(); // the names of all that may power the antenna, those the page cannot draw too
     let shown = '';
     const past = new Set(); // what an earlier device wrote in the address
     const el = (d) => document.getElementById(`${prefix}-${d.key}`);
@@ -102,7 +103,12 @@
     }
 
     /** The controls of another device; the same ones are left as they are. Returns its descriptors. */
-    const paint = (limits) => { const { params: now, refused } = P.of(told(limits)); return show(now, refused); };
+    function paint(limits) {
+      const its = told(limits);
+      guarded = new Set([...its.switches.filter((s) => s.powers_antenna).map((s) => s.id), ...(its.params || []).filter((x) => x && x.powers !== false).map((x) => x.key)]);
+      const { params: now, refused } = P.of(its);
+      return show(now, refused);
+    }
     /** The controls of these descriptors, whoever they are of. */
     function show(now, refused = []) {
       const text = JSON.stringify(now);
@@ -151,15 +157,15 @@
     }
     /** The keys of those that work now. */
     const working = () => P.allowed(params, get);
-    /** What the controls stand at. */
-    const read = () => P.update(valued().map((d) => [d, get(d)]));
+    /** What the controls stand at, but for a described setting that may power the antenna: what it stands at may be unknown, and a change of it is asked for by itself. */
+    const read = () => P.update(valued().filter((d) => !(d.powers && d.via === 'settings')).map((d) => [d, get(d)]));
     /** The switches that an address would turn on and that no address touches, by their names. */
     const heldBack = (q) => params.filter((d) => d.powers && q.get(d.key) === '1').map((d) => word(d.name));
     /** The switches that put a voltage on the antenna and are on in this tuning, by their keys. */
     const powered = (p) => params.filter((d) => d.powers && P.held(d, p)).map((d) => d.key);
     /** A tuning that is sent again after a question, without what puts a voltage on the antenna: its "on" may be an old one. */
     function harmless({ switches, settings, ...rest }) {
-      const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !params.some((d) => d.powers && d.key === id)));
+      const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !guarded.has(id)));
       return { ...without(rest), ...(switches && { switches: without(switches) }), ...(settings && { settings: without(settings) }) };
     }
     /** What the address asks of this device; what it says of another one is left out. */

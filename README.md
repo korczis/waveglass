@@ -522,7 +522,7 @@ with the page when `--page` names it; `serve` runs many; `web` is the page over 
 | Port | `--port` / `WAVEGLASS_PORT` | `8073` |
 | Device of `bridge` (SoapySDR arguments, or `driver=sim`) | `--device` / `WAVEGLASS_DEVICE` | `driver=hackrf` |
 | Bearer token required to tune | `WAVEGLASS_TOKEN` | none: anyone who reaches the page tunes; when set, the page asks for it and keeps it in that browser |
-| Let `bridge` turn on a switch that puts a voltage on the antenna (the RTL-SDR's bias tee); it can damage what is connected | `--antenna-power` / `WAVEGLASS_ANTENNA_POWER` | off: nobody turns it on over HTTP, not from the same machine either. It starts only with `WAVEGLASS_TOKEN` set. Turning it off is open to whoever may tune, as that ends the hazard |
+| Let `bridge` turn on a switch that puts a voltage on the antenna (the RTL-SDR's bias tee); it can damage what is connected | `--antenna-power` / `WAVEGLASS_ANTENNA_POWER` | off: nobody turns it on over HTTP, not from the same machine either. It starts only with `WAVEGLASS_TOKEN` set. Turning it off is open to whoever may tune, as that ends the hazard. A setting that a radio describes itself takes this option at any new value, "off" too, unless it says that it powers nothing |
 | Name shown for the station (`bridge`; `serve` shows each radio's own) | `WAVEGLASS_STATION` | the host name |
 | Read the names of the band's other stations in the background | `WAVEGLASS_SCOUT` | `1`; `0` is off |
 | Keep the last seconds of the channel listened to, 1.6 MB each | `WAVEGLASS_KEEP_S` | `30`, at most `600`; `0` keeps none |
@@ -564,7 +564,8 @@ open `/?setup=1`), and give the admin key. Find devices lists what is plugged in
 switch and the tuning it starts with, by controls its driver's record describes. What you type is a draft until
 you save it, and a radio somebody else changed meanwhile is shown both ways. Export writes the set to a file; an
 import says what it would change before it does, starts new radios switched off and never puts a voltage on an
-antenna. [Try it on invented radios](https://korczis.github.io/waveglass/app/?setup=1).
+antenna: a switch that its driver does not have is dropped from what it starts with, and so is anything new among `device` that does not tell
+one device from another, since some modules of SoapySDR set the bias tee by it. A radio that is given another driver loses the same. [Try it on invented radios](https://korczis.github.io/waveglass/app/?setup=1).
 
 **Give a radio a job.** A radio with a job works with no page open, so two radios can each do something of their
 own. There are four kinds. `listen`: the radio stays on one station with its receiver, and whoever opens it hears it at
@@ -830,15 +831,17 @@ its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF'
 `amp` stay as they were. A switch that puts a voltage on the antenna (`powers_antenna` in the record, told in
 `limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
 on (the program of one radio, `bridge`, does so only when it was started with `--antenna-power`, which needs a `WAVEGLASS_TOKEN` to start), and over the
-internet nobody can turn it on, whatever their key. Whoever may tune can turn it off everywhere, as that ends the hazard and must not wait for a key. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
+internet nobody can turn it on, whatever their key. Whoever may tune can turn it off everywhere, as that ends the hazard and must not wait for a key: "off" said beside "on"
+is what counts, and a switch that has the name of a part of a tuning (`rate`) is meant among `switches` alone. One that is on may be sent along as it stands, and stays as it is. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
 a switch the id of a harmless one (`amp`). A "yes" of the shipped record stands, whatever a program says of its switch. Any other switch
-turned on over the internet carries what it was judged on (`judged`): a radio whose switches say otherwise by then refuses it
+turned on over the internet, a setting, and a name that a tuning says by itself carry what they were judged on (`judged`): a radio whose switches say otherwise by then refuses it
 (409), and so does a program too old for that word. Reviews, tests and what is still open:
 [`docs/consensus/2026-12-29-antenna-voltage/`](docs/consensus/2026-12-29-antenna-voltage/decision.md).
 
 A setting that a radio describes itself (`limits.params`) is held stricter, as nobody can tell which of its values is the safe
-one: "off" of what holds a voltage back puts it on. Unless it says `powers: false`, it goes on only at the value it stands at,
-and one that the radio does not describe never goes on, without the admin key or that option. Lean 4 proves it
+one: "off" of what holds a voltage back puts it on. Unless it says `powers: false`, it is refused at every value but the one it stands at, "off" too,
+without the admin key or that option. At that value it may be sent along, and is taken out. Nothing among `settings` that the radio does not describe goes on. None is named like a part of a tuning
+or like `lna`, `vga` and `amp`: a record that does so is refused. Lean 4 proves it
 ([`Drivers.lean`](proofs/Waveglass/Drivers.lean)), and the server and the page answer the proven cases. The word is the running
 program's: a shipped record wins over it where it knows the name as a switch that powers the antenna, and the program of a
 driver of your own is trusted, as you put it on this machine and it opens the device.
@@ -879,7 +882,9 @@ anything that puts a voltage on the antenna.
 Three to start from are in `examples/drivers/`: a dongle held to the FM band, a HackRF behind a mast amplifier,
 and an Airspy Mini, for which waveglass ships no record and which nobody has run yet. A script computes data
 and reaches nothing: no file, no network, no program. A switch that any record your driver stands on says powers the antenna keeps
-that mark, whether it has the key of its setting or only its id, and stays off by default, so your driver cannot take the admin key off it by accident.
+that mark, whether it has the key of its setting or only its id, and stays off by default, so your driver cannot take the admin key off it by accident. A switch that sets something of the device (`setting`) has to say
+`powers_antenna`, true or false, or the file is refused; an amplifier (`gain`) may leave it out. A file your server already has that does not say it runs on:
+that switch counts as powering the antenna, so it is off at the start and takes the admin key, until the file says otherwise.
 
 **A device protocol of your own is a folder**, `~/.local/state/waveglass/protocols/<category>/<id>/`, with the record in
 `protocol.rhai` and what the page draws of it in `panel.rhai`. `waveglass protocol check` says what is wrong with it,
@@ -956,7 +961,7 @@ device needs no change of the page (rule `project.devices-are-data`):
 - **A setting** (`src/gear/params.js`) is `{ key, name, kind, min, max, step, unit, default }`: a slider, a
   switch, a list or a button. With `needs: { key, is }` it works only while an earlier one holds such a value. A wrong one is left out and named in the browser's console.
   Each says `powers: false` when it puts no voltage on the antenna. A switch that does not say so counts as one that does:
-  no link touches it, and a server refuses it where it refuses such a switch of the radio. Of any other kind it is left out.
+  no link touches it, and a server is stricter with it than with such a switch of the radio: it refuses "off" too. Of any other kind it is left out.
 
 What the page knows of them changes by the events of `src/gear/state.js` only. Lean 4 proves that no order of
 events leaves two devices in use or one connecting for ever; random runs check that every place on the page

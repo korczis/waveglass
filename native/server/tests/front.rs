@@ -1362,6 +1362,108 @@ fn no_words_of_a_tuning_power_the_antenna_without_the_admin_key() {
     }
 }
 
+/// What is on already may be sent along with the tuning token, as at the program of one radio, and whatever a tuning
+/// calls it, "off" comes through.
+#[test]
+fn off_gets_through_without_the_admin_key() {
+    let s = supplied("lit", TOKEN, &volts::NAMES, json!({}));
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true })).0, 200);
+    up(&s, &["a"]);
+    let (url, token, key) = (format!("{}/api/tune", s.base), format!("Bearer {TOKEN}"), format!("Bearer {KEY}"));
+    let all: Value = volts::NAMES.iter().map(|id| ((*id).to_owned(), json!(true))).collect::<serde_json::Map<_, _>>().into();
+    assert_eq!(post(&url, &[("Authorization", &key)], json!({ "switches": all })).0, 200);
+    volts::off_gets_through(|body| said(send("POST", &url, &[("Authorization", &token)], body)), || get(&format!("{}/api/params", s.base)).1);
+}
+
+/// A driver of one's own from before a setting's switch had to say whether it powers the antenna: the server and the radio
+/// run on, the switch is off at the start, whatever the file says, and takes the admin key, until the file says it.
+#[test]
+fn a_stored_driver_that_does_not_say_what_its_switch_does_counts_as_powering_the_antenna() {
+    let source = |more: &str| format!("compose([base(\"sim\"), #{{ label: \"Shed\", switches: [#{{ id: \"preamp\", label: \"Preamp feed\", setting: #{{ key: \"bias_tx\", on: \"true\", off: \"false\" }}, {more} }}] }}])");
+    let s = site("silent", json!([{ "id": "a", "name": "Attic", "driver": "shed" }]), "", &digest(KEY));
+    let file = s.dir.0.join("drivers/shed.rhai");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, source("\"default\": true")).unwrap();
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true })).0, 200);
+    up(&s, &["a"]);
+    let url = format!("{}/api/tune", s.base);
+    let status = || get(&format!("{}/api/status", s.base)).1;
+    let preamp = || status()["params"]["switches"]["preamp"].clone();
+    assert_eq!((preamp(), status()["limits"]["switches"][0]["powers_antenna"].clone()), (json!(false), json!(true)));
+    let on = json!({ "switches": { "preamp": true } });
+    assert_eq!((post(&url, &[], on.clone()).0, preamp()), (401, json!(false)));
+    let with = |key: &str| vec![("Authorization".to_owned(), format!("Bearer {key}"))];
+    let key = with(KEY);
+    let key: Vec<(&str, &str)> = key.iter().map(|(k, v)| (&**k, &**v)).collect();
+    assert_eq!((post(&url, &key, on.clone()).0, preamp()), (200, json!(true)));
+    let said = manage(&s, "GET", "", Value::Null).1;
+    assert_eq!((&said["drivers"]["shed"]["switches"][0]["powers_antenna"], &said["broken"]), (&json!(true), &json!({})));
+    // the file says that it is harmless: at the radio's next start it is, and on by default if it says so
+    std::fs::write(&file, source("\"default\": false, powers_antenna: false")).unwrap();
+    for enabled in [false, true] {
+        let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+        assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": at, "enabled": enabled })).0, 200);
+        if !enabled { until("it stops", || get(&format!("{}/api/status", s.base)).0 != 200); }
+    }
+    up(&s, &["a"]);
+    assert_eq!((post(&url, &[], on).0, preamp()), (200, json!(true)));
+}
+
+/// What a file from elsewhere says is on, and what a radio was saved with, does not wake when the radio is given
+/// another driver, which has a switch of that name.
+#[test]
+fn another_driver_wakes_no_switch_that_was_stored_for_this_one() {
+    let s = supplied("another", "", &["volts", "amp", "lna"], json!({}));
+    let stored = json!({ "freq": 99_000_000, "volts": true, "lna": true, "amp": true, "switches": { "volts": true, "amp": true, "odd": false } });
+    let radio = |driver: &str| json!({ "id": "a", "name": "Attic", "driver": driver, "start": stored });
+    let revision = || manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    let params = || get(&format!("{}/api/params", s.base)).1;
+    let quiet = |step: &str| { up(&s, &["a"]); assert_eq!(volts::on(&params()), Vec::<String>::new(), "{step}"); };
+    let off = || { let _ = manage(&s, "PATCH", "/a", json!({ "revision": revision(), "enabled": false })); until("it stops", || get(&format!("{}/api/params", s.base)).0 != 200); };
+    // the RTL-SDR's record has a gain "tuner" and a switch "biastee", so none of these is its own
+    let (code, kept) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio("rtlsdr")] }));
+    assert_eq!((code, &kept["radios"][0]["start"]), (200, &json!({ "freq": 99_000_000, "volts": true, "switches": {} })), "{kept}");
+    // the simulator's own: a gain "lna" and a switch "amp", which powers nothing
+    let (_, kept) = manage(&s, "PUT", "", json!({ "revision": kept["revision"], "radios": [radio("sim")] }));
+    assert_eq!(kept["radios"][0]["start"], json!({ "freq": 99_000_000, "volts": true, "lna": true, "amp": true, "switches": { "amp": true } }), "{kept}");
+    // "volts" by itself is no part of any tuning: such a radio does not start, and says so
+    let kept = json!({ "freq": 99_000_000, "switches": { "amp": true } });
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision(), "start": kept })).0, 200);
+    let (code, now) = manage(&s, "PATCH", "/a", json!({ "revision": revision(), "driver": "mast", "enabled": true }));
+    assert_eq!((code, &now["radios"][0]["start"]), (200, &json!({ "freq": 99_000_000, "switches": {} })), "{now}");
+    quiet("a driver that powers the antenna by that name");
+    // the admin's own word for the new driver, in the same change, stands
+    off();
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision(), "driver": "sim", "start": kept })).0, 200);
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision(), "driver": "mast", "start": kept, "enabled": true })).0, 200);
+    up(&s, &["a"]);
+    assert_eq!(volts::on(&params()), ["amp"]);
+}
+
+/// SoapySDR hands what opens a device to its module, and some of them set by it what a tuning would have to ask for
+/// (SoapyAirspy its bias tee): a file from elsewhere brings only what tells one device from another.
+#[test]
+fn an_import_brings_no_setting_among_what_opens_the_device() {
+    let s = supplied("argued", "", &["volts"], json!({}));
+    let radio = |device: Value| json!({ "id": "a", "name": "Attic", "driver": "rtlsdr", "device": device });
+    let put = |device: Value| {
+        let at = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+        manage(&s, "PUT", "", json!({ "revision": at, "radios": [radio(device)] })).1["radios"][0].clone()
+    };
+    let now = put(json!({ "serial": "7", "biastee": "true", "biasT_ctrl": "true" }));
+    assert_eq!(now["device"], json!({ "serial": "7" }));
+    // the admin says it of this radio: an export that comes back says the same, and one of another value does not
+    let (code, now) = manage(&s, "PATCH", "/a", json!({ "revision": now["revision"], "device": { "serial": "7", "bias": "true" } }));
+    assert_eq!((code, &now["radios"][0]["device"]), (200, &json!({ "serial": "7", "bias": "true" })));
+    assert_eq!(put(json!({ "serial": "8", "bias": "true" }))["device"], json!({ "serial": "8", "bias": "true" }));
+    assert_eq!(put(json!({ "serial": "8", "bias": "1" }))["device"], json!({ "serial": "8" }));
+    // another driver's module reads such a word anew
+    let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    let (_, now) = manage(&s, "PATCH", "/a", json!({ "revision": at, "device": { "serial": "7", "bias": "true" } }));
+    let (_, now) = manage(&s, "PATCH", "/a", json!({ "revision": now["radios"][0]["revision"], "driver": "sim" }));
+    assert_eq!(now["radios"][0]["device"], json!({ "serial": "7" }));
+}
+
 /// The rule for requests says nothing of what a radio starts with: a file from elsewhere loses every such switch, by
 /// its own name and among the others, and a job loses them over a start that has them.
 #[test]

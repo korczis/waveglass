@@ -11,7 +11,7 @@
 //          'text'     hint, secret, needed   words: an address, a name; `needed`: not without one
 //     powers     true: a switch that puts a voltage on the antenna. It is said beside it, and it starts off. A setting
 //                that a device describes itself counts as one unless it says `powers: false`, and no other kind may: it is left out, as a page has no way yet
-//                to warn of a value (the servers refuse one all the same)
+//                to warn of a value (the servers refuse one all the same, its "off" too)
 //     confirm    a sentence the reader says yes to first: for an action that cannot be taken back
 //     help       a sentence under it
 //     needs      { key, is: [values] }: it works only while an earlier switch or choice holds one of these

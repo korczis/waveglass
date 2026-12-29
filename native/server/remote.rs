@@ -317,7 +317,7 @@ impl Host {
     }
 
     /// A tuning as it may go on to the radio; most hold no switch, and then the radio need not be asked what it has.
-    /// Another radio may answer at that address a moment later: a tuning that turns something on says what it was judged
+    /// Another radio may answer at that address a moment later: a tuning whose meaning depends on the radio says what it was judged
     /// on, and the radio refuses it if it is not that one. A program older than this word refuses the word itself.
     fn allowed(&self, update: &Value) -> Result<Value, Refused> {
         if !Gate::Relay.asks(update) {
@@ -325,7 +325,7 @@ impl Host {
         }
         let said = self.bridge.status()?;
         let mut update = unpowered(&said, update)?;
-        if rests(&said, &update) {
+        if rests(&update) {
             update[JUDGED] = json!(judged_on(&said));
         }
         Ok(update)

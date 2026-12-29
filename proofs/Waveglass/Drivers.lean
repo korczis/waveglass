@@ -114,6 +114,30 @@ theorem what_was_judged_is_what_stands {said own : List Switch} {id : Nat} (harm
 /-- And one too old to say is never trusted. -/
 theorem an_older_program_takes_nothing (said : List Switch) : ¬ Program.older.takes said := id
 
+/-! What is stored for a radio, which no gate sees when it starts. -/
+
+/-- The switches a stored start may keep under a driver: those it has and that power no antenna (`unpower` of
+native/server/front.rs, for an import and for a radio that is given another driver). -/
+def kept (record : List Switch) (start : List Nat) : List Nat :=
+  start.filter fun id => record.any (·.id = id) && !asksKey record id
+
+/-- So no switch of the driver that runs then comes on by what was stored. -/
+theorem nothing_stored_wakes (record : List Switch) (start : List Nat) :
+    ∀ id ∈ kept record start, asksKey record id = false := by
+  intro id h; simp only [kept, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true'] at h; exact h.2.2
+/-- And what this driver does not have is not kept for one that may. -/
+theorem nothing_unknown_is_kept (record : List Switch) (start : List Nat) :
+    ∀ id ∈ kept record start, record.any (·.id = id) = true := by
+  intro id h; simp only [kept, List.mem_filter, Bool.and_eq_true] at h; exact h.2.1
+
+/-- How a stored file's switch is read that sets something of the device: silent, it powers the antenna and is off. -/
+def readStored (word : Option Bool) (on : Bool) : Bool × Bool :=
+  match word with
+  | some w => (w, on)
+  | none => (true, false)
+/-- "Not said" is never read as "no", nor as on. -/
+theorem silence_is_no_no (on : Bool) : readStored none on = (powers none none, false) := rfl
+
 /-! A setting that a radio describes itself, on its way to the radio. -/
 
 /-- What is sent for a setting, and what it stands at. `null` is a word somebody may send, and where it is what the
@@ -194,7 +218,8 @@ theorem never_without_leave {gate : Gate} (closed : gate.isOpen = false) {said :
     simp only [Bool.or_self, Bool.false_eq_true, Bool.not_true, ite_false]
     split <;> simp
 
-/-- What the radio does not describe is refused, whatever is sent. -/
+/-- What the radio does not describe is refused, whatever is sent: among `settings` any name, and by itself any that is no
+word of the tuning's own and no short name, which no radio may describe (`allowed` below). -/
 theorem undescribed_is_refused {gate : Gate} (closed : gate.isOpen = false) (stands : Value) {sent : Sent}
     (some : sent.all.isEmpty = false) : judge gate none stands sent = .refused := by simp [judge, closed, some]
 
@@ -241,6 +266,94 @@ theorem harmless_passes (gate : Gate) (stands : Value) (sent : Sent) :
 /-- and who has the key, or the option, sends what they like. -/
 theorem with_leave (gate : Gate) (h : gate.isOpen = true) (said : Said) (stands : Value) (sent : Sent) :
     judge gate said stands sent = .passes := by simp [judge, h]
+
+/-! A switch that powers the antenna. Its "off" is off, whoever says it and whatever else the tuning says. -/
+
+/-- As a setting's, or the switch goes off and nothing else is heard of it. -/
+inductive Turn where
+  | passes
+  | without
+  | off
+  | refused
+deriving DecidableEq
+
+/-- What a tuning says of a switch: by itself a word of the tuning's own (`rate`) is never one. -/
+def Sent.heard (own : Bool) (s : Sent) : List Value := if own then s.among.toList else s.all
+
+/-- The guard of a switch that powers the antenna, where `isOn` is known only of a radio that says so. -/
+def judgeSwitch (gate : Gate) (own isOn : Bool) (sent : Sent) : Turn :=
+  let said := sent.heard own
+  if gate.isOpen || said.all (· = .off) then .passes
+  else if said.any (· = .off) then .off
+  else if isOn then .without else .refused
+
+/-- "Off" always gets through a closed gate: the tuning goes on as it came and says nothing but "off", or as "off" alone. -/
+theorem off_gets_through {gate : Gate} (closed : gate.isOpen = false) (own isOn : Bool) {sent : Sent}
+    (h : .off ∈ sent.heard own) :
+    (judgeSwitch gate own isOn sent = .passes ∧ ∀ v ∈ sent.heard own, v = .off) ∨ judgeSwitch gate own isOn sent = .off := by
+  have any : (sent.heard own).any (· = .off) = true := List.any_eq_true.mpr ⟨_, h, by simp⟩
+  cases all : (sent.heard own).all (· = .off)
+  · right; simp only [judgeSwitch, closed, all, any]; rfl
+  · left; exact ⟨by simp only [judgeSwitch, closed, all]; rfl, by simpa using all⟩
+
+/-- Nothing but "off" passes a closed gate, -/
+theorem no_on_passes {gate : Gate} (closed : gate.isOpen = false) {own isOn : Bool} {sent : Sent}
+    (h : judgeSwitch gate own isOn sent = .passes) : ∀ v ∈ sent.heard own, v = .off := by
+  cases all : (sent.heard own).all (· = .off)
+  · simp only [judgeSwitch, closed, all] at h
+    revert h; simp only [Bool.or_self, Bool.false_eq_true, ite_false]; split <;> (try split) <;> simp
+  · simpa using all
+
+/-- and what is dropped without a word is an "on" of a switch that is on, with no "off" beside it. -/
+theorem only_what_stands_is_dropped {gate : Gate} {own isOn : Bool} {sent : Sent}
+    (h : judgeSwitch gate own isOn sent = .without) : isOn = true ∧ .off ∉ sent.heard own := by
+  unfold judgeSwitch at h
+  simp only at h
+  split at h <;> try simp at h
+  split at h <;> try simp at h
+  rename_i none
+  constructor
+  · cases isOn <;> simp_all
+  · exact none
+
+/-- Every closed gate answers alike: a server of many, the program of one radio, the way from the internet. -/
+theorem closed_gates_are_alike {one other : Gate} (h : one.isOpen = false) (h' : other.isOpen = false) (own isOn : Bool)
+    (sent : Sent) : judgeSwitch one own isOn sent = judgeSwitch other own isOn sent := by simp [judgeSwitch, h, h']
+
+/-- A word of the tuning's own does not change what is heard of the switch: `rate: 2000000` beside `rate` going off. -/
+theorem an_own_word_is_not_heard (gate : Gate) (isOn : Bool) (flat : Option Value) (among : Option Value) :
+    judgeSwitch gate true isOn ⟨flat, among⟩ = judgeSwitch gate true isOn ⟨none, among⟩ := rfl
+
+/-! When the radio that takes a tuning is not the one that was asked. -/
+
+/-- What a radio makes of a name that a tuning says by itself. -/
+inductive Meaning where
+  | switch
+  | setting
+  | none
+
+/-- What a name is to a tuning: a word of its own, a short name (`lna`), or anything else. -/
+inductive Name where
+  | own
+  | short
+  | other
+deriving DecidableEq
+
+/-- What a radio may say a name is: never that a word of the tuning, or a short name, is a setting (`Record::read`). -/
+def allowed (n : Name) (m : Meaning) : Prop := n ≠ .other → m ≠ .setting
+
+/-- Whether a value said by itself has to travel with what it was judged on (`rests`). -/
+def travels (n : Name) (v : Value) : Bool :=
+  match n with
+  | .own => false
+  | .short => !(match v with | .off => true | .at _ => true | _ => false)
+  | .other => true
+
+/-- So "off" that travels alone is no setting's at whatever radio takes it, -/
+theorem off_alone_is_no_settings {n : Name} (h : travels n .off = false) {m : Meaning} (a : allowed n m) : m ≠ .setting :=
+  a (by rintro rfl; simp [travels] at h)
+/-- and "off" for a short name needs no word that an older program would refuse. -/
+theorem a_short_off_travels_alone : travels .short .off = false := rfl
 
 /-- What the page draws of a described setting: whether it says that it powers the antenna, or nothing at all for one
 that counts as such and is no switch. -/

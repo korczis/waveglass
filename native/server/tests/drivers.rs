@@ -90,6 +90,7 @@ fn a_setting_goes_on_as_it_is_proven() {
     let mut seen = 0;
     for line in include_str!("data/proven-gates.jsonl").lines() {
         let case: Value = serde_json::from_str(line).unwrap();
+        if case[0] != "described" { continue; }
         let gate = match case[1].as_str().unwrap() {
             "many" => Gate::Many { admin: false },
             "many-admin" => Gate::Many { admin: true },
@@ -123,6 +124,82 @@ fn a_setting_goes_on_as_it_is_proven() {
         }
     }
     assert_eq!(seen, 5 * 6 * 5 * 16);
+}
+
+/// The same for a switch that powers the antenna: the cases of `judgeSwitch` there. "rate" is a tuning's own word, so by
+/// itself it says nothing of a switch of that name.
+#[test]
+fn a_switch_goes_on_as_it_is_proven() {
+    let mut seen = 0;
+    for line in include_str!("data/proven-gates.jsonl").lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        if case[0] != "switched" { continue; }
+        let gate = match case[1].as_str().unwrap() {
+            "many" => Gate::Many { admin: false },
+            "many-admin" => Gate::Many { admin: true },
+            "bridge" => Gate::Bridge { allowed: false },
+            "bridge-power" => Gate::Bridge { allowed: true },
+            _ => Gate::Relay,
+        };
+        let id = case[2].as_str().unwrap();
+        let said = json!({ "limits": { "switches": [{ "id": id, "label": "Supply", "powers_antenna": true }] }, "params": { "switches": { id: case[3] } } });
+        for answer in case[4].as_array().unwrap() {
+            let sent = &answer[0];
+            let mut without = sent.clone();
+            if id != "rate" { without.as_object_mut().unwrap().remove(id); }
+            if let Some(its) = without.get_mut("switches").and_then(Value::as_object_mut) { its.remove(id); }
+            let mut off = without.clone();
+            let proven = match answer[1].as_str().unwrap() {
+                "passes" => Ok(sent.clone()),
+                "without" => Ok(without),
+                "off" => { off["switches"][id] = json!(false); Ok(off) }
+                _ => Err(Held::Powers("Supply".into())),
+            };
+            assert_eq!(gate.judge(&said, sent), proven, "{sent} of {line}");
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 5 * 2 * 3 * 16);
+}
+
+/// Beside other switches and settings, under one name and in other spellings of a number: what the proven cases, each of
+/// one name alone, leave out.
+#[test]
+fn a_tuning_of_many_names_is_held_by_each_of_them() {
+    let said = json!({
+        "limits": { "switches": [{ "id": "amp", "label": "Amplifier", "powers_antenna": false }, { "id": "feed", "label": "Feed switch", "powers_antenna": true }, { "id": "lna", "label": "Mast", "powers_antenna": true }],
+            "params": [{ "key": "feed", "name": "Feed setting" }, { "key": "volts", "name": "Volts" }, { "key": "taper", "name": "Taper", "powers": false }] },
+        "params": { "switches": { "amp": false, "feed": true, "lna": true }, "settings": { "feed": false, "volts": 5, "taper": 1 } } });
+    let judge = |sent: Value| Gate::Relay.judge(&said, &sent);
+    let powers = |label: &str| Err(Held::Powers(label.into()));
+    for (sent, goes) in [
+        // what stands goes along, a fraction or not, and is taken out; the rest goes on
+        (json!({ "amp": true, "settings": { "volts": 5.0, "taper": 2, "feed": false }, "switches": { "feed": true } }), Ok(json!({ "amp": true, "settings": { "taper": 2 }, "switches": {} }))),
+        (json!({ "settings": { "volts": 5, "feed": true } }), powers("Feed setting")),
+        (json!({ "settings": { "volts": 5.5, "feed": false } }), powers("Volts")),
+        (json!({ "settings": { "volts": "5" } }), powers("Volts")),
+        // a name by itself is the switch and the setting: it has to stand at both
+        (json!({ "feed": true }), powers("Feed setting")),
+        (json!({ "feed": false }), Ok(json!({}))),
+        (json!({ "switches": { "feed": false } }), Ok(json!({ "switches": { "feed": false } }))),
+        // a short name
+        (json!({ "lna": true, "switches": { "lna": false } }), Ok(json!({ "switches": { "lna": false } }))),
+        (json!({ "lna": false }), Ok(json!({ "lna": false }))),
+        (json!({ "vga": 8 }), Ok(json!({ "vga": 8 }))),
+    ] {
+        assert_eq!(judge(sent.clone()), goes, "{sent}");
+    }
+}
+
+/// The words a tuning has for itself are the same before the radio and in it, where no setting may be called so.
+#[test]
+fn a_word_of_the_tuning_is_no_switch_by_itself() {
+    use waveglass_radio::tuning::PARTS;
+    let said = |id: &str| json!({ "limits": { "switches": [{ "id": id, "powers_antenna": true }] } });
+    for part in PARTS.into_iter().filter(|p| *p != waveglass::drivers::JUDGED).chain(["mode", "profile", "parameters", "width"]) {
+        assert!(powering(&said(part), &json!({ part: 5 })).unwrap().is_empty() && !rests(&json!({ part: 5 })), "{part}");
+        assert_eq!(powering(&said(part), &json!({ "switches": { part: true } })).unwrap().len(), 1, "{part}");
+    }
 }
 
 /// Said by itself, a name is a part of a tuning, a gain's short name or what the radio describes; nothing else goes on,
@@ -175,11 +252,12 @@ fn a_switch_powers_the_antenna_as_it_is_proven() {
 fn a_tuning_that_turns_something_on_rests_on_what_the_radio_said() {
     let said = |mark: bool| json!({ "driver": { "id": "attic" }, "limits": { "switches": [{ "id": "amp", "powers_antenna": mark }], "params": [{ "key": "taper", "name": "Taper", "powers": false }], "rates": [1] }, "params": { "freq": 1 } });
     let one = said(false);
-    for update in [json!({ "amp": true }), json!({ "switches": { "amp": true } }), json!({ "settings": { "taper": false } }), json!({ "taper": false }), json!({ "lna": true })] {
-        assert!(rests(&one, &update), "{update}");
+    // "inhibit" may be this radio's switch and the next one's setting: its "off" too means what the radio makes of it
+    for update in [json!({ "amp": true }), json!({ "switches": { "amp": true } }), json!({ "settings": { "taper": false } }), json!({ "taper": false }), json!({ "lna": true }), json!({ "inhibit": false }), json!({ "inhibit": 1 })] {
+        assert!(rests(&update), "{update}");
     }
     for update in [json!({ "freq": 1, "mode": "am", "lna": 8, "gains": { "lna": 8 }, "take": "remote" }), json!({ "amp": false, "switches": { "amp": false }, "settings": {} })] {
-        assert!(!rests(&one, &update), "{update}");
+        assert!(!rests(&update), "{update}");
     }
     let judged = json!(judged_on(&one));
     assert_eq!(still(&judged, &json!({ "driver": one["driver"], "limits": { "switches": one["limits"]["switches"], "params": one["limits"]["params"] } })), Ok(()), "by its switches and settings alone");
@@ -237,7 +315,8 @@ fn what_would_do_damage_or_is_no_record_is_refused_with_its_reason() {
         ("let r = base(\"rtlsdr\"); r.gains[0][\"default\"] = -1; r", "is no step of its range"),
         (&on("library: #{ name: \"x\", command: [\"rm\"] }"), "names no program"),
         // the mark that asks for the admin key stays, and so does what "on" means
-        (&tee("\"default\": false, setting: #{ key: \"biastee\", on: \"true\", off: \"false\" }"), "keep powers_antenna"),
+        (&tee("\"default\": false, powers_antenna: false, setting: #{ key: \"biastee\", on: \"true\", off: \"false\" }"), "keep powers_antenna"),
+        (&tee("\"default\": false, setting: #{ key: \"other\", on: \"1\", off: \"0\" }"), "\"tee\" sets something of the device: say powers_antenna"),
         (&tee("\"default\": false, powers_antenna: true, setting: #{ key: \"biastee\", on: \"false\", off: \"true\" }"), "keep powers_antenna"),
         (&tee("\"default\": true, powers_antenna: true, setting: #{ key: \"biastee\", on: \"true\", off: \"false\" }"), "off by default"),
     ] {
@@ -245,7 +324,7 @@ fn what_would_do_damage_or_is_no_record_is_refused_with_its_reason() {
         assert!(why.contains(says), "{source}: {why}");
     }
     assert!(d.read("x.rhai", "base(\"hackrf\")").is_ok(), "what it takes over may name the shipped program");
-    assert!(d.read("x.rhai", &tee("\"default\": false, setting: #{ key: \"other\", on: \"1\", off: \"0\" }")).is_ok());
+    assert!(d.read("x.rhai", &tee("\"default\": false, powers_antenna: false, setting: #{ key: \"other\", on: \"1\", off: \"0\" }")).is_ok());
     assert!(d.record("../secret").unwrap_err().contains("no driver's name"));
     assert_eq!(d.record("gone").unwrap_err(), "no driver gone: there is flipper, hackrf, rtlsdr, sim, broken");
     let wrong = command(&d, &["check"]).unwrap_err();

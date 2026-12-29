@@ -340,7 +340,7 @@ fn the_switches_are_said_without_looking_anything_up() {
     assert!(said["limits"]["switches"].as_array().is_some_and(|all| !all.is_empty()), "{said}");
     // and the settings it describes itself: a gate refuses one that stands in the status alone
     let status = radio.status();
-    for at in ["/limits/switches", "/limits/params", "/params/settings"] {
+    for at in ["/limits/switches", "/limits/params", "/params/switches", "/params/settings"] {
         assert_eq!(said.pointer(at), status.pointer(at), "{at}: the same as the status says");
     }
 }
