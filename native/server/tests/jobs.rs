@@ -337,6 +337,23 @@ fn a_radio_that_listens_keeps_its_station_and_comes_back_to_it() {
     assert_eq!(s.take(&json!({ "listen": 434_000_000, "mode": "am" }), None), Ok(()));
 }
 
+/// What a radio describes itself is no part of a job: neither among `settings` nor by itself, on or off. Should a
+/// record name some one day, they are judged as a radio's own.
+#[test]
+fn a_job_names_no_setting_that_a_radio_describes_itself() {
+    let mut record = tee();
+    record["params"] = json!([{ "key": "volts", "name": "Supply" }, { "key": "taper", "name": "Taper", "powers": false }]);
+    for (key, value) in [("settings", json!({ "volts": true })), ("settings", json!({ "volts": false })), ("settings", json!({ "taper": 1 })), ("volts", json!(12)), ("undescribed", json!(true))] {
+        for its in KINDS {
+            let no = guard(&job(json!({ "kind": its.id, "tuning": { key: value } })), &record).unwrap_err();
+            assert_eq!(no.field, format!("tuning.{key}"), "{}", its.id);
+        }
+    }
+    assert_eq!(powers(&record, &json!({ "settings": { "volts": false } })).unwrap().as_deref(), Some("Supply"));
+    assert_eq!(powers(&record, &json!({ "settings": { "taper": 1 } })).unwrap(), None);
+    assert!(powers(&tee(), &json!({ "settings": { "volts": false } })).is_err());
+}
+
 #[test]
 fn no_job_powers_an_antenna() {
     let with = |switches: Value| guard(&job(json!({ "kind": "watch", "tuning": { "freq": 1, "switches": switches } })), &tee());

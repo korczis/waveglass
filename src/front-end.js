@@ -2,7 +2,7 @@
 // a range, a toggle for a switch, a list for a choice, a button for an action. Another device brings
 // others, so nothing here names one. What is changed is asked for at once, `onSet(update, descriptor)`;
 // those said to be advanced are folded away, and one that needs another says so while it cannot be used. The values travel in the address too,
-// but for a switch that puts a voltage on the antenna: a link is made by somebody else, so it leaves that one as it is.
+// but for what puts a voltage on the antenna: a link is made by somebody else, so it leaves that as it is.
 // `unmet` says what becomes of one whose need is not met: 'told', it stands there and says so, or 'hidden'.
 (function () {
   const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand group-disabled:opacity-50"></span>`;
@@ -14,7 +14,8 @@
   window.WaveglassFrontEnd = ({ box, esc, word, say, onSet = () => {}, prefix = 'in', records = {}, unmet = 'told' }) => {
     // a server older than the word does not say it of its switch: the shipped records do, and one nobody knows counts as such
     const known = new Map(Object.values(records).flatMap((r) => (r.switches || []).map((s) => [s.id, !!s.powers_antenna])));
-    const told = (limits) => ({ ...limits, switches: (limits.switches || []).map((s) => ({ ...s, powers_antenna: s.powers_antenna ?? known.get(s.id) ?? true })) });
+    // nor may a setting by the name of such a switch say that it is harmless
+    const told = (limits) => ({ ...limits, ...(limits.params && { params: limits.params.map((x) => (x && known.get(x.key) ? { ...x, powers: true } : x)) }), switches: (limits.switches || []).map((s) => ({ ...s, powers_antenna: s.powers_antenna ?? known.get(s.id) ?? true })) });
     let params = [];
     let shown = '';
     const past = new Set(); // what an earlier device wrote in the address
@@ -63,7 +64,8 @@
       if (on) its.add(what); else its.delete(what);
       if (its.size) el(d).setAttribute('aria-describedby', [...its].map((x) => `${prefix}-${d.key}-${x}`).join(' ')); else el(d).removeAttribute('aria-describedby');
     }
-    const reset = () => valued().filter((d) => d.default !== undefined);
+    /** What "back to the defaults" sets. A switch goes off; a setting that may power the antenna is left as it is, as its "off" may be the dangerous side. */
+    const reset = () => valued().filter((d) => d.default !== undefined && !(d.powers && d.via === 'settings'));
     /** What follows from the values: which settings work now, and whether any is off its default. */
     function settle() {
       const works = P.allowed(params, get);
@@ -147,6 +149,11 @@
     const heldBack = (q) => params.filter((d) => d.powers && q.get(d.key) === '1').map((d) => word(d.name));
     /** The switches that put a voltage on the antenna and are on in this tuning, by their keys. */
     const powered = (p) => params.filter((d) => d.powers && P.held(d, p)).map((d) => d.key);
+    /** A tuning that is sent again after a question, without what puts a voltage on the antenna: its "on" may be an old one. */
+    function harmless({ switches, settings, ...rest }) {
+      const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !params.some((d) => d.powers && d.key === id)));
+      return { ...without(rest), ...(switches && { switches: without(switches) }), ...(settings && { settings: without(settings) }) };
+    }
     /** What the address asks of this device; what it says of another one is left out. */
     const says = (d, v) => d.kind !== 'range' || (v.trim() !== '' && Number.isFinite(Number(v))); // `lna=loud` asks for nothing, not for the least
     const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key) && !d.powers && says(d, q.get(d.key))).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
@@ -158,7 +165,7 @@
     /** Every setting of a tuning by its key, a switch as 0 or 1. */
     const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
     const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' ? !!P.held(d, p) : P.held(d, p)])));
-    return { paint, show, fill, unpower, refuse, working, read, heldBack, powered, fromUrl, toUrl, values, text };
+    return { paint, show, fill, unpower, refuse, working, read, heldBack, powered, harmless, fromUrl, toUrl, values, text };
   };
   /** A frame's gains in words: the stages with their dB, and the switches that are on. */
   window.WaveglassFrontEnd.text = (gain) => {

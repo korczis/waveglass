@@ -10,6 +10,7 @@ use waveglass_rhai::driver;
 
 use crate::registry::{is_id, Radio};
 use waveglass_profile::choice::chooses;
+use waveglass_radio::tuning::FLAT;
 
 /// The two folders of records. No record is kept in memory: every question reads the files again.
 pub struct Drivers {
@@ -30,20 +31,126 @@ pub fn may_switch(update: &Value) -> bool {
     update.as_object().is_none_or(|u| u.keys().any(|k| !chooses(k) && !NO_SWITCH.contains(&k.as_str())))
 }
 
-/// The switches that this tuning turns on and that put a voltage on the antenna, by `said`, the status of the
-/// radio that runs: its driver's file may have changed since it started. A switch counts by its own name or among
-/// `switches`, and anything but a plain "off" is on. One that the radio does not have is refused.
-pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<&'a Value>, String> {
+/// What a tuning turns on that puts a voltage on the antenna.
+#[derive(Debug)]
+pub struct Powering<'a> {
+    /// Where a tuning says it: `switches`, or `settings` for what a radio describes itself.
+    pub part: &'static str,
+    /// Its name there.
+    pub id: &'a str,
+    /// What a listener reads beside it.
+    pub label: &'a str,
+}
+
+/// The switches and settings that this tuning turns on and that put a voltage on the antenna, by `said`, the status of
+/// the radio that runs: its driver's file may have changed since it started. Each counts by its own name or among
+/// `switches` or `settings`, and anything but a plain "off" is on. One that the radio does not have is refused. A
+/// setting that a radio describes itself (`limits.params`) powers the antenna unless it plainly says `powers: false`.
+pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<Powering<'a>>, String> {
     let all = said["limits"]["switches"].as_array().ok_or("this radio does not say what its switches do, so none is changed from here")?;
     let on = |v: &Value| *v != json!(false);
     if let Some((id, _)) = update["switches"].as_object().into_iter().flatten().find(|(id, v)| on(v) && !all.iter().any(|s| s["id"] == **id)) {
         return Err(format!("this radio has no switch {id}"));
     }
+    let described = said["limits"]["params"].as_array().map_or(&[][..], Vec::as_slice);
+    if let Some((id, _)) = update["settings"].as_object().into_iter().flatten().find(|(id, _)| !described.iter().any(|d| d["key"] == **id)) {
+        return Err(format!("this radio has no setting {id}"));
+    }
     // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
     let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
     let known = |s: &Value| shipped["switches"].as_array().into_iter().flatten().find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
-    let asked = |s: &Value| s["id"].as_str().is_some_and(|id| update.get(id).is_some_and(on) || update["switches"].get(id).is_some_and(on));
-    Ok(all.iter().filter(|s| asked(s) && s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).collect())
+    // a switch counts when it goes on. "Off" may be the dangerous side of a setting (one that holds a voltage back), so
+    // any value of it counts
+    let asked = |part: &str, id: &str| [update.get(id), update[part].get(id)].into_iter().flatten().any(|v| part == "settings" || on(v));
+    let switches = all.iter().filter(|s| s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).map(|s| ("switches", &s["id"], &s["label"], "this switch"));
+    // no shipped record describes a setting, so it is the running program's word that counts, unless the record knows the
+    // name as a switch that powers the antenna. Whoever put a driver of their own on this machine is trusted with that
+    // word: their program opens the device
+    let settings = described.iter().filter(|d| d["powers"] != json!(false) || shipped["switches"].as_array().is_some_and(|all| all.iter().any(|k| k["id"] == d["key"] && k["powers_antenna"] == true))).map(|d| ("settings", &d["key"], &d["name"], "this setting"));
+    Ok(switches.chain(settings).filter_map(|(part, id, label, unnamed)| Some(Powering { part, id: id.as_str()?, label: label.as_str().unwrap_or(unnamed) }))
+        .filter(|p| asked(p.part, p.id)).collect())
+}
+
+/// What stands before a radio, and whether who sends may put a voltage on its antenna (`Gate` in
+/// proofs/Waveglass/Drivers.lean, whose cases tests/drivers.rs holds this to).
+#[derive(Clone, Copy, Debug)]
+pub enum Gate {
+    /// A server of many radios: the admin key, or none.
+    Many {
+        /// Whether who sends has that key.
+        admin: bool,
+    },
+    /// The program of one radio.
+    Bridge {
+        /// Whether it was started with `--antenna-power`.
+        allowed: bool,
+    },
+    /// The way from the internet: a key to it is made to be passed on in a link, so none opens it.
+    Relay,
+}
+/// Why a tuning does not go on.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Held {
+    /// It does what may put a voltage on the antenna: the label of that.
+    Powers(String),
+    /// Nobody can tell what it does, and why.
+    Unknown(String),
+    /// It says something by itself that is no part of a tuning and that the radio does not describe.
+    Stray(String),
+}
+impl Held {
+    /// The answer to who sent it: `status` and `why`, of its label, are for what may power the antenna.
+    pub fn answer(self, status: u16, why: impl FnOnce(&str) -> String) -> (u16, String) {
+        match self {
+            Self::Powers(label) => (status, why(&label)),
+            Self::Unknown(why) => (403, why),
+            Self::Stray(name) => (400, format!("unknown parameter: {name}")), // as the radio itself says it
+        }
+    }
+}
+impl Gate {
+    /// Whether nothing is held here.
+    pub fn open(self) -> bool {
+        match self {
+            Self::Many { admin } => admin,
+            Self::Bridge { allowed } => allowed,
+            Self::Relay => false,
+        }
+    }
+    /// Whether the radio has to say first what its switches and settings do: most tunings name none.
+    pub fn asks(self, update: &Value) -> bool {
+        !self.open() && may_switch(update)
+    }
+    /// The tuning as it may go on to a radio that says `said` of itself. A switch may always go off. Of a setting that may
+    /// power the antenna only what it stands at may be sent (a page sends all it shows), and before one radio the same
+    /// holds for a switch that is on; it is taken out, so nobody turns it on again behind who turned it off.
+    pub fn judge(self, said: &Value, update: &Value) -> Result<Value, Held> {
+        let mut out = update.clone();
+        if !self.asks(update) {
+            return Ok(out);
+        }
+        let its = powering(said, update).map_err(Held::Unknown)?;
+        let named = |list: &str, key: &str, id: &str| said["limits"][list].as_array().is_some_and(|all| all.iter().any(|x| x[key] == *id));
+        if let Some(id) = update.as_object().into_iter().flat_map(Map::keys).find(|k| {
+            !(chooses(k) || NO_SWITCH.contains(&k.as_str()) || FLAT.contains(&k.as_str()) || ["switches", "settings"].contains(&k.as_str()) || named("switches", "id", k) || named("params", "key", k))
+        }) {
+            return Err(Held::Stray(id.clone()));
+        }
+        for Powering { part, id, label } in its {
+            let is = &said["params"][part][id];
+            let stands = |sent: &Value| !is.is_null() && (sent == is || (part == "switches" && *is == true));
+            let many = part == "switches" && matches!(self, Self::Many { .. });
+            if many || ![update.get(id), update[part].get(id)].into_iter().flatten().all(stands) {
+                return Err(Held::Powers(label.to_owned()));
+            }
+            for at in [String::new(), format!("/{part}")] {
+                if let Some(its) = out.pointer_mut(&at).and_then(Value::as_object_mut) {
+                    its.remove(id);
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// The texts of a folder's files that end in one of `kinds`, by their names: of two alike the first kind stands.

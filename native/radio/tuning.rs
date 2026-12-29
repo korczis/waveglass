@@ -12,7 +12,7 @@ pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 pub const TUNES_PER_SECOND: usize = 20;
 /// The request fields older than `gains` and `switches`: a radio with a stage or a switch of that name
 /// takes and answers both forms.
-const FLAT: [&str; 3] = ["lna", "vga", "amp"];
+pub const FLAT: [&str; 3] = ["lna", "vga", "amp"];
 pub use waveglass_profile::choice::Wrong;
 
 /// What a radio can do, as its driver's file says. The fields are server/driver.schema.json's.
@@ -221,6 +221,7 @@ impl Record {
     pub fn begins(&self, start: &Value, job: &Value, all: &Registry) -> Result<Tuning, Wrong> {
         let plain = self.defaults(all);
         let mut from = self.tune(&plain, start, all).unwrap_or(plain);
+        // a setting the radio describes itself, once it takes any, is cleared here as well unless it says `powers: false` (#127)
         for (switch, on) in self.switches.iter().zip(&mut from.switches) {
             *on &= !switch.powers_antenna;
         }

@@ -294,6 +294,8 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
         assert_eq!((status, now(&at[0]).0), (403, json!(false)), "{why}");
         assert!(why["error"].as_str().unwrap().contains("started with --antenna-power"), "{why}");
     }
+    // a setting this radio does not describe is stopped before the radio
+    assert_eq!(ask(&at[0], json!({ "settings": { "feed": true } })), (403, json!({ "error": "this radio has no setting feed" })));
     assert_eq!((ask(&at[0], json!({ "freq": 98_000_000, "switches": { "amp": false } })).0, now(&at[0])), (200, (json!(false), json!(98_000_000))));
     // the receiver of the frequency comes along, whether a switch is asked for or not
     for (hz, body) in [(121_500_000, json!({ "freq": 121_500_000, "mode": "auto" })), (98_000_000, json!({ "freq": 98_000_000, "mode": "auto", "amp": false }))] {

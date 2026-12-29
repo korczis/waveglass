@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::{may_switch, powering, Drivers};
+use crate::drivers::{may_switch, powering, Drivers, Gate};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
@@ -612,11 +612,13 @@ impl Front {
         };
         let way = self.way(radio)?; // one run of the radio: another one may have other switches, and does not answer here
         // who may power the antenna needs no answer, unless the radio has a job
-        let powers = may_switch(&update) && (!admin || radio.job.is_some()) && match self.powered(&way, radio, &update) {
-            Ok(None) => false,
-            Ok(Some(label)) if !admin => return Err((401, format!("{label}: only with the admin key, it can damage what is connected"))),
+        let powers = may_switch(&update) && (!admin || radio.job.is_some()) && match self.switches(&way, radio) {
+            Ok(said) => {
+                update = Gate::Many { admin }.judge(&said, &update).map_err(|held| held.answer(401, |label| format!("{label}: only with the admin key, it can damage what is connected")))?;
+                powering(&said, &update).map_or(true, |its| !its.is_empty()) // and what nobody can tell is taken for a voltage
+            }
             Err(no) if !admin => return Err(no),
-            _ => true, // and what nobody can tell is taken for a voltage
+            Err(_) => true,
         };
         let body = update.to_string();
         let sent = self.jobs.tuned(&radio.id, &update, powers, by, || {
@@ -629,12 +631,11 @@ impl Front {
         };
         Ok(Answer::new(status, JSON, said))
     }
-    /// The switch, by its label, that a tuning turns on and that puts a voltage on the antenna of the radio that runs.
-    fn powered(&self, way: &Way, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
+    /// What the switches and settings of the radio that runs do, as it says itself.
+    fn switches(&self, way: &Way, radio: &Radio) -> Result<Value, No> {
         let (_, raw) = self.ask_at(way, radio, "/api/switches", None, SWITCHES)
             .map_err(|_| (503, format!("the radio {} did not say what its switches do, so nothing was changed", radio.name)))?;
-        let on = powering(&serde_json::from_slice(&raw).unwrap_or_default(), update).map_err(|why| (403, why))?.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned());
-        Ok(on)
+        Ok(serde_json::from_slice(&raw).unwrap_or_default())
     }
     /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
     fn may(&self, radio: &Radio) -> Result<(), Refused> {
@@ -661,6 +662,7 @@ impl Front {
             radio.start.clear(); // which of it is such a switch, nobody can say
             return;
         };
+        radio.start.remove("settings"); // what a radio describes itself stands in no record
         for s in record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true) {
             let id = s["id"].as_str().unwrap_or_default();
             radio.start.remove(id);

@@ -371,7 +371,7 @@ fn a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one() 
 #[test]
 fn an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna() {
     let s = site("import", json!([]), "", &digest(KEY));
-    let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true } });
+    let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true }, "settings": { "feed": true } });
     let (status, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [{ "id": "n", "name": "New", "driver": "rtlsdr", "enabled": true, "start": start }] }));
     assert_eq!((status, &now["radios"][0]["enabled"], &now["radios"][0]["start"]), (200, &json!(false), &json!({ "freq": 98_000_000, "switches": {} })));
 }
@@ -892,6 +892,11 @@ fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {
     }
     // the name in the file is none of this run's: refused among the switches, unknown to the radio by itself
     assert_eq!(post(&url, &[], json!({ "switches": { "supply": true } })).0, 403);
+    for v in [json!(5), json!(false)] {
+        assert_eq!(post(&url, &[], json!({ "settings": { "feed": v } })), (403, json!({ "error": "this radio has no setting feed" })));
+    }
+    let (code, why) = post(&url, &[("Authorization", &key)], json!({ "settings": { "feed": 5 } }));
+    assert_eq!((code, why["error"].as_str().unwrap().contains("unknown parameter: settings")), (400, true), "{why}");
     let (code, why) = post(&url, &[], json!({ "supply": true }));
     assert_eq!((code, volts()), (400, json!(false)), "{why}");
     assert!(why["error"].as_str().unwrap().contains("unknown parameter: supply"), "{why}");

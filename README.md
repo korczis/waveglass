@@ -833,6 +833,13 @@ on (the program of one radio, `bridge`, does so only when it was started with `-
 internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
 a switch the id of a harmless one (`amp`).
 
+A setting that a radio describes itself (`limits.params`) is held stricter, as nobody can tell which of its values is the safe
+one: "off" of what holds a voltage back puts it on. Unless it says `powers: false`, it goes on only at the value it stands at,
+and one that the radio does not describe never goes on, without the admin key or that option. Lean 4 proves it
+([`Drivers.lean`](proofs/Waveglass/Drivers.lean)), and the server and the page answer the proven cases. The word is the running
+program's: a shipped record wins over it where it knows the name as a switch that powers the antenna, and the program of a
+driver of your own is trusted, as you put it on this machine and it opens the device.
+
 **The RTL-SDR was run on the hardware**: `"tested": true`. A dongle with the R820T tuner ran every
 sample rate of its record and received broadcast FM with stereo and RDS at the default gain of 30 dB,
 with no RDS block in error and no overflow. Its bias tee has not been tried, and it needs an antenna
@@ -945,6 +952,8 @@ device needs no change of the page (rule `project.devices-are-data`):
   `{ id, name, kind, transport, here, about, may }`, whatever the transport.
 - **A setting** (`src/gear/params.js`) is `{ key, name, kind, min, max, step, unit, default }`: a slider, a
   switch, a list or a button. With `needs: { key, is }` it works only while an earlier one holds such a value. A wrong one is left out and named in the browser's console.
+  Each says `powers: false` when it puts no voltage on the antenna. A switch that does not say so counts as one that does:
+  no link touches it, and a server refuses it where it refuses such a switch of the radio. Of any other kind it is left out.
 
 What the page knows of them changes by the events of `src/gear/state.js` only. Lean 4 proves that no order of
 events leaves two devices in use or one connecting for ever; random runs check that every place on the page

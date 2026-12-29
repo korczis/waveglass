@@ -44,7 +44,7 @@ use webrtc::peer_connection::{
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
-use crate::drivers::{may_switch, powering};
+use crate::drivers::Gate;
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 use crate::log::Went;
@@ -318,7 +318,7 @@ impl Host {
 
     /// A tuning as it may go on to the radio; most hold no switch, and then the radio need not be asked what it has.
     fn allowed(&self, update: &Value) -> Result<Value, Refused> {
-        if !may_switch(update) {
+        if !Gate::Relay.asks(update) {
             return Ok(update.clone());
         }
         unpowered(&self.bridge.status()?, update)
@@ -440,27 +440,13 @@ fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, o
 }
 
 /// A tuning without the voltage on the antenna, for a radio that says `said` of itself: a key to a radio over the
-/// internet is made to be passed on in a link, so that switch is turned on at the radio itself. Who may tune turns it
-/// off, and where it is on already (a page sends all it shows) it stays out of what is asked, so nobody turns it on
-/// again behind who turned it off.
+/// internet is made to be passed on in a link, so what does that is turned on at the radio itself. Who may tune turns
+/// a switch off, and what stands already stays out of what is asked.
 pub fn unpowered(said: &Value, update: &Value) -> Result<Value, Refused> {
-    kept_off(said, update, |label| format!("{label}: only at the radio itself, it can damage what is connected"))
-}
-/// The same, refused in the words of `why`, which is told the switch.
-pub fn kept_off(said: &Value, update: &Value, why: impl Fn(&str) -> String) -> Result<Value, Refused> {
-    let mut out = update.clone();
-    for s in powering(said, update).map_err(|unknown| Refused::new(403, unknown))? {
-        let (id, label) = (s["id"].as_str().unwrap_or_default(), s["label"].as_str().unwrap_or("this switch"));
-        if said["params"]["switches"][id] != true {
-            return Err(Refused::new(403, why(label)));
-        }
-        for at in ["", "/switches"] {
-            if let Some(part) = out.pointer_mut(at).and_then(Value::as_object_mut) {
-                part.remove(id);
-            }
-        }
-    }
-    Ok(out)
+    Gate::Relay.judge(said, update).map_err(|held| {
+        let (status, why) = held.answer(403, |label| format!("{label}: only at the radio itself, it can damage what is connected"));
+        Refused::new(status, why)
+    })
 }
 
 /// Answers every caller the rendezvous brings.

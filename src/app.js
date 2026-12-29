@@ -118,15 +118,8 @@
       audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : at('api/audio')),
     };
   }
-  // What is sent again after a question names no switch that puts a voltage on the antenna: its "on" may be an old one.
-  function harmless(update) {
-    const { switches, ...rest } = update;
-    const volts = ((state.limits && state.limits.switches) || []).filter((s) => s.powers_antenna).map((s) => s.id);
-    const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !volts.includes(id)));
-    return { ...without(rest), ...(switches && { switches: without(switches) }) };
-  }
   // a radio at work for its job, and who took it over (src/taken.js)
-  const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u, hand = state.hand) => handed(hand, () => tune(u)),
+  const taken = window.WaveglassTaken({ $, harmless: (u) => frontEnd.harmless(u), say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u, hand = state.hand) => handed(hand, () => tune(u)),
     async give() {
       if (locked()) { askKey(); return; }
       const { src } = state;
