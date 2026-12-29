@@ -300,9 +300,14 @@ fn levels(db: &Value, points: usize) -> Vec<f64> {
     }).collect()
 }
 
+/// How far a peak stands above the noise where it is; above the frame's one floor when the radio is older than that.
+pub(crate) fn above(peak: &Value, frame: &Value) -> f64 {
+    peak["above"].as_f64().unwrap_or_else(|| num(&peak["db"]) - num(&frame["floor"]))
+}
+
 fn spectrum(f: &Value, name: &str, args: &Value) -> Value {
     let peaks: Value = list(&f["peaks"]).map(|p| json!({ "mhz": round(num(&p["hz"]) / 1e6, 4), "dbfs": p["db"],
-        "above_floor_db": round(num(&p["db"]) - num(&f["floor"]), 1), "station": p["name"], "interference": p["interference"] })).collect();
+        "above_floor_db": round(above(p, f), 1), "station": p["name"], "interference": p["interference"] })).collect();
     let centre = num(&f["freq"]) / 1e6;
     if name == "peaks" {
         return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "interference": f["interference"], "simulated": f["simulated"] });
@@ -407,6 +412,11 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             let seconds = args["seconds"].as_f64().unwrap_or(2.0).clamp(AUDIO_S.0, AUDIO_S.1);
             if let Some(hz) = hertz(args, "listen_mhz", 1e6)? {
                 api.post("/api/tune", &json!({ "listen": hz }))?;
+            }
+            // points are read with the tool `receiver`: waiting for their sound would only time out
+            let gives = api.get("/api/plan").unwrap_or_default();
+            if list(&gives["plan"]["gives"]).any(|g| g == "symbols") {
+                return Err("this receiver gives points and no sound: read them with the tool receiver, or tune another mode".into());
             }
             let hz = num(&api.get("/api/params")?["listen"]);
             if hz == 0.0 {

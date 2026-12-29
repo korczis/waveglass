@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
+import '../src/floor.js';
 import '../src/activity.js';
 import '../src/bands.js';
 import '../src/board.js';
@@ -23,7 +24,7 @@ const { window } = new JSDOM(read('src/index.html').replace(/<script[\s\S]*?<\/s
 Object.assign(globalThis, { window, document: window.document });
 Object.assign(globalThis, { devicePixelRatio: 1, innerWidth: 1200, innerHeight: 800, addEventListener: window.addEventListener.bind(window), Event: window.Event });
 for (const k of ['localStorage', 'location', 'history']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassScanner', 'WaveglassActivity', 'WaveglassParams']) window[k] = globalThis[k];
+for (const k of ['WaveglassScanner', 'WaveglassActivity', 'WaveglassFloor', 'WaveglassParams']) window[k] = globalThis[k];
 Object.assign(window.HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
 window.Alpine = { store: (name, value) => { window.Alpine[name] = value; } };
 for (const f of ['panels/kit', 'radios', 'address', 'signals', 'tuner', 'memories', 'band-view', 'front-end', 'theme', 'pulse', 'rail', 'tips', 'webmcp', 'bridges']) await import(`../src/${f}.js`);
@@ -80,9 +81,12 @@ globalThis.fetch = async () => ({ ok: true, json: async () => ({ bridges: RADIOS
 const bridges = window.WaveglassBridges({ help: document.createElement('p'), say, word: String, shown: () => true, showing: nothing, onChange: async () => true });
 await bridges.choose('r0');
 
+const FLOORS = Array.from({ length: 33 }, (_, i) => -90 + (i % 5));
+
 export const FIGURES = [
   { module: 'src/address.js', name: 'an address read', bound: 20000, rounds: 2000, run: () => { sink += window.WaveglassAddresses.base('attic.local:9000').length; } },
   // each frame, 10 to 30 a second
+  { module: 'src/floor.js', name: 'the floor under each of 1024 levels', bound: 300000, rounds: 500, run: () => { sink += window.WaveglassFloor.bins({ ...frame, floors: FLOORS })[500]; } },
   { module: 'src/signals.js', name: 'the level of a channel', bound: 5000, rounds: 20000, run: () => { sink += window.WaveglassSignals.level(frame, 97.9e6, 98.1e6, true); } },
   { module: 'src/signals.js', name: 'forty rows brought up to date', bound: 25e6, rounds: 20, run: (i) => { signals.paint(SIGNALS, SIGNALS[i % 40].hz, true); } },
   { module: 'src/scanner.js', name: 'a step of the scan', bound: 150000, rounds: 2000, run: () => { const m = scan.step(VIEW); if (m) VIEW.dial = m.listen; } },

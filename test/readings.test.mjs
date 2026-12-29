@@ -55,6 +55,21 @@ test('a suite that records no lines is asked for its controls alone', () => {
   assert.deepEqual(expected(yml, () => ''), [{ job: 'a', files: ['cov-x.ui.json'], node: false }]);
   assert.deepEqual(expected(yml, () => "require('./browser-coverage.cjs')")[0].files, ['cov-x.ui.json', 'cov-x.json']);
 });
+test('a suite that records its lines through a helper of its own is asked for them, and helpers in a circle end', () => {
+  const yml = '\njobs:\n  a:\n    steps:\n      - run: WG_COVERAGE=test/.out/cov-x.json node test/x.cjs\n';
+  const asked = (texts) => expected(yml, (f) => texts[f])[0].files;
+  const circle = { 'test/x.cjs': "require('./y.cjs')", 'test/y.cjs': "require('./x.cjs')" };
+  assert.deepEqual(asked(circle), ['cov-x.ui.json']);
+  assert.deepEqual(asked({ ...circle, 'test/y.cjs': "require('./x.cjs'); require('./browser-coverage.cjs')" }), ['cov-x.ui.json', 'cov-x.json']);
+  // the suite's pages are opened by test/own-page.cjs, which records them
+  const files = want.flatMap((w) => w.files);
+  for (const f of ['cov-demo.json', 'cov-sim.json']) assert.ok(files.includes(f), `${f} is asked for`);
+});
+test('a reading that a job left and no gate would read is refused by name', () => {
+  const left = (names) => judge([{ job: 'a', files: ['cov-x.ui.json'] }], () => names);
+  assert.deepEqual(left(['cov-x.ui.json', 'audio-x.json', 'nodecov']), []);
+  assert.deepEqual(left(['cov-x.ui.json', 'cov-x.json']), ['a: cov-x.json was left and no gate would read it']);
+});
 test('only the step that runs the script takes its job off the list, no comment or name that mentions it', () => {
   const names = (more) => expected(`\njobs:\n  a:\n    steps:\n${more}      - run: WG_COVERAGE=test/.out/cov-x.json node test/x.cjs\n`, () => '').map((w) => w.job);
   assert.deepEqual(names('      # scripts/readings.mjs asks for it; run: node scripts/readings.mjs a b\n'), ['a']);

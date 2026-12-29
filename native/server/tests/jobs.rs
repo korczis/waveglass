@@ -124,7 +124,7 @@ fn the_states_are_the_proven_ones() {
                 seen[4] += 1;
             }
             _ => {
-                let peaks: Vec<Peak> = case[1].as_array().unwrap().iter().map(|db| Peak { hz: 1.0, db: db.as_f64().unwrap(), name: None }).collect();
+                let peaks: Vec<Peak> = case[1].as_array().unwrap().iter().map(|db| Peak { hz: 1.0, db: db.as_f64().unwrap(), above: None, name: None }).collect();
                 assert_eq!(strongest(&peaks).map(|p| p.db), case[2].as_f64(), "{line}");
                 seen[2] += 1;
             }

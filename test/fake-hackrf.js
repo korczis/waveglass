@@ -11,7 +11,9 @@
 // says that it failed, slow: ms until it answers, hang: <request> that is not answered, nor any after it,
 // until answer(), loose_ms: after each setting it sends a carrier at a quarter of the rate for so long, as
 // one that has not settled, and so does what a transfer already held as the setting came (`old` counts
-// it), refuseGain, stall, keys: { hz, runs, every_s } }), unplug(); sessionStorage 'fake-usb' =
+// it), refuseGain, stall, keys: { hz, runs, every_s }, voice: { hz, tone } }), unplug(); a voice is a
+// handheld's: 1 kHz at 1.5 kHz of deviation in narrow FM, and the low tone (CTCSS) under it at 500 Hz;
+// sessionStorage 'fake-usb' =
 // 'absent' makes the browser offer no WebUSB at all.
 (() => {
   if (sessionStorage.getItem('fake-usb') === 'absent') {
@@ -21,7 +23,7 @@
   const STATION = 99.5e6;
   const TONE = 1000;
   const DEVIATION = 50e3;
-  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, slow: 0, hang: 0, loose_ms: 0, refuseGain: false, stall: false, keys: null, known: true };
+  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, slow: 0, hang: 0, loose_ms: 0, refuseGain: false, stall: false, keys: null, voice: null, known: true };
   let loose = 0; // samples until the radio has settled
   let made = 0; // samples since the page loaded, the clock of a keyed device
   const radio = { mode: 0, freq: 0, rate: 10e6, filter: 0, lna: 0, vga: 0, amp: 0 };
@@ -31,6 +33,7 @@
   for (let i = 0; i < 4096; i++) SIN[i] = Math.sin((2 * Math.PI * i) / 4096);
   let carrier = 0;
   let tone = 0;
+  let [spoken, called, talks] = [0, 0, 0]; // the voice: its sound, its low tone and its carrier
   let seed = 1;
   let due = 0;
   let pending = [];
@@ -73,6 +76,7 @@
     const toneStep = Math.round((TONE / radio.rate) * 4294967296);
     const { hz = 0, runs = [], every_s: every = 1 } = knobs.keys || {};
     const sends = knobs.keys && Math.abs(hz - radio.freq) < radio.rate / 2;
+    const speaks = knobs.voice && Math.abs(knobs.voice.hz - radio.freq) < radio.rate / 2 && knobs.voice;
     const edges = [];
     for (const us of runs) edges.push((edges[edges.length - 1] || 0) + (us * radio.rate) / 1e6);
     let run = 0;
@@ -88,6 +92,14 @@
         const k = carrier >>> 20;
         re += 50 * SIN[(k + 1024) & 4095];
         im += 50 * SIN[k];
+      }
+      if (speaks) {
+        spoken = (spoken + toneStep) >>> 0;
+        called = (called + Math.round((speaks.tone / radio.rate) * 4294967296)) >>> 0;
+        const f = speaks.hz - radio.freq + 1500 * SIN[spoken >>> 20] + 500 * SIN[called >>> 20];
+        talks = (talks + Math.round((f / radio.rate) * 4294967296)) >>> 0;
+        re += 30 * SIN[((talks >>> 20) + 1024) & 4095];
+        im += 30 * SIN[talks >>> 20];
       }
       if (sends) { // the carrier is on in every other run of the burst
         const at = (made + i) % Math.round(every * radio.rate);

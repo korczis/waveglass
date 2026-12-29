@@ -134,12 +134,14 @@ test('a decoder takes any of the devices, and the first of them says what is wro
 test('another receiver brings its own settings', () => {
   paint();
   pick('listen');
-  const of = () => shown().filter((k) => k.startsWith('receiver-'));
-  const before = of();
+  const settings = () => shown().filter((k) => k.startsWith('receiver-'));
+  /** The settings of a receiver by its record, under the keys of the form. */
+  const of = (mode) => { const i = profiles.findIndex((p) => p.aliases.includes(mode)); return Object.keys(profiles[i].parameters).sort().map((k) => `receiver-${i}-${k.replace(/_/g, '-')}`); };
+  assert.deepEqual(settings().sort(), of('nfm'));
   put('tuning-profile', profiles.find((p) => p.aliases.includes('am')).id);
-  assert.deepEqual([of().length, before.length, before.includes(of()[0])], [1, 3, false]);
+  assert.deepEqual(settings().sort(), of('am'));
   document.getElementById('j-defaults').click();
-  assert.equal(of().length, 4);
+  assert.deepEqual(settings().sort(), of('wfm'));
 });
 
 test('a draft stays while the radio is read again, and somebody else\'s job is not written over unseen', async () => {
@@ -186,4 +188,29 @@ test('a job this page or this server does not know, a kind the radio cannot do a
   assert.ok(!shown().includes('tuning-rate'));
   assert.equal(window.WaveglassJobForm.line(g.job, { state: 'dreams' }, { say, word: String, spec }), 'Decode devices · 434 MHz · dreams');
   assert.equal(window.WaveglassJobForm.line(g.job, null, { say, word: String, spec }), 'Decode devices · 434 MHz');
+});
+
+test('while a job is on its way nothing sends it again, though the radio is painted anew before the answer is told', async () => {
+  let answer;
+  let seen;
+  const held = () => [q('[type="submit"]').disabled, q('[data-job-second]').disabled];
+  form = window.WaveglassJobForm({ root: q(''), prefix: 'j', say, word: String, heard: (s) => `(${s})`, esc, spec, sources: () => ({ profiles, protocols }), note: (t) => notes.push(t),
+    async send() {
+      await new Promise((r) => { answer = r; });
+      paint(); // how it stands now, as the page asks for it after such a refusal
+      seen = [held(), error()];
+      throw Object.assign(new Error('this changed since'), { status: 409 });
+    } });
+  paint();
+  pick('watch');
+  assert.deepEqual(held(), [false, false]);
+  await submit();
+  assert.deepEqual(held(), [true, true]);
+  paint();
+  assert.deepEqual(held(), [true, true], 'news of the radio does not open them');
+  answer();
+  await tick();
+  assert.deepEqual(seen, [[true, true], '']);
+  assert.deepEqual(held(), [false, false]);
+  assert.match(error(), /^Somebody changed this radio meanwhile/);
 });

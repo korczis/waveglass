@@ -113,8 +113,8 @@ pub struct Spectrum<'a> {
     pub fft: usize,
     /// The levels of the display, dBFS, lowest frequency first.
     pub db: &'a [f32],
-    /// The noise floor, dBFS.
-    pub floor: f32,
+    /// The floor under each level of `db`: the noise does not stand equally high all along a band.
+    pub floor: &'a [f32],
 }
 impl Spectrum<'_> {
     fn low(&self) -> f64 {
@@ -146,7 +146,7 @@ impl Track {
                 top = i;
             }
         }
-        let up = s.db[top] - s.floor;
+        let up = s.db[top] - s.floor[top];
         self.n += 1;
         let share = 1.0 / f64::from(self.n.min(MEMORY));
         self.present += (f64::from(u8::from(up >= KEEP_DB)) - self.present) * share;
@@ -182,7 +182,7 @@ impl Lines {
     pub fn look(&mut self, s: &Spectrum) {
         for (b, db) in s.db.iter().enumerate() {
             // the radio's own spike is in the middle
-            if db - s.floor < ENTER_DB || b.abs_diff(s.db.len() / 2) <= 1 || !s.tops(b) {
+            if db - s.floor[b] < ENTER_DB || b.abs_diff(s.db.len() / 2) <= 1 || !s.tops(b) {
                 continue;
             }
             let bin = b as f64;

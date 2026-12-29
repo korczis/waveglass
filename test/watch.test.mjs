@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import '../src/floor.js';
 import '../src/watch.js';
 
 const { create } = globalThis.WaveglassWatch;

@@ -22,5 +22,13 @@
     { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -80, "simulated": false, "peaks": [ { "hz": 99062000, "db": -29, "name": "NET" }, { "hz": 96500000, "db": -50, "name": "NET" } ] },
     { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -80, "simulated": false, "peaks": [ { "hz": 99121000, "db": -30, "name": "NET" } ] },
     { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -80, "simulated": false, "peaks": [ { "hz": 99190000, "db": -60, "name": null } ] }],
-   "told": { "centre_mhz": 98, "span_mhz": 8, "simulated": false, "frames": 3, "retuned": false, "floor_dbfs": { "lowest": -80, "highest": -80 }, "signals": [ { "mhz": 99.062, "dbfs": -29, "above_floor_db": 51, "present_percent": 67, "station": "NET" }, { "mhz": 96.5, "dbfs": -50, "above_floor_db": 30, "present_percent": 33, "station": "NET" }, { "mhz": 99.19, "dbfs": -60, "above_floor_db": 20, "present_percent": 33, "station": null } ], "more": 0 } }
+   "told": { "centre_mhz": 98, "span_mhz": 8, "simulated": false, "frames": 3, "retuned": false, "floor_dbfs": { "lowest": -80, "highest": -80 }, "signals": [ { "mhz": 99.062, "dbfs": -29, "above_floor_db": 51, "present_percent": 67, "station": "NET" }, { "mhz": 96.5, "dbfs": -50, "above_floor_db": 30, "present_percent": 33, "station": "NET" }, { "mhz": 99.19, "dbfs": -60, "above_floor_db": 20, "present_percent": 33, "station": null } ], "more": 0 } },
+ { "name": "a peak stands over the floor of its own place, where the radio says how far",
+   "frames": [
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -72, "simulated": false, "peaks": [{ "hz": 99100000, "db": -40, "above": 12.5 }, { "hz": 96000000, "db": -60 }] },
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -72, "simulated": false, "peaks": [{ "hz": 99100000, "db": -41, "above": 13 }] }
+   ],
+   "told": { "centre_mhz": 98, "span_mhz": 8, "simulated": false, "frames": 2, "retuned": false, "floor_dbfs": { "lowest": -72, "highest": -72 }, "signals": [
+     { "mhz": 99.1, "dbfs": -40, "above_floor_db": 13, "present_percent": 100, "station": null },
+     { "mhz": 96, "dbfs": -60, "above_floor_db": 12, "present_percent": 50, "station": null }], "more": 0 } }
 ]

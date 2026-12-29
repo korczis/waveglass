@@ -47,6 +47,7 @@
 
     const kind = () => spec.kinds.find((k) => k.id === choice.value) || null;
     const has = () => ({ spec, record, ...sources(), job: base.job });
+    let sending = false; // the radio may be painted anew meanwhile: its buttons wait for the answer all the same
     const written = () => {
       const [its, works, held] = [kind(), front.working(), front.read().job || {}];
       return its && M.write(its, params, (d) => (works.has(d.key) ? held[d.key] : undefined), base.job);
@@ -77,7 +78,8 @@
       const [job, its] = [radio.job, kind()];
       const runs = !!job && job.on !== false;
       first.textContent = its ? say('Save and start') : say('Take the job away');
-      first.disabled = !its && !job;
+      first.disabled = sending || (!its && !job);
+      second.disabled = sending;
       second.textContent = runs ? say('Stop') : say('Save, and do not start');
       second.classList.toggle('hidden', !its && !runs);
     }
@@ -108,7 +110,8 @@
 
     async function ask(body, done) {
       unsaid();
-      for (const b of [first, second]) b.disabled = true;
+      sending = true;
+      buttons();
       try {
         await send({ revision: base.revision, ...body });
         begin();
@@ -122,7 +125,7 @@
           q('[data-job-error]').focus();
         }
       }
-      for (const b of [first, second]) b.disabled = false;
+      sending = false;
       buttons();
     }
     choice.addEventListener('change', draw);

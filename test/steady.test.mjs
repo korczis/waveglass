@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../src/steady.js';
+import '../src/floor.js';
 import '../src/stations.js';
 
 const { WaveglassSteady: Steady, WaveglassStations: Stations } = globalThis;

@@ -7,6 +7,7 @@ import { resolveObjectURL } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sent as symbols } from './symbols-air.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const wasm = (name) => readFileSync(join(ROOT, `src/wasm/${name}.wasm`));
@@ -56,7 +57,7 @@ globalThis.Worker = class {
   }
   terminate() {}
 };
-for (const f of ['bands', 'profiles', 'gear/params', 'carrier', 'devices', 'dsp', 'demo', 'gear/local', 'usb']) await import(`../src/${f}.js`);
+for (const f of ['bands', 'rules', 'profiles', 'gear/params', 'carrier', 'devices', 'dsp', 'demo', 'gear/local', 'usb']) await import(`../src/${f}.js`);
 await import('./fake-hackrf.js');
 
 const fake = globalThis.__fakeHackrf;
@@ -75,7 +76,7 @@ globalThis.WaveglassDsp.spectrum = (...a) => {
   const s = spectrum(...a);
   const { free } = s;
   spectra += 1;
-  s.free = () => { if (s.h) spectra -= 1; free.call(s); };
+  s.free = () => { spectra -= 1; s.free = () => lost.push(new Error('a spectrum is freed twice')); free(); };
   return s;
 };
 const lost = [];
@@ -331,21 +332,49 @@ await listening('the sound\'s receiver is told of the gap after a retune, one th
   await wait(60);
   assert.notEqual(epoch(), first);
 });
-await check('the sound\'s receiver begins anew after a gap', async () => {
+// a receiver of points gives no sound, so what it is given is read where it is handed over, and by its plan
+await listening('a receiver of points gets no sample from before a retune either, and is told of the gap before the first one after it', async (source) => {
+  await source.tune({ mode: 'qpsk' });
+  await wait(60);
+  const { how, epoch } = plans.at(-1);
+  assert.equal(how.block, 'waveglass.block.algoglyph.qpsk');
+  fake.set({ loose_ms: 50 });
+  const { old } = fake;
+  await heldUp(16, 250, () => source.tune({ freq: 99.2e6 }));
+  assert.ok(fake.old - old > 3 * BLOCK, `${fake.old - old} samples from before it`);
+  heard.length = 0;
+  await until('its first block', () => heard.length);
+  assert.deepEqual([plans.at(-1).how, plans.at(-1).epoch, plans.at(-1).offset], [how, epoch + 1, 99.5e6 - 99.2e6]);
+  await until('more of them', () => heard.length > 4);
+  assert.deepEqual(heard.map(loose).filter((x) => x > 5), []);
+});
+/** The program of the receiver's Worker, run here: `self` is told what the page would send. */
+async function program(said) {
   let source = '';
   const { Worker } = globalThis;
   globalThis.Worker = class { constructor(url) { source = truly(resolveObjectURL(url).text()); } };
   globalThis.WaveglassDsp.air();
   globalThis.Worker = Worker;
-  const said = [];
   const self = { postMessage: (m) => said.push(m) };
   new Function('self', await source)(self);
+  return self;
+}
+const RECEIVERS = {
+  'waveglass.block.receiver.am-voice': { width: 10000 },
+  'waveglass.block.algoglyph.usb': { width: 2800 },
+  'waveglass.block.algoglyph.qpsk': { 'symbol-rate': 4800, rolloff: 0.35 },
+};
+const AIR = Int8Array.from(symbols({ row: 'qpsk', table: [[707, 707], [-707, 707], [-707, -707], [707, -707]], rate: RATE, seconds: 0.1 }), (v) => Math.round(v * 128));
+for (const [block, values] of Object.entries(RECEIVERS)) await check(`${block} begins anew after a gap, with nothing of what it had`, async () => {
+  const said = [];
+  const self = await program(said);
   const { receiver } = self.WaveglassDsp;
   let built = 0;
   self.WaveglassDsp.receiver = (...a) => { built += 1; return receiver(...a); };
-  const how = { block: 'waveglass.block.receiver.am-voice', station: false, values: { width: 10000 } };
+  const how = { block, station: false, values };
   const plan = (epoch) => ({ feed: true, rate: RATE, offset: 0, listen: CENTRE, how, epoch });
-  const hear = () => self.onmessage({ data: { iq: new Int8Array(131072) } });
+  let at = 0;
+  const hear = () => { at += 131072; return self.onmessage({ data: { iq: AIR.slice(at - 131072, at) } }); };
   await self.onmessage({ data: { module: await globalThis.WaveglassDsp.module(), plan: plan(1) } });
   await hear();
   await self.onmessage({ data: { plan: plan(1) } });
@@ -354,6 +383,10 @@ await check('the sound\'s receiver begins anew after a gap', async () => {
   await self.onmessage({ data: { plan: plan(2) } });
   await hear();
   assert.deepEqual([built, said.length, said.filter((m) => m.error)], [2, 3, []]);
+  if (!said[0].quality.symbols) return;
+  // 33 ms of 4800 symbols a second are about 157 points, two blocks of them more than are kept
+  const points = said.map((m) => m.quality.symbols.points.length / 2);
+  assert.ok(points[0] < 170 && points[1] === self.WaveglassDsp.MOST && points[2] < 170, `the points kept: ${points}`);
 });
 
 // ---- the end of it: at rest, in a bounded time, and nothing set after it

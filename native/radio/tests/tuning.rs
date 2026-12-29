@@ -48,12 +48,15 @@ fn everything_asked_for_is_taken_together() {
 #[test]
 fn each_refusal_says_what_would_be_taken() {
     let (r, rtl) = (record("hackrf"), record("rtlsdr"));
+    let shipped = Registry::shipped();
+    let modes = format!("mode must be one of {}", shipped.offered().iter().map(|p| p.mode()).collect::<Vec<_>>().join(", "));
+    assert!(modes.starts_with("mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum") && modes.contains(", qpsk"), "{modes}");
     assert_eq!(all(&r, &r.defaults(&Registry::shipped()), &[json!([]), json!({ "nope": 1 }), json!({ "freq": 9 }), json!({ "freq": "x" }), json!({ "freq": "inf" }), json!({ "rate": 1 }), json!({ "rate": -1 }), json!({ "fft": 1000 }),
         json!({ "deemph": 60 }), json!({ "blend": 1 }), json!({ "mode": 3 }), json!({ "width": -4 }), json!({ "gains": 3 }), json!({ "gains": { "amp": 1 } }), json!({ "switches": { "lna": true } }), json!({ "lna": 7 }),
         json!({ "listen": 90_000_000 })]), [
         "body must be a JSON object", "unknown parameter: nope", "freq must be within 1000000..6000000000 Hz", "freq must be a number", "freq must be a number",
         "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000", "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000",
-        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", "mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum",
+        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", modes.as_str(),
         "width must be 100000..260000 Hz", "gains must be an object", "this radio's gains are lna, vga, not amp", "this radio's switches are amp, not lna",
         "lna must be 0..40 in steps of 8 dB", "listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)"]);
     assert_eq!(all(&rtl, &rtl.defaults(&Registry::shipped()), &[json!({ "lna": 8 }), json!({ "gains": { "tuner": 50 } })]), ["unknown parameter: lna", "tuner must be 0..49 in steps of 1 dB"]);
@@ -113,6 +116,28 @@ fn package(id: &str, width: Value) -> Package {
         "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "width": width, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 0 } });
     Package { origin: "test".into(), file: id.into(), record: Ok(record) }
 }
+/// A job names where its radio stands and no receiver (native/server/jobs), so the one that runs goes along.
+#[test]
+fn a_radio_that_goes_back_to_its_job_keeps_its_receiver_and_the_settings() {
+    let r = record("hackrf");
+    let all = Registry::shipped();
+    let start = r.defaults(&all);
+    for (asked, is) in [
+        (json!({ "mode": "usb", "width": 2400 }), json!({ "width": 2400 })),
+        (json!({ "mode": "nfm", "parameters": { "squelch": 9, "hang": 400, "ctcss": false } }), json!({ "squelch": 9.0, "hang": 400, "ctcss": false })),
+        (json!({ "profile": "waveglass.profile.analog.fm.citizens-band", "parameters": { "squelch": 6, "afc": 500 } }), json!({ "squelch": 6.0, "afc": 500, "deviation": 2500, "width": 8000 })),
+    ] {
+        let taken = r.tune(&start, &asked, &all).unwrap();
+        let back = r.tune(&taken, &json!({ "freq": 433_920_000, "rate": 2_000_000, "fft": 4096, "gains": { "lna": 16 } }), &all).unwrap();
+        let (taken, back) = (r.shown(&taken, &all), r.shown(&back, &all));
+        assert_eq!((&back["freq"], &back["profile"], &back["parameters"]), (&json!(433_920_000), &taken["profile"], &taken["parameters"]));
+        for (name, value) in is.as_object().unwrap() {
+            assert_eq!(back["parameters"][name].as_f64(), value.as_f64(), "{name} of {asked}");
+            assert_eq!(back["parameters"][name].as_bool(), value.as_bool(), "{name} of {asked}");
+        }
+    }
+}
+
 #[test]
 fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     let r = record("hackrf");
@@ -121,7 +146,7 @@ fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     let t = r.tune(&r.defaults(&all), &json!({ "deemph": 75, "width": 200_000 }), &all).unwrap();
     let n = r.tune(&t, &json!({ "profile": "local.profile.narrow", "parameters": { "audio_cut": 2_980 } }), &all).unwrap();
     let said = r.shown(&n, &all);
-    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "audio_cut": 3000, "deviation": 2500, "width": 6000 })));
+    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "afc": 0, "audio_cut": 3000, "ctcss": true, "deviation": 2500, "hang": 250, "squelch": 0, "width": 6000 })));
     // de-emphasis is nothing to this one and is still there for the next station
     assert_eq!((&said["deemph"], &said["stereo"]), (&json!(75), &json!(true)));
     assert_eq!(r.shown(&r.tune(&n, &json!({ "mode": "wfm" }), &all).unwrap(), &all)["parameters"], json!({ "width": 220_000, "deemph": 75, "blend": true, "stereo": true }));

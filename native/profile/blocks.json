@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "waveglass.block.receiver.fm-voice", "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
+      "id": "waveglass.block.receiver.fm-voice", "version": "1.1.0", "opaque": true, "targets": ["native", "wasm"],
       "label": "Narrowband FM receiver", "about": "Channel filter, FM detector and audio filter, as one compiled receiver.",
       "input": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": 400000 },
       "outputs": {
@@ -31,11 +31,15 @@
       "parameters": {
         "width": { "label": "Channel width", "help": "The whole channel the filter passes; it stops 2 kHz further on each side.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 12000 },
         "deviation": { "label": "Full deviation", "help": "The deviation that gives full loudness.", "unit": "Hz", "min": 500, "max": 10000, "step": 100, "default": 5000 },
-        "audio_cut": { "label": "Audio up to", "help": "Where the audio filter stops passing.", "unit": "Hz", "min": 300, "max": 15000, "step": 100, "default": 3500 }
+        "audio_cut": { "label": "Audio up to", "help": "Where the audio filter stops passing.", "unit": "Hz", "min": 300, "max": 15000, "step": 100, "default": 3500 },
+        "squelch": { "label": "Squelch", "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.", "unit": "dB", "min": 0, "max": 30, "step": 1, "default": 0 },
+        "hang": { "label": "Squelch stays open", "help": "How long after the signal has gone, so a short fade does not cut a word.", "unit": "ms", "min": 0, "max": 3000, "step": 50, "default": 250 },
+        "afc": { "label": "Follow the carrier up to", "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.", "unit": "Hz", "min": 0, "max": 4000, "step": 100, "default": 0 },
+        "ctcss": { "label": "Name the tone under a voice", "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.", "default": true }
       }
     },
     {
-      "id": "waveglass.block.receiver.am-voice", "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
+      "id": "waveglass.block.receiver.am-voice", "version": "1.1.0", "opaque": true, "targets": ["native", "wasm"],
       "label": "AM receiver", "about": "Channel filter and envelope detector, levelled by the carrier, as one compiled receiver.",
       "input": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": 400000 },
       "outputs": {
@@ -44,7 +48,10 @@
       },
       "guard": { "beyond": 40000 },
       "parameters": {
-        "width": { "label": "Channel width", "help": "The whole channel the filter passes; the audio follows it to 4.5 kHz.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 10000 }
+        "width": { "label": "Channel width", "help": "The whole channel the filter passes; the audio follows it to 4.5 kHz.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 10000 },
+        "squelch": { "label": "Squelch", "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. A carrier quiets AM slowly: 2 dB is enough for silence between calls. 0: always open.", "unit": "dB", "min": 0, "max": 30, "step": 1, "default": 0 },
+        "hang": { "label": "Squelch stays open", "help": "How long after the signal has gone, so a short fade does not cut a word.", "unit": "ms", "min": 0, "max": 3000, "step": 50, "default": 250 },
+        "afc": { "label": "Follow the carrier up to", "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned.", "unit": "Hz", "min": 0, "max": 4000, "step": 100, "default": 0 }
       }
     },
     {

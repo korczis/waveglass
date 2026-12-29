@@ -7,8 +7,9 @@ import '../src/band-list.js';
 import '../src/modules.js';
 import '../src/profiles.js';
 import '../src/auto-receiver.js';
+import { registry } from './receivers.mjs';
 
-const { picked, next, theirs, silent } = globalThis.WaveglassAutoReceiver;
+const { picked, next, theirs, over, silent } = globalThis.WaveglassAutoReceiver;
 const json = (f) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
 const { modules } = json('server/modules.json');
 const kinds = globalThis.WaveglassProfiles.of(json('server/profiles.json').registry.profiles);
@@ -47,6 +48,29 @@ test('a receiver that is not the band\'s own stays while somebody else is on the
   for (const radio of [undefined, {}]) assert.equal(theirs({ radio, now: 'nfm', band: fm }, kinds), false, 'an older program says no number');
   assert.equal(theirs({ radio: { viewers: 2, listeners: 1 }, now: 'wfm', band: fm }, kinds), false, 'the band\'s own was picked by nobody');
   assert.equal(theirs({ radio: { viewers: 1 }, now: 'nfm', band: undefined }, kinds), false, 'outside every band none is the own');
+});
+test('a receiver the page took by itself has the squelch and the rules of its own, not what waited for the one before', async () => {
+  const all = await registry();
+  const radio = globalThis.WaveglassProfiles.chosen(all);
+  const go = (update) => radio.set(radio.ask(update, { rate: 8e6, offset: 0 }));
+  const { default: shipped } = kinds.get('nfm').parameters.squelch;
+  assert.ok(shipped > 0, 'a voice channel is silent between calls');
+  go({ mode: 'am', parameters: { squelch: 0, width: 6000 } });
+  // the squelch was moved, and the dial left for handhelds before it was sent
+  const given = { listen: 446.05625e6 };
+  const update = { ...over({ parameters: { squelch: 9 }, width: 5000, ...given }, given), mode: next({ hand: false, now: 'am', band: at(446.05625) }, kinds) };
+  assert.deepEqual(update, { listen: 446.05625e6, mode: 'nfm' });
+  go({ mode: update.mode, parameters: update.parameters });
+  assert.equal(radio.how.values.squelch, shipped);
+  assert.deepEqual(over({ parameters: { squelch: 9 }, width: 5000 }, { mode: 'nfm', width: 5000 }), { width: 5000 }, 'what the tune says itself stays');
+  // a band may name a receiver of one's own, which decides by an expression of its own
+  const { id } = await all.install(readFileSync(new URL('../docs/examples/profiles/only-our-group.rhai', import.meta.url), 'utf8'), true);
+  const mine = globalThis.WaveglassProfiles.of(all.registry.profiles);
+  const own = next({ hand: false, now: 'nfm', band: { mode: id } }, mine);
+  go({ mode: own, parameters: over({ parameters: { squelch: 9 } }, {}).parameters });
+  assert.deepEqual([own, radio.how.rules, radio.how.values.squelch], [id, mine.get(id).rules, mine.get(id).parameters.squelch.default]);
+  assert.ok(radio.how.rules.squelch);
+  radio.leave();
 });
 test('nothing to listen to: a receiver without sound, or a band without any unless the hand asked', () => {
   const dab = at(204.6);

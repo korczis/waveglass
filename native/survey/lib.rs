@@ -148,8 +148,19 @@ pub struct Seen {
     pub between: bool,
     /// The level of each bin, dBFS.
     pub db: Vec<f32>,
-    /// Where each stands, Hz, its level, dBFS, and what its transmission calls it.
-    pub peaks: Vec<(f64, f64, Option<String>)>,
+    /// What stands above the noise.
+    pub peaks: Vec<Peak>,
+}
+/// A signal in a spectrum.
+pub struct Peak {
+    /// Where it stands, Hz.
+    pub hz: f64,
+    /// Its level, dBFS.
+    pub db: f64,
+    /// How far it stands above the noise around it, dB. Without it, above the floor of the whole band.
+    pub above: Option<f64>,
+    /// What its transmission calls it.
+    pub name: Option<String>,
 }
 
 /// One radio's memory.
@@ -201,7 +212,7 @@ impl Survey {
     pub fn see(&mut self, f: &Value, here: f64) {
         let (Some(t), Some(freq), Some(rate), Some(floor)) = (f["t"].as_f64(), f["freq"].as_f64(), f["rate"].as_f64(), f["floor"].as_f64()) else { return };
         let db = f["db"].as_array().into_iter().flatten().filter_map(|v| v.as_f64().map(|x| x as f32)).collect();
-        let peaks = f["peaks"].as_array().into_iter().flatten().filter_map(|p| Some((p["hz"].as_f64()?, p["db"].as_f64()?, p["name"].as_str().map(str::to_owned)))).collect();
+        let peaks = f["peaks"].as_array().into_iter().flatten().filter_map(|p| Some(Peak { hz: p["hz"].as_f64()?, db: p["db"].as_f64()?, above: p["above"].as_f64(), name: p["name"].as_str().map(str::to_owned) })).collect();
         self.look(Seen { t, freq, rate, floor, between: f["between"] == true, db, peaks }, here);
     }
 
@@ -212,7 +223,7 @@ impl Survey {
         if retuned || f.between {
             return;
         }
-        let hits: Vec<Hit> = f.peaks.into_iter().map(|(hz, level, name)| Hit { hz: hz.round() as i64, db: level as f32, snr: (level - f.floor) as f32, name }).collect();
+        let hits: Vec<Hit> = f.peaks.into_iter().map(|p| Hit { hz: p.hz.round() as i64, db: p.db as f32, snr: p.above.unwrap_or(p.db - f.floor) as f32, name: p.name }).collect();
         self.watch.see(&Frame { at: (f.t * 1e3) as i64, freq: f.freq as i64, rate: f.rate as i64, db: &f.db, hits: &hits });
     }
 

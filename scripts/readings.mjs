@@ -7,7 +7,7 @@
 //   node scripts/readings.mjs <parts> <out>     <parts>/readings-<job>/ holds what that job left
 //     prints the --browser options for scripts/coverage.mjs; exit 1 names what is missing
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,6 +18,15 @@ export function jobs(workflow) {
   return new Map(parts.flatMap((id, i) => (i % 2 ? [] : [[id, parts[i + 1]]])));
 }
 
+/** Whether a suite records the lines it ran, by itself or through a helper of its own (test/own-page.cjs is one). */
+function records(file, suite, seen = new Set()) {
+  if (file.endsWith('/browser-coverage.cjs')) return true;
+  if (seen.has(file)) return false;
+  seen.add(file);
+  return [...suite(file).matchAll(/\brequire\('(\.[^']+\.cjs)'\)/g)]
+    .some(([, to]) => records(posix.join(posix.dirname(file), to), suite, seen));
+}
+
 /** What each job that runs suites leaves: { job, files, node }. A suite leaves the controls it used, and
  *  the lines it ran where it records them; `node` says that Node's coverage of the scripts is there too. */
 export function expected(workflow, suite) {
@@ -25,7 +34,7 @@ export function expected(workflow, suite) {
   for (const [job, text] of jobs(workflow)) {
     if (/^ +(?:- )?run: node scripts\/readings\.mjs /m.test(text)) continue; // the job that reads them: its step, not a word about it
     const files = [...text.matchAll(/WG_COVERAGE=test\/\.out\/(cov-[\w-]+)\.json node (\S+)/g)]
-      .flatMap(([, name, file]) => [`${name}.ui.json`, ...(suite(file).includes("require('./browser-coverage.cjs')") ? [`${name}.json`] : [])]);
+      .flatMap(([, name, file]) => [`${name}.ui.json`, ...(records(file, suite) ? [`${name}.json`] : [])]);
     const node = text.includes('NODE_V8_COVERAGE=$NODECOV ');
     if (files.length || node) out.push({ job, files, node });
   }
@@ -45,6 +54,8 @@ export function judge(want, list) {
       if (from.has(f)) wrong.push(`${f}: written by ${from.get(f)} and by ${job}, so one would hide the other`);
       from.set(f, job);
     }
+    // read by nobody, its lines would count as never run
+    for (const f of there) if (/^cov-.*\.json$/.test(f) && !files.includes(f)) wrong.push(`${job}: ${f} was left and no gate would read it`);
     if (node && !(list(`readings-${job}/nodecov`) || []).some((f) => f.endsWith('.json'))) wrong.push(`${job}: no coverage of the scripts it ran`);
   }
   return wrong;

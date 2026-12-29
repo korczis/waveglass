@@ -54,6 +54,12 @@ check('a page\'s words are translated; its names, code, links and quotes stand',
   assert.equal(translateHtml('<p>exactly `n` values</p>', cs({ 'exactly `n` values': 'přesně `n` hodnot' }).t), '<p>přesně `n` hodnot</p>');
 });
 
+check('a text is translated once: of two entries JSON keeps the last and says nothing', () => {
+  const twice = (text) => { const all = [...text.matchAll(/^ {2}"((?:[^"\\]|\\.)*)":/gm)].map((m) => m[1]); return all.filter((k, i) => all.indexOf(k) !== i); };
+  assert.deepEqual(twice('{\n  "Read": "Číst",\n  "a \\"b\\"": {\n   "one": "1"\n  },\n  "Read": "Čti"\n}'), ['Read']);
+  assert.deepEqual(twice(readFileSync(join(ROOT, 'i18n/cs.json'), 'utf8')), []);
+});
+
 check('the build refuses a message without a translation, and a translation nothing says', () => {
   const tr = cs({ Used: 'Použité', Stale: 'Staré' }, ['SoapySDR']);
   assert.deepEqual(['Used', 'As JSON', '98 MHz', 'FFT', 'commit'].map(tr.t), ['Použité', 'As JSON', '98 MHz', 'FFT', 'commit']);

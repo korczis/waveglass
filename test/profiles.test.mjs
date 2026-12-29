@@ -37,6 +37,8 @@ await test('the build refuses a package that does not hold, and a list that lags
   try {
     cpSync(join(ROOT, 'profiles'), join(dir, 'profiles'), { recursive: true });
     mkdirSync(join(dir, 'server'));
+    mkdirSync(join(dir, 'native/profile'), { recursive: true });
+    cpSync(join(ROOT, 'native/profile/live.json'), join(dir, 'native/profile/live.json')); // the receivers of symbols are derived from it
     assert.equal(run().status, 0);
     assert.equal(readFileSync(join(dir, 'server/profiles.json'), 'utf8'), read('server/profiles.json'), 'the committed one is what the packages say');
     assert.equal(run('--check').status, 0);
@@ -134,10 +136,17 @@ await test('the tools and the HTTP API say the limits the blocks have, and a dif
 
 await test('what one radio offers is looked up by id and by older name, and what is missing is no other one', () => {
   const kinds = of(SHIPPED.profiles);
-  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM', 'USB', 'LSB'], [CB, LOOK]]);
+  const symbols = kinds.list.filter((p) => kinds.draws(p.id));
+  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM', 'USB', 'LSB'], [CB, LOOK, ...symbols.map((p) => p.id)]]);
   assert.deepEqual([kinds.get('wfm').id, kinds.name(FM), kinds.kin(FM), kinds.kin(LOOK), kinds.kin('x')], [FM, 'wfm', 'wfm', null, null]);
   assert.deepEqual([kinds.hears('am'), kinds.hears(LOOK), kinds.hears('x'), kinds.has('x'), kinds.name('x')], [true, false, false, false, 'x']);
   assert.equal(kinds.name(LOOK), LOOK, 'one with no older name keeps its id');
+  // a receiver of symbols: its points are no sound, and its whole numbers become what the kernel takes
+  assert.deepEqual([symbols.length, kinds.hears('qpsk'), kinds.draws('qpsk'), kinds.draws('am'), kinds.draws('x')], [15, false, true, false, false]);
+  assert.ok(symbols.every((p) => p.about.endsWith(' The receiver can say locked at a wrong symbol rate too, so the rate has to be known.')), 'each says what its lock does not prove');
+  assert.ok(symbols.every((p) => p.table.length === kinds.get(p.id).table.length && p.table.length > 1 && !p.parameters.width));
+  assert.deepEqual(kinds.how({ mode: 'qpsk', parameters: { rolloff: 20 } }), { block: 'waveglass.block.algoglyph.qpsk', station: false, values: { 'carrier-loop': 1, rolloff: 0.2, 'symbol-rate': 4800 } });
+  assert.deepEqual([kinds.wide({ mode: 'qpsk', parameters: { rolloff: 20 } }), kinds.wide({ mode: 'am' })], [5760, 0]);
   const gone = kinds.get('local.profile.gone');
   assert.deepEqual([gone.missing, gone.short, gone.parameters, gone.gives], [true, 'gone', {}, []]);
   assert.deepEqual(kinds.how({ mode: 'wfm', width: 150000, parameters: { stereo: false } }), { block: 'waveglass.block.receiver.fm-broadcast', station: true, values: { blend: true, deemph: 50, stereo: false, width: 150000 } });
@@ -149,6 +158,10 @@ await test('a server older than profiles is read by its modes, with its own limi
   const list = offered({ modes }, SHIPPED.profiles);
   assert.deepEqual(list.map((p) => [p.short, p.parameters.width.default, p.parameters.width.max]), [['NFM', 10000, 15000]]);
   assert.equal(offered({ profiles: list }, SHIPPED.profiles), list);
+  // it has no squelch by noise and follows no carrier: no slider sets them there, and the page's level decides
+  const nfm = of(offered({ modes: { ...modes, am: modes.nfm } }, SHIPPED.profiles));
+  assert.deepEqual(['nfm', 'am'].map((m) => Object.keys(nfm.get(m).parameters).sort()), [['audio_cut', 'deviation', 'width'], ['width']]);
+  assert.deepEqual(nfm.how({ mode: 'nfm', width: 9000 }).values, { width: 9000, deviation: 5000, audio_cut: 3500 });
   // a program older than the sidebands: what it lacks is named, and what is no button is not missed
   const old = SHIPPED.profiles.filter((p) => ['wfm', 'nfm', 'am'].includes(p.aliases[0]));
   assert.deepEqual(missing(SHIPPED.profiles, of(old)).map((p) => p.short), ['USB', 'LSB']);
@@ -183,8 +196,8 @@ await test('CB is heard beside a neighbour a hundred times as strong, which the 
   const air = (level, hz, sounds) => transmitter(x, 'nfm', rate, hz, level, sounds, 2000).make(rate); // one second
   const wanted = air(-40, at, tone);
   /** The tone's loudness against full scale and how far it stands above all the rest, dB. */
-  const heard = (mode, ...signals) => {
-    const rx = receiver(x, kinds.how({ mode }), rate, at);
+  const heard = (choice, ...signals) => {
+    const rx = receiver(x, kinds.how(choice), rate, at);
     const audio = rx.process(Float32Array.from(signals[0], (v, i) => signals.reduce((sum, s) => sum + s[i], 0))).slice(-24_000);
     rx.free();
     const part = (wave) => audio.reduce((sum, v, i) => sum + v * wave((2 * Math.PI * tone * i) / 48_000), 0) / 12_000;
@@ -192,12 +205,13 @@ await test('CB is heard beside a neighbour a hundred times as strong, which the 
     const rest = audio.reduce((sum, v) => sum + v * v, 0) / audio.length - power;
     return { loud: 10 * Math.log10(2 * power), above: 10 * Math.log10(power / rest) };
   };
-  const alone = heard(CB, wanted);
+  const alone = heard({ mode: CB }, wanted);
   assert.ok(Math.abs(alone.loud + 1.94) < 0.3 && alone.above > 40, JSON.stringify(alone));
   // the higher the neighbour's voice, the further it reaches: at 1900 Hz a part of it lies in this very channel
   for (const [sounds, least] of [[1250, 20], [1900, 10]]) {
     const beside = air(-20, at + 10_000, sounds);
-    const [own, handheld] = [heard(CB, wanted, beside).above, heard('nfm', wanted, beside).above];
+    // its squelch is open: closed, as it comes, it gives nothing at all of this
+    const [own, handheld] = [heard({ mode: CB }, wanted, beside).above, heard({ mode: 'nfm', parameters: { squelch: 0 } }, wanted, beside).above];
     assert.ok(own > least && handheld < 0, `${sounds} Hz beside it: ${own.toFixed(1)} dB, and ${handheld.toFixed(1)} dB in the receiver CB had`);
   }
 });
@@ -242,6 +256,23 @@ await test('whatever is refused leaves the registry, the store and the watchers 
   assert.equal(JSON.stringify(storage.kept), kept);
 });
 
+await test('a package with rules gets in once they were accepted, and its receiver carries them', async () => {
+  const all = await page(store());
+  const ruled = read('docs/examples/profiles/only-our-group.rhai');
+  const id = 'local.profile.analog.fm.our-group';
+  await assert.rejects(all.install(ruled), (e) => { assert.deepEqual([e.refusals[0].code, Object.keys(e.refusals[0].value)], ['carries_rules', ['afc', 'squelch']]); return true; });
+  assert.equal(all.own().length, 0);
+  const p = await all.install(ruled, true);
+  assert.deepEqual([p.id, p.rules.squelch], [id, 'usual && tone_hz == 88.5']);
+  const radio = chosen(all);
+  radio.set(radio.ask({ profile: id }, AT));
+  assert.deepEqual([radio.how.rules, radio.how.values.squelch], [p.rules, 6]);
+  assert.deepEqual(of([p]).how({ mode: id, profile: id, parameters: {} }).rules, p.rules);
+  await assert.rejects(all.install(ruled.replace('tone_hz', 'tune_hz'), true), (e) => e.refusals[0].code === 'bad_rule');
+  const flat = await all.install(read('docs/examples/profiles/one-flat-floor.rhai'), true);
+  assert.deepEqual(flat.rules, { floor: 'median + 2' });
+});
+
 await test('a kept package this build no longer takes is said and kept, and the rest works', async () => {
   const storage = store();
   await (await page(storage)).install(PACKAGE);
@@ -278,7 +309,7 @@ await test('what is received: counted when it changes, planned without a change,
   const { Plan } = JSON.parse(read('server/openapi.json')).components.schemas;
   assert.deepEqual([Object.keys(radio.plan()).sort(), Object.keys(radio.preview(next)).sort()], [[...Plan.required].sort(), Object.keys(Plan.properties).sort()]);
   radio.set(next);
-  assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { audio_cut: 3500, deviation: 2500, width: 12000 } }]);
+  assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { afc: 2500, audio_cut: 3500, ctcss: true, deviation: 2500, hang: 250, squelch: 4, width: 12000 } }]);
   assert.throws(() => radio.ask({ mode: 'ssb' }, AT), (e) => e.refusals[0].code === 'unknown_profile');
   assert.throws(() => radio.ask({}, { ...AT, offset: 3_999_000 }), /does not fit/);
   assert.throws(() => radio.ask({ parameters: 5 }, AT), (e) => { assert.deepEqual(e.refusals, []); return true; });
@@ -289,6 +320,9 @@ await test('a parameter is a control of its own kind, and what a package says is
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const html = controls({ parameters: { width: {}, a: { label: '<b>A', help: 'h', unit: 'Hz', min: 1, max: 9, step: 2, default: 3 }, b: { label: 'B', help: '', values: [50, 75], unit: 'us', default: 50 }, d: { label: 'D', help: '', values: ['x'], default: 'x' }, c: { label: 'C', help: '', default: true } } }, { esc, word: (x) => x });
   assert.ok(!html.includes('<b>') && html.includes('&lt;b&gt;A') && !html.includes('in-width'));
+  const own = controls({ parameters: { squelch: {} }, rules: { squelch: '1 < 2', other: 'x' } }, { esc, word: (x) => x });
+  assert.ok(own.includes('Squelch: <code class="break-words">1 &lt; 2</code>') && own.includes('other: ') && own.includes('rules-wrong') && !own.includes('in-squelch'));
+  assert.ok(!html.includes('rules-wrong'));
   assert.match(html, /<input id="in-a"[^>]*type="number"[^>]*min="1" max="9" step="2"/);
   assert.match(html, /<select id="in-b"[^>]*>.*<option value="75">75 us<\/option>/);
   assert.match(html, /<input id="in-c"[^>]*type="checkbox"/);

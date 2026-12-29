@@ -31,6 +31,8 @@ test('another receiver than the module uses is shown and can be put right', () =
   const look = of({ hears: false, receiver: 'Look' }).receiver;
   assert.deepEqual([look.value, look.off], ['spectrum', true]);
   assert.match(look.says, /^Nothing is made into sound/);
+  const points = of({ hears: false, draws: true, receiver: 'QPSK' }).receiver;
+  assert.deepEqual([points.value, points.says], ['QPSK', 'It turns the signal into points, in QPSK, and there is nothing to hear.']);
   assert.equal(of({ hears: false, receiver: 'Look', own: 'AM' }).receiver.value, 'spectrum → AM');
 });
 test('one decoder is named, more are counted, and the sentence names them', () => {

@@ -33,6 +33,7 @@ pub mod panel;
 pub mod record;
 pub mod profile;
 pub mod raster;
+pub mod rules;
 mod protocol;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};
@@ -219,6 +220,7 @@ fn evaluated(script: &str, bases: Value) -> (Value, Vec<Value>) {
 ///   { op: "registry", authority, shipped, own }         the receive profiles installed (profile.rs)
 ///   { op: "package", file, source }                     one receive profile's record
 ///   { op: "resolve", ...the same, request }              the plan a request comes to
+///   { op: "rule", rules, name, given }                  what a profile's rules decide (rules.rs)
 pub fn call(request: &str) -> Value {
     let q: Value = match serde_json::from_str(request) {
         Ok(q) => q,
@@ -240,6 +242,7 @@ pub fn call(request: &str) -> Value {
         Some("admit") => Ok(record::admit(&q)),
         Some("collides") => Ok(json!(record::collides(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[])))),
         Some("usual") => Ok(panel::usual(&q["panel"], q["fields"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["kinds"])),
+        Some("rule") => rules::answer(&q),
         Some("package" | "registry" | "resolve") => return profile::answer(&q),
         _ => Err(format!("no operation {}", q["op"])),
     };

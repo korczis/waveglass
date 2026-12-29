@@ -78,6 +78,27 @@ fn gain_makes_it_louder_until_the_converter_is_full() {
     assert!(most(60.0) > 5.0 * most(0.0));
     assert_eq!(most(116.0), 1.0);
 }
+/// The shipped station of symbols is received as what its record says, also through the 8-bit converter.
+#[test]
+fn a_station_of_symbols_is_on_the_air() {
+    use waveglass_dsp::receiver::{How, Receiver};
+    let all = stations();
+    let st = all["stations"].as_array().unwrap().iter().find(|s| s["symbol_rate"].is_number()).expect("one of symbols");
+    let hz = (st["mhz"].as_f64().unwrap() * 1e6).round() as i64;
+    let how = How::live(st["kind"].as_str().unwrap(), |id| match id { "symbol-rate" => st["symbol_rate"].as_f64(), "rolloff" => st["rolloff"].as_f64(), _ => None }).unwrap();
+    let mut r = Receiver::new(2_000_000, 300_000.0, how).unwrap();
+    let mut s = tuned(hz - 300_000, 2_000_000);
+    for _ in 0..60 { r.process(&take(&mut s, 100_000), &mut Vec::new()); }
+    let said = r.symbols().unwrap();
+    assert!(said.locked && said.evm.unwrap() < 0.15 && said.carrier.unwrap().abs() < 20.0, "{:?} {:?}", said.evm, said.carrier);
+    let mut keyed = st.clone();
+    keyed["burst"] = json!({"on_s": 0.0001, "every_s": 100.0});
+    let mut s = Sim::new(&json!({"stations": [keyed]}), &protocols(), 1).unwrap();
+    s.noise(-400.0);
+    s.tune(hz, 2_000_000);
+    let x = take(&mut s, 2_000);
+    assert!(x[..200].iter().any(|z| z.im != 0.0) && x[200..].iter().all(|z| z.im == 0.0), "a burst of it ends");
+}
 #[test]
 fn a_record_that_is_no_station_is_said() {
     let refused = |r: Value| Sim::new(&json!({"stations": [r]}), &protocols(), 1).err().unwrap();
@@ -92,5 +113,9 @@ fn a_record_that_is_no_station_is_said() {
     let mut never = with("protocol", id);
     never["every_s"] = json!(0);
     assert_eq!(refused(never), "A: every_s is no time");
+    let symbols = json!({"name": "A", "kind": "qpsk", "mhz": 98, "dbfs": -20, "symbol_rate": 4800, "rolloff": 0.35});
+    let with = |k: &str, v: Value| { let mut r = symbols.clone(); r[k] = v; r };
+    assert_eq!((refused(with("symbol_rate", Value::Null)), refused(with("rolloff", Value::Null))), ("A: no symbol_rate".into(), "A: no rolloff".into()));
+    assert_eq!(refused(with("symbol_rate", json!(1))), "A: no receiver of qpsk takes its symbol_rate or its rolloff");
     assert_eq!(Sim::new(&json!({}), &protocols(), 1).err().unwrap(), "no list of stations");
 }

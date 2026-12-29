@@ -290,6 +290,8 @@ pub struct Peak {
     pub hz: f64,
     /// Its level, dBFS.
     pub db: f64,
+    /// How far it stands above the noise around it, dB; a radio of an older version does not say it.
+    pub above: Option<f64>,
     /// What its own transmission calls it: anybody can send a name.
     pub name: Option<String>,
 }

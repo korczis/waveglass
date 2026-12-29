@@ -81,7 +81,7 @@
         const row = [...shown.values()].find((s) => Math.abs(s.hz - p.hz) < step * KEEP && !kept.some((k) => k.hz === s.hz));
         const hz = row ? row.hz : snap(p.hz, step, from);
         if (kept.some((k) => Math.abs(k.at - p.hz) < half || Math.abs(k.hz - hz) < half)) continue;
-        kept.push({ hz, at: p.hz, db: p.db, snr: p.db - frame.floor });
+        kept.push({ hz, at: p.hz, db: p.db, snr: g.WaveglassFloor.above(frame, p) });
       }
       for (const k of kept) {
         const s = shown.get(k.hz);

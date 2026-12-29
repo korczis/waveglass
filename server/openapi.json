@@ -905,7 +905,7 @@
       },
       "post": {
         "summary": "Install a receive profile while the server runs",
-        "description": "The package is a Rhai script that answers a map (docs/examples/profiles). It is checked whole, against every other installed one, before anything is published; every radio of the server then has it. Needs the admin key: Authorization: Bearer <key>.",
+        "description": "The package is a Rhai script that answers a map (docs/examples/profiles). It is checked whole, against every other installed one, before anything is published; every radio of the server then has it. Needs the admin key: Authorization: Bearer <key>. A package with rules (expressions in the place of a decision) is refused with the code carries_rules, and its rules are in the refusal, until it is sent with accept_rules: whoever puts it in has seen them.",
         "requestBody": {
           "required": true,
           "content": {
@@ -918,6 +918,11 @@
                 "properties": {
                   "source": {
                     "type": "string"
+                  },
+                  "accept_rules": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "the rules the package carries have been read and are wanted"
                   }
                 }
               }
@@ -1663,7 +1668,8 @@
           {
             "$ref": "#/components/parameters/bridge"
           }
-        ]
+        ],
+        "description": "A receiver that gives points (PSK, QAM, APSK) has no sound: while one runs nothing is sent here, and its points are in the frames of /api/stream, in `channel.symbols`."
       }
     },
     "/api/ws": {
@@ -1917,6 +1923,10 @@
           },
           "bin": {
             "type": "integer"
+          },
+          "above": {
+            "type": "number",
+            "description": "How far it stands above the noise floor at its own place, dB"
           },
           "name": {
             "type": [
@@ -2258,7 +2268,21 @@
           },
           "floor": {
             "type": "number",
-            "description": "Median of db, dBFS"
+            "description": "The noise floor in one number, dBFS: the median of floors"
+          },
+          "floors": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "The noise floor along the band, dBFS: 33 places evenly from its lower edge to its upper, straight between two of them. A radio older than this leaves it out"
+          },
+          "noise": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "The noise measured at the same places as floors, in one hertz of the band, dBFS: a receiver of w Hz reads 10 log10 w dB more. A radio older than this leaves it out"
           },
           "peaks": {
             "type": "array",
@@ -2360,12 +2384,120 @@
               "separation": {
                 "type": "number"
               },
+              "symbols": {
+                "type": "object",
+                "description": "A receiver of symbols (PSK, QAM, APSK), which gives no sound: what it reads and its newest points. Absent of every other receiver. It is sent to whoever reads the frames",
+                "required": [
+                  "rate",
+                  "locked",
+                  "evm",
+                  "carrier",
+                  "points"
+                ],
+                "properties": {
+                  "rate": {
+                    "type": "number",
+                    "description": "The symbol rate followed, symbols a second"
+                  },
+                  "locked": {
+                    "type": "boolean",
+                    "description": "Whether its loops hold the signal; the other readings are worth something only while they do. The receiver can say locked at a wrong symbol rate too, so the rate has to be known"
+                  },
+                  "evm": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How far the points lie from the places of their modulation on average, a fraction of the mean level; null while unknown"
+                  },
+                  "carrier": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How far the carrier lies from the dial, Hz; null while unknown"
+                  },
+                  "points": {
+                    "type": "array",
+                    "maxItems": 512,
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "The newest 256 points at most, oldest first, I and Q in turn, 1 the mean level of the signal"
+                  }
+                }
+              },
               "rds": {
                 "type": [
                   "object",
                   "null"
                 ],
                 "description": "RDS (algoglyph dsp::rds): synced, pi (hex), ps (name), rt (RadioText), pty, tp, ta, music, clock {mjd, hour, minute, offset_half_hours}, groups, blocks, block_errors (failed their check word), corrected (read after correcting a burst of one or two bits)"
+              },
+              "open": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "a voice receiver: whether its squelch is open; null without one"
+              },
+              "noise": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "a voice receiver: the noise above the voice against an empty channel's, dB; the more below 0, the stronger the carrier"
+              },
+              "off": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "a voice receiver: how far the carrier is from the tuned frequency, Hz; null where nobody is heard"
+              },
+              "moved": {
+                "type": "integer",
+                "description": "a voice receiver: how far the channel has followed its carrier, Hz"
+              },
+              "tone": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "narrowband FM: the CTCSS tone under the voice, Hz"
+              },
+              "wrong": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "why a rule of the profile was not followed; the usual decision stands"
+              }
+            }
+          },
+          "rules": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "the decisions the profile takes by expressions of its own, and why the one for the noise floor was not followed",
+            "properties": {
+              "for": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "floor",
+                    "squelch",
+                    "afc"
+                  ]
+                }
+              },
+              "wrong": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -3032,6 +3164,11 @@
               "integer",
               "boolean"
             ]
+          },
+          "per": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many of these whole numbers make one of the kernel's own (100: a roll-off in per cent); absent where they are the same"
           }
         }
       },
@@ -3079,7 +3216,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What it puts out: audio, level, station, spectrum"
+            "description": "What it puts out: audio, level, station, spectrum, symbols. One that gives symbols gives no sound: its points are in the frames"
           },
           "origin": {
             "type": "string",
@@ -3113,6 +3250,26 @@
               "type": "string"
             },
             "description": "The nodes in the order the signal runs through them"
+          },
+          "table": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer"
+              }
+            },
+            "description": "Where the points of a receiver of symbols lie when nothing disturbs them: I and Q in thousandths of the mean level. Absent of every other receiver"
+          },
+          "rules": {
+            "type": "object",
+            "description": "the decisions it takes by expressions of its own: floor, squelch or afc; absent where it takes none",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 256
+            }
           }
         }
       },
@@ -3261,6 +3418,13 @@
                       "type": "string"
                     }
                   }
+                }
+              },
+              "rules": {
+                "type": "object",
+                "description": "the profile's rules, as in Profile",
+                "additionalProperties": {
+                  "type": "string"
                 }
               }
             }
