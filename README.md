@@ -715,6 +715,21 @@ tunes. `?remote=attic#key=<key>` also brings a key: the owner's lets its reader 
 lets them do what the guest may. What stands after the `#` is not sent to a web server, and the page takes it
 out of the address and keeps it in that browser. No such key manages the radios.
 
+**What a link tunes.** A link to the page's own radio (`?f=100.5&m=wfm`, `?module=airband`) tunes it when it is
+opened. A link to a radio over the internet (`?remote=attic&f=100.5&m=wfm`, `?remote=attic&module=airband`) never
+does, with a key or without one: others may be listening to that radio. The page says what the link asked for:
+
+- **With a key**, kept in this browser or brought by the link, a card names the frequency and the receiver, or the
+  module, and where the radio stands. **Tune to …** goes there; a radio at work asks first whether you take it over.
+- **Without one**, the strip *Listen only* names it, and *Enter key* tunes to it once the key is verified.
+
+The card is gone once the radio took what it asks or you leave it (a take-over that fails brings it back, *Leave it* there ends it too), and once anybody tunes the radio otherwise, the question of the take-over with it; a scan
+that goes on under it does not end it. Until then the address stays the link's, so loaded again or in the other
+language it asks again. Afterwards the address says where the radio stands, and going back to it or loading it again
+asks nothing. Nothing else you press, Play included, takes anything from the link. A radio that stands there already, or
+anywhere in the band of the module, is not asked about. An address copied from the page is a link like any other: it
+asks whoever opens it for the place where the radio stood when it was copied. A place the radio does not receive is said to be out of its range. The rest of the link (gains, sample rate, FFT) stays as the listeners have it.
+
 **Unlock tuning once on a trusted device.** In *Listen only*, click a station or choose *Enter key*.
 Paste the key or its entire private link for that radio. Check the target frequency and press *Verify*.
 If you chose a station, verification and tuning happen together. Escape cancels the pending selection.
