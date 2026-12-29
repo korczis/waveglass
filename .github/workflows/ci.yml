@@ -220,6 +220,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/devices.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/devices.mjs
           NODE_V8_COVERAGE=$NODECOV node test/gear.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/usb-rest.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/add-radio.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/address.test.mjs
       - name: Lean 4, at the version the repository pins (proofs/lean-toolchain)

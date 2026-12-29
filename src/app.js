@@ -515,6 +515,7 @@
         err.textContent = heard(e.message);
         err.classList.remove('hidden');
       }
+      if (state.src.usb && state.params) await inForce(); // it may have taken a part, and is where it says
       if (state.params && !pending) { // show what is in force
         state.dial = state.params.listen || state.params.freq;
         renderDial();
@@ -525,6 +526,16 @@
     } finally {
       if (sending === ticket) sending = 0;
     }
+  }
+  /** The radio on this computer's USB is asked what it stands at after a tune failed or it stopped. */
+  async function inForce() {
+    const { src } = state;
+    const { params, radio } = await src.status();
+    if (src !== state.src) return;
+    const moved = JSON.stringify(params) !== JSON.stringify(state.params);
+    state.params = params;
+    if (moved) fillForm(); else frontEnd.fill(params); // what was written of a tune refused whole stays, to be mended; its gains and switches are shown as they are
+    if (!radio.streaming) $('honesty').textContent = frontEnd.text(params);
   }
   /** Where the simulated radio is, and whether its receiver was picked: a page opened without an address goes on there. */
   function keepPlace() {
@@ -2126,7 +2137,7 @@
     const keeping = window.WaveglassKeepUp(onFrame); // a page slower than the stream passes frames over (src/keep-up.js)
     const close = state.src.connect(keeping.hear, (s, over) => {
       keeping.stop(); // a frame that waited would say after the loss that the radio is there
-      gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) });
+      if (gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }) && state.src.usb && state.params) inForce();
     });
     state.close = () => { keeping.stop(); close(); };
   }
@@ -2930,6 +2941,8 @@
     state.src = src;
     state.job = null;
     state.aimed = {}; // what was asked was the other radio's
+    if (state.refused) gone(heard(state.refused)); // and so was what it refused
+    state.refused = '';
     state.demo = src.simulated;
     if (survey) survey.begin();
     if (old !== src || again) taken.leave();
