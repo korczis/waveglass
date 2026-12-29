@@ -2,8 +2,9 @@
 // (Chrome via playwright-core), against the static site scripts/build.mjs writes.
 //
 //   node test/entities.cjs [--url http://127.0.0.1:8076/] [--sample <n per kind>] [--only <text>] [--chrome <path>]
-//                          [--out test/.out]
+//                          [--out test/.out] [--part <k>/<n>]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
+//   --part 1/2          only this part of the work, by the rule of test/entity-parts.cjs; CI runs every part
 //
 // Every route the sitemap lists (or the first n of each kind) loads and mounts its components
 // (each chart drawn at full width, each table with its rows), with its canonical address,
@@ -22,6 +23,7 @@ const assert = require('node:assert/strict');
 const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 const { APART, nobodyWaits } = require('./panes.cjs');
+const { labWork, parsePart, share, takes } = require('./entity-parts.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -29,6 +31,7 @@ const URL = flag('--url', 'http://127.0.0.1:8076/');
 const SAMPLE = Number(flag('--sample', 0));
 const STATIONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sim', 'stations.json'), 'utf8')).stations.length;
 const ONLY = flag('--only', ''); // the steps whose name holds this text, while one is worked on
+const PART = parsePart(flag('--part', '1/1'));
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const SITE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).homepage;
@@ -38,13 +41,21 @@ if (freeGiB() < MIN_FREE) { console.error(`entities: ${freeGiB().toFixed(1)} GiB
 
 const results = [];
 let failures = 0;
+let whole = 0; // the steps without a list, which the parts take in turn
+let begin; // brings the page back to the width every step starts from
+// A step that takes `mine` runs in every part and judges mine(list), the part's share of what it walks;
+// one that does not is a single part's.
 async function step(name, fn) {
+  if (!fn.length && !takes(whole++, PART)) return;
   if (ONLY && !name.includes(ONLY)) return;
-  try { await fn(); results.push(`ok   ${name}`); }
+  const [since, had] = [Date.now(), []];
+  const mine = (list, weight) => { const own = share(list, PART, weight); had.push(`${own.length} of ${list.length}`); return own; };
+  const took = () => `(${[...had, `${Math.round((Date.now() - since) / 1000)} s`].join(', ')})`;
+  try { await begin(); await fn(mine); results.push(`ok   ${name} ${took()}`); }
   catch (e) {
     failures += 1;
     const line = (/entities\.cjs:(\d+)/.exec(e.stack) || [])[1];
-    results.push(`FAIL ${name} (line ${line}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+    results.push(`FAIL ${name} ${took()} (line ${line}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
   }
 }
 
@@ -65,6 +76,9 @@ async function step(name, fn) {
   };
   const page = await open();
   page.setDefaultTimeout(15000);
+  // the step before may be another part's, so none may count on the width it left
+  const [desk, now] = [page.viewportSize(), () => page.viewportSize()];
+  begin = async () => { if (now().width !== desk.width || now().height !== desk.height) await page.setViewportSize(desk); };
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const L = (expr, arg) => page.evaluate(expr, arg);
   const at = (p) => new globalThis.URL(p, URL).href;
@@ -116,8 +130,8 @@ async function step(name, fn) {
     assert.deepEqual([...hrefs].sort(), entities.map((p) => at(p)).sort(), 'the very routes the sitemap lists');
   });
 
-  await step('every route loads and mounts its components, with its canonical address, OpenGraph and JSON-LD', async () => {
-    await each([...routes, ...czech(routes)], async (p, route) => {
+  await step('every route loads and mounts its components, with its canonical address, OpenGraph and JSON-LD', async (mine) => {
+    await each(mine([...routes, ...czech(routes)]), async (p, route) => {
       await p.goto(at(route));
       await ready(p);
       const got = await p.evaluate(() => {
@@ -619,10 +633,13 @@ async function step(name, fn) {
     assert.ok(out.some((a) => a.route.startsWith('stages/')) && out.some((a) => a.route.startsWith('guides/')));
     return out;
   };
-  await step('every lab of an article is solved in the browser: each task by hand or by its answer, its settings in the address, in both languages', async () => {
+  await step('every lab of an article is solved in the browser: each task by hand or by its answer, its settings in the address, in both languages', async (mine) => {
     let count = 0;
-    for (const { route, labs } of await articles()) {
-      if (!labs.length) continue;
+    const tasks = (list) => 2 * list.flatMap((a) => a.labs).flatMap((lab) => lab.tasks).length; // each in two languages
+    const withLabs = (await articles()).filter((a) => a.labs.length);
+    assert.ok(tasks(withLabs) >= 20, `${tasks(withLabs)} tasks`);
+    const own = mine(withLabs, labWork);
+    for (const { route, labs } of own) {
       for (const [lang, found] of [['', 'Found'], ['cs/', 'Nalezeno']]) {
         await page.goto(at(`${lang}${route}`));
         await ready();
@@ -671,16 +688,15 @@ async function step(name, fn) {
         await page.waitForFunction((x) => document.querySelector(`#${x}-frame [data-found]`), labs[0].id, { timeout: 15000 });
       }
     }
-    assert.ok(count >= 20, `${count} tasks solved`);
+    assert.equal(count, tasks(own), 'every task of these labs');
   });
 
-  await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async () => {
+  await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async (mine) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    let papers = 0;
-    for (const { route, markdown } of await articles()) {
-      const numbers = [...markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]);
-      if (!numbers.length) continue;
-      papers += 1;
+    const papers = (await articles()).map(({ route, markdown }) => ({ route, numbers: [...markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]) }))
+      .filter((a) => a.numbers.length);
+    assert.ok(papers.length >= 2);
+    for (const { route, numbers } of mine(papers)) {
       await page.goto(at(route));
       await ready();
       assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.map((e) => [e.id, e.getAttribute('aria-label')])), numbers.map((n, k) => [`eq-${n}`, `Equation ${k + 1}`]));
@@ -698,11 +714,10 @@ async function step(name, fn) {
       assert.ok(await page.locator(work).isVisible());
       assert.ok(await L(() => document.documentElement.scrollWidth <= innerWidth));
     }
-    assert.ok(papers >= 2);
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  await step('every protocol\'s figure sends a frame and reads it back: a value, a clock too slow, damaged rows, its state in the address', async () => {
+  await step('every protocol\'s figure sends a frame and reads it back: a value, a clock too slow, damaged rows, its state in the address', async (mine) => {
     const list = await (await page.request.get(at('api/protocols.json'))).json();
     assert.ok(list.items.length >= 2);
     const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
@@ -714,7 +729,7 @@ async function step(name, fn) {
     const keyed = list.items.filter((x) => x.bits); // the others are read by a standard's own receiver
     assert.ok(keyed.length >= 2);
     // every one in English; the Czech page differs in its words alone, which two of them show
-    for (const [id, lang] of [...keyed.map((x) => [x.id, '']), ...keyed.slice(0, 2).map((x) => [x.id, 'cs/'])]) {
+    for (const [id, lang] of mine([...keyed.map((x) => [x.id, '']), ...keyed.slice(0, 2).map((x) => [x.id, 'cs/'])])) {
       const fetched = [];
       const note = (q) => fetched.push(q.url());
       page.on('request', note);
@@ -986,9 +1001,9 @@ async function step(name, fn) {
     }
   });
 
-  await step('every article at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
+  await step('every article at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async (mine) => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    const guides = (await articles()).map((a) => a.route);
+    const guides = mine((await articles()).map((a) => a.route));
     await each(LOOKS, async (p, [w, h, theme]) => {
       await p.setViewportSize({ width: w, height: h });
       await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
@@ -1018,9 +1033,9 @@ async function step(name, fn) {
     });
   });
 
-  await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
+  await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async (mine) => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    const sample = [...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind, 'cs/features/', czech(firstOfKind)[0]);
+    const sample = mine([...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind, 'cs/features/', czech(firstOfKind)[0]));
     await each(LOOKS, async (p, [w, h, theme]) => {
       await p.setViewportSize({ width: w, height: h });
       await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
@@ -1037,10 +1052,10 @@ async function step(name, fn) {
     });
   });
 
-  await step('no console errors', async () => {
+  await step('no console errors', async (mine) => {
     // the radio, opened by a link, asks api/status, which the static site answers (no 404); a
     // navigation the test catches is reported as aborted
-    const left = consoleErrors.filter((m) => !/ERR_ABORTED|ERR_FAILED/.test(m));
+    const left = consoleErrors.filter((m) => !/ERR_ABORTED|ERR_FAILED/.test(m)); // each part's own: nothing here to share
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 600));
   });
 
@@ -1051,6 +1066,6 @@ async function step(name, fn) {
   }
   await browser.close();
   console.log(results.join('\n'));
-  console.log(failures ? `entities: ${failures} failed` : `entities: all ${results.length} passed`);
+  console.log(failures ? `entities, part ${PART.part} of ${PART.parts}: ${failures} failed` : `entities, part ${PART.part} of ${PART.parts}: all ${results.length} passed`);
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

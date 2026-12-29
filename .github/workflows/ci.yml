@@ -269,6 +269,7 @@ jobs:
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/routes.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/entities.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/entity-parts.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/labs.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/papers.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/formula.test.mjs
@@ -387,8 +388,10 @@ jobs:
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
-  entities:
-    name: Browser (entity pages, site bar)
+  # The suite of the entity pages, its parts side by side: who has what is a rule over the site's own
+  # routes and labs (test/entity-parts.cjs), and test/entity-parts.test.mjs refuses a part nobody runs.
+  entities-1:
+    name: Browser (entity pages 1 of 2, site bar)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -396,14 +399,32 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/built
       - uses: ./.github/actions/servers
-      - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
-        run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
+      - name: The entity pages in a real browser, part 1 of 2 of every route (rule project.every-entity-has-a-page)
+        run: WG_COVERAGE=test/.out/cov-entities-1.json node test/entities.cjs --part 1/2
       - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
         run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
-          name: readings-entities
+          name: readings-entities-1
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  entities-2:
+    name: Browser (entity pages 2 of 2)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/built
+      - uses: ./.github/actions/servers
+      - name: The entity pages in a real browser, part 2 of 2 of every route (rule project.every-entity-has-a-page)
+        run: WG_COVERAGE=test/.out/cov-entities-2.json node test/entities.cjs --part 2/2
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-entities-2
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
@@ -447,7 +468,7 @@ jobs:
   # Reads what every job ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
   coverage:
     name: Changed lines ran under tests
-    needs: [rust, build, test, sim, demo, radios, entities, pages]
+    needs: [rust, build, test, sim, demo, radios, entities-1, entities-2, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -489,7 +510,7 @@ jobs:
 
   deploy:
     name: Deploy Pages
-    needs: [rust, build, test, sim, demo, radios, entities, pages, coverage]
+    needs: [rust, build, test, sim, demo, radios, entities-1, entities-2, pages, coverage]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -543,8 +564,8 @@ jobs:
           node test/radios.cjs --url "$app"
       - name: The production landing works in a real browser, every link opened
         run: node test/landing.cjs --external --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
-      - name: The production entity pages in a real browser, a sample of every kind
-        run: node test/entities.cjs --sample 2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - name: The production entity pages in a real browser, a sample of every kind, part 1 of 2
+        run: node test/entities.cjs --sample 2 --part 1/2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
       - name: Production serves the 404 page and every page's card
         run: |
           site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
@@ -559,5 +580,35 @@ jobs:
         if: always()
         with:
           name: site-audit-production
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  # beside the job above: done and release are answered only when every job of this name passed
+  verify-entities:
+    name: Verify production (entity pages 2 of 2)
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: yarn install --frozen-lockfile
+      - name: Production serves this commit
+        run: |
+          url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          for i in $(seq 1 30); do
+            served=$(curl -fsS "${url}revision.txt?nocache=$RANDOM" || true)
+            [ "$served" = "${{ github.sha }}" ] && echo "served $served" && exit 0
+            sleep 10
+          done
+          echo "production serves '$served', expected ${{ github.sha }}"; exit 1
+      - name: The production entity pages in a real browser, a sample of every kind, part 2 of 2
+        run: node test/entities.cjs --sample 2 --part 2/2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: entities-production
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded

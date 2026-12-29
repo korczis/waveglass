@@ -374,7 +374,7 @@ the crates' tests with coverage and measures the receiver's quality and what eac
 build makes the receiver from the pinned revision and the page, once; the jobs after it test those
 very files side by side. What all of them ran is then read together: a missing reading, a control no
 test used and a changed line no test ran are refused. The deploy needs all of them and publishes the
-build they tested; the last opens production in a real browser. Work is done only when it is on main, production serves
+build they tested; what follows it opens production in a real browser. Work is done only when it is on main, production serves
 it and that check passed there: [scripts/done.mjs](file:scripts/done.mjs) answers that question
 for the supervisor ([done means deployed and verified](feature:done-gate)).
 

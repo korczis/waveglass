@@ -422,8 +422,9 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/dsp.test.mjs` | test | algoglyph's DSP in the page (src/dsp.js): the real wasm, its receivers against its transmitters, and the Worker's program run here from the very text the page starts it with. |
 | `node test/e2e.cjs` | sim, demo, verify | End-to-end test of waveglass in a real browser (Chrome via playwright-core). |
 | `node --test test/early.test.mjs` | test | What runs before the first paint: the folded pane and the room for the FM view (src/rail-early.js) and the demo's banner (src/banner-early.js), over jsdom. |
-| `node test/entities.cjs` | entities, verify | End-to-end test of the entity pages (rule project.every-entity-has-a-page) in a real browser (Chrome via playwright-core), against the static site scripts/build.mjs writes. |
+| `node test/entities.cjs` | entities-1, entities-2, verify, verify-entities | End-to-end test of the entity pages (rule project.every-entity-has-a-page) in a real browser (Chrome via playwright-core), against the static site scripts/build.mjs writes. |
 | `node test/entities.test.mjs` | test | The entity pages (rule project.every-entity-has-a-page): the routes yield exactly one page per entity of each source, the build wrote exactly those pages, and every internal link and anchor of every… |
+| `node --test test/entity-parts.test.mjs` | test | The parts of test/entities.cjs (test/entity-parts.cjs) together are the whole: every route, lab and step is one part's, on the site as it is built, the parts are about even, and CI runs each of them,… |
 | `node --test test/entity.test.mjs` | test | What a page of the site mounts (src/entity.js) in jsdom: its charts, its table, the search, the address, the notice of a newer build, and the figures of the guides over the repository's own facts and… |
 | `node test/even-row.test.mjs` | test | src/even-row.js: the lines of a spectrum and the rows among them, by itself: no station, no dial. |
 | `node test/existence.test.mjs` | test | The existence gate refuses what it must (rule project.landing-is-derived): proven on fixture trees broken one way at a time, not only run on the tree it passes. |
@@ -506,7 +507,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/setup-model.test.mjs` | test | What the set-up view decides about radios (src/setup-model.js). |
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
 | `node --test test/signals.test.mjs` | test | The signals in view (src/signals.js): the level of a channel, and its rows in jsdom, kept in place while frames come. |
-| `node test/site.cjs` | entities | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |
+| `node test/site.cjs` | entities-1 | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |
 | `node --test test/sources.test.mjs` | build | The list of the decoders other projects have (scripts/sources.mjs): the upstreams here are small repositories made for the test, so nothing of theirs is kept in this one and no network is needed. |
 | `node test/static-waveform.test.mjs` | demo | The static burst on a device's entity page (scripts/pages.mjs + site/templates/components.html + styles/app.css + src/entity.js): every OOK protocol draws its own waveform from example.runs at build… |
 | `node test/stations.test.mjs` | test | src/stations.js: the one reading of the air every part of the page shows, with no DOM and a clock the test holds. |
@@ -542,11 +543,13 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `ci.yml` | `sim` | Browser (simulated server) | build |
 | `ci.yml` | `demo` | Browser (static demo, devices) | build |
 | `ci.yml` | `radios` | Browser (bridges, many radios, aircraft) | build |
-| `ci.yml` | `entities` | Browser (entity pages, site bar) | build |
+| `ci.yml` | `entities-1` | Browser (entity pages 1 of 2, site bar) | build |
+| `ci.yml` | `entities-2` | Browser (entity pages 2 of 2) | build |
 | `ci.yml` | `pages` | Browser (every page, site audit) | build |
-| `ci.yml` | `coverage` | Changed lines ran under tests | rust, build, test, sim, demo, radios, entities, pages |
-| `ci.yml` | `deploy` | Deploy Pages | rust, build, test, sim, demo, radios, entities, pages, coverage |
+| `ci.yml` | `coverage` | Changed lines ran under tests | rust, build, test, sim, demo, radios, entities-1, entities-2, pages |
+| `ci.yml` | `deploy` | Deploy Pages | rust, build, test, sim, demo, radios, entities-1, entities-2, pages, coverage |
 | `ci.yml` | `verify` | Verify production | deploy |
+| `ci.yml` | `verify-entities` | Verify production (entity pages 2 of 2) | deploy |
 | `frequency-plan.yml` | `news` | Is the plan still what the regulator says? |  |
 | `gate.yml` | `deploy` | Deploy the gate |  |
 | `gate.yml` | `check` | A visitor gets the radio | deploy |

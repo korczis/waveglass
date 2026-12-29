@@ -1154,7 +1154,8 @@ shrinks.
 | The landing in Chrome at 390 and 1280 px, light and dark: axe WCAG 2.2 AA, every link resolves, the live band with each station marked once, who talks to whom drawn when it comes near and kept in the address, maximize and Escape, the matrix drawn from `existence.json`, a root link with the radio's state forwarded to `app/` | `node test/landing.cjs` | the static site (`dist/`) |
 | The existence matrix: every anchor resolves, no gap outside the baseline; the gate refuses a planted gap | `node scripts/existence.mjs`, `node test/existence.test.mjs` | the tree |
 | Every entity has its own page: one page per entity of each source, every internal link and anchor of `dist/` resolves, `server/entities.json` current | `node test/entities.test.mjs`, `node scripts/routes.mjs --check` | the tree and `dist/` |
-| Every entity page in Chrome: loads and mounts its components, canonical, OpenGraph, JSON-LD, filter, sort, maximize, search, theme, a newer build announced, every link into the radio, axe WCAG 2.2 AA at 390 and 1280 px; each guide's figure loaded on use and driven (a slider, a mode, a node, maximize, Escape, the address restored on reload, the theme) | `node test/entities.cjs [--sample n]` | the static site (`dist/`) |
+| Every entity page in Chrome: loads and mounts its components, canonical, OpenGraph, JSON-LD, filter, sort, maximize, search, theme, a newer build announced, every link into the radio, axe WCAG 2.2 AA at 390 and 1280 px; each guide's figure loaded on use and driven (a slider, a mode, a node, maximize, Escape, the address restored on reload, the theme) | `node test/entities.cjs [--sample n] [--part k/n]` | the static site (`dist/`) |
+| The parts of that suite, which CI runs side by side, are together the whole: every route, lab and step in one of them, about as much in each, and a job for each before the deploy and on production | `node test/entity-parts.test.mjs` | `dist/` and the workflow |
 | The site bar on every type of page (the landing, a catalogue, an entity page, a guide, the radio, the 404 page) at 390 and 1280 px, light and dark: the head and its card, 44 px targets, 16 px text, no sideways scroll, Flowbite 4 tokens and no raw gray, the menu, the footer, the Alpine theme toggle, axe WCAG 2.2 AA, no console error | `node test/site.cjs` | `dist/` served as Pages serves it |
 | Every page opens, and one link of each kind on each kind of page is clicked and arrives | `node test/ui.cjs` | `dist/` |
 | Every control, page, form and address parameter was used with real input by one of the browser suites; a probe finds them, [`ui/tested.rhai`](ui/tested.rhai) says what counts and what is untried, with the reason | `node scripts/ui-tested.mjs test/.out/cov-*.ui.json` | the suites, run with `WG_COVERAGE` |
@@ -1195,7 +1196,7 @@ the site to GitHub Pages only when all of it passed; then checks that production
 
 **Done means merged, deployed and verified, and `finish` asks.** `node scripts/done.mjs` answers 0
 only when the head is on `main`, the build GitHub Pages serves contains it, and that build's
-Verify production job passed (10 not yet, 12 could not tell). It is the `at-finish` gate of
+Verify production jobs all passed (10 not yet, 12 could not tell). It is the `at-finish` gate of
 `.ai/repo/ci/gates.yaml`, and the policy requires `publication_current`, so `majordomus finish
 --outcome completed` refuses work that has not reached production (rule
 `fleet.done-means-deployed-and-verified`). With `WAVEGLASS_LIVE_URL` set it judges the radio

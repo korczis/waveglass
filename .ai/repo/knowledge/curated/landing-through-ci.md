@@ -43,6 +43,13 @@ there. A solved lab scrolls to the top, and a chart that moves away under the po
 waits: `test/entities.cjs` waits until the page stands still. A predicate of `waitForFunction` that throws ends the wait,
 so one that reads an element still to come reads it with `?.`.
 
+**A suite near its time limit is divided by a rule, and its length is printed.** Since 2026-12-29 the entity pages run in
+two jobs side by side: `test/entities.cjs --part 1/2` takes its share of every list the site gives (routes, articles with
+labs, protocols), so nobody names what is whose, and `test/entity-parts.test.mjs` proves that the parts are the whole.
+Each line of its report says how many items it judged and how long it took: read those before a limit is raised or a third
+part is added (a job in `ci.yml` before the deploy and one after it, and `/3` in all). The first steps of a part start
+where other steps used to stand before them, so each step begins at the desktop width and none counts on the one before.
+
 **A failure message carries the decisive part.** `assert` cuts the input it shows at 10 000
 characters; the coverage gate's self-test failed once on CI with the file it looked for sorting
 after the cut. It now prints what it asked, the gate's summary line and the tail of its stderr.
