@@ -1,5 +1,5 @@
-// How often the record a burst really came from is among the first that native/rhai/protocol/rank.rs names:
-// protocols/ranking.json.
+// How often the record a burst really came from is among the first that native/rhai/protocol/rank.rs names,
+// written down. The file is protocols/ranking.json.
 //
 //   node scripts/ranking.mjs --from <a checkout of rtl_433_tests> [--out file]
 //

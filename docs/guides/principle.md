@@ -1,6 +1,6 @@
 ---
 title: The principle: from radio waves to sound
-description: What a software-defined radio samples and what waveglass does with the samples: IQ, the FFT behind the spectrum and the waterfall, the channel, FM and AM, stereo, de-emphasis and RDS.
+description: What a software-defined radio samples and what waveglass does with the samples: IQ, the FFT behind the spectrum and the waterfall, the channel, FM, AM and SSB, stereo, de-emphasis and RDS.
 ---
 
 ## IQ: the radio as numbers
@@ -45,7 +45,7 @@ largest factor first, to {{dsp_rate_ks}} kS/s, each stage rejecting what would o
 into the channel; then the [channel filter](stage:channel-filter) keeps as much as the Width you
 set. Why stages: a single-stage decimator folded a station 1.9 MHz away into the channel, as
 [ADR 0002](file:.ai/repo/adrs/0002-dsp-in-algoglyph.md) measured. Each demodulator has its own range
-of widths: [WFM](mode:wfm), [NFM](mode:nfm) and [AM](mode:am).
+of widths: [WFM](mode:wfm), [NFM](mode:nfm), [AM](mode:am), [USB](mode:usb) and [LSB](mode:lsb).
 
 ## FM: the phase step between samples
 
@@ -89,7 +89,7 @@ readings the radio shows.
 
 ![De-emphasis response and the noise L-R adds over mono](../figures/deemphasis.svg)
 
-## NFM and AM
+## NFM, AM and SSB
 
 [NFM](mode:nfm) is the same discriminator on a narrow channel, for two-way radio such as
 [PMR446](band:pmr446) and the [2 m amateur band](band:2-m-amateur): no pilot, no stereo, no
@@ -97,6 +97,14 @@ de-emphasis. [AM](mode:am) carries the audio in the carrier's strength instead: 
 [AM envelope detector](stage:am-envelope) takes the length of each IQ phasor, divided by the
 carrier's, so the audio stays the same however strong the station; you hear it on the
 [airband](band:airband).
+
+A single sideband (SSB) is one half of an AM signal, sent without the carrier. The dial stands where the
+carrier would be, and the [sideband detector](stage:sideband) keeps the voice above it ([USB](mode:usb)) or
+below it ([LSB](mode:lsb)) and turns the other side away. With no carrier to measure, the voice is held at an
+even level by its own strength.
+
+Other receivers make no sound at all: the [symbol receiver](stage:symbols) shows the points of a data signal,
+such as [QPSK](mode:qpsk), and whether its carrier is held.
 
 ## Audio
 

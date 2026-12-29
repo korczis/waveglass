@@ -99,8 +99,10 @@ enum What {
     },
     /// Where a page and a radio behind NAT find each other
     Rendezvous {
+        /// The address to listen on
         #[arg(long, env = "WAVEGLASS_ADDR", default_value = "0.0.0.0")]
         addr: String,
+        /// The port to listen on
         #[arg(long, env = "PORT", default_value_t = 8075)]
         port: u16,
         /// Who may wait: id:sha256-of-its-secret, separated by commas
@@ -109,6 +111,7 @@ enum What {
     },
     /// The public door of a rendezvous that runs at home
     Gate {
+        /// The port to listen on, at every address
         #[arg(long, env = "PORT", default_value_t = 8076)]
         port: u16,
         /// The SHA-256 of the uplink's secret
@@ -121,6 +124,7 @@ enum What {
         /// The gate's https address
         #[arg(long, env = "WAVEGLASS_GATE", default_value = "")]
         gate: String,
+        /// The rendezvous it stands beside
         #[arg(long, env = "WAVEGLASS_GATE_HOME", default_value = "http://127.0.0.1:8075")]
         home: String,
     },
@@ -134,6 +138,7 @@ struct Listen {
     /// The address to listen on; several separated by commas
     #[arg(long, env = "WAVEGLASS_ADDR", default_value = "127.0.0.1")]
     addr: String,
+    /// The port to listen on
     #[arg(long, env = "WAVEGLASS_PORT", default_value_t = 8073)]
     port: u16,
     /// Sites whose pages may use the radio, https://host separated by commas
@@ -195,6 +200,7 @@ struct Bridge {
     /// Announce this radio to the web servers of the network
     #[arg(long, env = "WAVEGLASS_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
     discover: bool,
+    /// The UDP port of the beacons
     #[arg(long, env = "WAVEGLASS_DISCOVERY_PORT", default_value_t = discovery::PORT)]
     discovery_port: u16,
     /// Where the beacon goes: the broadcast address of the network, or one web server
@@ -205,6 +211,7 @@ struct Bridge {
 struct Elsewhere {
     #[command(flatten)]
     listen: Listen,
+    /// The page served at / [default: dist/app/index.html of the installation]
     #[arg(long, env = "WAVEGLASS_PAGE")]
     page: Option<PathBuf>,
     /// Bridges to reach without discovery, http://host:port separated by commas
@@ -213,6 +220,7 @@ struct Elsewhere {
     /// Find the bridges that announce themselves on the network
     #[arg(long, env = "WAVEGLASS_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
     discover: bool,
+    /// The UDP port of the beacons
     #[arg(long, env = "WAVEGLASS_DISCOVERY_PORT", default_value_t = discovery::PORT)]
     discovery_port: u16,
 }
@@ -236,7 +244,9 @@ enum Manage {
     List,
     /// Adds a radio, switched off; serial=<serial> tells its device from another
     Add { id: String, driver: String, #[arg(value_name = "KEY=VALUE")] settings: Vec<String> },
+    /// Starts a radio, and again with the server from then on
     On { id: String },
+    /// Stops a radio; it stays in the list and keeps its tuning
     Off { id: String },
     /// It starts with the tuning it has now
     Keep { id: String },
@@ -244,6 +254,7 @@ enum Manage {
     Readings { id: String, #[arg(default_value = "20")] count: String },
     /// What it is for: shown, set by a kind and its tuning (watch freq=433920000) or by a file (job.json), or start, stop, remove
     Job { id: String, #[arg(value_name = "WHAT")] what: Vec<String> },
+    /// Takes a radio out of the list
     Remove { id: String },
 }
 #[derive(Subcommand)]
@@ -284,11 +295,14 @@ enum Keys {
         #[arg(long)]
         days: Option<String>,
     },
+    /// The guests, what each may do and until when; no key is shown
     List,
+    /// Ends a guest's key, and the call it holds
     Revoke { name: String },
 }
 #[derive(Args)]
 struct Remote {
+    /// The radio it brings, by the address it is served at
     #[arg(long, env = "WAVEGLASS_REMOTE_RADIO", default_value = "http://127.0.0.1:8073")]
     radio: String,
     /// Where the radio waits for callers [default: the page's own, server/remote.json]
@@ -297,8 +311,10 @@ struct Remote {
     /// STUN servers separated by commas; set and empty, none [default: server/remote.json]
     #[arg(long, env = "WAVEGLASS_STUN")]
     stun: Option<String>,
+    /// The id the rendezvous knows it by, and a page's address names it by
     #[arg(long, env = "WAVEGLASS_REMOTE_ID", default_value = "")]
     id: String,
+    /// The name the page shows it by
     #[arg(long, env = "WAVEGLASS_REMOTE_NAME", default_value = "")]
     name: String,
     /// Who may listen: all or key
@@ -310,8 +326,10 @@ struct Remote {
     /// The UDP ports a firewall lets through, such as 50000-50100
     #[arg(long, env = "WAVEGLASS_REMOTE_PORTS", default_value = "")]
     ports: String,
+    /// The file of the guests' keys, made by `waveglass guest`
     #[arg(long, env = "WAVEGLASS_REMOTE_GUESTS", default_value = "")]
     guests: String,
+    /// The TURN service that gives the relay's credentials
     #[arg(long, env = "WAVEGLASS_RELAY_API", default_value = remote::RELAY_API)]
     relay_api: String,
 }

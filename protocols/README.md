@@ -36,7 +36,7 @@ otherwise. One protocol is one folder, named after its label and kept under its 
 | `protocols/<category>/<id>/protocol.rhai` | the record, as above |
 | `protocols/<category>/<id>/panel.rhai` | what the page draws of it; left out, the panel of its category |
 | `protocols/<category>/<id>/README.md`, `tests/`, `proof.lean` | your notes, recordings and proof; the server reads none of them |
-| `protocols/kinds.json` | quantities that `server/kinds.json` does not name |
+| `<state>/protocols/kinds.json` | quantities that `server/kinds.json` does not name |
 
 ```sh
 cp -R examples/protocols/weather ~/.local/state/waveglass/protocols/
