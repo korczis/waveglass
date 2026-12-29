@@ -25,7 +25,8 @@ import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
 import { loadArticles } from './guides.mjs';
 import { writeReferences } from './papers.mjs';
-import { filled, regions, tracked } from './markdown.mjs';
+import { listed } from './listed.mjs';
+import { filled, regions } from './markdown.mjs';
 import { markdownGuides, markdownIndex, routes } from './routes.mjs';
 import '../src/bands.js';
 import '../src/profiles.js';
@@ -567,7 +568,7 @@ if (check && fresh !== readme) { console.error('stale: the existence table, the 
 if (!check) writeFileSync(readmeFile, fresh);
 // The works each article cites, between its markers.
 stale += writeReferences(root, loadArticles(root).filter((a) => a.body).map((a) => a.path), check);
-for (const region of regions(tracked(root), (f) => readFileSync(join(root, f), 'utf8'))) {
+for (const region of regions(listed(root, '.', /^(?:drivers|scripts|test|native|\.ai|\.github)\//), (f) => readFileSync(join(root, f), 'utf8'))) {
   const file = join(root, region.file);
   const now = readFileSync(file, 'utf8');
   const next = filled(now, region);

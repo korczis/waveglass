@@ -18,8 +18,9 @@
 // What a paper adds (equations, works cited, labs) is in scripts/papers.mjs.
 //   <!-- spec:<name> -->   a derived component between two sections (scripts/guide-render.mjs)
 import { constant, find, modes } from './rust.mjs';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { beside } from './listed.mjs';
 
 export const GUIDES = 'docs/guides';
 const read = (root, p) => readFileSync(join(root, p), 'utf8');
@@ -70,7 +71,7 @@ export function audiences(root) {
 export function loadGuides(root) {
   const who = audiences(root).map((a) => a.id);
   const places = JSON.parse(read(root, `${GUIDES}/guides.json`)).guides.map((p, i) => ({ ...p, order: i + 1 }));
-  const files = readdirSync(join(root, GUIDES)).filter((n) => n.endsWith('.md'));
+  const files = beside(root, GUIDES).filter((n) => n.endsWith('.md'));
   for (const p of places) if (!files.includes(`${p.id}.md`)) throw new Error(`${GUIDES}/guides.json: ${p.id} is no guide`);
   const guides = files.map((n) => parseGuide(read(root, `${GUIDES}/${n}`), `${GUIDES}/${n}`, places.find((p) => `${p.id}.md` === n)));
   for (const g of guides) {
@@ -92,7 +93,7 @@ export const CARRIERS = {
 export function loadWritten(root, kind, entities = CARRIERS[kind].of(root)) {
   const { dir, what } = CARRIERS[kind];
   const out = new Map();
-  for (const n of existsSync(join(root, dir)) ? readdirSync(join(root, dir)).filter((x) => x.endsWith('.md')) : []) {
+  for (const n of beside(root, dir).filter((x) => x.endsWith('.md'))) {
     const path = `${dir}/${n}`;
     const e = entities.find((x) => `${x.id}.md` === n);
     if (!e) throw new Error(`${path}: no ${what} has that id`);
@@ -228,7 +229,7 @@ export function facts(root) {
     discovery_port: discovery('PORT'),
     beacon_every_s: discovery('EVERY'),
     beacon_expire_s: discovery('EXPIRE'),
-    drivers: list(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json') && JSON.parse(read(root, `drivers/${n}`)).match).sort().map((n) => `\`${n.slice(0, -5)}\``)),
+    drivers: list(beside(root, 'drivers').filter((n) => n.endsWith('.json') && JSON.parse(read(root, `drivers/${n}`)).match).sort().map((n) => `\`${n.slice(0, -5)}\``)),
     dsp_rate_ks: String(dspRate / 1000), iq_mbps: String((dspRate * 4) / 1e6),
     audio_rate_khz: String(Number(pick(demo, /audio_rate: (\d+)/, 'the audio rate')[1]) / 1000),
     pilot_khz: String(pilot / 1000), stereo_khz: String((2 * pilot) / 1000), rds_khz: String((3 * pilot) / 1000),
@@ -252,11 +253,12 @@ export function facts(root) {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'number' ? String(x) : x]));
 }
 
-/** The first sentence of a file's header comment (`//!`, `//` or `#` lines). */
+/** The first sentence of a file's header comment (`//!`, `//` or `#` lines); '' where the file does not begin with one: the
+ *  comment of a function (`///`), or one further down, says nothing of the file. */
 export function headline(text) {
-  const lines = text.split('\n').filter((l) => !l.startsWith('#!')).map((l) => l.trim()).filter((l, i, all) => i === 0 || all[i - 1].length)
-      .filter((l) => /^(\/\/|#)/.test(l)).map((l) => l.replace(/^(\/\/!?|#)\s?/, ''));
-  const prose = lines.join(' ').replace(/\s+/g, ' ').replace(/\[(`[^`]+`)\]/g, '$1').trim();
+  const lines = text.replace(/^#!(?!\[).*\n/, '').trim().split('\n').map((l) => l.trim());
+  const end = lines.findIndex((l) => !/^(?:\/\/(?!\/)|#(?!!?\[))/.test(l));
+  const prose = lines.slice(0, end < 0 ? undefined : end).map((l) => l.replace(/^(\/\/!?|#)\s?/, '')).join(' ').replace(/\s+/g, ' ').replace(/\[(`[^`]+`)\]/g, '$1').trim();
   const first = (/^(.*?[.?!])(\s|$)/.exec(prose) || [, prose])[1];
   return first.length <= 200 ? first : `${first.slice(0, first.lastIndexOf(' ', 199))}…`;
 }
@@ -266,7 +268,7 @@ const RUST = /^(?!bench|build)\w+\.rs$/;
 export function modules(root) {
   const layers = [['native/server', RUST, 'server (Rust)'], ['native/radio', RUST, 'radio (Rust)'], ['native', RUST, 'receiver and devices (Rust, also wasm)'],
     ['native/core', RUST, 'scanner (Rust, also wasm)'], ['native/survey', RUST, 'memory (Rust, also wasm)'], ['native/rhai', RUST, 'scripts (Rust, also wasm)'], ['src', /\.js$/, 'page (browser)'], ['scripts', /\.(mjs|sh)$/, 'build and gates (Node, shell)']];
-  return layers.flatMap(([dir, re, layer]) => readdirSync(join(root, dir)).filter((n) => re.test(n)).sort()
+  return layers.flatMap(([dir, re, layer]) => beside(root, dir).filter((n) => re.test(n)).sort()
     .map((n) => ({ file: `${dir}/${n}`, layer, says: headline(read(root, `${dir}/${n}`)) })));
 }
 

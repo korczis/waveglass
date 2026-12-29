@@ -11,7 +11,7 @@
 // It tells what there is, and nothing that is gone (rule project.markdown-in-sync):
 //   untold  a command, an option, a route, a tool, a radio, a receiver, a script or a suite that says nothing
 //           of itself, from which docs/reference.md is written (regions(), by scripts/figures.mjs); a
-//           variable something reads that no document names; a route, tool or radio not in the README
+//           variable something reads that the reference has not; a route, tool or radio not in the README
 //   gone    a command, an option, a variable, a route or a tool that a document tells and nothing has,
 //           and a default in the README's table of settings that is not the program's
 //   unread  a source of scripts/markdown-map.json changed since the base, and its document did not. A commit
@@ -19,7 +19,8 @@
 //           gate prints. Before a commit it only tells: the message is not written yet.
 //
 //   node scripts/markdown.mjs [--root <dir>] [--baseline <file>]
-//     the working tree, tracked and untracked files; CI and both hooks run this same command
+//     the files git has, as they stand in the working tree; CI runs this same command, and both hooks run it
+//     in a checkout of what is staged or pushed (scripts/surface-hook.mjs)
 //
 // Links are read outside fenced code, code spans and HTML comments: [text](dest), ![alt](dest),
 // [id]: dest, and <a href>, <img src>. A dest with a scheme (https:, mailto:) is a link off the
@@ -27,11 +28,12 @@
 // heading's text, lower case, without punctuation, spaces as hyphens, -1, -2 for repeats.
 // Exit: 0 pass, 1 refused.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { headline } from './guides.mjs';
-import { atBase, baseCommit, judge, readBaseline, report } from './surface-baseline.mjs';
+import { listed } from './listed.mjs';
+import { atBase, baseCommit, judge, lost, readBaseline, report } from './surface-baseline.mjs';
 import { glob } from './surface-hook.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,9 +74,10 @@ export function prose(text) {
 }
 
 /** What `prose` blanks: the code of a text, each piece on its own line. */
+const seen = (text) => text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' ')); // without comments, the lines kept
 function code(text) {
   const kept = prose(text).split('\n');
-  return text.split('\n').map((l, i) => (kept[i] === '' ? l : [...l.matchAll(/`[^`]+`/g)].map((m) => m[0]).join(' '))).join('\n');
+  return seen(text).split('\n').map((l, i) => (kept[i] === '' ? l : [...l.matchAll(/`[^`]+`/g)].map((m) => m[0]).join(' '))).join('\n');
 }
 
 /** GitHub's anchor of a heading's text. */
@@ -167,6 +170,9 @@ export function parts(body) {
 const kebab = (s) => s.replace(/_/g, '-').replace(/(?!^)[A-Z]/g, (c) => `-${c}`).toLowerCase();
 const quoted = (s) => s.replace(/\\n/g, '\n').replace(/\\(["\\])/g, '$1');
 
+/** The variables a help text names, a line each: "NAME[, NAME]  what it is". */
+const told = (help, of) => [...quoted(help).matchAll(/^([A-Z_]+(?:, [A-Z_]+)*) {2,}(.+)$/gm)].flatMap(([, names, about]) => names.split(', ').map((env) => ({ env, about, of })));
+
 /**
  * The program as clap has it (native/server/main.rs): commands [{ path, words, about, options }], the
  * settings [{ flag, env, value, about, of }] and the variables that are no option, from each command's
@@ -208,9 +214,7 @@ export function program(main, constant = () => null) {
       const m = /^(\w+)\s*(?:\((\w+)\)|\{([\s\S]*)\})?$/.exec(p.text);
       const command = { path: [parent && parent.path, kebab(m[1])].filter(Boolean).join(' '), words: [], about: p.about, options: [], hidden: /\bhide = true\b/.test(p.attrs) };
       const at = out.commands.push(command);
-      for (const [, names, says] of quoted((/after_help = "((?:[^"\\]|\\.)*)"/.exec(p.attrs) || [, ''])[1]).matchAll(/^([A-Z_]+(?:, [A-Z_]+)*) {2,}(.+)$/gm)) {
-        for (const env of names.split(', ')) out.secrets.push({ env, about: says, of: [command.path] });
-      }
+      out.secrets.push(...told((/after_help = "((?:[^"\\]|\\.)*)"/.exec(p.attrs) || [, ''])[1], [command.path]));
       fields((m[2] ? types.get(m[2]) : m[3]) || '', command);
       // a command that is only the head of others is told by them; what it takes, each of them takes
       const under = out.commands.slice(at);
@@ -242,7 +246,10 @@ export function facts(paths, read) {
   const text = (f) => (has(paths, f) ? read(f) : '');
   const constant = (module, name) => (new RegExp(`const ${name}: [^=]+= "?([^";]+)"?;`).exec(text(`native/server/${module}.rs`)) || [])[1];
   const survey = text('native/survey/lib.rs');
-  const args = [...new Set([...survey.matchAll(/\bArg \{ name: "(\w+)"/g)].map((m) => `--${m[1]}`))];
+  const { tools } = json('server/mcp.json', { tools: [] });
+  // a question's arguments are its tool's: a test of native/survey keeps the two the same
+  const taken = (name) => { const s = (tools.find((t) => t.name === name) || {}).inputSchema || {}; return Object.entries(s.properties || {}).map(([k, a]) => ({ flag: `--${k}`, value: a.default === undefined ? '' : String(a.default),
+    range: a.enum ? a.enum.join(', ') : `${a.minimum} to ${a.maximum}`, about: a.description || '', of: [name] })); };
   const said = (f) => ({ file: f, says: headline(read(f)) });
   const flows = paths.filter((f) => /^\.github\/workflows\/.+\.yml$/.test(f)).sort();
   const jobs = flows.flatMap((w) => read(w).replace(/(?:^| )#.*$/gm, '').split(/\n(?= {2}[\w-]+:\n)/).slice(1).map((text) => ({ flow: w.slice(18), id: /^ {2}([\w-]+):/.exec(text)[1], text })).filter((j) => /^ {4}runs-on:/m.test(j.text)));
@@ -252,7 +259,7 @@ export function facts(paths, read) {
     const own = read(f);
     const rust = /^(native(?:\/\w+)?)\/tests\/(\w+)\.rs$/.exec(f);
     const run = rust ? `cargo test --manifest-path ${rust[1]}/Cargo.toml --test ${rust[2]}` : `node ${/from 'node:test'/.test(own) ? '--test ' : ''}${f}`;
-    return { ...said(f), run, jobs: runs(rust ? 'scripts/rust-coverage.sh' : proven.includes(`"${f}"`) ? 'scripts/proven.mjs' : f) };
+    return { ...said(f), run, jobs: rust ? runs('scripts/rust-coverage.sh') : jobs.map((j) => j.id).filter((id) => runs(f).includes(id) || (proven.includes(`"${f}"`) && runs('scripts/proven.mjs').includes(id))) };
   };
   // how a script is run: the first line of usage in its header, else as CI or package.json runs it
   const command = (f) => {
@@ -260,11 +267,16 @@ export function facts(paths, read) {
     const usage = new RegExp(`^(?://|#) {2,}((?:[A-Z_]+=\\S+ )*${literal(run)}(?: \\S+)*?)(?: {2,}.*)?$`, 'm').exec(read(f));
     return usage ? usage[1].replace(/ \\$/, '') : [...flows, 'package.json'].some((w) => text(w).includes(run)) ? run : '';
   };
+  const main = text('native/server/main.rs');
+  const questions = [...survey.matchAll(/\bQuestion \{ name: "(\w+)", about: "((?:[^"\\]|\\.)*)"/g)].map((m) => ({ path: m[1], words: [], about: sentence(m[2]), args: taken(m[1]), options: taken(m[1]).map((a) => a.flag) }));
+  const all = program(main, constant);
+  // what a question reads beside its arguments (native/server/main.rs, ASKED)
+  if (questions.length) all.secrets.push(...told((/const ASKED: &str = "((?:[^"\\]|\\.)*)"/.exec(main) || [, ''])[1], questions.map((q) => q.path)));
   return {
-    program: program(text('native/server/main.rs'), constant),
-    questions: [...survey.matchAll(/\bQuestion \{ name: "(\w+)", about: "((?:[^"\\]|\\.)*)"/g)].map((m) => ({ path: m[1], words: [], about: sentence(m[2]), options: args })),
+    program: all,
+    questions,
     routes: Object.entries(json('server/openapi.json', { paths: {} }).paths).flatMap(([path, ways]) => Object.entries(ways).map(([method, o]) => ({ method: method.toUpperCase(), path, about: o.summary || '' }))),
-    tools: json('server/mcp.json', { tools: [] }).tools.map((t) => ({ name: t.name, about: sentence(t.description) })),
+    tools: tools.map((t) => ({ name: t.name, about: sentence(t.description) })),
     drivers: paths.filter((f) => /^drivers\/[\w-]+\.json$/.test(f)).sort().map((f) => ({ id: f.slice(8, -5), file: f, ...json(f) })),
     receivers: Object.values(json('server/profiles.json', { profiles: {} }).profiles),
     scripts: paths.filter((f) => /^scripts\/[\w-]+\.(?:mjs|cjs|sh)$/.test(f)).sort().map((f) => ({ ...said(f), run: command(f) })),
@@ -289,19 +301,23 @@ export function regions(paths, read) {
   const f = facts(paths, read);
   const { commands, settings, secrets } = f.program;
   const alone = [...new Set(secrets.map((s) => s.env))].map((env) => { const all = secrets.filter((s) => s.env === env); return [tick(env), ticks(all.flatMap((s) => s.of)), all[0].about]; });
+  const asked = [];
+  for (const a of f.questions.flatMap((q) => q.args)) { const same = asked.find((b) => ['flag', 'value', 'range', 'about'].every((k) => a[k] === b[k])); if (same) same.of.push(...a.of); else asked.push({ ...a, of: [...a.of] }); }
   const reference = [
     '## Commands', 'Each is `server/native/waveglass <command>`; `--help` after one lists what it takes.',
     table(['Command', 'What it does'], [...commands.filter((c) => !c.hidden), ...f.questions].map((c) => [tick([c.path, ...c.words].join(' ')), c.about])),
     '## Settings', 'An option wins over its variable.',
     table(['Option', 'Variable', 'Default', 'Of', 'What it is'], settings.map((s) => [tick(s.flag), tick(s.env), tick(s.value), ticks(s.of), s.about])),
-    '### Variables with no option', 'A secret is a variable alone: everybody on a machine can read the options of a running program.',
+    '### Options of the questions', 'An option with no default must be given.',
+    table(['Option', 'Default', 'It takes', 'Of', 'What it is'], asked.map((s) => [tick(s.flag), tick(s.value), s.range, ticks(s.of), s.about])),
+    '### Variables with no option', 'A secret is a variable alone: everybody on a machine can read the options of a running program. These commands take none of them as an option.',
     table(['Variable', 'Of', 'What it is'], alone),
     '## HTTP', 'The whole contract, with parameters and answers, is [`server/openapi.json`](../server/openapi.json).',
     table(['Request', 'What it answers'], f.routes.map((r) => [tick(`${r.method} ${r.path}`), sentence(r.about)])),
     '## Tools for agents', 'The arguments and what each may change are in [`server/mcp.json`](../server/mcp.json).',
     table(['Tool', 'What it answers'], f.tools.map((t) => [tick(t.name), t.about])),
     '## Radios and devices',
-    table(['Record', 'Device', 'Tried on the real one', 'Gains', 'Switches'], f.drivers.map((d) => [`[\`${d.file}\`](../${d.file})`, d.label, d.tested ? 'yes' : 'no', (d.gains || []).map((g) => g.label).join(', '),
+    table(['Record', 'Device', 'Tried on the real one', 'Gains', 'Switches'], f.drivers.map((d) => [`[\`${d.file}\`](../${d.file})`, d.label, (d.match || {}).driver === 'sim' ? '—' : d.tested ? 'yes' : 'no', (d.gains || []).map((g) => g.label).join(', '),
       (d.switches || []).map((s) => s.label + (s.powers_antenna ? ', which puts a voltage on the antenna' : '')).join(', ')])),
     '## Receivers', 'Where a mode is asked for, in a link, over HTTP or by a tool, the short name and the id both work.',
     table(['Short name', 'Id', 'Receiver', 'What it receives'], f.receivers.map((p) => [ticks(p.aliases || []), tick(p.id), p.label, p.about])),
@@ -325,6 +341,8 @@ export function filled(document, { mark, text }) {
   return re.test(document) ? document.replace(re, (_, a, b) => `${a}\n${text}\n\n${b}`) : null;
 }
 
+const preset = (about) => (/\[default: ([^\]]+)\]/.exec(about) || [, ''])[1];
+
 /** What is there and told nowhere, and what is told and not there. */
 function complete(paths, read, add) {
   const f = facts(paths, read);
@@ -333,30 +351,43 @@ function complete(paths, read, add) {
   const nowhere = (file, what) => add('markdown.untold', file, 1, what);
   // the reference is written from these texts, so one that is missing is an empty cell there
   for (const c of commands) if (!c.about) nowhere('native/server/main.rs', `waveglass ${c.path} says nothing of itself`);
+  for (const q of f.questions) if (!q.args.length) nowhere('server/mcp.json', `the question ${q.path} is no tool with arguments there`);
   for (const s of settings) if (!s.about) nowhere('native/server/main.rs', `${s.flag} of waveglass ${s.of[0]} says nothing of itself`);
   for (const s of [...f.scripts, ...f.suites]) if (!s.says) nowhere(s.file, 'its first comment does not say what it does');
   for (const r of f.routes) if (!r.about) nowhere('server/openapi.json', `${r.method} ${r.path} has no summary`);
   for (const t of [...f.tools.map((x) => [x.name, x.about, 'server/mcp.json']), ...f.receivers.map((p) => [p.id, p.about, 'server/profiles.json']), ...f.drivers.map((d) => [d.id, d.label, d.file])]) if (!t[1]) nowhere(t[2], `${t[0]} says nothing of itself`);
 
   const telling = paths.filter((p) => instructs(p));
-  const told = telling.filter((p) => p.endsWith('.md')).map(read).join('\n');
-  const named = new Set(told.match(/\b[A-Z][A-Z\d]*(?:_[A-Z\d]+)*\b/g));
+  const named = new Set(code(has(paths, REFERENCE) ? read(REFERENCE) : '').match(/\b[A-Z][A-Z\d]*(?:_[A-Z\d]+)*\b/g));
   const known = new Set([...settings, ...secrets].map((s) => s.env));
   const untold = new Map(f.reads.filter((r) => !known.has(r.name) && !named.has(r.name)).map((r) => [r.name, r.file]));
-  if (has(paths, REFERENCE)) for (const [name, file] of untold) nowhere(REFERENCE, `${name}, which ${file} reads, is told nowhere`);
+  if (has(paths, REFERENCE)) for (const [name, file] of untold) nowhere(REFERENCE, `${name}, which ${file} reads, is not in it`);
   for (const r of f.reads) known.add(r.name);
 
+  // a help text is typed: its default is held against the one the source takes
+  for (const s of secrets) for (const { file } of f.reads.filter((r) => r.name === s.env && /^native\/server\/\w+\.rs$/.test(r.file))) {
+    const own = read(file);
+    const taken = (new RegExp(`\\bconst ${s.env.replace('WAVEGLASS_', '')}: \\w+ = ([\\d.]+);`).exec(own) || new RegExp(`env\\("${s.env}"\\)(?:, |.*\\|\\| )"([^"]+)"`).exec(own) || [])[1];
+    if (taken && preset(s.about) !== (/^[\d.]+$/.test(taken) ? String(Number(taken)) : taken)) add('markdown.gone', PROGRAM, 1, `the help of ${s.env} says the default is ${preset(s.about) || 'none'}, and ${file} takes ${taken}`);
+  }
+
   // README's own words: every route, tool, driver and receiver stands in it, each in its place
-  const readme = has(paths, 'README.md') ? read('README.md') : '';
+  const readme = seen(has(paths, 'README.md') ? read('README.md') : '');
   const tools = section(readme, 'tools-for-agents-mcp') || '';
   const rows = tools.split('\n').filter((l) => l.startsWith('| ')).map((l) => (l.split(' | ')[1] || '').replace(/\([^)]*\)/g, '')).join(' ');
   const listed = [...rows.matchAll(/`(\w+)`/g)].map((m) => m[1]);
   for (const t of f.tools) if (!listed.includes(t.name)) nowhere('README.md', `the tool ${t.name} is not in the table of Tools for agents (MCP)`);
   for (const t of listed) if (!f.tools.some((x) => x.name === t)) add('markdown.gone', 'README.md', 1, `the table of Tools for agents (MCP) has ${t}, which is no tool of server/mcp.json`);
   const open = (s) => s.replace(/<(\w+)>/g, '{$1}');
-  for (const p of new Set(f.routes.map((r) => r.path))) if (!open(readme).includes(p)) nowhere('README.md', `the route ${p} is not in it`);
+  for (const p of new Set(f.routes.map((r) => r.path))) if (!new RegExp(`${literal(p).replace(/[{}]/g, '\\$&')}(?![\\w{-]|/[\\w{*])`).test(open(readme))) nowhere('README.md', `the route ${p} is not in it`);
   for (const d of f.drivers) if (!readme.toLowerCase().includes(String(d.label).toLowerCase())) nowhere('README.md', `${d.label} (${d.file}) is not in it`);
   readme.split('\n').forEach((l, i) => {
+    const alone = /^\|.*\| ((?:`[A-Z][A-Z_]+`(?:, )?)+) \|([^|]*)\|$/.exec(l);
+    for (const [, env] of alone ? alone[1].matchAll(/`(\w+)`/g) : []) {
+      const set = settings.filter((s) => s.env === env).map((s) => s.value);
+      const values = (set.length ? set : secrets.filter((s) => s.env === env).map((s) => preset(s.about))).filter(Boolean);
+      if (values.length && values.every((v) => !alone[2].includes(`\`${v}\``))) add('markdown.gone', 'README.md', i + 1, `the default of ${env} is ${values[0]}, not ${alone[2].trim()}`);
+    }
     const m = /^\|.*`(--[a-z-]+)` \/ `([A-Z_]+)(?:=\w+)?` \|([^|]*)\|/.exec(l);
     if (!m) return;
     const same = settings.filter((s) => s.flag === m[1] && s.env === m[2]);
@@ -395,35 +426,67 @@ export function section(text, anchor) {
   return text.split('\n').slice(all[at].line - 1, end ? end.line - 1 : undefined).join('\n');
 }
 
+/** A constant whose value stands on lines of its own, on one line. */
+const joined = (text) => text.replace(/^[ \t]*(?:pub(?:\(\w+\))? )?(?:const|static) [A-Z][^;]*?\n[\s\S]*?;(?=[ \t]*(?:\/\/.*)?$)/gm, (m) => m.split('\n').map((l) => l.trim()).filter((l) => !l.startsWith('//')).join(' '));
+
 /** A source without its comments, blank lines and who may call it: what a change to them alone leaves is the same. */
-export const bare = (text) => text.split('\n').map((l) => l.trim().replace(/^pub(?:\(\w+\))? /, '')).filter((l) => l && !/^(?:\/\/|#(?![[!])|\*|\/\*)/.test(l)).join('\n');
+export const bare = (text) => joined(text).split('\n').map((l) => l.trim().replace(/^pub(?:\(\w+\))? /, '')).filter((l) => l && !/^(?:\/\/|#(?![[!])|\*|\/\*)/.test(l)).join('\n');
+
+const minus = (a, b) => { const left = [...b]; return a.filter((x) => { const i = left.indexOf(x); if (i >= 0) left.splice(i, 1); return i < 0; }); };
+/**
+ * Whether a source says something else to a reader of the rule: not when it is only indented anew, and where
+ * the rule counts some lines alone (`told`), not when they only moved or a constant only got another name.
+ */
+export function differs(r, path, was, now) {
+  if (path.endsWith('.json')) {
+    const data = (t) => { try { return JSON.stringify(JSON.parse(t)); } catch { return t; } }; // not there, or not JSON: as it stands
+    return data(was) !== data(now);
+  }
+  const told = (t) => bare(t).split('\n').filter((l) => !r.told || r.told.test(l.trim())).map((l) => l.replace(/\s+/g, '').replace(/,(?=[)\]}])/g, ''));
+  const [a, b] = [told(was), told(now)];
+  if (!r.told) return a.join('') !== b.join('');
+  const [out, into] = [minus(a, b), minus(b, a)];
+  if (!out.length && !into.length) return false;
+  const constant = (l) => /^(?:const|static)([A-Z]\w*)(.*)$/.exec(l) || [];
+  const names = out.map((l) => constant(l)[1]);
+  const values = (ls) => ls.map((l) => constant(l)[2]).sort().join('\n');
+  return !([...out, ...into].every((l) => constant(l)[1]) && out.length === into.length && !into.some((l) => names.includes(constant(l)[1])) && values(out) === values(into));
+}
+const rules = (map) => map.rules.map((r) => ({ ...r, told: r.lines && new RegExp(map.lines[r.lines]) }));
 
 /** The rules of the map that fit nothing: [text]. */
 export function mapErrors(map, paths, read) {
   return map.rules.flatMap((r) => [
+    ...['sources', 'documents'].filter((k) => !(r[k] || []).length).map((k) => `${r.id}: it names no ${k}`),
     ...r.sources.filter((s) => !paths.some((p) => glob(s).test(p))).map((s) => `${r.id}: ${s} is no file of the repository`),
     ...r.documents.filter((d) => { const [f, a] = d.split('#'); return !has(paths, f) || (a && section(read(f), a) === null); }).map((d) => `${r.id}: ${d} is no document or heading`),
   ]);
 }
 
 /**
- * The rules whose source changed and none of whose documents did. was(f) and now(f) give a file's text
- * at the base and now ('' where it is not), changed lists the paths between them, and commits, the
- * newest first, are [{ message, paths }]. "Markdown: <rule>: <reason>" in a commit's message says why no
+ * The rules whose source changed and none of whose documents did, by the map and by the map of the base
+ * (`before`): a rule that the change takes out or makes narrower still asks about that change. was(f) and
+ * now(f) give a file's text at the base and now ('' where it is not), changed lists the paths between them,
+ * and commits, the newest first, are [{ message, paths, now, was }], `was` with the texts of each parent. "Markdown: <rule>: <reason>" in a commit's message says why no
  * text is needed; it answers for the changes up to that commit, so a later one is asked again.
  */
-export function unread({ map, changed, commits, was, now }) {
+export function unread({ map, before = map, changed, commits, was, now }) {
   const out = { findings: [], excused: [] };
-  for (const r of map.rules) {
+  const same = (r) => JSON.stringify([r.id, r.sources, r.documents, String(r.told)]);
+  const ours = rules(map);
+  for (const r of [...ours, ...rules(before).filter((b) => !ours.some((o) => same(o) === same(b)))]) {
+    if (out.findings.some((f) => f.id === r.id)) continue;
     const fits = (p) => r.sources.some((s) => glob(s).test(p));
-    const counts = (text) => bare(text).split('\n').filter((l) => !r.lines || new RegExp(map.lines[r.lines]).test(l)).join('\n');
-    const touched = changed.filter((p) => fits(p) && counts(was(p)) !== counts(now(p)));
+    const touched = changed.filter((p) => fits(p) && differs(r, p, was(p), now(p)));
     if (!touched.length) continue;
-    const part = (d, of) => { const [f, a] = d.split('#'); return a ? section(of(f), a) : of(f); };
+    // a comment nobody sees and a line broken elsewhere are no other text
+    const part = (d, of) => { const [f, a] = d.split('#'); return ((a ? section(of(f), a) : of(f)) || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim(); };
     if (r.documents.some((d) => part(d, was) !== part(d, now))) continue;
-    const last = commits.findIndex((c) => c.paths.some((p) => touched.includes(p)));
-    const why = commits.slice(0, last + 1).map((c) => new RegExp(`^Markdown: ${r.id}: *(\\S+(?: +\\S+){2,})$`, 'm').exec(c.message)).find(Boolean);
-    if (why) out.excused.push(`${r.id}: no text needed: ${why[1]}`);
+    // the newest commit that changed what is told; one that only changed a comment asks nothing anew
+    const last = commits.findIndex((c) => c.paths.some((p) => touched.includes(p) && c.was.every((of) => differs(r, p, of(p), c.now(p)))));
+    const why = commits.slice(0, last < 0 ? undefined : last + 1).map((c) => new RegExp(`^Markdown: ${r.id}: *(\\S+(?: +\\S+){2,})$`, 'm').exec(c.message)).find(Boolean);
+    const said = why && `${r.id}: no text needed: ${why[1]}`;
+    if (why) out.excused.push(...(out.excused.includes(said) ? [] : [said]));
     else out.findings.push({ id: r.id, touched, documents: r.documents });
   }
   return out;
@@ -481,7 +544,7 @@ export function findings(paths, read) {
 }
 
 function git(root, args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+  return execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
 }
 
 /** The map judged on the commits since the base; `at` is HEAD, or '' for what is staged. */
@@ -490,25 +553,39 @@ function changes(root, paths, read, at, env) {
   const map = JSON.parse(read(MAP));
   const errors = mapErrors(map, paths, read).map((e) => ({ check: 'markdown.unread', finding: `${MAP}: ${e}`, where: `${MAP}:1` }));
   const from = baseCommit(root, env);
+  if (!from && lost(root, env)) return { findings: errors, excused: [] }; // refused with the baseline's
   if (!from) return { findings: errors, excused: ['no base commit readable: no change is held against its document'] };
   const base = git(root, ['merge-base', from, 'HEAD']).trim();
   const text = (rev) => (f) => { try { return execFileSync('git', ['show', `${rev}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
   const changed = git(root, ['diff', '--name-only', '--no-renames', ...(at ? [base, at] : ['--cached', base])]).split('\n').filter(Boolean);
-  const commits = git(root, ['log', '--name-only', '--no-renames', '--format=%x00%B%x01', `${base}..HEAD`]).split('\0').slice(1)
-    .map((c) => c.split('\u0001')).map(([message, files]) => ({ message, paths: files.split('\n').filter(Boolean) }));
-  const { findings: open, excused } = unread({ map, changed, commits, was: text(base), now: text(at) });
-  return { excused, findings: [...errors, ...open.map((o) => ({ check: 'markdown.unread', where: `${o.touched[0]}:1`,
+  // -c: a merge lists what it made unlike each of its parents
+  const commits = git(root, ['log', '-c', '--name-only', '--no-renames', '--format=%x00%H%x01%P%x01%B%x01', `${base}..HEAD`]).split('\0').slice(1)
+    .map((c) => c.split('\u0001')).map(([sha, parents, message, files]) => ({ message, paths: files.split('\n').filter(Boolean), now: text(sha), was: parents.split(' ').map(text) }));
+  const before = JSON.parse(text(base)(MAP) || 'null') || map;
+  const { findings: open, excused } = unread({ map, before, changed, commits, was: text(base), now: text(at) });
+  if (!changed.length) excused.push(`no commit since ${base.slice(0, 12)}: no change is held against its document`);
+  const old = program(text(base)(PROGRAM));
+  return { excused, findings: [...errors, ...retired(old, program(text(at)(PROGRAM)), paths, read), ...open.map((o) => ({ check: 'markdown.unread', where: `${o.touched[0]}:1`,
     finding: `${o.touched.join(', ')}: changed, and ${o.documents.join(' or ')} did not: read it and mend it, or say why not in a commit message: "Markdown: ${o.id}: <reason>"` }))] };
 }
 
-/** The files of a tree, tracked and not yet tracked. */
-export const tracked = (root) => [...new Set(git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).split('\0').filter(Boolean))].filter((f) => existsSync(join(root, f)));
+const PROGRAM = 'native/server/main.rs';
+/** The options the program had and has no more, where a document still shows one, alone or with the program. */
+export function retired(old, now, paths, read) {
+  const all = (p) => new Set(p.commands.flatMap((c) => c.options));
+  const has = all(now);
+  const gone = [...all(old)].filter((o) => !has.has(o));
+  return !gone.length ? [] : paths.filter((p) => instructs(p)).flatMap((file) => (file.endsWith('.md') ? code(read(file)) : read(file)).split('\n').flatMap((l, i) => gone
+    // another program's option of the same name is its own
+    .filter((o) => (l.match(/`[^`]*`/g) || [l]).some((s) => new RegExp(`(?<![\\w-])${o}(?![\\w-])`).test(s) && !/^`?\s*(?:\w+=\S+ )*(?:node|cargo|git|gh|curl|npm|yarn|just|scripts\/)/.test(s)))
+    .map((o) => ({ check: 'markdown.gone', where: `${file}:${i + 1}`, finding: `${file}: ${o} was an option of the program and is none now` }))));
+}
 
 export function main(argv, env = process.env) {
   const at = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
   const root = at('--root', ROOT);
   const file = at('--baseline', BASELINE);
-  const paths = tracked(root);
+  const paths = listed(root, '.', /\.md$|^(?:drivers|scripts|test|native)\//); // what git has: another file is no part of the change
   const read = (f) => readFileSync(join(root, f), 'utf8');
   const found = findings(paths, read);
   const stage = env.SURFACE_STAGE || '';
@@ -522,7 +599,7 @@ export function main(argv, env = process.env) {
   console.log(`markdown: ${paths.filter(published).length} published file(s)`);
   const { entries, errors } = readBaseline(root, file);
   const base = atBase(root, file, 'scripts/markdown.mjs', env);
-  const verdict = judge({ findings: found, judged: new Set(CHECKS), entries, errors,
+  const verdict = judge({ findings: found, judged: new Set(CHECKS), entries, errors: [...errors, ...base.errors],
     before: base.entries, sourceAtBase: base.source, file });
   return report('markdown', verdict, base.note);
 }

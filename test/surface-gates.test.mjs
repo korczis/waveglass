@@ -8,12 +8,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atBase, baseCommit, judge, parseBaseline, readBaseline, report } from '../scripts/surface-baseline.mjs';
 import * as site from '../scripts/site-audit.mjs';
+import { beside, listed } from '../scripts/listed.mjs';
 import * as md from '../scripts/markdown.mjs';
 import * as python from '../scripts/python.mjs';
 import * as hook from '../scripts/surface-hook.mjs';
@@ -130,6 +131,13 @@ await check('the base commit is read from the environment, else the merge base, 
   assert.deepEqual(read.entries, [entry('a', 'x')]);
   assert.match(read.note, /growth judged against/);
   assert.match(atBase(fixture({}), 'b.json', 'gate.js', {}).note, /no base commit readable/);
+  // in CI a base that was given and is not there refuses: no other one would be right (a push that rewrote main)
+  const lost = { CI: 'true', SURFACE_BASE: '1'.repeat(40) };
+  assert.equal(baseCommit(dir, lost), null);
+  assert.match(atBase(dir, 'b.json', 'gate.js', lost).errors.join(), /^the base 1{40} is not in this checkout, so nothing can be compared/);
+  assert.deepEqual([baseCommit(dir, { SURFACE_BASE: lost.SURFACE_BASE }), atBase(dir, 'b.json', 'gate.js', { SURFACE_BASE: lost.SURFACE_BASE }).errors], [first, []], 'at home the merge base will do');
+  // a run by hand is given none: it says that it compared nothing
+  assert.match(atBase(dir, 'b.json', 'gate.js', { CI: 'true', SURFACE_BASE: head }).note, /, which is HEAD itself: no commit was compared$/);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -364,6 +372,7 @@ enum What {
     #[command(external_subcommand)]
     Ask(Vec<String>),
 }
+const ASKED: &str = "WAVEGLASS_AT  where it asks";
 struct Serve {
     /// The port
     #[arg(long, env = "WAVEGLASS_PORT", default_value_t = 8073)]
@@ -395,13 +404,16 @@ enum Manage {
 const TREE = {
   'native/server/main.rs': MAIN,
   'native/server/discovery.rs': 'pub const PORT: u16 = 8074;\nlet told = env("WAVEGLASS_OWN");\n// "WAVEGLASS_COMMENT"\n',
-  'native/survey/lib.rs': 'const FROM: Arg = Arg { name: "from_mhz", about: "x" };\nQuestion { name: "survey", about: "What was seen. And more." }',
+  'native/survey/lib.rs': 'Question { name: "survey", about: "What was seen. And more." }\nQuestion { name: "changes", about: "What is new." }',
   'native/server/tests/web.rs': '//! The server over sockets.\nstd::env::var("OWN_WRITE")',
   'server/openapi.json': JSON.stringify({ paths: { '/api/radios/{id}': { get: { summary: 'One radio' } }, '/api/tune': { post: { summary: 'Tunes' } } } }),
-  'server/mcp.json': JSON.stringify({ tools: [{ name: 'tune', description: 'Tunes. Shared.' }] }),
+  'server/mcp.json': JSON.stringify({ tools: [{ name: 'tune', description: 'Tunes. Shared.' },
+    { name: 'survey', description: 'What was seen.', inputSchema: { properties: { from_mhz: { minimum: 0, maximum: 9, default: 0, description: 'Where it begins' }, limit: { minimum: 1, maximum: 5, default: 3, description: 'The most' } } } },
+    { name: 'changes', description: 'What is new.', inputSchema: { properties: { limit: { minimum: 1, maximum: 5, default: 3, description: 'The most' }, state: { enum: ['any', 'gone'], default: 'any', description: 'Which' }, mhz: { minimum: 1, maximum: 9, description: 'The frequency' } } } }] }),
   'server/profiles.json': JSON.stringify({ profiles: { a: { id: 'p.wfm', aliases: ['wfm'], label: 'WFM', about: 'Broadcast' }, b: { id: 'p.look', label: 'Look', about: 'Only seen' } } }),
   'drivers/one.json': JSON.stringify({ label: 'Radio One', tested: true, gains: [{ label: 'Gain' }], switches: [{ label: 'Bias', powers_antenna: true }, { label: 'Amp' }] }),
   'drivers/two.json': JSON.stringify({ label: 'Radio Two' }),
+  'drivers/sim.json': JSON.stringify({ label: 'Made up', tested: true, match: { driver: 'sim' } }),
   'scripts/run.mjs': '// Runs it. Then more.\n//   A=1 node scripts/run.mjs --all <x> \\\nprocess.env.CHROME; process.env.CI;\n',
   'scripts/lib.mjs': '// A part of it.\n',
   'scripts/proven.mjs': '// Runs what the registry names.\n',
@@ -411,12 +423,12 @@ const TREE = {
   'test/help.cjs': '// Helps.\n',
   'proofs/registry.json': '{ "src/a.js": { "test": "test/a.test.mjs" } }',
   'package.json': '{}',
-  '.github/workflows/ci.yml': 'name: x\njobs:\n  # node test/b.cjs is elsewhere\n  all:\n    name: All of it\n    runs-on: x\n    steps:\n      - run: scripts/ci.sh && node scripts/proven.mjs\n  last:\n    needs: [all]\n    runs-on: x\n',
+  '.github/workflows/ci.yml': 'name: x\njobs:\n  # node test/b.cjs is elsewhere\n  all:\n    name: All of it\n    runs-on: x\n    steps:\n      - run: scripts/ci.sh && node scripts/proven.mjs\n  last:\n    needs: [all]\n    runs-on: x\n    steps:\n      - run: node --test test/a.test.mjs\n',
   '.ai/repo/adrs/0001-a.md': '---\nid: adr-0001\ntitle: "One"\nstatus: accepted\n---\n# One\n',
   '.ai/repo/rules/project/a.v1.md': '---\nid: project.a\ntitle: A rule\n---\n# A\n',
   'docs/reference.md': '# R\n\n`WAVEGLASS_OWN` `OWN_WRITE` `CHROME` `TRIES` `WAVEGLASS_DENY`\n\n<!-- reference:begin -->\n<!-- reference:end -->\n',
-  'README.md': '# T\n\nRadio One, radio two. `GET /api/radios/<id>`, `/api/tune`, `/api/audio/*` `/api/x.json`\n\n| S | F | D |\n|---|---|---|\n'
-    + '| Port | `--port` / `WAVEGLASS_PORT` | `8073` |\n\n## Tools for agents (MCP)\n\n| To | Tools |\n|---|---|\n| tune | `tune` (not `x`) |\n\n## Next\n\n'
+  'README.md': '# T\n\nRadio One, radio two, made up. `GET /api/radios/<id>`, `/api/tune`, `/api/audio/*` `/api/x.json`\n\n| S | F | D |\n|---|---|---|\n'
+    + '| Port | `--port` / `WAVEGLASS_PORT` | `8073` |\n\n## Tools for agents (MCP)\n\n| To | Tools |\n|---|---|\n| tune | `tune` (not `x`) |\n| ask | `survey`, `changes` |\n\n## Next\n\n'
     + '`waveglass serve --port 1 --help`, `waveglass survey --from_mhz 1 | x --no`, `waveglass help`, `waveglass radio add`\n',
 };
 const judged = (more) => {
@@ -432,6 +444,9 @@ await check('what there is, is read from its sources, and the reference is writt
   for (const row of [
     '| `serve` | The page, "quoted", and a [bracket] |', '| `read <file>` | Reads a file |',
     '| `radio add <id> [<KEY=VALUE>...] [<count>]` | Adds one |', '| `survey` | What was seen. |',
+    '| `--from_mhz` | `0` | 0 to 9 | `survey` | Where it begins |', '| `--limit` | `3` | 1 to 5 | `survey`, `changes` | The most |',
+    '| `--state` | `any` | any, gone | `changes` | Which |', '| `--mhz` |  | 1 to 9 | `changes` | The frequency |',
+    '| `WAVEGLASS_AT` | `survey`, `changes` | where it asks |', '| [`drivers/sim.json`](../drivers/sim.json) | Made up | — |  |  |',
     '| `--port` | `WAVEGLASS_PORT` | `8073` | `serve` | The port |',
     '| `--to` | `WAVEGLASS_TO` | `255.255.255.255` | `serve` | Where the beacon goes |',
     '| `--beacon-port` | `WAVEGLASS_BEACON` | `8074` | `serve` | The port of the beacons |',
@@ -442,7 +457,7 @@ await check('what there is, is read from its sources, and the reference is writt
     '| [`drivers/two.json`](../drivers/two.json) | Radio Two | no |  |  |',
     '| `wfm` | `p.wfm` | WFM | Broadcast |', '|  | `p.look` | Look | Only seen |',
     '| `scripts/run.mjs` | `A=1 node scripts/run.mjs --all <x>` | Runs it. |', '| `scripts/lib.mjs` |  | A part of it. |',
-    '| `scripts/ci.sh` | `scripts/ci.sh` | CI calls it. |', '| `node --test test/a.test.mjs` | all | Proves a. |',
+    '| `scripts/ci.sh` | `scripts/ci.sh` | CI calls it. |', '| `node --test test/a.test.mjs` | all, last | Proves a. |',
     '| `node test/b.cjs` | none | Proves b. |',
     '| `cargo test --manifest-path native/server/Cargo.toml --test web` | none | The server over sockets. |',
     '| `ci.yml` | `all` | All of it |  |', '| `ci.yml` | `last` | last | all |']) assert.ok(rows.includes(row), `${row}\n\n${text}`);
@@ -464,15 +479,52 @@ await check('what says nothing of itself, and what no document tells, is refused
   refused(without('native/server/main.rs', '    /// The port\n'), 'native/server/main.rs: --port of waveglass serve says nothing of itself');
   refused(without('scripts/lib.mjs', '// A part of it.', 'x();'), 'scripts/lib.mjs: its first comment does not say what it does');
   refused({ 'test/c.test.mjs': 'x();\n' }, 'test/c.test.mjs: its first comment does not say what it does');
+  // the comment of a helper is not the suite's own, neither is one that stands after code
+  refused({ 'native/core/tests/pace.rs': '\nuse a::B;\n/// Reads of 32768 samples.\nfn told() {}\n' }, 'native/core/tests/pace.rs: its first comment does not say what it does');
+  refused({ 'native/core/tests/pace.rs': '/// Reads of 32768 samples.\nfn told() {}\n' }, 'native/core/tests/pace.rs: its first comment does not say what it does');
+  refused({ 'test/c.test.mjs': 'x();\n// Helps.\n' }, 'test/c.test.mjs: its first comment does not say what it does');
+  refused({ 'native/survey/lib.rs': `${TREE['native/survey/lib.rs']}\nQuestion { name: "why", about: "Why." }` }, 'server/mcp.json: the question why is no tool with arguments there');
+  // a variable is told in the reference, where the README says all of them are; another document is not enough
+  refused({ 'README.md': `${TREE['README.md']}\n\`WAVEGLASS_DEEP\`\n`, 'native/server/deep.rs': 'env("WAVEGLASS_DEEP")' }, 'docs/reference.md: WAVEGLASS_DEEP, which native/server/deep.rs reads, is not in it');
   refused(without('server/openapi.json', '"summary":"Tunes"', '"x":1'), 'server/openapi.json: POST /api/tune has no summary');
   refused(without('server/profiles.json', 'Only seen'), 'server/profiles.json: p.look says nothing of itself');
   refused(without('server/mcp.json', 'Tunes. Shared.'), 'server/mcp.json: tune says nothing of itself');
   refused(without('README.md', 'radio two'), 'README.md: Radio Two (drivers/two.json) is not in it');
   refused(without('README.md', '`/api/tune`, '), 'README.md: the route /api/tune is not in it');
+  // a longer route is not a shorter one, a word in a comment or in the prose tells nothing
+  assert.ok(judged(without('README.md', '`/api/tune`, ', '`/api/tuned`, `/api/tune/x`, <!-- /api/tune --> ')).includes('markdown.untold README.md: the route /api/tune is not in it'));
+  refused(without('docs/reference.md', '`CHROME`', 'CHROME <!-- `CHROME` -->'), 'docs/reference.md: CHROME, which scripts/run.mjs reads, is not in it');
   refused(without('README.md', '`tune` (not', '(not'), 'README.md: the tool tune is not in the table of Tools for agents (MCP)');
   for (const [name, file] of [['WAVEGLASS_OWN', 'native/server/discovery.rs'], ['OWN_WRITE', 'native/server/tests/web.rs'], ['CHROME', 'scripts/run.mjs'], ['TRIES', 'scripts/ci.sh'], ['WAVEGLASS_DENY', 'scripts/ci.sh']]) {
-    refused(without('docs/reference.md', `\`${name}\``), `docs/reference.md: ${name}, which ${file} reads, is told nowhere`);
+    refused(without('docs/reference.md', `\`${name}\``), `docs/reference.md: ${name}, which ${file} reads, is not in it`);
   }
+});
+
+await check('what is published is made from the files git has: a private one in a checkout stays out, and is named', async () => {
+  const dir = repo({ ...TREE, 'profiles/a/manifest.rhai': '' });
+  const secret = { 'drivers/private.json': JSON.stringify({ label: 'A Secret Radio' }), 'scripts/private.mjs': '// A Secret script.\n', 'src/private.js': '' };
+  for (const [f, text] of Object.entries(secret)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
+  const written = () => quiet(() => md.regions(listed(dir, '.', /^(?:drivers|scripts)\//), (f) => readFileSync(join(dir, f), 'utf8')).map((r) => r.text).join('\n'));
+  const first = await written();
+  assert.ok(first.value.includes('Radio One') && !/A Secret|private/.test(first.value), first.value);
+  assert.deepEqual(first.lines, ['drivers/private.json', 'scripts/private.mjs'].map((f) => `left out: ${f} is not in git: git add it if it belongs to the repository`));
+  assert.deepEqual((await written()).lines, [], 'named once');
+  assert.deepEqual(beside(dir, 'profiles'), [], 'what lies in folders below is not beside');
+  assert.deepEqual([listed(dir, 'profiles'), listed(dir, 'nowhere')], [['a/manifest.rhai'], []]);
+  git(dir, 'add', 'drivers/private.json'); // staged, it is of the next commit, which the hook judges
+  assert.match((await written()).value, /A Secret Radio/);
+  rmSync(join(dir, 'drivers/one.json'));
+  assert.ok(!listed(dir, 'drivers').includes('one.json'), 'a file removed is not read');
+  const plain = fixture({ 'drivers/x.json': '{}', 'drivers/a/b.json': '{}' });
+  assert.deepEqual([listed(plain, 'drivers'), beside(plain, 'drivers')], [['a/b.json', 'x.json'], ['x.json']], 'no checkout: as it lies');
+});
+
+await check('no script that writes reads a folder of the repository past git', () => {
+  // what each other reader of folders reads: the built site, a report, another repository, or it only judges
+  const other = { 'build.mjs': 'dist', 'pages.mjs': 'dist', 'og.mjs': 'drawn cards', 'coverage.mjs': 'reports', 'devices.mjs': 'judges', 'captures.mjs': "rtl_433's recordings",
+    'ranking.mjs': "rtl_433's recordings", 'readings.mjs': 'reports', 'release.mjs': 'the record it has just written', 'listed.mjs': 'a tree without git' };
+  const reads = readdirSync(join(ROOT, 'scripts')).filter((f) => f.endsWith('.mjs') && /\breaddirSync\(/.test(readFileSync(join(ROOT, 'scripts', f), 'utf8')));
+  assert.deepEqual(reads.sort(), Object.keys(other).sort());
 });
 
 await check('what a document tells and nothing has is refused, a default that is not the program\'s too', () => {
@@ -484,6 +536,16 @@ await check('what a document tells and nothing has is refused, a default that is
   assert.deepEqual(judged({ 'deploy/x.service': 'Environment=WAVEGLASS_OLD=1\n' }), ['markdown.gone deploy/x.service: WAVEGLASS_OLD is read by nothing']);
   const readme = (a, b) => judged({ 'README.md': TREE['README.md'].replace(a, b) });
   assert.deepEqual(readme('`8073`', '`80`'), ['markdown.gone README.md: the default of --port is 8073, not `80`']);
+  // a row that names variables alone is held to the defaults too, a help text to the source's
+  const row = (cells, more = {}) => judged({ 'README.md': TREE['README.md'].replace('\n\n## Tools', () => `\n${cells}\n\n## Tools`), ...more });
+  assert.deepEqual(row('| Port | `WAVEGLASS_PORT` | `8073` |\n| Two | `WAVEGLASS_KEY`, `WAVEGLASS_CODE` | none |'), []);
+  assert.deepEqual(row('| Port | `WAVEGLASS_PORT` | `80` |'), ['markdown.gone README.md: the default of WAVEGLASS_PORT is 8073, not `80`']);
+  const kept = (says, takes, source = 'keep.rs') => ({ 'native/server/main.rs': MAIN.replace('not a variable', `WAVEGLASS_KEEP_S  how long ${says}`), [`native/server/${source}`]: takes });
+  const constant = 'const KEEP_S: f64 = 30.0;\nenv("WAVEGLASS_KEEP_S")';
+  assert.deepEqual(row('| Keep | `WAVEGLASS_KEEP_S` | `30`, at most 600 |', kept('[default: 30]', constant)), []);
+  assert.deepEqual(row('| Keep | `WAVEGLASS_KEEP_S` | `9` |', kept('[default: 30]', constant)), ['markdown.gone README.md: the default of WAVEGLASS_KEEP_S is 30, not `9`']);
+  assert.deepEqual(row('', kept('[default: 9]', constant)), ['markdown.gone native/server/main.rs: the help of WAVEGLASS_KEEP_S says the default is 9, and native/server/keep.rs takes 30.0']);
+  assert.deepEqual(row('', kept('', 'or(env("WAVEGLASS_KEEP_S"), "ten")')), ['markdown.gone native/server/main.rs: the help of WAVEGLASS_KEEP_S says the default is none, and native/server/keep.rs takes ten']);
   assert.deepEqual(readme('`--port` /', '`--gone` /'), ['markdown.gone README.md: --gone / WAVEGLASS_PORT is no setting of the program']);
   assert.deepEqual(readme('`tune` (', '`tune`, `sing` ('), ['markdown.gone README.md: the table of Tools for agents (MCP) has sing, which is no tool of server/mcp.json']);
 });
@@ -540,8 +602,105 @@ await check('a changed source asks for its document, unless a commit message say
   assert.deepEqual(md.mapErrors({ rules: [{ id: 'r', sources: ['a'], documents: ['b.md', 'c.md#gone', 'c.md#c', 'c.md'] }] }, ['a', 'c.md'], () => '# C\n'),
     ['r: b.md is no document or heading', 'r: c.md#gone is no document or heading']);
 
+  const lost = await run({ CI: 'true', SURFACE_BASE: 'nothing' });
+  assert.equal(lost.value, 1, 'CI refuses where it cannot tell');
+  assert.match(lost.lines.join('\n'), /markdown: refused the base nothing is not in this checkout/);
+  assert.match((await run({ CI: 'true', SURFACE_BASE: git(dir, 'rev-parse', 'HEAD') })).lines.join('\n'), /markdown: no commit since [0-9a-f]{12}: no change is held against its document/);
   const bare = await run({ SURFACE_BASE: 'nothing' });
   assert.ok(bare.lines.includes('markdown: no base commit readable: no change is held against its document'));
+});
+
+/** A repository with a map of one source and its document, and what a case does in it. */
+const mapped = (more = {}) => {
+  const map = { lines: { told: '\\bconst [A-Z]|^"' }, rules: [{ id: 'far', sources: ['native/x/**', 'server/far.json'], lines: 'told', documents: ['docs/far.md'] }] };
+  const dir = repo({ 'docs/far.md': '# Far\n\nIt waits 5 s.\n', 'native/x/a.rs': 'const WAIT: u8 = 5;\nconst GAP: u8 = 7;\nfn a() {}\n', 'server/far.json': '{"a":1,"b":[2]}\n', 'scripts/markdown-map.json': JSON.stringify(map),
+    'scripts/markdown-baseline.json': baseline([]), 'scripts/markdown.mjs': '// The gate.\n' + md.CHECKS.map((c) => `'${c}'`).join(), ...more });
+  const base = git(dir, 'rev-parse', 'HEAD');
+  const commit = (files, message = 'x') => { for (const [f, t] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), t); git(dir, 'add', f); } git(dir, 'commit', '-q', '--allow-empty', '-m', message); };
+  const run = async (from = base) => { const r = await quiet(() => md.main(['--root', dir], { SURFACE_BASE: from })); return r.lines.filter((l) => /refused unlisted|no text needed/.test(l)).join('\n'); };
+  return { dir, base, map, commit, run };
+};
+const ASKED = /markdown\.unread: .*changed, and docs\/far\.md did not/;
+
+await check('what is the same to a reader is not asked about, and what is another number is', async () => {
+  const same = [{ 'native/x/a.rs': 'fn a() {}\nconst GAP: u8 = 7;\nconst WAIT: u8 = 5;\n' }, { 'native/x/a.rs': 'const PAUSE: u8 = 5;\nconst GAP: u8 = 7;\nfn a() {}\n' },
+    { 'native/x/a.rs': 'const WAIT: u8 =\n    // how long\n    5;\nconst GAP: u8 = 7;\nfn a() {}\n' }, { 'server/far.json': '{\n  "a": 1,\n  "b": [\n    2\n  ]\n}\n' }];
+  for (const files of same) { const r = mapped(); r.commit(files); assert.equal(await r.run(), '', JSON.stringify(files)); }
+  const other = [{ 'native/x/a.rs': 'const WAIT: u8 = 7;\nconst GAP: u8 = 5;\nfn a() {}\n' }, { 'native/x/a.rs': 'const WAIT: u8 =\n    6;\nconst GAP: u8 = 7;\n' },
+    { 'native/x/a.rs': 'const GAP: u8 = 7;\n' }, { 'server/far.json': '{"a":1,"b":[3]}' }, { 'native/x/čas.rs': 'const LONG: u8 = 9;\n' }];
+  for (const files of other) { const r = mapped(); r.commit(files); assert.match(await r.run(), ASKED, JSON.stringify(files)); }
+  assert.equal(md.bare('/// It waits.\n// so\n# not Rust\n\n  pub(crate) const A: u8 = 1;\n/* a\n* b */\n#[test]'), 'const A: u8 = 1;\n#[test]');
+  // where a rule counts every line, their order counts
+  assert.equal(md.differs({}, 'a.d.ts', 'a\nb\n', 'b\na\n'), true);
+  // a space, a line broken elsewhere and a comment nobody sees are no answer of the document
+  for (const text of ['# Far\n\nIt  waits\n5 s.\n', '# Far\n\nIt waits 5 s.\n<!-- 6 -->\n']) {
+    const r = mapped();
+    r.commit({ 'native/x/a.rs': 'const WAIT: u8 = 6;\nconst GAP: u8 = 7;\n', 'docs/far.md': text });
+    assert.match(await r.run(), ASKED, text);
+  }
+});
+
+await check('a source moved out of the map, and a map that asks less, still ask in the change that does it', async () => {
+  const moved = mapped({ 'native/x/b.rs': 'fn b() {}\n' });
+  mkdirSync(join(moved.dir, 'native/y'));
+  git(moved.dir, 'mv', 'native/x/a.rs', 'native/y/a.rs');
+  moved.commit({});
+  assert.match(await moved.run(), ASKED, 'a rename is a source that is gone');
+  const change = { 'native/x/a.rs': 'const WAIT: u8 = 6;\nconst GAP: u8 = 7;\n' };
+  for (const [name, rules] of Object.entries({ deleted: [], emptied: [{ id: 'far', sources: [], documents: ['docs/far.md'], lines: 'told' }], narrowed: [{ id: 'far', sources: ['server/far.json'], documents: ['docs/far.md'], lines: 'told' }] })) {
+    const r = mapped();
+    r.commit({ ...change, 'scripts/markdown-map.json': JSON.stringify({ ...r.map, rules }) });
+    assert.match(await r.run(), ASKED, name);
+    if (name === 'emptied') assert.match(await r.run(), /scripts\/markdown-map\.json: far: it names no sources/);
+  }
+  const wider = mapped(); // both maps ask, and it is said once
+  wider.commit({ ...change, 'scripts/markdown-map.json': JSON.stringify({ ...wider.map, rules: [{ ...wider.map.rules[0], sources: ['native/x/**'] }] }) });
+  assert.equal((await wider.run()).match(/unlisted: markdown\.unread/g).length, 1);
+  wider.commit({}, 'x\n\nMarkdown: far: the text names no number');
+  assert.equal(await wider.run(), 'markdown: far: no text needed: the text names no number');
+});
+
+await check('a reason holds through a later comment, and answers for a change made in a merge', async () => {
+  const later = mapped();
+  later.commit({ 'native/x/a.rs': 'const WAIT: u8 = 6;\nconst GAP: u8 = 7;\n' }, 'x\n\nMarkdown: far: the text names no number');
+  later.commit({ 'native/x/a.rs': '// How long.\nconst WAIT: u8 = 6;\nconst GAP: u8 = 7;\n' });
+  assert.match(await later.run(), /no text needed/);
+  const { dir, base, commit, run } = mapped();
+  git(dir, 'checkout', '-q', '-b', 'side');
+  commit({ 'side.txt': 'x' });
+  git(dir, 'checkout', '-q', 'main');
+  commit({ 'main.txt': 'x' });
+  const merge = (message) => { git(dir, 'merge', '-q', '--no-commit', '--no-ff', 'side'); writeFileSync(join(dir, 'native/x/a.rs'), 'const WAIT: u8 = 6;\nconst GAP: u8 = 7;\n'); git(dir, 'add', 'native/x/a.rs'); git(dir, 'commit', '-q', '-m', message); };
+  merge('merge');
+  assert.match(await run(), ASKED);
+  git(dir, 'reset', '-q', '--hard', 'HEAD^1');
+  merge('merge\n\nMarkdown: far: the text names no number');
+  assert.match(await run(base), /no text needed/);
+});
+
+await check('what main got meanwhile does not answer for a pull request', async () => {
+  const { dir, base, commit, run } = mapped();
+  git(dir, 'checkout', '-q', '-b', 'side');
+  commit({ 'native/x/a.rs': 'const WAIT: u8 = 6;\nconst GAP: u8 = 7;\n' });
+  git(dir, 'checkout', '-q', 'main');
+  commit({ 'docs/far.md': '# Far\n\nAnother sentence.\n' });
+  git(dir, 'checkout', '-q', 'side');
+  assert.match(await run('main'), ASKED, 'the branch is measured from where it left main, not from its tip');
+  git(dir, 'checkout', '-q', '--detach', 'main');
+  git(dir, 'merge', '-q', '--no-ff', '-m', 'the merge CI checks out', 'side');
+  assert.equal(await run(base), '', 'by the sha the pull request was opened on, main answers for it');
+  assert.match(await run('HEAD^1'), ASKED);
+  const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const bases = [...ci.matchAll(/_BASE: \$\{\{ (.*?) \}\}/g)].map((m) => m[1]);
+  assert.ok(bases.length >= 5);
+  for (const b of bases) assert.equal(b, "github.event_name == 'pull_request' && 'HEAD^1' || github.event.before");
+});
+
+await check('an option the program had is gone from every document, and is another program\'s where that has it', async () => {
+  const { commit, run } = mapped({ 'native/server/main.rs': MAIN, 'docs/guides/a.md': '# A\n\nThe sites of `--port` may, `--port=1` too; `node x.mjs --port 1`, `--port-range` and --port in prose are others.\n' });
+  commit({ 'native/server/main.rs': MAIN.replace('    port: u16', '    door: u16') });
+  const said = await run();
+  assert.equal(said.split('\n').filter((l) => l.includes('docs/guides/a.md: --port was an option of the program and is none now')).length, 1, said);
 });
 
 await check('the Markdown gate judges the tree against its baseline and the base', async () => {
@@ -556,6 +715,8 @@ await check('the Markdown gate judges the tree against its baseline and the base
   writeFileSync(join(dir, 'docs.md'), 'not published');
   mkdirSync(join(dir, 'docs'));
   writeFileSync(join(dir, 'docs/new.md'), '# N\n[y](../README.md#nope)\n');
+  assert.equal((await run()).value, 0, 'a file git does not have is no part of the change');
+  git(dir, 'add', 'docs/new.md');
   writeFileSync(join(dir, 'scripts/markdown-baseline.json'), baseline([entry('markdown.link', 'README.md: (gone.md) '
     + 'leads to no file of the repository'), entry('markdown.heading', 'README.md: gone')]));
   const fail = await run();
@@ -666,7 +827,7 @@ await check('the hooks rewrite stale figures, run the selected gates and refuse 
   const stale = await quiet(() => hook.main(['pre-commit'], { root: dir, run: runner({ 'node scripts/figures.mjs --check': 1 }) }));
   assert.equal(stale.value, 1);
   assert.deepEqual(calls.splice(0), ['node scripts/figures.mjs --check', 'node scripts/figures.mjs']);
-  assert.match(stale.lines.join('\n'), /stale and are rewritten now: review them, stage them and commit again/);
+  assert.match(stale.lines.join('\n'), /staged are stale\. They are rewritten now: review them, stage them and commit again/);
   writeFileSync(join(dir, 'docs/a.md'), '# B\n');
   git(dir, 'add', 'docs/a.md');
   const refused = await quiet(() => hook.main(['pre-commit'], { root: dir, run: runner({ 'gate m': 1 }) }));
@@ -682,6 +843,35 @@ await check('the hooks rewrite stale figures, run the selected gates and refuse 
   const none = await quiet(() => hook.main(['pre-push'], { root: dir, run: runner({}), stdin: '' }));
   assert.deepEqual([none.value, none.lines[0]], [0, 'surface-hook: pre-push, 0 path(s): no surface gate selected']);
   assert.deepEqual([...stages], ['pre-commit', 'pre-push'], 'a gate is told which hook asks');
+  assert.equal(git(dir, 'worktree', 'list').split('\n').length, 1, 'no checkout is left behind');
+});
+
+await check('the hooks judge what is staged or pushed, not what the work tree holds', async () => {
+  // the gate itself, run by a shell: it reads the document, and tells which hook asks
+  const dir = repo({ '.ai/repo/ci/gates.yaml': 'gates:\n  - id: m\n    stage: [pre-commit, pre-push]\n    runs: test "$SURFACE_STAGE" != "" && test -L node_modules && test -L proofs/.lake && grep -q good docs/č.md\n'
+    + "classes:\n  - id: k\n    paths: ['docs/**']\n    gates: [m]\n", 'docs/č.md': 'good\n', 'proofs/A.lean': '', '.gitignore': '.lake\nnode_modules\n', 'scripts/figures.mjs': 'process.exit(0);\n' });
+  symlinkSync(tmp, join(dir, 'node_modules'));
+  const put = (text) => writeFileSync(join(dir, 'docs/č.md'), text);
+  const commit = () => quiet(() => hook.main(['pre-commit'], { root: dir }));
+  const push = (sha) => quiet(() => hook.main(['pre-push', 'origin'], { root: dir, stdin: `refs/heads/x ${sha} refs/heads/x ${'0'.repeat(40)}\n` }));
+  put('bad\n');
+  git(dir, 'add', 'docs/č.md');
+  put('good\n'); // mended, and not staged
+  const refused = await commit();
+  assert.equal(refused.value, 1, refused.lines.join('\n'));
+  assert.ok(refused.lines.includes('surface-hook: gate m refused the commit'));
+  git(dir, 'commit', '-q', '-m', 'bad');
+  assert.equal((await push('HEAD')).value, 1, 'mended, and not committed');
+  git(dir, 'add', 'docs/č.md');
+  put('bad\n');
+  assert.equal((await commit()).value, 0, 'what is staged is good');
+  git(dir, 'commit', '-q', '-m', 'good');
+  assert.equal((await push('HEAD')).value, 0);
+  git(dir, 'checkout', '-q', '-f', '-B', 'side', 'HEAD^');
+  assert.equal((await push('main')).value, 0, 'another branch than the one checked out');
+  git(dir, 'checkout', '-q', '-f', 'main');
+  git(dir, 'merge', '-q', '--no-commit', '--no-ff', '-s', 'ours', git(dir, 'commit-tree', '-m', 'other', 'HEAD^{tree}'), '--allow-unrelated-histories');
+  assert.equal(git(dir, 'rev-list', '--parents', '-1', hook.staged(dir)).split(' ').length, 3, 'a merge in work has both parents');
 });
 
 await check('a clone whose git does not run .githooks/ is told so, and how to mend it', async () => {

@@ -1,13 +1,13 @@
 // The labs of the articles (src/labs/): each a model the reader drives, with tasks it judges itself.
 // This reads them for the build, which places one where an article says <!-- lab:<id> -->; the page
 // runs the very same file (src/entity.js). src/labs/kit.js says what a lab is made of.
-import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { beside } from './listed.mjs';
 import '../src/labs/kit.js';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '../src/labs');
-export const files = readdirSync(DIR).filter((n) => n.endsWith('.js')).sort();
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const files = beside(ROOT, 'src/labs').filter((n) => n.endsWith('.js'));
 for (const f of files) await import(`../src/labs/${f}`);
 export const labs = globalThis.WaveglassLabs;
 /** The page's own modules some lab runs: served beside the labs. */

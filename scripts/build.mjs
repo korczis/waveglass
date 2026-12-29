@@ -29,6 +29,7 @@ import '../src/allocations.js';
 import { loadKnowledge, onTheAir, texts } from './knowledge.mjs';
 import { topology } from './guides.mjs';
 import { files as labFiles } from './labs.mjs';
+import { beside } from './listed.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
 import { format, writeCards } from './og.mjs';
@@ -126,7 +127,7 @@ const repo = pkg.repository.url;
 // The landing, every fact of it derived (scripts/landing.mjs).
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 const stable = registry(root).filter((f) => f.meta.status === 'stable');
-const steps = readdirSync(join(root, 'test')).filter((n) => n.endsWith('.cjs')).flatMap((n) => parseSteps(root, `test/${n}`));
+const steps = beside(root, 'test').filter((n) => n.endsWith('.cjs')).flatMap((n) => parseSteps(root, `test/${n}`));
 const units = unitTests(root).length;
 const m = existence(root);
 // Every page but the radio, in every language, rendered by Zola into an emptied dist/; then a page
@@ -137,11 +138,11 @@ const ctx = { ...inLang(langs[0]), langs };
 // The radio in each language, one file with everything in it: a radio host serves it alone. The data
 // its tools answer an agent with stays in English; what the page shows of it is in the messages.
 // the page's own scripts, as src/index.html loads them: each file's texts are translated
-const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => readdirSync(join(root, 'src', dir)));
+const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => beside(root, `src/${dir}`));
 const radioScripts = [...radioTemplate.matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
-const answers = raised(root, ['native/rhai/driver.rs', 'src/gear/own.js', 'src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/devices.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/jobs.rs', ...readdirSync(join(root, 'native/server/jobs')).map((f) => `native/server/jobs/${f}`), 'native/server/runner.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs', 'native/recording.rs',
+const answers = raised(root, ['native/rhai/driver.rs', 'src/gear/own.js', 'src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/devices.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/jobs.rs', ...beside(root, 'native/server/jobs').map((f) => `native/server/jobs/${f}`), 'native/server/runner.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs', 'native/recording.rs',
   'native/profile/lib.rs', 'native/profile/choice.rs', 'native/rhai/profile.rs', 'native/server/profiles.rs', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/drivers.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
-const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
+const radioLabels = beside(root, 'drivers').filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
   .flatMap((d) => [d.label, d.about, d.note, ...(d.gains || []).map((g) => g.label), ...(d.switches || []).map((x) => x.label)].filter(Boolean));
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
 // the words of the bands: their names, descriptions, channels and parts
@@ -190,7 +191,7 @@ function radio(tr) {
     .replace('<!--BANDS-->', () => inPage(bandData))
     .replace('<!--PROFILES-->', () => inPage(receivers))
     .replace('<!--PROFILE_EXAMPLE-->', () => readFileSync(join(root, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8').replace(/<\//g, '<\\/'))
-    .replace('<!--DRIVERS-->', () => inPage(Object.fromEntries(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => [n.slice(0, -5), JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8'))]))))
+    .replace('<!--DRIVERS-->', () => inPage(Object.fromEntries(beside(root, 'drivers').filter((n) => n.endsWith('.json')).map((n) => [n.slice(0, -5), JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8'))]))))
     .replace('<!--PLAN-->', () => inPage(plan))
     .replace('<!--JOBS-->', () => inPage({ tuning: jobKinds.tuning, kinds: jobKinds.kinds }))
     .replace('<!--PROTOCOLS-->', () => inPage(deviceData))
