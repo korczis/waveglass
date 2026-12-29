@@ -741,7 +741,7 @@ await check('gates.yaml declares the surface gates, their stages and classes, an
   const gate = (id) => model.gates.find((g) => g.id === id);
   assert.deepEqual([gate('markdown').stage, gate('markdown')['at-finish']], [['pre-commit', 'pre-push'], 'true']);
   for (const r of JSON.parse(readFileSync(join(ROOT, md.MAP), 'utf8')).rules) for (const s of r.sources) assert.ok(hook.selected(model, 'pre-push', [s]).some((g) => g.id === 'markdown'), `${s}: a push that changes it is not asked`);
-  assert.deepEqual(gate('site-audit').stage, ['pre-push']);
+  assert.equal(gate('site-audit').stage, undefined); // it starts Chrome: CI alone runs it
   assert.equal(gate('site-audit-production').job, 'verify');
   for (const g of model.gates.filter((x) => x.stage)) {
     assert.ok(model.classes.some((c) => [].concat(c.gates).includes(g.id)), `${g.id}: no class selects it`);
@@ -872,6 +872,13 @@ await check('the hooks judge what is staged or pushed, not what the work tree ho
   git(dir, 'checkout', '-q', '-f', 'main');
   git(dir, 'merge', '-q', '--no-commit', '--no-ff', '-s', 'ours', git(dir, 'commit-tree', '-m', 'other', 'HEAD^{tree}'), '--allow-unrelated-histories');
   assert.equal(git(dir, 'rev-list', '--parents', '-1', hook.staged(dir)).split(' ').length, 3, 'a merge in work has both parents');
+  // a machine where git knows nobody, as CI's, makes that commit too
+  git(dir, 'config', 'user.useConfigOnly', 'true');
+  const nobody = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: '', GIT_AUTHOR_EMAIL: '', GIT_COMMITTER_NAME: '', GIT_COMMITTER_EMAIL: '', EMAIL: '' };
+  const before = Object.keys(nobody).map((k) => [k, process.env[k]]);
+  const set = (all) => { for (const [k, v] of all) if (v) process.env[k] = v; else delete process.env[k]; };
+  set(Object.entries(nobody));
+  try { assert.match(hook.staged(dir), /^[0-9a-f]{40}$/); } finally { set(before); }
 });
 
 await check('a clone whose git does not run .githooks/ is told so, and how to mend it', async () => {

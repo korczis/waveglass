@@ -69,10 +69,10 @@ function git(root, args) {
 }
 
 /** In CI: why the base it was given cannot be read (a push that rewrote main), or null. No other base would be the right one. */
-export function lost(root, env = process.env) {
-  const given = env.SURFACE_BASE || env.COVERAGE_BASE;
+export function lost(root, env = process.env, own = 'SURFACE_BASE') {
+  const given = env[own] || env.COVERAGE_BASE;
   if (!env.CI || !given || readable(root, given)) return null;
-  return `the base ${given} is not in this checkout, so nothing can be compared (a push that rewrote history?): push once more, or run it with SURFACE_BASE=<commit>`;
+  return `the base ${given} is not in this checkout, so nothing can be compared (a push that rewrote history?): push once more, or run it with ${own}=<commit>`;
 }
 const readable = (root, c) => { try { return git(root, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`]).trim(); } catch { return null; } };
 

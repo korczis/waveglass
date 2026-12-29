@@ -33,6 +33,35 @@ fn the_defaults_are_the_records_and_are_answered_in_both_forms() {
     assert_eq!((&limits["freq"], &limits["modes"]["nfm"]["step"]), (&json!([24_000_000, 1_766_000_000]), &json!(500)));
 }
 
+/// A setting that a radio describes itself is told as it is, and none is called like something a tuning says by itself.
+#[test]
+fn a_described_setting_has_a_name_of_its_own() {
+    use waveglass_radio::tuning::{FLAT, PARTS};
+    let with = |key: Value| {
+        let mut r: Value = serde_json::from_str(include_str!("../../../drivers/sim.json")).unwrap();
+        r["params"] = json!([{ "key": key, "powers": false }]);
+        Record::read(&r)
+    };
+    let r = with(json!("taper")).unwrap();
+    assert_eq!((&r.limits(&Registry::shipped())["params"], &r.told()["params"]), (&json!(r.params), &json!([{ "key": "taper", "powers": false }])));
+    assert!(record("sim").told().get("params").is_none(), "no record has one");
+    for key in PARTS.iter().chain(&FLAT).chain(&["mode", "profile", "parameters"]).map(|k| json!(k)).chain([Value::Null, json!(5)]) {
+        assert!(with(key.clone()).unwrap_err().contains("no setting may be called"), "{key}");
+    }
+    // nor may a switch and a setting share one
+    let mut r: Value = serde_json::from_str(include_str!("../../../drivers/rtlsdr.json")).unwrap();
+    r["params"] = json!([{ "key": "taper" }, { "key": "biastee" }]);
+    assert!(Record::read(&r).unwrap_err().contains("biastee is a switch and a setting"));
+}
+
+/// A radio never reads "not said" as "no": whoever hands it the record has asked first.
+#[test]
+fn a_record_with_a_switch_that_keeps_silent_is_not_run() {
+    let mut r: Value = serde_json::from_str(include_str!("../../../drivers/rtlsdr.json")).unwrap();
+    r["switches"][0].as_object_mut().unwrap().remove("powers_antenna");
+    assert!(Record::read(&r).unwrap_err().contains("\"biastee\" does not say whether it powers the antenna"));
+}
+
 #[test]
 fn everything_asked_for_is_taken_together() {
     let all = Registry::shipped();
@@ -101,6 +130,20 @@ fn a_mode_brings_its_width_and_a_retune_leaves_a_channel_it_cannot_reach() {
     assert_eq!(r.tune(&t, &json!({ "freq": 97_000_000 }), &all).unwrap().listen, 99_000_000);
     assert_eq!(r.tune(&t, &json!({ "freq": 120_000_000 }), &all).unwrap().listen, 0);
     assert!(inside(1_010_000, 0, 2_400_000) && !inside(-1_010_001, 0, 2_400_000));
+}
+
+/// No radio takes a setting it describes itself yet. Who changes that finds this test red, and owes three things: a job
+/// begins with none that may power the antenna (`begins`), `/api/switches` lists them (`Radio::switches`), and each says
+/// `powers` (issue #127).
+#[test]
+fn a_radio_takes_no_settings_until_a_job_can_begin_without_their_voltage() {
+    let (r, all) = (record("rtlsdr"), Registry::shipped());
+    let feed = json!({ "settings": { "feed": true } });
+    for why in [r.tune(&r.defaults(&all), &feed, &all).unwrap_err(), r.begins(&json!({}), &feed, &all).unwrap_err()] {
+        assert_eq!(why.why, "unknown parameter: settings");
+    }
+    let began = |start: &Value| r.shown(&r.begins(start, &json!({ "freq": 98_000_000 }), &all).unwrap(), &all);
+    assert_eq!(began(&feed), began(&json!({})), "nor does a job begin with one from the radio's start");
 }
 
 #[test]

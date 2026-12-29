@@ -50,7 +50,16 @@ on the hardware, a dongle with the R820T tuner: every sample rate, stereo and RD
 tried.
 
 It turns the bias tee on only when it is started with `--antenna-power`; without that nobody can over HTTP, not from
-the same machine either, and whoever may tune can still turn it off.
+the same machine either. With that option it does not start until `WAVEGLASS_TOKEN` holds a token, such as the output
+of `openssl rand -hex 16`: otherwise whoever reaches the program could put a voltage on the antenna. Whoever may tune
+can always turn it off, as that ends the hazard and must not wait for a key. That holds for a switch of the record. A
+setting that a radio describes itself is refused without that option at any new value, "off" too, unless it says that it
+powers nothing: nobody can tell which side of it is safe.
+
+A driver of your own says of each switch that sets something of the device whether it puts a voltage on the antenna:
+`powers_antenna: true` or `false`. `waveglass driver check` refuses a file that does not, and names the line. A file that
+your server already has and that does not say it goes on working: the switch counts as one that powers the antenna, is off
+at the start and takes the admin key, until the file says otherwise. An amplifier (a switch with a `gain`) may leave it out.
 
 <!-- spec:settings -->
 

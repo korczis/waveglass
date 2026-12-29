@@ -96,8 +96,9 @@ export function pushedPaths(root, lines, remote) {
 
 // what git tells a hook of its own repository and index is not for a gate in another checkout
 const plain = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(?:DIR|INDEX_FILE|WORK_TREE|PREFIX|COMMON_DIR|OBJECT_DIRECTORY)$/.test(k)));
-// a gate is told which hook asks: before a commit no message is written yet (scripts/markdown.mjs)
-const sh = (root, command, stage) => spawnSync('sh', ['-c', command], { cwd: root, stdio: 'inherit', env: { ...plain(), SURFACE_STAGE: stage } }).status;
+// a gate is told which hook asks: before a commit no message is written yet (scripts/markdown.mjs), and only what
+// the commit touches is asked (scripts/proven.mjs): from the commit it stands on, the first parent of what is staged
+const sh = (root, command, stage) => spawnSync('sh', ['-c', command], { cwd: root, stdio: 'inherit', env: { ...plain(), SURFACE_STAGE: stage, SURFACE_FROM: stage === 'pre-commit' ? 'HEAD^1' : '' } }).status;
 
 /** What git does not have and the gates use, as this checkout built it; Lean's own is kept here, or each commit would check every proof again. */
 const BUILT = ['node_modules', 'src/wasm', 'server/native', 'proofs/.lake'];
@@ -120,7 +121,8 @@ export function within(root, commit, judge) {
 /** What is staged, as a commit no branch has. */
 export function staged(root) {
   const parents = ['HEAD', 'MERGE_HEAD'].filter((r) => spawnSync('git', ['rev-parse', '--verify', '--quiet', r], { cwd: root }).status === 0);
-  return git(root, ['commit-tree', '-m', 'what is staged', ...parents.flatMap((p) => ['-p', p]), git(root, ['write-tree'])[0]])[0];
+  // it is nobody's work and no branch gets it, so it needs no name: a machine without one, as CI's, can make it too
+  return git(root, ['-c', 'user.name=what is staged', '-c', 'user.email=staged@localhost', 'commit-tree', '-m', 'what is staged', ...parents.flatMap((p) => ['-p', p]), git(root, ['write-tree'])[0]])[0];
 }
 
 /** The gates that the paths select, run in `at`: how many refused. */

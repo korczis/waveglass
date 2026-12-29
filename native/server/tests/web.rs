@@ -1,6 +1,7 @@
 //! `waveglass bridge` and `waveglass web` (web.rs, main.rs): the programs themselves, with the simulated radio.
 #[path = "../../radio/tests/no_radio/mod.rs"]
 mod no_radio;
+mod volts;
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -9,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::drivers::Drivers;
+use waveglass::drivers::{judged_on, Drivers};
 use waveglass::http::{Answer, Asked};
 use waveglass::web::{announce, elsewhere, listen, origins, run, Beacons, Own, Radios, Web};
 
@@ -230,7 +231,7 @@ fn a_setting_that_cannot_be_is_said_in_one_line() {
 #[test]
 fn a_radio_and_its_web_server_end_when_they_are_told() {
     let drivers = Drivers::new(Path::new(ROOT).join("drivers"), "/nowhere".into());
-    let own = Own::open("driver=sim", "", &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
+    let own = Own::open("driver=sim", "", false, &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
     let id = own.about()["id"].as_str().unwrap().to_owned();
     assert_eq!(id.len(), 12);
     let near = Arc::new(listen("127.0.0.1, ::1", 0).unwrap());
@@ -286,7 +287,7 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
     let mut at = Vec::new();
     let mut ends = Vec::new();
     for allowed in [false, true] {
-        let own = Own::open("driver=sim", "", &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap().antenna_power(allowed);
+        let own = Own::open("driver=sim", "", allowed, &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
         let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
         at.push(format!("http://{}", servers[0].addr()));
         let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: ROOT.into(), origins: Vec::new() });
@@ -300,11 +301,21 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
         assert_eq!((status, now(&at[0]).0), (403, json!(false)), "{why}");
         assert!(why["error"].as_str().unwrap().contains("started with --antenna-power"), "{why}");
     }
+    // a setting this radio does not describe is stopped before the radio
+    assert_eq!(ask(&at[0], json!({ "settings": { "feed": true } })), (403, json!({ "error": "this radio has no setting feed" })));
     assert_eq!((ask(&at[0], json!({ "freq": 98_000_000, "switches": { "amp": false } })).0, now(&at[0])), (200, (json!(false), json!(98_000_000))));
     // the receiver of the frequency comes along, whether a switch is asked for or not
     for (hz, body) in [(121_500_000, json!({ "freq": 121_500_000, "mode": "auto" })), (98_000_000, json!({ "freq": 98_000_000, "mode": "auto", "amp": false }))] {
         let (status, now) = ask(&at[0], body);
         assert_eq!((status, &now["freq"], &now["mode"]), (200, &json!(hz), &json!(if hz == 98_000_000 { "wfm" } else { "am" })), "{now}");
+    }
+    // a tuning that was judged for another radio is refused here too, and one judged for this radio is taken
+    let judged = judged_on(&get(&at[1], "/api/status").1);
+    let other = json!({ "error": "another radio answers here than the one this tuning was judged for: read its state again" });
+    for (word, on, status) in [("another", true, 409), (&*judged, true, 200), ("another", false, 409), (&*judged, false, 200)] {
+        let (code, why) = ask(&at[1], json!({ "switches": { "amp": on }, "judged": word }));
+        assert_eq!((code, now(&at[1]).0), (status, json!((status == 200) == on)), "{why}");
+        assert!(code == 200 || why == other, "{why}");
     }
     // started to allow it: who may tune turns it on and off, and nobody else
     assert_eq!((tune(&at[1], "/api/tune", r#"{"amp":true}"#, &[]).0, now(&at[1]).0), (401, json!(false)));
@@ -355,4 +366,97 @@ fn what_a_bridge_says_goes_on_as_it_came() {
 fn a_word_the_radios_commands_do_not_know_is_told_how_they_go() {
     let server = waveglass::manage::Server { url: "http://127.0.0.1:1".into(), key: String::new() };
     assert!(server.run(&["dance"]).unwrap_err().starts_with("usage: "));
+}
+
+/// Whatever a tuning calls the switch and however it says "on": a bridge that was not started for it turns none on,
+/// and the page of another site is not heard at all.
+#[test]
+fn no_words_of_a_tuning_power_the_antenna_at_a_bridge() {
+    let root = volts::root("bridge", &volts::record());
+    let bridge = |root: &Path, args: &[&str]| {
+        let mut child = command(&[&["bridge", "--device", "driver=sim", "--port", "0"], args].concat()).env("WAVEGLASS_ROOT", root).env("WAVEGLASS_TOKEN", if args.is_empty() { "" } else { "hush" }).stdout(Stdio::piped()).spawn().unwrap();
+        let (mut line, mut out) = (String::new(), BufReader::new(child.stdout.take().unwrap()));
+        out.read_line(&mut line).unwrap();
+        let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap_or_else(|| panic!("{line:?}")).to_owned();
+        Program(child, at, out)
+    };
+    // from a radio that has all of them on, everybody who may tune turns them off
+    for (name, record) in [("lit", volts::lit(&volts::NAMES)), ("lit-odd", volts::lit(&["switches"]))] {
+        let root = volts::root(name, &record);
+        let lit = bridge(&root, &[]);
+        let (ask, params) = (|body: &str| tune(&lit.1, "/api/tune", body, &[]), || get(&lit.1, "/api/params").1);
+        if name == "lit" {
+            volts::off_gets_through(ask, params);
+        } else {
+            assert_eq!((volts::on(&params()), ask(r#"{"switches":{"switches":false}}"#).0, volts::on(&params())), (vec!["switches".to_owned()], 200, vec![]));
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    let shut = bridge(&root, &[]);
+    volts::none_gets_through(|body| tune(&shut.1, "/api/tune", body, &[]), || get(&shut.1, "/api/params").1);
+    let named = volts::root("named", &volts::of(&["switches"]));
+    let odd = bridge(&named, &[]);
+    volts::none_gets_through(|body| tune(&odd.1, "/api/tune", body, &[]), || get(&odd.1, "/api/params").1);
+    std::fs::remove_dir_all(named).unwrap();
+    // a plan is looked at, and nothing else
+    assert_eq!(tune(&shut.1, "/api/plan", r#"{"switches":{"volts":true}}"#, &[]).0, 200);
+    assert_eq!(volts::on(&get(&shut.1, "/api/params").1), Vec::<String>::new());
+
+    // one that was started for it: whoever has its token may, no other site's page, and nobody without that token
+    let open = bridge(&root, &["--antenna-power"]);
+    let port = open.1.rsplit(':').next().unwrap();
+    let evil = format!("evil.example:{port}");
+    let ask = |headers: &[(&str, &str)]| tune(&open.1, "/api/tune", r#"{"switches":{"volts":true}}"#, headers).0;
+    for (origin, host) in [("https://evil.example", ""), ("null", ""), (&*format!("http://{evil}"), &*evil), ("http://evil.example", "evil.example"), (&*format!("http://{evil}."), &*format!("{evil}."))] {
+        let host = if host.is_empty() { vec![] } else { vec![("Host", host)] };
+        let status = ask(&[&[("Origin", origin)][..], &host].concat());
+        assert_eq!((status, volts::on(&get(&open.1, "/api/params").1)), (403, vec![]), "{origin} at {host:?}");
+    }
+    // no browser leaves the site out of a POST: who names none is a program, whatever it calls this one
+    assert_eq!(tune(&shut.1, "/api/tune", r#"{"switches":{"volts":true}}"#, &[("Host", &evil)]).0, 403);
+    assert_eq!((ask(&[("Host", &evil)]), volts::on(&get(&open.1, "/api/params").1)), (401, vec![]));
+    assert_eq!((ask(&[("Authorization", "Bearer hush")]), volts::on(&get(&open.1, "/api/params").1)), (200, vec!["volts".to_owned()]), "that switch works");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// The token that is checked at the start is the one that guards the radio then: it is read once.
+#[test]
+fn the_token_is_read_once() {
+    let root = volts::root("once", &volts::record());
+    let reads = std::cell::Cell::new(0);
+    let env = |name: &str| {
+        if name != "WAVEGLASS_TOKEN" { return String::new(); }
+        reads.set(reads.get() + 1);
+        if reads.get() == 1 { "hush".into() } else { String::new() }
+    };
+    let own = Own::open("driver=sim", "once", true, &Drivers::new(root.join("drivers"), root.join("none")), &env, root.clone()).unwrap();
+    assert_eq!((own.about()["tune_needs_token"].clone(), reads.get()), (json!(true), 1));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// The option that lets a tuning put a voltage on the antenna starts nothing without a token, on this machine alone
+/// either, and says so before any radio is opened: this one's library is nowhere.
+#[test]
+fn a_program_that_may_power_the_antenna_does_not_start_without_a_token() {
+    let said = |args: &[&str], env: &[(&str, &str)]| {
+        let mut c = command(&[&["bridge", "--port", "0"], args].concat());
+        c.env_remove("WAVEGLASS_TOKEN").envs(env.iter().copied());
+        let out = c.output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+    let (option, variable) = (["--antenna-power"], [("WAVEGLASS_ANTENNA_POWER", "1")]);
+    for device in ["driver=sim", "driver=rtlsdr"] {
+        for (args, env) in [(&option[..], &[][..]), (&[], &variable)] {
+            for token in [None, Some(""), Some("  \t ")] {
+                let env: Vec<_> = env.iter().copied().chain(token.map(|t| ("WAVEGLASS_TOKEN", t))).collect();
+                let (code, out, why) = said(&[&["--device", device, "--addr", "127.0.0.1"], args].concat(), &env);
+                assert_eq!((code, &*out, why.lines().count()), (Some(1), "", 1), "{device} {env:?}: {why}");
+                assert!(why.contains("--antenna-power needs a token") && why.contains("WAVEGLASS_TOKEN"), "{why}");
+            }
+        }
+    }
+    let help = String::from_utf8(command(&["bridge", "--help"]).output().unwrap().stdout).unwrap();
+    assert!(help.contains("--antenna-power does not start without one"), "{help}");
+    // no other command takes the option: a server of many radios asks for its admin key
+    assert_eq!(command(&["serve", "--antenna-power"]).output().unwrap().status.code(), Some(2));
 }
