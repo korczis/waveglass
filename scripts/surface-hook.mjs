@@ -7,13 +7,18 @@
 //   node scripts/surface-hook.mjs pre-commit           the staged paths
 //   node scripts/surface-hook.mjs pre-push [<remote>]  the paths of the commits pushed (git's ref
 //                                                      lines on stdin)
+//   node scripts/surface-hook.mjs wired                do commits and pushes here run .githooks/ at all?
 //
 // Before the gates, pre-commit rewrites what is derived and mechanical: the README's figures and
 // regions (scripts/figures.mjs). A stale one is rewritten in the work tree and the commit
 // refused until it is staged too. Exit: 0 pass, 1 refused, 2 usage.
+//
+// A clone that was never told `git config core.hooksPath .githooks` runs none of this and says nothing
+// (found 2026-12-27: no surface gate had run on any commit or push of this clone), so `majordomus finish`
+// asks `wired` (gate hooks-wired). CI makes no commit or push of its own and does not ask.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { accessSync, constants, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,6 +63,19 @@ export function selected(model, stage, changed) {
 const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
   .split('\n').filter(Boolean);
 
+/** Why git runs no hook of `root`'s .githooks/, or null when it runs them. */
+export function unwired(root) {
+  const asked = git(root, ['rev-parse', '--git-path', 'hooks'])[0];
+  const real = (p) => { try { return realpathSync(p); } catch { return p; } };
+  if (real(resolve(root, asked)) !== real(join(root, '.githooks'))) {
+    return `git runs the hooks of ${asked}, not .githooks: run git config core.hooksPath .githooks`;
+  }
+  for (const h of ['pre-commit', 'pre-push']) {
+    try { accessSync(join(root, '.githooks', h), constants.X_OK); } catch { return `.githooks/${h} is missing or not executable, so git passes it over`; }
+  }
+  return null;
+}
+
 /** The paths the pushed commits touch, from git's pre-push lines. */
 export function pushedPaths(root, lines, remote) {
   const paths = new Set();
@@ -76,8 +94,13 @@ const sh = (root, command) => spawnSync('sh', ['-c', command], { cwd: root, stdi
 
 export function main(argv, { root = ROOT, stdin = '', run = sh } = {}) {
   const [stage, remote = 'origin'] = argv;
+  if (stage === 'wired') {
+    const why = unwired(root);
+    console.log(`surface-hook: ${why || 'commits and pushes here run .githooks/'}`);
+    return why ? 1 : 0;
+  }
   if (stage !== 'pre-commit' && stage !== 'pre-push') {
-    console.error('usage: node scripts/surface-hook.mjs pre-commit | pre-push [<remote>]');
+    console.error('usage: node scripts/surface-hook.mjs pre-commit | pre-push [<remote>] | wired');
     return 2;
   }
   if (stage === 'pre-commit' && run(root, 'node scripts/figures.mjs --check') !== 0) {

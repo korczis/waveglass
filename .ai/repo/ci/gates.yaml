@@ -67,6 +67,14 @@ gates:
     job: pages
     runs: node test/surface-gates.test.mjs
     summary: the surface gates refuse an unlisted failure, a stale entry and a grown baseline, the vendored audit is the skill's file, and the hooks select the gates gates.yaml declares
+  # Asked by `majordomus finish`, not by CI, which commits and pushes nothing: a clone whose git does not
+  # run .githooks/ gets no warning before a push, and nothing else would say so.
+  - id: hooks-wired
+    job: test
+    at-finish: true
+    on-demand: true
+    runs: node scripts/surface-hook.mjs wired
+    summary: git in this clone runs .githooks/, so the gates with a stage are asked before a commit and a push
   # Production after each deploy, from GitHub's host: a failure is the deploy's failure. Never
   # planned for a change (on-demand): before the deploy, production serves the previous build.
   - id: site-audit-production
