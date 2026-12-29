@@ -7,9 +7,13 @@
 // transfer is logged for the test to read (window.__fakeHackrf.log).
 //
 // Knobs, for the paths a real radio takes rarely: window.__fakeHackrf.set({ board, cancel,
-// noBulk, fail: <request>, refuseGain, stall, burst,
-// keys: { hz, runs, every_s }, voice: { hz, tone } }), unplug(); a voice is a handheld's: 1 kHz at
-// 1.5 kHz of deviation in narrow FM, and the low tone (CTCSS) under it at 500 Hz; sessionStorage 'fake-usb' =
+// noBulk, fail: <request>, times: how often it fails (0: always), late: it does what it was asked and
+// says that it failed, slow: ms until it answers, hang: <request> that is not answered, nor any after it,
+// until answer(), loose_ms: after each setting it sends a carrier at a quarter of the rate for so long, as
+// one that has not settled, and so does what a transfer already held as the setting came (`old` counts
+// it), refuseGain, stall, keys: { hz, runs, every_s }, voice: { hz, tone } }), unplug(); a voice is a
+// handheld's: 1 kHz at 1.5 kHz of deviation in narrow FM, and the low tone (CTCSS) under it at 500 Hz;
+// sessionStorage 'fake-usb' =
 // 'absent' makes the browser offer no WebUSB at all.
 (() => {
   if (sessionStorage.getItem('fake-usb') === 'absent') {
@@ -19,7 +23,8 @@
   const STATION = 99.5e6;
   const TONE = 1000;
   const DEVIATION = 50e3;
-  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false, keys: null, voice: null, known: true };
+  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, slow: 0, hang: 0, loose_ms: 0, refuseGain: false, stall: false, keys: null, voice: null, known: true };
+  let loose = 0; // samples until the radio has settled
   let made = 0; // samples since the page loaded, the clock of a keyed device
   const radio = { mode: 0, freq: 0, rate: 10e6, filter: 0, lna: 0, vga: 0, amp: 0 };
   const log = [];
@@ -32,15 +37,39 @@
   let seed = 1;
   let due = 0;
   let pending = [];
-  let last = null;
+  let old = 0; // samples made before a setting and given after it
+  let line = Promise.resolve(); // control transfers are answered one after another
+  let stuck = null; // the one that hangs
 
   const ok = (data) => ({ status: 'ok', data });
   const bytes = (...v) => new DataView(Uint8Array.from(v).buffer);
   const vendor = (setup) => setup.requestType === 'vendor' && setup.recipient === 'device';
+  // whether this request is one that fails; one unplugged answers nothing at all
+  async function fails(setup, asked) {
+    if (setup.request === knobs.hang) await new Promise((resolve, reject) => { stuck = { resolve, reject }; });
+    if (knobs.slow) await new Promise((r) => { setTimeout(r, knobs.slow); });
+    if (!asked.opened) throw new DOMException('The device was disconnected.', 'NotFoundError');
+    if (!vendor(setup)) return true;
+    if (setup.request !== knobs.fail) return false;
+    if (knobs.times && !(knobs.times -= 1)) knobs.fail = 0;
+    return true;
+  }
+  const inLine = (job) => { const mine = line.then(job); line = mine.catch(() => {}); return mine; };
+  // what the transfers in flight already hold as a setting comes was made before it
+  function collect() {
+    for (const p of pending) {
+      const due = Math.floor((p.n - ((p.due - performance.now()) * radio.rate) / 1000) / 4) * 4;
+      const more = Math.min(p.n, due) - p.have;
+      if (!(more > 0)) continue; // not begun
+      p.parts.push(samples(more, knobs.loose_ms > 0));
+      p.have += more;
+      old += more;
+    }
+  }
   const u32 = (d, at) => new DataView(d instanceof ArrayBuffer ? d : d.buffer).getUint32(at, true);
 
   // the next `n` complex samples, as the radio would send them now
-  function samples(n) {
+  function samples(n, before = false) {
     const out = new Int8Array(2 * n);
     const off = STATION - radio.freq;
     const heard = Math.abs(off) < radio.rate / 2 - 100e3;
@@ -82,6 +111,11 @@
           im += 40 * SIN[k & 4095];
         }
       }
+      if (before || loose > 0) {
+        if (!before) loose -= 1;
+        re += [60, 0, -60, 0][i & 3];
+        im += [0, 60, 0, -60][i & 3];
+      }
       out[2 * i] = re;
       out[2 * i + 1] = im;
     }
@@ -89,6 +123,7 @@
     return out;
   }
   const cancel = (why) => { for (const p of pending) p.reject(new DOMException(why, 'AbortError')); pending = []; };
+  const end = (why) => { if (stuck) stuck.reject(new DOMException(why, 'AbortError')); stuck = null; cancel(why); };
 
   const ep = { endpointNumber: 1, direction: 'in', type: 'bulk', packetSize: 512 };
   const configuration = { configurationValue: 1, interfaces: [{ interfaceNumber: 0, claimed: false,
@@ -97,15 +132,20 @@
     vendorId: 0x1d50, productId: 0x6089, productName: 'HackRF One', serialNumber: '0000000000000000fake',
     opened: false, configuration: null,
     async open() { this.opened = true; },
-    async close() { this.opened = false; cancel('The device was closed.'); },
+    async close() { this.opened = false; end('The device was closed.'); },
     async selectConfiguration(v) { if (v === 1) this.configuration = configuration; },
     async claimInterface(n) { configuration.interfaces[n].claimed = true; },
     async releaseInterface(n) { configuration.interfaces[n].claimed = false; cancel('The transfer was cancelled.'); },
     async forget() { log.push({ forget: true }); },
-    async controlTransferOut(setup, data) {
+    controlTransferOut(setup, data) {
       const d = data ? Array.from(new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer)) : [];
       log.push({ dir: 'out', request: setup.request, value: setup.value, index: setup.index, data: d });
-      if (!vendor(setup) || setup.request === knobs.fail) return { status: 'stall' };
+      return inLine(() => this.takes(setup, data, d));
+    },
+    async takes(setup, data, d) {
+      const failed = await fails(setup, this);
+      if (failed && !knobs.late) return { status: 'stall' };
+      if (setup.request !== 1) collect();
       switch (setup.request) {
         case 1: if (setup.value > 1) return { status: 'stall' }; radio.mode = setup.value; due = performance.now(); break;
         case 6: radio.rate = u32(data, 0) / u32(data, 4); break;
@@ -114,11 +154,17 @@
         case 17: radio.amp = setup.value; break;
         default: return { status: 'stall' };
       }
-      return { status: 'ok', bytesWritten: d.length };
+      if (setup.request !== 1) loose = (knobs.loose_ms * radio.rate) / 1000;
+      return { status: failed ? 'stall' : 'ok', bytesWritten: d.length };
     },
-    async controlTransferIn(setup, length) {
+    controlTransferIn(setup, length) {
       log.push({ dir: 'in', request: setup.request, value: setup.value, index: setup.index, length });
-      if (!vendor(setup) || setup.request === knobs.fail) return { status: 'stall' };
+      return inLine(() => this.answers(setup));
+    },
+    async answers(setup) {
+      if (await fails(setup, this)) return { status: 'stall' };
+      if (setup.request > 15) collect();
+      if (setup.request > 15) loose = (knobs.loose_ms * radio.rate) / 1000;
       switch (setup.request) {
         case 14: return ok(bytes(knobs.board));
         case 15: return ok(new DataView(new TextEncoder().encode('2024.02.1 (fake)\0').buffer));
@@ -129,7 +175,7 @@
     },
     transferIn(endpoint, length) {
       return new Promise((resolve, reject) => {
-        const entry = { reject };
+        const entry = { reject, n: length / 2, due: Infinity, parts: [], have: 0 };
         pending.push(entry);
         const tick = () => {
           if (!pending.includes(entry)) return;
@@ -139,13 +185,17 @@
           due += (n / radio.rate) * 1000;
           const now = performance.now();
           if (due < now - 500) due = now; // a page that fell behind does not get a backlog
-          setTimeout(() => {
+          entry.due = due;
+          setTimeout(function give() {
             if (!pending.includes(entry)) return;
+            // an endpoint fills its transfers in order; on a busy machine the timers do not keep to it
+            if (pending[0] !== entry) { setTimeout(give, 1); return; }
             pending = pending.filter((p) => p !== entry);
-            // burst: the last block again, at once, faster than any receiver takes it
-            if (!knobs.burst || !last || last.length !== 2 * n) last = samples(n);
-            resolve(ok(new DataView(last.slice().buffer)));
-          }, knobs.burst ? 0 : Math.max(0, due - now));
+            const whole = new Int8Array(2 * n);
+            let at = 0;
+            for (const part of [...entry.parts, samples(n - entry.have)]) { whole.set(part, at); at += part.length; }
+            resolve(ok(new DataView(whole.buffer)));
+          }, Math.max(0, due - now));
         };
         tick();
       });
@@ -167,10 +217,12 @@
   Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
   window.__fakeHackrf = {
     log, radio, knobs,
+    get old() { return old; },
+    answer() { knobs.hang = 0; stuck.resolve(); stuck = null; },
     set(k) { Object.assign(knobs, k); },
     unplug() {
       device.opened = false;
-      cancel('The device was disconnected.');
+      end('The device was disconnected.');
       for (const fn of listeners.disconnect) fn({ type: 'disconnect', device });
     },
   };

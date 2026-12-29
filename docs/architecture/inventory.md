@@ -29,6 +29,7 @@ composes no pipeline.
 | Width and step of a mode | `native/receiver.rs`, `src/demo.js`, `src/bands.js`, `src/app.js`, `scripts/figures.mjs`; the default width of NFM differs between them |
 | The list of modes | some twenty files of `native/`, `src/`, `server/` and `scripts/`, two JSON schemas among them |
 | Rates and gain steps of a HackRF | `drivers/hackrf.json`, `src/usb.js` |
+| How long samples are held back after another frequency (on the page after another rate too; never after a gain alone) | `native/radio/engine.rs`, `src/usb.js`; `test/usb-rest.test.mjs` holds them together |
 | Peaks of a spectrum | algoglyph, and a copy in `src/demo.js` |
 | The highest rate devices are read at | `src/devices.js`, `native/devices.rs` |
 
@@ -97,6 +98,4 @@ that stands.
 
 ## Known and not yet mended
 
-- The page with a radio on its own USB does not hold back what comes while the radio settles after a
-  retune; the radio's own thread does, and counts it as missing (`native/radio/engine.rs`).
 - A burst that no record reads, or several do, leaves nothing but a number (`native/devices.rs`).

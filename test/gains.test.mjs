@@ -80,6 +80,19 @@ test('a tuning says a stage flat or by its kind; a switch travels as 0 or 1', ()
   assert.deepEqual(f.fromUrl(q), p);
   assert.deepEqual(f.fromUrl(new URLSearchParams('freq=1')), {}, 'an address that asks nothing of it');
 });
+test('a switch nobody knows the state of is neither on nor off, and is said so until it is known', () => {
+  const { f } = made();
+  f.paint({ switches: [{ id: 'amp', label: 'Amp', powers_antenna: false }] });
+  const state = () => [at('amp').checked, at('amp').indeterminate, at('amp-wrong').textContent, at('amp-wrong').classList.contains('hidden'), at('amp').getAttribute('aria-describedby')];
+  f.fill({ amp: null });
+  assert.deepEqual(state(), [false, true, 'Whether it is on is unknown.', false, 'in-amp-wrong']);
+  assert.deepEqual([f.text({ amp: null }), f.values({ amp: null }), window.WaveglassFrontEnd.text({ lna: 8, amp: null })], [' dB · AMP ?', {}, 'LNA 8 dB · AMP ?']);
+  const q = new URLSearchParams();
+  f.toUrl(q, { amp: null });
+  assert.equal(String(q), '');
+  f.fill({ amp: false });
+  assert.deepEqual(state(), [false, false, '', true, null]);
+});
 test('an address leaves a switch that powers the antenna alone, and says which one it asked for', () => {
   const { f } = made();
   const one = (id, powers) => ({ id, label: id, ...(powers === undefined ? {} : { powers_antenna: powers }) });
