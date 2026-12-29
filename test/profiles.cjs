@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, APART } = require('./panes.cjs');
+const { chooseBand, pane, forget, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -103,7 +103,7 @@ async function serve() {
     await open(`${at}/?${THERE}&m=nfm&bw=11&de=75&step=12500`);
     await receives('waveglass.profile.analog.fm.voice');
     const p = await get('/api/params');
-    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500 }]);
+    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500, squelch: 4, hang: 250, afc: 2500, ctcss: true }]);
     assert.equal(await page.inputValue('#in-width'), '11000');
     assert.equal(await page.inputValue('#in-deviation'), '5000');
     await pane(page, 'sound');
@@ -115,6 +115,196 @@ async function serve() {
     await page.press('#in-audio_cut', 'Enter');
     await page.waitForFunction(() => window.__sdr.params.parameters.audio_cut === 3500);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the page');
+  });
+
+  await step('the settings open beside the receiver, are kept as a preset and come back with it', async () => {
+    const set = (k) => page.evaluate((name) => window.__sdr.params.parameters[name], k);
+    const until = (k, v) => page.waitForFunction(([name, value]) => window.__sdr.params.parameters[name] === value, [k, v]);
+    assert.equal(await page.isVisible('#receiver-settings'), false);
+    await page.click('#btn-settings');
+    assert.equal(await page.getAttribute('#btn-settings', 'aria-expanded'), 'true');
+    assert.equal(await page.locator('#profile-options').count(), 1, 'one set of controls, moved and not drawn twice');
+    // every parameter the profile declares, but the two with sliders of their own
+    const own = await page.evaluate(() => Object.keys(window.__sdr.params.parameters).filter((k) => k !== 'width' && k !== 'squelch'));
+    assert.ok(['deviation', 'audio_cut', 'afc', 'ctcss'].every((k) => own.includes(k)), own.join());
+    for (const k of own) assert.equal(await page.locator(`#receiver-settings #in-${k}`).count(), 1, k);
+    const usual = await set('afc');
+    const squelch = await set('squelch');
+    const was = page.viewportSize();
+    const afc = usual === 1500 ? 1000 : 1500;
+    try {
+      await page.fill('#receiver-settings [data-parameter="afc"]', String(afc));
+      await page.press('#receiver-settings [data-parameter="afc"]', 'Enter');
+      await until('afc', afc);
+      await page.waitForFunction((v) => new URL(location).searchParams.get('p.afc') === v, String(afc)); // a link says it too
+      await agent('receiver_apply', { parameters: { squelch: 7 } });
+      await until('squelch', 7);
+      await page.click('#btn-settings-keep');
+      assert.match(await page.textContent('#settings-kept'), /MHz/);
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'nfm'));
+      assert.deepEqual([kept.parameters.squelch, kept.parameters.afc], [7, afc]);
+      await page.click('#btn-settings-reset');
+      await until('squelch', squelch);
+      await until('afc', usual);
+      await page.keyboard.press('Escape');
+      assert.deepEqual([await page.isVisible('#receiver-settings'), await page.evaluate(() => document.activeElement.id), await page.locator('#receiver-settings #profile-options').count()], [false, 'btn-settings', 0]);
+      await pane(page, 'memories');
+      await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="nfm"]`);
+      await until('squelch', 7);
+      await until('afc', afc);
+      await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="nfm"]`);
+      await page.click('#btn-settings');
+      await page.click('#btn-settings-reset');
+      await until('squelch', squelch);
+      await page.click('#btn-settings-close');
+      assert.equal(await set('afc'), usual);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.click('#btn-settings');
+      const seen = await page.evaluate(() => ({ button: document.getElementById('btn-settings').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, right: document.getElementById('receiver-settings').getBoundingClientRect().right }));
+      assert.ok(seen.button >= 44 && seen.over <= 0 && seen.right <= 390, JSON.stringify(seen));
+      await page.click('#btn-settings-close');
+    } finally {
+      await page.setViewportSize(was);
+      await forget(page, await page.evaluate(() => window.__sdr.dial));
+      await page.evaluate(() => { if (!document.getElementById('receiver-settings').classList.contains('hidden')) document.getElementById('btn-settings').click(); });
+      await agent('receiver_apply', { parameters: { squelch, afc: usual } });
+    }
+  });
+
+  const DIGITAL = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.symbol_rate);
+  // A receiver begun anew (the other one, or another setting) has not found the symbols yet, and the panel is
+  // painted every 300 ms: numbers and words asked for one after the other can be of two receivers. So all of it
+  // is asked for at one moment: the newest reading, what is painted, and whose reading it is.
+  const drawn = async (p, what, { where = null, rolloff = DIGITAL.rolloff } = {}) => {
+    const ask = { hz: Math.round(DIGITAL.mhz * 1e6), rate: `${DIGITAL.symbol_rate} Bd`, width: Math.round(DIGITAL.symbol_rate * (1 + rolloff)), where };
+    const look = ({ hz, rate, width, where: from }, all) => {
+      const { last, params, player } = window.__sdr;
+      const c = (last && last.channel) || {};
+      const s = c.symbols || { points: [] };
+      const text = (q) => (document.querySelector(q) || {}).textContent || '';
+      const advice = document.querySelector('[data-advice]');
+      const canvas = document.querySelector('#band-panels canvas[role="img"]');
+      const [, dots, away] = /^(\d+) dots stand around the 4 places, ([\d.]+) %/.exec(text('[data-reading]')) || [];
+      const seen = { listen: params && params.listen, from: c.listen === undefined ? 'server' : 'browser', width: c.bandwidth, locked: s.locked, evm: s.evm, carrier: s.carrier, points: s.points.length,
+        dots, away, rate: text('#symbols-rate'), label: canvas && canvas.getAttribute('aria-label'), advice: !!advice && !!advice.offsetParent, play: document.getElementById('btn-play').disabled, player: !!player };
+      const holds = seen.listen === hz && (!from || seen.from === from) && seen.width === width && seen.locked && seen.evm < 0.15 && Math.abs(seen.carrier) < 100 && seen.points === 512
+        && dots === '256' && Number(away) < 15 && seen.rate === rate && seen.label === 'Constellation: QPSK. locked' && !seen.advice && seen.play && !seen.player;
+      return all || holds ? seen : false;
+    };
+    await p.waitForFunction(look, ask, { timeout: 30000 }).catch(async (e) => {
+      throw new Error(`${what}: ${JSON.stringify(await p.evaluate(`(${look})(${JSON.stringify(ask)}, true)`))}: ${e.message}`);
+    });
+  };
+  const digital = (at0) => `${at0}/?f=${(DIGITAL.mhz - 0.5).toFixed(3)}&sr=2&listen=${DIGITAL.mhz}&m=qpsk`;
+  await step('a digital signal is drawn as its points and gives no sound, from the server\'s receiver and from the browser\'s', async () => {
+    try {
+      await open(`${digital(at)}&rx=server`);
+      await drawn(page, 'the server\'s receiver', { where: 'server' });
+      await assert.rejects(agent('listen', { seconds: 0.5 }), /gives points and no sound/);
+      await page.keyboard.press('Space');
+      assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'Space starts nothing');
+      // the drawing has a tab of its own among those of the view: left and come back to, it stands as before
+      for (const kind of await page.$$eval('#band-tabs [role="tab"]', (l) => l.map((t) => t.dataset.panel))) {
+        await page.click(`#tab-${kind}`);
+        assert.ok(await page.isVisible(`#panel-${kind}`), kind);
+      }
+      await page.click('#tab-constellation');
+      await drawn(page, 'its tab pressed', { where: 'server' });
+      await open(`${digital(at)}&rx=browser`);
+      await drawn(page, 'the browser\'s receiver', { where: 'browser' });
+      await assert.rejects(mcp('listen', { seconds: 0.5 }), /gives points and no sound/);
+      await page.click('#btn-settings');
+      assert.equal(await page.locator('#receiver-settings #in-symbol-rate').count(), 1);
+      // a wider loop and a near roll-off hold it too
+      for (const [k, v] of [['carrier-loop', 25], ['rolloff', 30]]) {
+        await page.fill(`#receiver-settings #in-${k}`, String(v));
+        await page.press(`#receiver-settings #in-${k}`, 'Tab');
+        await page.waitForFunction(([name, x]) => window.__sdr.params.parameters[name] === x, [k, v]);
+        await drawn(page, `${k} ${v}`, { where: 'browser', rolloff: k === 'rolloff' ? v / 100 : DIGITAL.rolloff });
+      }
+      // at another rate it lets go, and says what to try
+      await page.fill('#receiver-settings [data-parameter="symbol-rate"]', '7000');
+      await page.press('#receiver-settings [data-parameter="symbol-rate"]', 'Enter');
+      await page.waitForFunction(() => !window.__sdr.last.channel.symbols.locked && document.querySelector('[data-advice]').offsetParent);
+      assert.equal(new URL(page.url()).searchParams.get('p.symbol-rate'), '7000', 'a link says it');
+      await page.click('#btn-settings-keep');
+      await page.click('#btn-settings-reset');
+      await page.waitForFunction(() => window.__sdr.params.parameters['symbol-rate'] === 4800);
+      await page.keyboard.press('Escape');
+      await drawn(page, 'back at its own rate', { where: 'browser' });
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'qpsk'));
+      assert.equal(kept.parameters['symbol-rate'], 7000);
+      await pane(page, 'memories');
+      await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="qpsk"]`);
+      await page.waitForFunction(() => window.__sdr.params.parameters['symbol-rate'] === 7000);
+      await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="qpsk"]`);
+      // a receiver that gives sound again: the drawing leaves and the player is back
+      await pane(page, 'tune');
+      await page.click('#mode-group [data-mode="nfm"]');
+      await page.waitForFunction(() => !document.querySelector('#band-panels [data-advice]') && !document.getElementById('btn-play').disabled);
+    } finally {
+      await forget(page, Math.round(DIGITAL.mhz * 1e6));
+      await page.evaluate(() => { if (!document.getElementById('receiver-settings').classList.contains('hidden')) document.getElementById('btn-settings').click(); });
+      if (await page.evaluate(() => window.__sdr.params.mode !== 'nfm')) await agent('tune', { mode: 'nfm' });
+    }
+  });
+  await step('where the channel does not reach this browser, the points come from the server\'s receiver, and the page says so', async () => {
+    const gone = (route) => route.abort();
+    await context.route('**/api/iq', gone);
+    try {
+      await open(`${digital(at)}&rx=browser`);
+      await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && /^the receiver stopped: /.test(document.getElementById('radio-state').textContent), null, { timeout: 30000 });
+      await context.unroute('**/api/iq', gone);
+      await drawn(page, 'the server\'s receiver, fallen back to', { where: 'server' });
+      await page.click('#mode-group [data-mode="nfm"]');
+      await receives('waveglass.profile.analog.fm.voice');
+    } finally {
+      await context.unroute('**/api/iq', gone);
+      await open(`${at}/?${THERE}&m=nfm`); // back to the station of the steps after this
+    }
+  });
+  await step('the public page draws a digital signal by itself, and the drawing fits a phone', async () => {
+    const p = await context.newPage();
+    try {
+      await open(digital(`${SITE}/app`), p);
+      await drawn(p, 'the public page');
+      for (const width of [390, 768, 1024, 1440]) {
+        await p.setViewportSize({ width, height: 844 });
+        const box = await p.locator('#band-panels canvas[role="img"]').boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 150 && Math.abs(box.width - box.height) < 2, `${width}: ${JSON.stringify(box)}`);
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no sideways scroll`);
+      }
+      assert.equal(await p.textContent('[data-rate]'), 'The receiver can say locked at a wrong symbol rate too, so the rate has to be known.');
+      assert.equal(await p.isVisible('[data-rate]'), true, 'it stands beside the lock');
+      // The receiver of the longest name. No station here sends its modulation, so the words of a lock are put into
+      // the panel it painted, and measured before it is painted again.
+      const { profiles } = JSON.parse(fs.readFileSync(path.join(ROOT, 'server/profiles.json'), 'utf8')).registry;
+      const [long] = profiles.filter((x) => x.table).sort((x, y) => y.label.length - x.label.length);
+      await open(`${digital(`${SITE}/app`).replace(/m=qpsk$/, '')}m=${long.aliases[0]}`, p);
+      await p.waitForFunction((label) => document.querySelector('#band-panels [data-name]')?.textContent === label, long.label);
+      for (const width of [320, 390, 1024, 1440]) {
+        await p.setViewportSize({ width, height: 844 });
+        const seen = await p.evaluate((places) => {
+          const at = (q) => document.querySelector(`#band-panels ${q}`);
+          at('[data-state]').textContent = 'locked';
+          at('[data-reading]').textContent = `256 dots stand around the ${places} places, 12.3 % away from them on average.`;
+          at('[data-rate]').classList.remove('hidden');
+          at('[data-advice]').classList.add('hidden');
+          const box = (e) => { const { left, right, top, bottom } = e.getBoundingClientRect(); return { left, right, top, bottom }; };
+          return { panel: box(document.getElementById('band-panels')), drawing: box(at('canvas[role="img"]')), over: document.documentElement.scrollWidth - innerWidth,
+            words: ['state', 'name', 'reading', 'rate'].map((k) => { const e = at(`[data-${k}]`); return { k, ...box(e), cut: getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth }; }) };
+        }, long.table.length);
+        const { panel, drawing, words, over } = seen;
+        const said = `${width}: ${JSON.stringify(seen)}`;
+        assert.ok(over <= 0, said);
+        for (const w of words) {
+          assert.ok(w.right > w.left && !w.cut && w.left >= Math.max(0, panel.left) && w.right <= Math.min(width, panel.right) + 1, `${w.k} at ${said}`);
+          assert.ok(w.bottom <= drawing.top || w.left >= drawing.right || w.right <= drawing.left, `${w.k} lies on the drawing at ${said}`);
+        }
+      }
+    } finally {
+      await p.close();
+    }
   });
 
   await step('a package that does not hold is refused in words, and nothing of it is published', async () => {
@@ -146,7 +336,7 @@ async function serve() {
     await page.press('#in-deviation', 'Tab');
     await page.waitForFunction(() => window.__sdr.params.parameters.deviation === 2400);
     const http = await get('/api/plan');
-    const want = { registry: (await get('/api/profiles')).revision, profile: NARROW, blocks: ['waveglass.block.receiver.fm-voice', 'waveglass.block.sink.audio'], values: { width: 8000, deviation: 2400, audio_cut: 3000 } };
+    const want = { registry: (await get('/api/profiles')).revision, profile: NARROW, blocks: ['waveglass.block.receiver.fm-voice', 'waveglass.block.sink.audio'], values: { width: 8000, deviation: 2400, audio_cut: 3000, squelch: 4, hang: 250, afc: 2500, ctcss: true } };
     assert.deepEqual(told(http.plan), want);
     assert.equal(http.plan.parameters.deviation.origin, 'request');
     assert.deepEqual(await mcp('receiver_plan'), http);
@@ -160,7 +350,7 @@ async function serve() {
     const all = await get('/api/profiles');
     for (const [what, schema, value] of [['the plan', schemas.Plan, http], ['its plan', schemas.Plan.properties.plan, http.plan], ...all.profiles.map((p) => [p.id, schemas.Profile, p]),
       ...all.profiles.flatMap((p) => Object.entries(p.parameters).map(([k, v]) => [`${p.id} ${k}`, schemas.Parameter, v]))]) {
-      if (what !== 'the plan') assert.deepEqual(Object.keys(value).filter((k) => !schema.properties[k]), [], what);
+      assert.deepEqual(Object.keys(value).filter((k) => !schema.properties[k]), [], what);
       assert.deepEqual((schema.required || []).filter((k) => !(k in value)), [], what);
     }
   });
@@ -173,6 +363,48 @@ async function serve() {
     await page.waitForFunction(() => window.__sdr.rxWhere === 'browser');
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the receiver in this browser');
     await page.click('label[for="rx-server"]');
+  });
+
+  await step('one squelch: it reads the noise for a voice, and the level for a broadcast', async () => {
+    const squelch = () => page.evaluate(() => [document.getElementById('squelch-rule').textContent, document.getElementById('in-squelch').max, document.querySelectorAll('[id="in-squelch"]').length]);
+    await page.click('#mode-group [data-mode="nfm"]');
+    await receives('waveglass.profile.analog.fm.voice');
+    assert.deepEqual(await squelch(), ['by noise', '30', 1]);
+    assert.equal(await page.textContent('#out-squelch'), '4 dB', 'an empty channel is silent before anybody sets anything');
+    await page.locator('#in-squelch').fill('30');
+    await page.waitForFunction(() => window.__sdr.params.parameters.squelch === 30);
+    assert.equal((await get('/api/params')).parameters.squelch, 30, 'for everybody who hears this radio');
+    assert.match(page.url(), /p\.squelch=30/);
+    await page.locator('#in-squelch').fill('0');
+    await page.waitForFunction(() => window.__sdr.params.parameters.squelch === 0);
+    await page.click('#mode-group [data-mode="wfm"]');
+    await receives('waveglass.profile.analog.fm.broadcast');
+    assert.deepEqual(await squelch(), ['by level', '40', 1]);
+  });
+
+  await step('a package with expressions is read before it is taken, and says what they do', async () => {
+    const ruled = fs.readFileSync(path.join(ROOT, 'docs/examples/profiles/only-our-group.rhai'), 'utf8');
+    const id = 'local.profile.analog.fm.our-group';
+    await editor();
+    assert.match(await put(ruled), /They only compute[\s\S]*usual && tone_hz == 88\.5/);
+    assert.equal(await page.textContent('#profile-put'), 'Add it with these expressions');
+    assert.ok(!(await get('/api/profiles')).profiles.some((p) => p.id === id));
+    await page.click('#profile-put');
+    await page.waitForFunction(() => /is in/.test(document.getElementById('profile-errors').textContent), null, { timeout: 20000 });
+    await page.click('#profile-close');
+    await page.selectOption('#in-profile', id);
+    await receives(id);
+    assert.equal(await page.textContent('#squelch-rule'), 'by a rule');
+    assert.match(await page.textContent('#profile-options'), /tone_hz == 88\.5/);
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.rules && window.__sdr.last.rules.for.includes('squelch'));
+    await page.click('#mode-group [data-mode="nfm"]');
+    await receives('waveglass.profile.analog.fm.voice');
+    await editor();
+    await page.click(`[data-remove="${id}"]`);
+    await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
+    await page.click('#profile-close');
+    await page.selectOption('#in-profile', NARROW);
+    await receives(NARROW);
   });
 
   await step('a plan changes nothing, and a change made from an old one is refused', async () => {
@@ -206,7 +438,9 @@ async function serve() {
     await page.click(`[data-remove="${NARROW}"]`);
     await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
     await page.click('#profile-close');
-    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [SHIPPED.length, SHIPPED.filter((p) => !p.presentation.quick).length]);
+    assert.equal((await get('/api/profiles')).profiles.length, SHIPPED.length);
+    // in the menu too, those that are a modulation under its family
+    assert.deepEqual((await page.$$eval('#in-profile option:not([disabled], [data-used])', (all) => all.map((o) => o.value).filter(Boolean))).sort(), SHIPPED.map((p) => p.id).sort());
   });
 
   await step('on the public page the browser keeps it, receives with it, and the server says it has none', async () => {
@@ -223,7 +457,7 @@ async function serve() {
     await agent('receiver_apply', { profile: NARROW });
     await receives(NARROW);
     const { plan } = await agent('receiver_plan');
-    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000 }]);
+    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000, squelch: 4, hang: 250, afc: 2500, ctcss: true }]);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the public page');
     const { status, body } = await post('/api/plan', { profile: NARROW });
     assert.deepEqual([status, body.refusals[0].code], [400, 'unknown_profile'], 'the server is not told of it');
@@ -273,7 +507,7 @@ async function serve() {
     const p = await phone.newPage();
     p.on('pageerror', (e) => errors.push(e.stack));
     await open(`${SITE}/app/?${THERE}&m=nfm`, p);
-    for (const s of ['#mode-group button', '#in-profile']) for (const box of await p.locator(s).all()) assert.ok((await box.boundingBox()).height >= 44, s);
+    for (const s of ['#mode-group button', '#in-profile', '#btn-settings', '#in-step']) for (const box of await p.locator(s).all()) assert.ok((await box.boundingBox()).height >= 44, s);
     await p.selectOption('#in-profile', 'waveglass.profile.analysis.spectrum');
     await receives('waveglass.profile.analysis.spectrum', p);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
@@ -282,15 +516,29 @@ async function serve() {
       await p.setViewportSize({ width, height: 844 });
       for (const s of ['#in-profile', '#in-step']) { const w = (await p.locator(s).boundingBox()).width; assert.ok(w >= 100, `${width} px: ${s} is ${w} px wide`); }
     }
-    // the row of the receiver holds its width at every size: it was cut at 1280
-    for (const width of [320, 768, 1024, 1100, 1280, 1366, 1440, 1536, 1920]) {
-      await p.setViewportSize({ width, height: 844 });
-      const [number, row] = await p.evaluate(() => ['btn-width-reset', 'in-width'].map((id, i) => { const e = document.getElementById(id); return (i ? e.parentElement : e).getBoundingClientRect().right; }));
-      assert.ok(number <= row + 1, `${width} px: the width ends ${number - row} px outside its row`);
-      const [group, info, wide] = await p.evaluate(() => ['mode-group', 'now-mode', 'in-width'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return id === 'in-width' ? r.top + r.height / 2 - 16 : r.top; }));
-      if (width >= 1024) assert.ok(Math.abs(group - info) < 12, `${width} px: the receivers take two rows`);
-      if (width >= 1280) assert.ok(Math.abs(group - wide) < 12, `${width} px: the channel's width has a row of its own`);
+    // the row of the receiver holds its width at every size and in both languages: it was cut at 1280. All that does
+    // not hold is said at once, with what was measured
+    const wrong = [];
+    for (const language of ['en', 'cs']) {
+      if (language === 'cs') await open(`${at}/?lang=cs&${THERE}&m=nfm`, p);
+      assert.equal(await p.evaluate(() => document.documentElement.lang), language);
+      for (const width of [320, 768, 1024, 1100, 1280, 1366, 1440, 1536, 1920]) {
+        await p.setViewportSize({ width, height: 844 });
+        const { parts, group, wide, of, row, number } = await p.evaluate(() => {
+          const get = (id) => document.getElementById(id);
+          const box = (e) => { const { left, right, top, height } = e.getBoundingClientRect(); return { left: Math.round(left), right: Math.round(right), middle: Math.round(top + height / 2) }; };
+          const ids = ['btn-auto-receiver', 'mode-group', 'in-profile', 'btn-settings', 'in-step', 'now-mode'];
+          return { parts: Object.fromEntries(ids.map((id) => [id, box(get(id))])), group: box(get('mode-group')), wide: box(get('in-width')),
+            of: box(get('mode-group').parentElement), row: box(get('in-width').parentElement), number: box(get('btn-width-reset')) };
+        });
+        const fault = (what, seen) => wrong.push(`${language} ${width} px: ${what}: ${JSON.stringify(seen)}`);
+        if (number.right > row.right + 1) fault('the width ends outside its row', { number, row });
+        if (width >= 1024 && Object.values(parts).some((x) => Math.abs(x.middle - group.middle) >= 12)) fault('the receivers take two rows', { of, ...parts });
+        if (width >= 1024 && Object.values(parts).some((x) => x.right > of.right + 1)) fault('the receivers end outside their row', { of, ...parts });
+        if (width >= 1280 && Math.abs(wide.middle - group.middle) >= 12) fault("the channel's width has a row of its own", { of, group, wide });
+      }
     }
+    assert.deepEqual(wrong, []);
     await phone.close();
   });
 

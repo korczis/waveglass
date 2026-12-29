@@ -1,6 +1,6 @@
-//! The C ABI of the devices (`wg_devices_*`), in the shape of algoglyph's: a handle per thread, the
-//! caller writes into a buffer it asked for and reads the answer from one it is given. The server
-//! links it as Rust and the page calls it as wasm.
+//! The C ABI of the devices (`wg_devices_*`) and of the public demo's station of symbols (`wg_symbols_*`),
+//! in the shape of algoglyph's: a handle per thread, the caller writes into a buffer it asked for and reads
+//! the answer from one it is given. The server links it as Rust and the page calls it as wasm.
 use std::cell::RefCell;
 
 use algoglyph_kernels::dsp::C32;
@@ -8,6 +8,8 @@ use serde_json::Value;
 use spectrum_core::block::{Block, Format};
 
 use crate::devices::Devices;
+use crate::symbols::{self, Message};
+use crate::recording::{self, Given};
 
 struct Slot {
     devices: Option<Devices>,
@@ -143,9 +145,153 @@ pub extern "C" fn wg_devices_free(handle: u32) {
     });
 }
 
+/// An invented station that sends symbols, for the page's own simulator. It makes samples and reaches no radio.
+struct Sender {
+    text: Vec<u8>,
+    message: Option<Message>,
+    rate: i64,
+    offset: i64,
+    level: f64,
+    next: i64,
+    iq: Vec<C32>,
+}
+thread_local! {
+    static SENDERS: RefCell<Vec<Option<Sender>>> = const { RefCell::new(Vec::new()) };
+}
+fn sending<T>(handle: u32, none: T, f: impl FnOnce(&mut Sender) -> T) -> T {
+    SENDERS.with_borrow_mut(|s| match (handle as usize).checked_sub(1).and_then(|k| s.get_mut(k)) {
+        Some(Some(sender)) => f(sender),
+        _ => none,
+    })
+}
+
+/// A station `offset` Hz from the centre of a band `rate` samples a second wide, `level_db` dBFS strong,
+/// silent until it is opened; 0 for a rate that is none.
+#[no_mangle]
+pub extern "C" fn wg_symbols_new(rate: u32, offset: f64, level_db: f64) -> u32 {
+    if rate == 0 || !offset.is_finite() || !level_db.is_finite() {
+        return 0;
+    }
+    let sender = Sender { text: Vec::new(), message: None, rate: i64::from(rate), offset: offset.round() as i64, level: 10f64.powf(level_db / 20.0), next: 0, iq: Vec::new() };
+    SENDERS.with_borrow_mut(|s| {
+        let k = s.iter().position(Option::is_none).unwrap_or(s.len());
+        if k == s.len() {
+            s.push(None);
+        }
+        s[k] = Some(sender);
+        k as u32 + 1
+    })
+}
+
+/// Room for `len` bytes: algoglyph's name of a modulation. Null for an unknown handle.
+#[no_mangle]
+pub extern "C" fn wg_symbols_text(handle: u32, len: usize) -> *mut u8 {
+    sending(handle, std::ptr::null_mut(), |s| {
+        s.text = vec![0; len];
+        s.text.as_mut_ptr()
+    })
+}
+
+/// Sends the modulation named in the text at that many symbols a second. Whether there is such a one, and its
+/// receiver takes the rate and the roll-off.
+#[no_mangle]
+pub extern "C" fn wg_symbols_open(handle: u32, symbol_rate: u32, rolloff: f64) -> bool {
+    sending(handle, false, |s| {
+        s.message = std::str::from_utf8(&s.text).ok().and_then(|row| Message::new(row, symbol_rate, rolloff));
+        s.message.is_some()
+    })
+}
+
+/// The next `n` samples, I and Q in turn; null for an unknown handle. They stand until the next call with it.
+#[no_mangle]
+pub extern "C" fn wg_symbols_run(handle: u32, n: usize) -> *const f32 {
+    sending(handle, std::ptr::null(), |s| {
+        s.iq.clear();
+        s.iq.resize(n, C32::default());
+        if let Some(m) = &s.message {
+            symbols::add(m, s.offset, s.level, s.next, &mut s.iq, s.rate, |_| 1.0);
+        }
+        s.next += n as i64;
+        s.iq.as_ptr().cast()
+    })
+}
+
+/// Gives the station up.
+#[no_mangle]
+pub extern "C" fn wg_symbols_free(handle: u32) {
+    SENDERS.with_borrow_mut(|s| {
+        if let Some(sender) = (handle as usize).checked_sub(1).and_then(|k| s.get_mut(k)) {
+            *sender = None;
+        }
+    });
+}
+
+thread_local! {
+    static FILE: RefCell<[Vec<u8>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
+}
+
+/// Room for `len` bytes of a recording (`what` 0) or of what is said of it (1): JSON with its `name`,
+/// the `records`, and the `format`, `rate` and `centre` where they are known. Null for anything else.
+#[no_mangle]
+pub extern "C" fn wg_recording_input(what: usize, len: usize) -> *mut u8 {
+    FILE.with_borrow_mut(|f| f.get_mut(what).map_or(std::ptr::null_mut(), |part| {
+        *part = vec![0; len];
+        part.as_mut_ptr()
+    }))
+}
+
+/// Reads the recording (native/recording.rs), gives its bytes up and writes the answer as JSON; its
+/// length, to be read at `wg_recording_answer`, or 0 when what is said of it is none.
+#[no_mangle]
+pub extern "C" fn wg_recording_read() -> usize {
+    FILE.with_borrow_mut(|[file, said]| {
+        let bytes = std::mem::take(file);
+        let answer = serde_json::from_slice::<Value>(said).ok().and_then(|s| {
+            let given = Given::of(&s).ok()?;
+            Some(recording::read(&bytes, s["name"].as_str().unwrap_or(""), given, s["records"].as_array()?).to_string())
+        });
+        *said = answer.unwrap_or_default().into_bytes();
+        said.len()
+    })
+}
+
+/// Where the last answer stands, until the next `wg_recording_input`.
+#[no_mangle]
+pub extern "C" fn wg_recording_answer() -> *const u8 {
+    FILE.with_borrow(|f| f[1].as_ptr())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_station_of_symbols_is_received_through_the_abi() {
+        use crate::receiver::{How, Receiver};
+        let name = |h: u32, row: &str| {
+            let at = wg_symbols_text(h, row.len());
+            // SAFETY: `at` has room for exactly `row.len()` bytes until the next call with `h`
+            unsafe { std::ptr::copy_nonoverlapping(row.as_ptr(), at, row.len()) };
+        };
+        let h = wg_symbols_new(400_000, 50_000.0, -20.0);
+        // SAFETY: the samples stand there until the next call with `h`
+        let run = |n: usize| unsafe { std::slice::from_raw_parts(wg_symbols_run(h, n).cast::<C32>(), n) }.to_vec();
+        assert!(run(8).iter().all(|z| z.norm_sqr() == 0.0), "not opened yet");
+        name(h, "nfm");
+        assert!(!wg_symbols_open(h, 4_800, 0.35), "sound has no symbols");
+        name(h, "qpsk");
+        assert!(!wg_symbols_open(h, 1, 0.35) && wg_symbols_open(h, 4_800, 0.35));
+        let mut r = Receiver::new(400_000, 50_000.0, How::live("qpsk", |_| None).unwrap()).unwrap();
+        for _ in 0..20 { r.process(&run(40_000), &mut Vec::new()); }
+        assert!(r.symbols().unwrap().locked);
+        wg_symbols_free(h);
+        assert_eq!(wg_symbols_new(400_000, 0.0, 0.0), h, "a place given up is taken again");
+        assert_eq!((wg_symbols_new(0, 0.0, 0.0), wg_symbols_new(1, f64::NAN, 0.0)), (0, 0));
+        for none in [0, 99] {
+            assert!(wg_symbols_text(none, 1).is_null() && wg_symbols_run(none, 1).is_null() && !wg_symbols_open(none, 4_800, 0.35));
+            wg_symbols_free(none);
+        }
+    }
     use crate::devices::protocol;
     use algoglyph_kernels::dsp::synth::{Keyer, Keyers};
 
@@ -166,7 +312,7 @@ mod tests {
     #[test]
     fn both_kinds_of_samples_give_the_same_device() {
         let all: Value = serde_json::from_str(include_str!("../server/protocols.json")).unwrap();
-        let record = &all["protocols"][0];
+        let record = all["protocols"].as_array().unwrap().iter().find(|r| r["id"] == "ev1527").unwrap();
         let runs = protocol::encode(record, &record["example"]["values"]).unwrap()["runs"].as_array().unwrap().iter().map(|r| r.as_f64().unwrap() as f32).collect();
         let mut band = Keyers::new(f64::from(RATE));
         assert!(band.add(Keyer { hz: 120_000.0, level_db: -10.0, runs, first_s: 0.02, every_s: 0.0 }));
@@ -196,6 +342,25 @@ mod tests {
         assert_eq!((&report(f)["gaps"], &report(f)["missing_s"]), (&serde_json::json!(1), &serde_json::json!(1.0)));
         wg_devices_free(f);
         assert_eq!(wg_devices_new(RATE), f, "a place given up is taken again");
+    }
+
+    #[test]
+    fn a_recording_goes_in_and_its_answer_comes_out() {
+        let ask = |file: &[u8], said: &str| {
+            for (what, part) in [file, said.as_bytes()].into_iter().enumerate() {
+                let at = wg_recording_input(what, part.len());
+                // SAFETY: `at` has room for exactly `part.len()` bytes until the next call
+                unsafe { std::ptr::copy_nonoverlapping(part.as_ptr(), at, part.len()) };
+            }
+            let n = wg_recording_read();
+            // SAFETY: the answer stands there with that length until the next call
+            serde_json::from_slice::<Value>(unsafe { std::slice::from_raw_parts(wg_recording_answer(), n) }).ok()
+        };
+        let is = ask(b"Filetype: Flipper SubGhz Key File\nProtocol: Princeton\n", r#"{"name":"a.sub","records":[]}"#).unwrap();
+        assert_eq!((&is["format"], &is["claimed"]["protocol"]), (&"flipper-key".into(), &"Princeton".into()));
+        assert_eq!(ask(b"", r#"{"name":"a.cs8","records":[]}"#).unwrap()["status"], "error");
+        assert_eq!((ask(b"x", "{"), ask(b"x", r#"{"format":"wav","records":[]}"#), ask(b"x", "{}")), (None, None, None));
+        assert!(wg_recording_input(2, 1).is_null());
     }
 
     #[test]

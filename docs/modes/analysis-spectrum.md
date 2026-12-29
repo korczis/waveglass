@@ -12,7 +12,7 @@ Most of what is in the air says nothing to an ear. A thermometer, an aircraft's 
 
 ## A mode without a sound
 
-The other three modes are receivers. They cut one channel out of the band and turn it into sound. This one leaves that out. It is used by four [band views](guide:bands) in which there is nothing to hear:
+The other modes are receivers. They cut one channel out of the band and turn it into sound, or into [the points of a digital signal](feature:constellation). This one leaves that out. It is used by four [band views](guide:bands) in which there is nothing to hear:
 
 - [433 MHz](band:433-mhz-ism), where remote controls, door contacts and thermometers send for a moment and are silent for minutes.
 - [GSM 900](band:gsm-900), where base stations of the mobile network send all the time.
@@ -205,7 +205,7 @@ A test starts the server, changes to this mode and checks that the sound ends wh
 
 ## Limits
 
-- waveglass does not name a modulation by itself. It shows the picture, and the judgement is yours.
+- waveglass does not name a modulation by itself. It shows the picture, and the judgement is yours. If you take a signal for one of phases, you can choose the receiver of that modulation and see whether [the points](feature:constellation) gather. You have to know its symbol rate, because the receiver can say that it is locked at a wrong one too.
 - It does not fold the list either. It writes down when a burst came, and the arithmetic of the second lab is not part of the radio.
 - Above 10 million samples a second the decoders of devices do not run. In the views of GSM and Wi-Fi there is only the picture.
 - The signals of the first lab have no noise, and their bits are drawn by chance. A real sender repeats its preamble, and repetition makes lines in a spectrum.

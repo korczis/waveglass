@@ -2,19 +2,22 @@
 //! variable alone, because the options of a running program can be read by everybody on its machine.
 use std::io::{stdin, stdout, Write};
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Args, CommandFactory, Parser, Subcommand};
+use serde_json::{json, Value};
 use waveglass::discovery;
 use waveglass::drivers::Drivers;
 use waveglass::front::Site;
 use waveglass::gate::{self, Gate, Uplink};
 use waveglass::guests::{self, Guests};
 use waveglass::http::Server;
+use waveglass::protocols::{self, Protocols};
 use waveglass::remote::{self, Reception};
 use waveglass::rendezvous::{self, Desk};
+use waveglass::worker::Given;
 use waveglass::web::{self, Beacons, Own, Radios, Web};
 use waveglass_survey as survey;
 
@@ -41,6 +44,22 @@ enum What {
     Worker { id: String, arguments: String },
     /// The devices plugged in, as JSON
     Find,
+    /// Reads a recording from a file: a Flipper's .sub, or the samples of a HackRF, rtl_433 or URH
+    #[command(after_help = "The answer is JSON. A name such as g001_433.92M_250k.cu8 says the format, the rate and the centre itself.")]
+    Read {
+        file: PathBuf,
+        /// How its samples lie: cs8, cu8, cs16, cu16 or cf32
+        #[arg(long)]
+        format: Option<String>,
+        /// Samples a second
+        #[arg(long)]
+        rate: Option<u32>,
+        /// The frequency in the middle of the recording, in hertz
+        #[arg(long)]
+        centre: Option<f64>,
+        #[command(flatten)]
+        state: State,
+    },
     /// Makes the key that manages the radios, and shows it this once
     AdminKey(State),
     /// Manages the radios of a running server
@@ -57,6 +76,13 @@ enum What {
         state: State,
         #[command(subcommand)]
         what: Driver,
+    },
+    /// The device protocols there are, one's own among them
+    Protocol {
+        #[command(flatten)]
+        state: State,
+        #[command(subcommand)]
+        what: Protocol,
     },
     /// The MCP server over stdio
     #[command(after_help = "WAVEGLASS_TOKEN  the token a radio asks for before it tunes")]
@@ -127,6 +153,9 @@ impl State {
     }
     fn drivers(&self) -> Drivers {
         Drivers::new(root().join("drivers"), self.dir().join("drivers"))
+    }
+    fn protocols(&self) -> Protocols {
+        Protocols::new(root(), self.dir().join("protocols"))
     }
 }
 #[derive(Args)]
@@ -224,6 +253,13 @@ enum Driver {
     /// Whether one's own make a record, or what is wrong and where
     Check { file: Option<String> },
 }
+#[derive(Subcommand)]
+enum Protocol {
+    /// Every protocol there is, and the folders left out
+    List,
+    /// Whether one's own hold, or what is wrong and where; of one folder, the record it makes
+    Check { folder: Option<String> },
+}
 #[derive(Args)]
 struct Issuer {
     /// The file with the guests' keys as they are, so as secret as the keys themselves (ADR 0018)
@@ -298,6 +334,13 @@ fn answer(said: impl std::fmt::Display) -> Result<(), String> {
     writeln!(stdout(), "{said}").map_err(|e| format!("the answer reached nobody: {e}"))
 }
 
+/// The answer goes out whole; a file that is not what it says ends the program with its reason too.
+fn read(file: &Path, given: &Value, with: &Protocols) -> Result<(), String> {
+    let said = waveglass::worker::recorded(file, Given::of(given)?, with)?;
+    answer(format!("{said:#}"))?;
+    if said["status"] == "error" { Err(said["why"].as_str().unwrap_or_default().to_owned()) } else { Ok(()) }
+}
+
 fn admin_key(state: &State) -> Result<(), String> {
     let (key, dir) = (waveglass::supervisor::secret().map_err(|e| e.to_string())?, state.dir());
     let path = dir.join("admin.sha256");
@@ -331,7 +374,9 @@ fn serve(set: &Serve) -> Result<(), String> {
 
 fn bridge(set: &Bridge) -> Result<(), String> {
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
-    let own = Own::open(&set.device, &set.id, &set.state.drivers(), &env, root())?.antenna_power(set.antenna_power);
+    let folder = set.state.protocols().dir().display().to_string();
+    let told = |name: &str| if name == protocols::DIR_ENV { folder.clone() } else { env(name) };
+    let own = Own::open(&set.device, &set.id, &set.state.drivers(), &told, root())?.antenna_power(set.antenna_power);
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
     let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());
     let _says = if set.discover { web::announce(&about, &at, Beacons { port: set.discovery_port, to: set.discovery_addr })? } else { Vec::new() };
@@ -377,6 +422,14 @@ fn driver(state: &State, what: &Driver) -> Result<(), String> {
         Driver::Check { file } => ["check"].into_iter().chain(file.as_deref()).collect(),
     };
     answer(waveglass::drivers::command(&state.drivers(), &words)?)
+}
+
+fn protocol(state: &State, what: &Protocol) -> Result<(), String> {
+    let words: Vec<&str> = match what {
+        Protocol::List => vec!["list"],
+        Protocol::Check { folder } => ["check"].into_iter().chain(folder.as_deref()).collect(),
+    };
+    answer(protocols::command(&state.protocols(), &words)?)
 }
 
 fn guest(of: &Issuer, what: &Keys) -> Result<(), String> {
@@ -434,9 +487,11 @@ fn run(what: What) -> Result<(), String> {
         What::Web(set) => elsewhere(&set),
         What::Worker { id, arguments } => waveglass::worker::run(&id, &arguments, &env, &root(), stdin(), &mut stdout()),
         What::Find => waveglass::worker::found().and_then(answer),
+        What::Read { file, format, rate, centre, state } => read(&file, &json!({ "format": format, "rate": rate, "centre": centre }), &state.protocols()),
         What::AdminKey(state) => admin_key(&state),
         What::Radio { at, what } => manage(&at, &what),
         What::Driver { state, what } => driver(&state, &what),
+        What::Protocol { state, what } => protocol(&state, &what),
         What::Mcp(at) => waveglass::mcp::serve(&at.api(), stdin().lock(), stdout().lock()).map_err(|e| e.to_string()),
         What::Remote(set) => reach(set),
         What::Guest { of, what } => guest(&of, &what),

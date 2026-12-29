@@ -116,17 +116,21 @@ impl Stations {
     }
     /// The name of the station a peak belongs to.
     pub fn name_of(&self, peak: &Peak) -> Option<&str> {
-        self.0.get(&channel(peak.hz))?.name()
+        self.name_at(peak.hz)
+    }
+    /// The name of the station whose channel `hz` is in.
+    pub fn name_at(&self, hz: f64) -> Option<&str> {
+        self.0.get(&channel(hz))?.name()
     }
 }
 
 /// The broadcast channels worth reading, strongest first; `peaks` come strongest first, and one
 /// beside a stronger is that station's own sideband.
-pub fn candidates(peaks: &[Peak], floor: f32) -> Vec<i64> {
+pub fn candidates(peaks: &[Peak]) -> Vec<i64> {
     let mut out: Vec<i64> = Vec::new();
     for p in peaks {
         let hz = channel(p.hz);
-        if BROADCAST_HZ.contains(&hz) && p.db - floor >= SCOUT_MARGIN_DB && out.iter().all(|k| (hz - k).abs() >= 2 * STEP_HZ) {
+        if BROADCAST_HZ.contains(&hz) && p.above >= SCOUT_MARGIN_DB && out.iter().all(|k| (hz - k).abs() >= 2 * STEP_HZ) {
             out.push(hz);
         }
     }
@@ -138,8 +142,6 @@ pub fn candidates(peaks: &[Peak], floor: f32) -> Vec<i64> {
 pub struct Seen<'a> {
     /// What stood out, strongest first.
     pub peaks: &'a [Peak],
-    /// The noise floor, dBFS.
-    pub floor: f32,
     /// Samples a second of the band captured.
     pub rate: u32,
     /// The centre of the band, Hz.
@@ -183,7 +185,7 @@ impl Scout {
             return None;
         }
         let reach = reach(seen.rate);
-        candidates(seen.peaks, seen.floor).into_iter()
+        candidates(seen.peaks).into_iter()
             .filter(|hz| Some(*hz) != seen.listening && (STEP_HZ..=reach).contains(&(hz - seen.freq).abs()))
             .filter_map(|hz| {
                 let Some(left) = self.left.get(&hz) else { return Some((f64::NEG_INFINITY, hz)) };

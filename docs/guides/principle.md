@@ -405,6 +405,18 @@ same: when two stations speak at once, both are heard, while FM gives only the s
 By equation [(13)](#eq-fmsnr) a narrow FM channel has little to gain from its deviation: 2.5 kHz of deviation for
 3 kHz of speech gives a factor near one. NFM is chosen for its steady loudness, not for its quiet.
 
+An empty voice channel would roar all day. So NFM and AM stay silent until a signal quiets the noise above
+the voice, and NFM follows a transmitter that is a little off its frequency
+([squelch and carrier following](feature:voice-squelch)).
+
+[USB](mode:usb) and [LSB](mode:lsb) are sent without the carrier, so there is nothing to divide by. The
+[sideband detector](stage:sideband) keeps one side of the dial, turns the other away and holds the loudness
+by itself.
+
+A digital signal can be received without sound. The [symbol receiver](stage:symbols) is told the rate of the symbols,
+follows them and the carrier, and gives one point for each symbol. [The drawing of the points](feature:constellation) shows whether it holds
+the signal. What the symbols say it does not read.
+
 ## Audio
 
 Last, the [rational resampler](stage:resampler) takes the channel's rate to the

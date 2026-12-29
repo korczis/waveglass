@@ -199,7 +199,8 @@ The radio keeps the last seconds of the channel it is tuned to listen to, in mem
 [the recording](operation:get-api-recording) gives them as a SigMF archive
 ([native/sigmf](file:native/sigmf/lib.rs)). What was looked at and what was found is counted by
 [one memory](feature:survey) that the page, the agents' tools and the command line share
-([native/survey](file:native/survey/lib.rs)).
+([native/survey](file:native/survey/lib.rs)). A station you keep stays in your browser alone, with its receiver and
+[every setting of it](feature:receiver-settings).
 
 ## The data flow
 

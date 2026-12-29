@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 use waveglass_profile::{Package, Refusal, Registry, Request};
 
-use crate::eval_on;
+use crate::{eval_on, rules::Rules};
 
 /// Longer than any profile; a script is text somebody sends.
 pub const MAX_SOURCE: usize = 1 << 16;
@@ -24,7 +24,12 @@ pub fn evaluate(file: &str, source: &str, bases: Value) -> Result<Value, Refusal
             let line = e["line"].as_u64().unwrap_or(1);
             no(json!({ "line": line, "column": e["column"].as_u64().unwrap_or(1) }), format!("{file}:{line}: {message}"))
         }
-        record => Ok(record),
+        record => {
+            // a rule that will not do is refused here, where the interpreter is, and not on the air
+            let texts = record["rules"].as_object().into_iter().flatten().map(|(name, text)| (name.as_str(), text.as_str().unwrap_or_default()));
+            let wrong = Rules::new(texts).err().and_then(|all| all.into_iter().next());
+            wrong.map_or(Ok(record.clone()), |(name, why)| Err(Refusal::new("bad_rule", file, &format!("rules.{name}"), record["rules"][&name].clone(), why, "Try the expression with the values it is given.")))
+        }
     }
 }
 /// The shipped records as levels to stand on: by id, without the names that are theirs alone.

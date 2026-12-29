@@ -210,6 +210,7 @@ test('alarm: the shares it gives are those of counted noise, with a carrier and 
   }
 });
 test('calls: with the page\'s own numbers the lab writes the log the page writes', async () => {
+  await import('../src/floor.js');
   await import('../src/activity.js');
   const { create, OPEN_DB, HANG_MS } = globalThis.WaveglassActivity;
   const { levels, log, EVERY } = labs.calls;
@@ -511,7 +512,7 @@ test('hollow: what the two ways leave is the formula of the article, and a hollo
   for (const w of [1, 3, 6]) { near(at(1, w, 180).carrier, 20 * Math.log10(1 - a(w)), 0.01, `${w} dB, the carrier`); near(at(1, w, 0).loud, 20 * Math.log10((1 - a(w)) / (1 + a(w))), 0.02, `${w} dB, the voice`); }
   near(at(1, 1, 0).loud, -25, 0.3, 'the voice in the hollow'); near(at(1, 6, 180).harm, 39, 0.5, 'nearly four tenths'); near(at(1, 3, 180).harm, 74, 0.5, 'more than two thirds'); assert.ok(at(0, 1, 180).harm < 0.01, 'the whole channel sinks');
 });
-test('evword: the clock comes from the shortest pulses, a pulse too long ends where the equation says, and noise takes all four words', () => {
+test('evword: the clock comes from the shortest pulses, a pulse too long ends where the equation says, a splinter does no harm, and too many of them end it', () => {
   const at = (unit, wide = 0, over = 30) => run('evword', { unit, wide, over }).num;
   for (const u of [175, 300, 450, 575]) { near(at(u).unit, u, u * 0.02, `${u} µs`); assert.equal(at(u).right, 4, `${u} µs`); }
   for (const u of [250, 300, 500]) { // the gap 1 - e over the measured 1 + e has to stay at 0.65
@@ -519,7 +520,8 @@ test('evword: the clock comes from the shortest pulses, a pulse too long ends wh
     assert.equal(at(u, Math.floor(most / 10 - 0.5) * 10).right, 4, `${u} µs`); assert.equal(at(u, Math.ceil(most / 10 + 0.5) * 10).right, 0, `${u} µs`);
   }
   assert.equal(at(100).known, false); assert.equal(at(700).known, false);
-  assert.deepEqual([at(300, 0, 14).right, at(300, 0, 7).right], [4, 0]);
+  assert.deepEqual([at(300, 0, 14).right, at(300, 0, 9).right, at(300, 0, 7).right], [4, 4, 0]);
+  assert.deepEqual([at(300, 0, 6).known, at(300, 0, 6).runs > 250], [false, true], 'more than a quarter would go: the burst stays as it came');
   const { tooltip: { formatter }, yAxis: { axisLabel } } = labs.evword.option(run('evword', {}), {}, ui);
   assert.deepEqual([formatter([{ data: [1, 3] }]), axisLabel.formatter(10)], ['1.00 : 3.00', '10']);
   assert.equal(run('evword', { over: 6, unit: 100, wide: 0 }).num.right, 0);

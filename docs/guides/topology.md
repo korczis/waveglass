@@ -170,6 +170,8 @@ queued. Between two networks whose NATs both change the port for each peer (many
 no direct way; there the radio's side can wait at a TURN relay, which passes on what it cannot read.
 
 A connection is not yet a radio, so the page asks the radio's own status before it says it is connected.
+A call that comes to nothing names one of two reasons: no direct way was found between the two networks, or a
+connection stood and the radio did not answer on it.
 When the radio's program starts again, the stream is opened anew over the same connection. The time limits
 of a call are [proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Budget.lean) to fit into each other: the radio's side answers before the rendezvous gives
 the caller up, and keeps no place for a page that has given up.

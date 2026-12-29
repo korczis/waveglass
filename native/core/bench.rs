@@ -5,10 +5,13 @@ use std::time::Instant;
 
 use spectrum_core::block::{Block, Format, Joint};
 use spectrum_core::follow::{Band, Follow};
+use spectrum_core::even_row::find;
+use spectrum_core::interference::{Interference, Sight as Air};
 use spectrum_core::ledger::{Ledger, Look};
 use spectrum_core::pace::Pace;
 use spectrum_core::plan::{Person, Plan, Sight};
 use spectrum_core::ring::Ring;
+use spectrum_core::settle::Settle;
 use spectrum_core::signals::Hit;
 use spectrum_core::watch::{Frame, Watch};
 use spectrum_core::sweep::{Cycle, Stalest, Sweep, Tour, Windows};
@@ -52,6 +55,10 @@ fn main() {
     let t = Instant::now();
     for _ in 0..1_000_000 { black_box(pace.races(32_768, 8_000_000, 4_096_000)); }
     figure("native/core/pace.rs: a thousand reads", t.elapsed().as_secs_f64() * 1e3, 500.0);
+    let mut settle = Settle::new(8_000_000, 120_000_000, 131_072);
+    let t = Instant::now();
+    for n in 0..1_000_000u64 { black_box(settle.passes(32_768, n * 4_096_000)); }
+    figure("native/core/settle.rs: a thousand reads", t.elapsed().as_secs_f64() * 1e3, 500.0);
     // a minute of the channel, 400,000 samples a second in blocks of 20 ms, and then on
     let mut ring = Ring::new(96_000_000);
     let bytes: std::sync::Arc<[u8]> = vec![0; 32_000].into();
@@ -67,5 +74,29 @@ fn main() {
     let (db, hits) = (vec![-80.0; 1024], (0..32).map(|k| Hit { hz: 99_100_000 + k * 25_000, db: -40.0, snr: 40.0, name: None }).collect::<Vec<_>>());
     for at in 0..2_000 { watch.see(&Frame { at: at * 100, freq: 100_000_000, rate: 2_400_000, db: &db, hits: &hits }); }
     figure("native/core/watch.rs, native/core/signals.rs: a frame of 32 peaks", t.elapsed().as_secs_f64() * 1e6 / 2e3, 2_000.0);
+    // a whole frame of 1024 bins with a row of sixteen lines and eight more beside it; every fifth look searches
+    let bins: Vec<usize> = (0..16).map(|k| 20 + k * 41).chain([31, 77, 183, 290, 411, 777, 852, 940]).collect();
+    let floor = vec![-60.0f32; 1024];
+    let mut db = floor.clone();
+    for i in &bins { db[*i] = -45.0; }
+    let sight = Air { freq: 151_000_000, rate: 2_400_000, fft: 16_384, db: &db, floor: &floor, bands: &[], step: 12_500, occupied: 12_500 };
+    let mut lines = Interference::default();
+    for _ in 0..100 { lines.see(&sight, |_| false); }
+    let t = Instant::now();
+    for _ in 0..1_000 { lines.see(black_box(&sight), |_| false); }
+    assert_eq!(lines.rows().map(<[_]>::len), Some(1));
+    figure("native/core/interference.rs: a frame of 24 lines, 16 of them a row", t.elapsed().as_secs_f64() * 1e6 / 1e3, 4_000.0);
+    let mut xs: Vec<i64> = bins.iter().map(|i| (149.8e6 + (*i as f64 + 0.5) * 2_343.75) as i64).collect();
+    xs.sort_unstable();
+    let t = Instant::now();
+    for _ in 0..200 { black_box(find(black_box(&xs), 2_930, &[12_500, 25_000, 100_000])); }
+    figure("native/core/even_row.rs: a row of 16 among 24 lines", t.elapsed().as_secs_f64() * 1e6 / 200.0, 20_000.0);
+    // the worst case: lines at random, among which there is no row to end the search early
+    let mut dice = 7u32;
+    let mut xs: Vec<i64> = (0..42).map(|_| { dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); 26_000_000 + (f64::from(dice) / 4_294_967_296.0 * 2e6) as i64 }).collect();
+    xs.sort_unstable();
+    let t = Instant::now();
+    for _ in 0..200 { black_box(find(black_box(&xs), 2_441, &[10_000, 12_500, 25_000, 100_000])); }
+    figure("native/core/even_row.rs: no row among 42 lines at random", t.elapsed().as_secs_f64() * 1e6 / 200.0, 20_000.0);
     if check && past > 0 { std::process::exit(1); }
 }

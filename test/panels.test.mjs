@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import '../src/floor.js';
 import '../src/activity.js';
 import '../src/order.js';
 import { cases } from './lean-cases.mjs';
@@ -13,7 +14,7 @@ const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
 Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
 await import('../src/panels/kit.js');
-for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
+for (const kind of ['constellation', 'log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
 const { WaveglassPanels: panels, WaveglassPanelKit: kit } = window;
 
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
@@ -23,6 +24,16 @@ const NAMES = { 99100000: 'Vltava' };
 const NOW = 1.7667e12;
 const aircraft = { sent: () => true, why: () => null, mend() {} };
 const tokens = () => ({ series: '#0a141e', muted: 'grey', grid: 'line' });
+// What the page answers about lines that look like interference (src/interference.js): of an even row at
+// BARE Hz, perhaps one at PERHAPS Hz, and nothing about any other.
+const [BARE, PERHAPS] = [7e6, 8e6];
+let standing = 0; // how many lines the page counts
+const LINES = {
+  lineAt: ({ hz }) => (hz === BARE ? { coarse: false } : hz === PERHAPS ? { coarse: true } : null),
+  lineWords: (n) => (n.coarse ? 'cannot tell' : 'interference'), lineBrief: (n) => (n.coarse ? 'perhaps one of a row' : 'one of a row'), lineWhy: (n) => (n.coarse ? 'too coarse' : 'an even row'),
+  split: (all) => ({ air: all.filter((x) => x.hz !== BARE), lines: all.filter((x) => x.hz === BARE) }),
+  lineCount: () => standing,
+};
 /** A panel in the page, with what it asked the page for: the dial, its chart, the board. */
 function open(kind, more = {}) {
   const root = document.createElement('div');
@@ -34,7 +45,7 @@ function open(kind, more = {}) {
   const chart = (box, option) => { base = option; base(); return { on: (e, fn) => { on[e] = fn; }, setOption: (o) => drawn.push(o), getWidth: () => 688, getHeight: () => 176 }; };
   const kept = {};
   const board = { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } };
-  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, aircraft, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), saved: () => [98500000], ...more });
+  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, aircraft, ...LINES, tally: (el, all) => { el.textContent = String(all.length); }, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), saved: () => [98500000], ...more });
   return { root, heard, drawn, on, kept, base: () => base(), panel, paint: (view) => panel.paint({ now: NOW, dial: 0, ...view }), rows: () => [...root.querySelectorAll('li')], text: (el, part) => kit.part(el, part).textContent };
 }
 /** What a canvas was asked to draw; jsdom draws nothing. */
@@ -54,10 +65,11 @@ test('kit: how long and since when, as proven', () => {
   assert.equal(kit.mhz(446006250), '446.006');
 });
 test('kit: what a device said has its unit, its words and its order', () => {
-  const { value, order } = kit.reader({ temperature: { type: 'number', unit: '°C', digits: 1, order: 2 }, id: { type: 'number', order: 9 }, battery: { type: 'boolean', order: 3 }, state: { type: 'string', words: { on: 'lit' }, order: 1 }, name: { type: 'string', order: 0 } }, say, word);
-  assert.deepEqual([value('temperature', 21), value('id', 7), value('battery', true), value('battery', false), value('state', 'on'), value('state', 'odd'), value('name', 'box')],
-    ['21.0 °C', '7', 'good', 'low', 'LIT', 'ODD', 'BOX']);
-  assert.deepEqual(order(['id', 'battery', 'state']), ['state', 'battery', 'id']);
+  const { value, order, kind } = kit.reader({ temperature: { type: 'number', unit: '°C', digits: 1, order: 2 }, id: { type: 'number', order: 9 }, battery_ok: { type: 'boolean', order: 3 }, open: { type: 'boolean', order: 5 }, state: { type: 'string', words: { on: 'lit' }, order: 1 }, name: { type: 'string', order: 0 } }, say, word);
+  assert.deepEqual([value('temperature', 21), value('id', 7), value('battery_ok', true), value('battery_ok', false), value('open', true), value('open', false), value('new', 3), value('new', 'odd'), value('state', 'on'), value('state', 'odd'), value('name', 'box')],
+    ['21.0 °C', '7', 'good', 'low', 'yes', 'no', '3', 'ODD', 'LIT', 'ODD', 'BOX']);
+  assert.deepEqual(order(['new', 'id', 'battery_ok', 'state']), ['state', 'battery_ok', 'id', 'new'], 'one the page was not told of comes last');
+  assert.equal(kind('id').order, 9);
 });
 test('kit: rows stand in the order asked for whatever stood there, and one that keeps its place is not touched', () => {
   const root = document.createElement('ul');
@@ -110,8 +122,47 @@ test('log: the newest sixty, each with its name, length and strength, and a clic
   assert.deepEqual(heard, [99100000]);
   paint({ log: Array.from({ length: 80 }, (_, i) => e(i, '', NOW - i, NOW)) });
   assert.deepEqual([rows().length, text(rows()[59], 'name')], [60, '0.000']);
+  paint({ log: [BARE, PERHAPS].map((hz) => e(hz, '', NOW - 1, null)) });
+  assert.deepEqual(rows().map((li) => [text(li, 'name'), text(li, 'length')]), [['7.000 · interference', ''], ['8.000 · cannot tell', 'on air']]);
 });
 
+test('constellation: a dot stands where it is, inside the drawing, as proven', () => {
+  for (const [w, reach, x, is] of cases('Symbols', 'place')) assert.equal(panels.constellation.place(w, reach, x), is, `${x} of ${reach}`);
+  assert.equal(panels.constellation.reachOf([[707, 707], [-707, -1341]]), 1788);
+  assert.equal(panels.constellation.reachOf([]), 4000 / 3);
+});
+test('constellation: the points, the places and the words agree, locked or not', () => {
+  const dots = [];
+  window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() { dots.length = 0; }, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() { dots.at(-1).push('dot'); }, arc: (x, y, r) => dots.push([x, y, r]) });
+  Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, value: 150 });
+  const profile = { label: 'qpsk', table: [[707, 707], [-707, 707], [-707, -707], [707, -707]] };
+  const p = open('constellation', { receiver: () => profile, tones: { green: 'on', gray: 'off' } });
+  const shown = (channel) => { p.paint({ frame: { channel } }); return ['state', 'reading'].map((k) => p.text(p.root, k)); };
+  const own = (id) => p.root.querySelector(`#symbols-${id}`).textContent;
+  const tips = () => !kit.part(p.root, 'advice').classList.contains('hidden');
+  assert.equal(panels.constellation.title(say), 'Constellation');
+  assert.deepEqual(shown(null), ['nothing received yet', 'Put the dial on a digital signal: its points appear here.']);
+  assert.deepEqual([tips(), dots.length, own('rate'), own('level')], [true, 4, '–', '–'], 'the places alone');
+  const symbols = { rate: 4799.8, locked: true, evm: 0.0312, carrier: 12.4, points: [1, 0, 0, -1] };
+  assert.deepEqual(shown({ db: -31.24, symbols }), ['locked', '2 dots stand around the 4 places, 3.1 % away from them on average.']);
+  assert.deepEqual(['rate', 'evm', 'carrier', 'level'].map(own), ['4800 Bd', '3.1 %', '+12 Hz', '-31.2 dBFS']);
+  assert.equal(tips(), false);
+  const canvas = p.root.querySelector('canvas');
+  assert.deepEqual([canvas.width, canvas.height, canvas.getAttribute('role'), canvas.getAttribute('aria-label')], [300, 300, 'img', 'Constellation: QPSK. locked']);
+  // reach 4/3: right of the middle by three quarters of its half, and minus one on Q is below it
+  assert.deepEqual(dots.slice(0, 2), [[262, 150, 4, 'dot'], [150, 263, 4, 'dot']]);
+  assert.equal(dots.length, 6);
+  assert.deepEqual(shown({ db: null, symbols: { ...symbols, locked: false, evm: 0.7, carrier: null } }), ['not locked', '2 dots, and no pattern the receiver can hold.']);
+  assert.deepEqual([tips(), own('rate'), own('evm'), own('carrier'), own('level')], [true, '–', '–', '–', '–'], 'a rate is worth something only while it is held');
+  assert.equal(kit.part(p.root, 'state').className.endsWith('off'), true);
+  shown({ db: -30, symbols: { ...symbols, evm: null, carrier: -3 } });
+  assert.deepEqual([own('evm'), own('carrier')], ['–', '-3 Hz']);
+  // beside "locked" stands what it does not prove, and only there
+  const warned = () => !kit.part(p.root, 'rate').classList.contains('hidden');
+  assert.deepEqual([warned(), p.text(p.root, 'rate')], [true, 'The receiver can say locked at a wrong symbol rate too, so the rate has to be known.']);
+  shown({ db: -30, symbols: { ...symbols, locked: false } });
+  assert.equal(warned(), false, 'not locked');
+});
 test('occupancy: the bars, the sentence under them and the tooltip agree', () => {
   for (const [n, d, percent, busy] of cases('Panels', 'share')) assert.deepEqual([panels.occupancy.percent(n / d), panels.occupancy.busy(n / d)], [percent, busy], `${n}/${d}`);
   const { root, heard, drawn, on, base, paint } = open('occupancy');
@@ -127,6 +178,10 @@ test('occupancy: the bars, the sentence under them and the tooltip agree', () =>
   assert.deepEqual([tip([{ dataIndex: 0 }]), tip([{ dataIndex: 1 }])], ['&lt;B<br>942.400 MHz<br>97 % on air', '<br>943.000 MHz<br>50 % on air']);
   on.click({ dataIndex: 1 });
   assert.deepEqual(heard, [943e6]);
+  standing = 3; // the list folds them into one entry: the lines are counted, not the entries
+  paint({ channels: [...channels, { hz: BARE, name: '', duty: 1 }] });
+  assert.equal(root.lastChild.textContent, '1 of 2 channels in this span are on the air more than half the time. Grey and not counted: the channels of 3 lines that look like interference.');
+  assert.deepEqual([drawn.at(-1).series[0].data[2], tip([{ dataIndex: 2 }])], [{ value: 100, itemStyle: { color: 'grey' } }, '<br>7.000 MHz<br>interference']);
 });
 
 test('density: what is seen more is darker, and a click listens where it points', () => {
@@ -178,6 +233,8 @@ test('channels: the plan first, a lit tile, a bar in steps, and the dial\'s own 
   paint({ channels, dial: 7e6 }); // none of the board's
   assert.equal(box.scrollTop, 678);
   box.className = '';
+  paint({ channels: [BARE, PERHAPS].map((hz) => ({ hz, name: 'x', planned: true, snr: 20, open: true })) });
+  assert.deepEqual(rows().map((li) => [text(li, 'state'), text(li, 'line'), li.firstChild.title, li.firstChild.dataset.open]), [['', 'interference', 'an even row', 'false'], ['on air', 'cannot tell', 'too coarse', 'true']]);
 });
 
 test('activity: a line for each channel heard in the last two minutes, every transmission on it', () => {
@@ -203,6 +260,8 @@ test('activity: a line for each channel heard in the last two minutes, every tra
   assert.deepEqual(seen.rects, [[0, 0, 480, 12]]);
   rows()[0].firstChild.click();
   assert.deepEqual(heard, [1e6]);
+  paint({ channels: [BARE, PERHAPS].map((hz) => ({ hz, name: '', duty: 1 })), log: [BARE, PERHAPS].map((hz) => ({ hz, from: NOW - W, to: null })) });
+  assert.deepEqual(rows().map((li) => [text(li, 'duty'), li.firstChild.title]), [['interference', 'an even row'], ['100 % on air', 'too coarse']]);
 });
 
 test('sky: each aircraft at its place on one scale, also across the date line', () => {
@@ -276,6 +335,8 @@ test('stations: who plays what and since when, in the order chosen, also before 
   assert.deepEqual(heard, [99100000]);
   choose('frequency');
   assert.equal(text(rows()[0], 'mhz'), '97.700');
+  paint({ signals: [{ hz: BARE, level: 9, station: null }], settled: true });
+  assert.deepEqual([text(rows()[0], 'name'), kit.part(rows()[0], 'name').title], ['interference', 'an even row']);
 });
 test('stations: found by name, frequency, genre or text, of all, those with RDS or those saved', () => {
   const { root, paint, rows, text } = open('stations');

@@ -1,7 +1,7 @@
 # The device decoder, proven once
 
 `proofs/Waveglass/Decoder.lean` proves the core of the one decoder of keyed bursts
-(`native/rhai/protocol.rs`, [ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)). The theorems
+(`native/rhai/protocol/`, [ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)). The theorems
 take a record's line coding as their parameter, so one proof holds for every record that meets their
 condition, and no protocol carries a proof of its own. Mode S has another receiver and is not covered here.
 
@@ -18,6 +18,8 @@ theorem uses `sorry` or `Classical.choice`. `#print axioms` says of each what it
 | `frame_decode`, `rows_recover` | `Framing.lean` | the flat list of times gives the pairs back, and a burst of `n` copies gives `n` rows | `propext` |
 | `reading_selects`, `reading_from_burst`, `agree_holds` | `Reading.lean` | the row that repeats is the one chosen, with its count | `propext` |
 | `frame_decode_tail`, `frame_tail_robust` | `FramingEdges.lean` | a single pulse left at the end changes nothing | `propext` |
+| `whole_mends`, `whole_clean`, `never_a_symbol` | `Splinter.lean` | a burst broken by splinters comes back as it was sent, and a clean one is not touched | `propext`, `Quot.sound` |
+| `pick_alike`, `pick_skips` | `Splinter.lean` | the unit is a length three pulses share, and a shorter one that stands alone is passed over | `propext`, `Quot.sound` |
 
 `Quot.sound` enters through the integer arithmetic of `omega`. Both axioms are Lean's own.
 
@@ -106,7 +108,30 @@ nominal pair. `WF L` holds when
 These are linear and decidable. **No record is instantiated in Lean yet.** Meanwhile the build checks the
 stronger condition with numbers: `scripts/protocol-contract.mjs` refuses a record in which two of the
 symbols have windows that meet in both their times. `proofs/registry.json` names `Decoder.lean` as the proof
-of `native/rhai/protocol.rs`, and `scripts/proven.mjs` holds that entry.
+of `native/rhai/protocol/`, and `scripts/proven.mjs` holds that entry.
+
+## Splinters
+
+Noise in a gap can stay over the cut for a moment. It is then a pulse, and the gap is two. `Line::whole` takes
+such a run away before anything is read, and `Line::least` says what is too short: the record's own shortest
+pulse and shortest gap, at the fastest clock it allows, less its tolerance. No device has a number of its own.
+`Splinter.lean` proves it for every record and every burst:
+
+```lean
+theorem whole_mends (least : Least) (r : Run) (rs : List Run) (hr : Short least true r)
+    (h : Mendable least false rs) :
+    whole least ((r :: rs).flatMap Run.pieces) = (r :: rs).map Run.sent
+
+theorem whole_clean (least : Least) (r : Int) (rs : List Int) (h : Clean least false rs) :
+    whole least (r :: rs) = r :: rs
+```
+
+In words: each run may be broken any number of times. If its first piece is long enough and each splinter too
+short, the burst comes back as it was sent; a burst without splinters is not touched. `never_a_symbol` proves
+that no time a symbol may take is too short. `pick_alike` and `pick_skips` prove that the unit is a length three
+pulses share and that a shorter pulse which stands alone is passed over. The code mends a burst only where at
+most a quarter of its runs go: with more, it is a device with shorter times than the record's, and is left as
+it came. Not covered is noise that lasts as long as a pulse: it cannot be told from one, and costs its word.
 
 ## Gap first
 
@@ -116,13 +141,25 @@ both orders. The step of one time that such a burst needs is `frame_decode` and 
 `test/protocols.test.mjs` adds a case from outside: a waveform built by hand from the HT12E's data sheet,
 which shares no encoder with the decoder, is read as `a3e`.
 
+## Codings of cells, checks and fields
+
+`Cells.lean` proves the codings of one clock (Manchester, NRZ): the runs of a burst give back its cells, a
+row is found behind the bits that stand before it, and what was sent is what is read. `Complement.lean` proves
+the same of bits sent each with its complement, and that one wrong symbol leaves no row. `Checks.lean` proves
+that a changed bit changes a CRC, a digest and a parity, and a changed unit a sum and an exclusive or.
+`Fields.lean` proves the order of bits and the signed numbers. `States.lean` proves the pins of three states: every
+number of a field comes back, a row that is read is the row that number is written as, and the fourth pair is
+read nowhere. Each file says at its head what it does not
+cover: rounding of measured times, decimal digits and scales, more than one wrong bit. No record is yet
+shown to meet what `air_read` asks of it.
+
 ## What is not proven yet
 
 - **An instance for each record.** `scripts/protocols.mjs` would write a `Line` for each record into a
   generated `proofs/Waveglass/Records.lean`, with `WFWin` closed by `decide`.
 - **Cases.** `proofs/Cases.lean` holds other modules to what their proofs say; the decoder has no case
   there.
-- **The unit.** `Line::unit` takes the shortest pulses of a burst for one unit. To prove: a transmitter
-  clocked by a resistor is then read as if its times were stated in microseconds.
+- **The unit.** `Splinter.lean` proves which length `Line::unit` takes. To prove: a transmitter clocked by a
+  resistor is then read as if its times were stated in microseconds.
 - **Copies that disagree.** The proofs of the reading take `n` equal rows. What the most repeated row is
   when noise damages some of them is open.

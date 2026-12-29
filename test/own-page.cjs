@@ -1,0 +1,95 @@
+// A page of its own for a few loads of a step of a browser suite: what it leaves behind goes with it, so the steps
+// after it find the suite's page as they left it. Its lines and its console errors count with the suite's.
+'use strict';
+const { record, join } = require('./browser-coverage.cjs');
+
+const PATIENCE = 60000; // a page without memory may answer nothing at all
+const within = (promise, what, ms) => {
+  let timer = null;
+  return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} did not come within ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(timer));
+};
+
+/** Waits for `wait`; one that fails says `what` was waited for, and what `there()` said of the page (it runs in it). */
+async function awaited(page, what, there, wait, patience = PATIENCE) {
+  try { return await wait; } catch (e) {
+    const stood = await within(page.evaluate(there), 'an answer of the page', patience).catch((x) => ({ gone: x.message.split('\n')[0] }));
+    throw new Error(`${what}, ${JSON.stringify(stood)}: ${e.message}`);
+  }
+}
+
+/** Runs `run(page)` in a new page and closes it. The first fault is the one thrown, with what `there()` said of that
+ *  page (it runs in the page) and the page's own console errors.
+ *    errors     the suite's console errors: this page's are added
+ *    readings   where the lines it ran are put; null counts none
+ *    prepare    async (page) => {}, before the first load */
+async function own(browser, { viewport, errors, readings = null, prepare = async () => {}, there, patience = PATIENCE }, run) {
+  const page = await browser.newPage({ viewport });
+  const mine = [];
+  const heard = (text) => { mine.push(text); errors.push(text); };
+  page.on('console', (m) => { if (m.type() === 'error') heard(m.text()); });
+  page.on('pageerror', (e) => heard(e.message));
+  let reader = null;
+  let fault = null;
+  try {
+    if (readings) reader = await record(page);
+    await prepare(page);
+    await run(page);
+  } catch (e) {
+    const stood = await within(page.evaluate(there), 'an answer of the page', patience).catch((x) => ({ gone: x.message.split('\n')[0] }));
+    e.message = `${JSON.stringify(stood)}${mine.length ? `, console errors ${JSON.stringify(mine)}` : ''}: ${e.message}`;
+    fault = e;
+  }
+  try {
+    if (reader) readings.push(await within(reader.stop(), 'the lines the page ran', patience));
+  } catch (e) { fault ??= e; }
+  await within(page.close(), 'the end of the page', patience).catch((e) => { fault ??= e; });
+  if (fault) throw fault;
+}
+
+/** The page most steps of a suite share, and never the same one for long. While its lines are counted V8 lets no memory
+ *  of an earlier load go, so a page that is loaded again and again has none left in the end. `afresh()` closes it and
+ *  opens another at its address, with its size, in the same context: what the browser keeps is there again, and what
+ *  a tab keeps is not, as after a link opened in a new tab. Call it between two steps.
+ *    most       loads one page may have; `bounded()` refuses more
+ *    readings   where the lines each page ran are put; null counts none
+ *    prepare    async (page) => {}, before the first load of each page */
+function shared(context, { most, readings = null, prepare = async () => {}, patience = PATIENCE }) {
+  const loads = []; // of each page so far
+  let page = null;
+  let reader = null;
+  const open = async () => {
+    page = await context.newPage();
+    const n = loads.push(0) - 1;
+    page.on('domcontentloaded', () => { loads[n] += 1; });
+    await prepare(page);
+    reader = readings && await record(page);
+    return page;
+  };
+  /** Puts the lines of the page of now with the others. */
+  const read = async () => {
+    const of = reader;
+    reader = null;
+    if (of) readings.push(await within(of.stop(), 'the lines the page ran', patience));
+  };
+  return {
+    loads, open, read,
+    /** Before a click that leaves the page: what it ran until now counts. */
+    keep: async () => { if (reader) await reader.keep(); },
+    async afresh() {
+      const [address, size] = [page.url(), page.viewportSize()];
+      let fault = null;
+      await read().catch((e) => { fault = e; });
+      await within(page.close(), 'the end of the page', patience).catch((e) => { fault ??= e; });
+      await open();
+      if (size) await page.setViewportSize(size);
+      await page.goto(address).catch((e) => { fault ??= e; }); // the new page is the suite's in any case
+      return { page, fault };
+    },
+    bounded() {
+      const over = loads.filter((n) => n > most);
+      if (over.length) throw new Error(`a page of the suite was loaded ${Math.max(...over)} times and ${most} is the most (${loads.join(', ')}): open it afresh between two steps`);
+    },
+  };
+}
+
+module.exports = { own, awaited, shared, join };

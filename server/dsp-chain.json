@@ -42,6 +42,9 @@
       "entry": "polyphase-resampler" },
     { "id": "sideband", "name": "Sideband detector", "part": "receiver", "modes": ["usb", "lsb"],
       "does": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
+      "entry": null },
+    { "id": "symbols", "name": "Symbol receiver", "part": "receiver", "modes": ["apsk-16", "apsk-32", "bpsk", "bpsk-pi2", "d8psk", "dbpsk", "dqpsk", "dqpsk-pi4", "psk-8", "psk-8-3pi8", "qam-16", "qam-32", "qam-4", "qam-64", "qpsk"],
+      "does": "A matched filter, a timing loop and a carrier loop: one point for each symbol, held against the places of its modulation. It makes no sound.",
       "entry": null }
   ]
 }

@@ -142,7 +142,7 @@ From the lab, and from the ear, a few simple rules follow:
 - If the stereo sounds rough on loud passages, go up.
 - If an AM voice is dull, go up. If a whistle sounds along with it, there is a second carrier in the channel, so go down until it is gone.
 
-Narrow FM is the least forgiving. The next channel begins 12.5 kHz away, and the width of 12 kHz just fits. If the transmitter is off its frequency by two kilohertz, one side of it falls on the edge. Then it helps to tune, and a wider channel only seems to.
+Narrow FM is the least forgiving. The next channel begins 12.5 kHz away, and the width of 12 kHz just fits. If the transmitter is off its frequency by two kilohertz, one side of it falls on the edge. In [the mode for handheld radios](mode:nfm) waveglass then moves the channel after the carrier, by up to 2.5 kHz ([carrier following](feature:voice-squelch)). Beyond that it helps to tune, and a wider channel only seems to.
 
 ## What a narrow edge costs
 

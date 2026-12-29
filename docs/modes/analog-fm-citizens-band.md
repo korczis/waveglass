@@ -163,7 +163,7 @@ A truck drives past you and calls on channel 19, at 27.185 MHz. You sit at home 
 
 ## In waveglass
 
-The mode is [a profile](file:profiles/receive/analog/fm/citizens-band/manifest.rhai), a few lines of data. It uses the same receiver as [the mode for handheld radios](mode:nfm) and gives it other numbers: 8 kHz of width between 4 and 10, a scale of 2.5 kHz, the sound cut at 3 kHz, a step of 10 kHz. No line of the program had to be written for it, and this was the point: another service with other numbers is another such file.
+The mode is [a profile](file:profiles/receive/analog/fm/citizens-band/manifest.rhai), a few lines of data. It uses the same receiver as [the mode for handheld radios](mode:nfm) and gives it other numbers: 8 kHz of width between 4 and 10, a scale of 2.5 kHz, the sound cut at 3 kHz, a step of 10 kHz. It also begins with the squelch open and does not follow a carrier. Both can be set, as every setting of a receiver can, and [a station you keep](feature:receiver-settings) comes back with them. No line of the program had to be written for it, and this was the point: another service with other numbers is another such file.
 
 The stages have their own articles: [the mixer](stage:nco), [the filter](stage:channel-filter), [the discriminator](stage:fm-discriminator) and [the resampler](stage:resampler).
 
@@ -174,7 +174,7 @@ The stages have their own articles: [the mixer](stage:nco), [the filter](stage:c
 - The formula for the reach assumes flat, open land. Houses and hills take away more, a mountain gives more.
 - The height of 7 m holds for ordinary, slightly damp soil. Over the sea it is much higher and the reach longer.
 - waveglass does not decode the selective call that some radios send as a row of tones. You hear it as a short melody.
-- The mode does not notice by itself that a voice is in AM or in single sideband. You have to choose.
+- The mode does not notice by itself that a voice is in AM or in single sideband. You have to choose, and there is a mode for each: [AM](mode:am), [USB](mode:usb) and [LSB](mode:lsb).
 
 ## Conclusion
 

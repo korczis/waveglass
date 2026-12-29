@@ -1,5 +1,5 @@
 {
- "about": "What the server says of a radio's job, one example a state: `job` of a radio in GET /api/bridges, and of GET /api/status. The job's record comes first (kind, tuning, and on: false when it was stopped), then its state and since, when that state began; code (one of a closed list) and why (its sentence) come together or not at all, last when a frame came: hz are the edges of its row, at most 64 values, each the strongest of its bins. This radio is an invented one with four bins. native/server/tests/jobs.rs compares it with what the server answers. decode has the same states; its running one is under decode, with last as that kind has it (devices and readings within its bound, and the newest reading or null when it heard none), and readings is the whole answer of GET /api/readings for it. scan has a running one of its own: how far it is, how much of its range it has seen (seen, of 1), how many signals it found and the strongest three. paused says in held who took the radio over and until when at most. A page shows a state it does not know by its name.",
+ "about": "What the server says of a radio's job, one example a state: `job` of a radio in GET /api/bridges, and of GET /api/status. The job's record comes first (kind, tuning, and on: false when it was stopped), then its state and since, when that state began; code (one of a closed list) and why (its sentence) come together or not at all, last when a frame came: hz are the edges of its row, at most 64 values, each the strongest of its bins. This radio is an invented one with four bins. native/server/tests/jobs.rs compares it with what the server answers. decode has the same states; its running one is under decode, with last as that kind has it (devices and readings within its bound, and the newest reading or null when it heard none), and readings is the whole answer of GET /api/readings for it. scan has a running one of its own: how far it is, how much of its range it has seen (seen, of 1), how many signals it found and the strongest three. listen has a running one too: how strong its station is and the name it last sent. paused says in held who took the radio over and until when at most. A page shows a state it does not know by its name.",
  "states": {
   "off": {
    "kind": "watch",
@@ -63,6 +63,16 @@
     "at": 1766700004.0, "hz": [100000000, 106000000], "passes": 0, "window": 3, "windows": 9, "pass_s": 18.0, "on_mhz": 104.0, "seen": 0.527, "found": 1,
     "strongest": [{ "id": 1, "mhz": 101.3, "name": "Test FM", "state": "active", "db": -50.0, "best_snr_db": 40.0, "heard": 2, "looks": 2, "first_ago_s": 4.0, "last_ago_s": 3.0, "band": "FM broadcast" }]
    }
+  }
+ },
+ "listen": {
+  "running": {
+   "kind": "listen",
+   "tuning": { "listen": 99100000, "profile": "wfm" },
+   "state": "running",
+   "since": 1766700000.25,
+   "last": { "at": 1766700000.5, "hz": [98350000, 100350000], "station": { "hz": 99100000, "dbfs": -40.5, "name": "Test FM" }, "floor_dbfs": -81.2 },
+   "receiver": { "profile": "waveglass.profile.analog.fm.broadcast", "parameters": { "blend": true, "deemph": 50, "stereo": true, "width": 220000 } }
   }
  },
  "decode": {

@@ -37,6 +37,14 @@ pub trait Source {
     /// Waits for the next samples, at most until `into` is full or the device's own time is over. Called only
     /// between [`Source::start`] and [`Source::stop`].
     fn read(&mut self, into: &mut [C32]) -> Got;
+    /// The next of the samples it has already, without waiting for more: Nothing where it has none.
+    fn held(&mut self, _into: &mut [C32]) -> Got {
+        Got::Nothing
+    }
+    /// How many samples come at once when the device fills buffers: so many may be on their way unseen.
+    fn buffer(&self) -> usize {
+        0
+    }
 }
 
 /// Sets what `new` changes of `was`; None is a device just opened, so everything.

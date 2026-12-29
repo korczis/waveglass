@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/labs/kit.js';
+import '../src/keep-up.js';
 import '../src/pan.js';
 import '../src/stations.js';
 import '../src/remote-keys.js';
@@ -14,6 +15,8 @@ import '../src/gear/state.js';
 import '../src/gear/params.js';
 import '../src/bands.js';
 import '../src/setup-model.js';
+import '../src/even-row.js';
+import '../src/job-model.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
@@ -58,7 +61,7 @@ check('a proof with a hole, or without a theorem, is refused', () => {
   refused(lean('def a := 1'), /proves nothing/);
 });
 await check('an answer other than the proven one is named', async () => {
-  const page = { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience, labs: globalThis.WaveglassLabKit };
+  const page = { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience, keepUp: globalThis.WaveglassKeepUp, labs: globalThis.WaveglassLabKit };
   page.stations = globalThis.WaveglassStations;
   assert.equal(await differs(['["raster",5000,10000,26970000,26975000,26965000,26975000]'], page), '');
   assert.match(await differs(['["raster",5000,10000,26970000,26980000,26965000,26975000]'], page), /the page says 26975000,26965000,26975000/);
@@ -84,6 +87,8 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs(['["alias",150,200,50]'], page), /the page says -50/);
   assert.equal(await differs(['["pause",0,999,1001]'], page), '');
   assert.match(await differs(['["pause",9,0,16000]'], page), /the page says 15000/);
+  assert.equal(await differs(['["rest",0,40,33,7,7]', '["waits",[1,2,3,5],[2,5]]'], page), '');
+  assert.match(await differs(['["waits",[1,2,3],[3]]'], page), /the page says 2/);
   Object.assign(page, { gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams });
   assert.equal(await differs(['["snap",0,40,8,13,16]', '["gear",[["seen",1],["open",1],["show",1],["unseen",1],["tick",0]],"- opening74 - 1"]', '["gear",[["seen",2],["open",2],["show",2]],"- - opening75 -"]'], page), '');
   assert.match(await differs(['["snap",0,40,8,13,8]'], page), /the page says 16/);
@@ -92,6 +97,14 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
   assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
   assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
+  // a receiver the job names is not the saved one's: 8000 is what the radio is saved with
+  page.jobs = globalThis.WaveglassJobModel;
+  assert.equal(await differs(['["setting",true,null,8000,12000,12000]', '["setting",true,6000,8000,12000,6000]', '["setting",false,null,8000,12000,8000]', '["setting",false,null,null,12000,12000]'], page), '');
+  assert.match(await differs(['["setting",true,null,8000,12000,8000]'], page), /the page says 12000/);
+  // five lines are a row among six and none among seven, where chance makes one
+  page.evenRow = globalThis.WaveglassEvenRow;
+  assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
+  assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
 });
 {
   const report = (row) => `# src/address.js passes\n# start of coverage report\n# file | line %\n# src  |  |\n${row}# all files | 100.00 |\n# end of coverage report\n`;

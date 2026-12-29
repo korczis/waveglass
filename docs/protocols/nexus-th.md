@@ -134,13 +134,12 @@ There is one more limit. Within one part of a burst waveglass reports only one w
 
 ## How strong a signal must be
 
-The same steps were used with noise alone: the example of the record, twelve words, read from the air as the receiver does it.
+The receiver was also tried with noise alone: the example of the record, twelve words, 200 times for each strength.
 
-- With the pulses 9 dB over the noise behind the filter, 13 bursts of a hundred give a reading.
-- With 10 dB it is 98, and from 11 dB on it is every one.
-- At 10 dB only five or six of the twelve words are whole on average. At 12 dB it is more than eleven.
+- With the pulses 8.6 dB over the noise behind the filter, 15 bursts of a hundred give a reading.
+- With 9.6 dB it is 90, and with 10.6 dB it was every one.
 
-That is about two decibels better than the remotes. There the clock has to be taken from the message itself, and one splinter of noise makes it wrong for all words at once. Here the clock is known. A splinter spoils the word it falls into and no other, and three of twelve are found even when most are lost. For once repeating helps against noise as well. The list of devices on the page shows how far the pulses of each sensor stand over the gaps. The number there is about 1 dB larger than the one used here, because the noise in a gap has a mean height too. A sensor that shows 12 dB or less will soon be missed.
+The remotes need about the same. Their clock has to be taken from the message itself, while the one here is known. A splinter shorter than the pulse and the gaps of this device is joined to the times around it. A longer one spoils the word it falls into and no other, and three of twelve are enough. So repeating helps against noise as well. The list of devices on the page shows how far the pulses of each sensor stand over the gaps. The number there is about 1 dB larger than the one used here, because the noise in a gap has a mean height too. A sensor that shows 12 dB or less will soon be missed.
 
 ## How far does it reach?
 

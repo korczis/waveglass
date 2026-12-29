@@ -79,6 +79,7 @@ as at [433 MHz](band:433-mhz-ism), [GSM 900](band:gsm-900), [ADS-B](band:ads-b) 
 to the band's pulse: how much of it was in use, second by second, over the last two minutes.
 
 The plan does more than fill the board. A channel with a job is a preset, with a button and a key.
+A station you keep yourself is one too, and it brings back [the settings of its receiver](feature:receiver-settings).
 The [scan](feature:scan-presets) walks the plan and the parts of the band from the lowest frequency
 to the highest.
 
@@ -315,7 +316,8 @@ everybody, add the file and run `node scripts/bands.mjs`; the radio, its
 
 - The equations take the noise as even over the span and unchanged in time. Near a strong station, or beside a power supply, it is neither.
 - A signal is measured from the noise around it, not from one number for the whole picture. The floor is a curve: at each place a low rank of the levels nearby, raised to the mean of the noise. It holds until
-  signals fill most of what is nearby. A signal as wide as that, such as Wi-Fi across the whole view, lifts the curve under itself and is shown weaker than it is. Beside its edge the curve needs up to an eighth of the view to come down, so the edge itself may show as a few lines.
+  signals fill most of what is nearby. A signal as wide as that, such as Wi-Fi across the whole view, lifts the curve under itself and is shown weaker than it is. Each place looks at a quarter of the view, an eighth to either side
+  (the default of algoglyph's `FloorRules`, taken in [native/spectrum.rs](file:native/spectrum.rs)), so the curve is free of such a signal only from an eighth of the view beside its edge.
 - The second lab treats a carrier as if it stood in the middle of a bin. Between two bins it is weaker.
 - Bursts are taken as independent. A sender that repeats itself in step with the looks can be missed for a long time.
 - Nothing here says who somebody is. A channel has the name its plan gives it, and anybody can transmit there.

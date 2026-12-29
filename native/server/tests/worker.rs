@@ -92,6 +92,12 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
     assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).1["listen"], 99_100_000);
     assert_eq!(w.tune("").0, 200);
     assert_eq!(w.tune(r#"{"mode":"auto"}"#).1["mode"], "wfm");
+    // the receiver of the band comes with a squelch of its own, not with the one set for the receiver before
+    let nfm = w.tune(r#"{"mode":"nfm"}"#).1["parameters"]["squelch"].clone();
+    assert_eq!(w.tune(r#"{"mode":"am","parameters":{"squelch":9}}"#).1["parameters"]["squelch"], 9);
+    let auto = w.tune(r#"{"freq":446000000,"listen":446056250,"mode":"auto"}"#).1;
+    assert!(auto["mode"] == "nfm" && nfm.as_f64() > Some(0.0) && auto["parameters"]["squelch"] == nfm, "{auto}");
+    assert_eq!(w.tune(r#"{"freq":98500000,"listen":99100000,"mode":"auto"}"#).1["mode"], "wfm");
     assert_eq!(w.tune("{").0, 400);
     assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
     assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));
@@ -192,7 +198,7 @@ fn what_the_machine_says_is_read_with_a_bound() {
 #[test]
 fn no_frame_in_time_is_said() {
     let env = |n: &str| if n == RECORD_ENV { record("sim").to_string() } else { String::new() };
-    let (radio, _) = radio("a", "driver=sim", &env).unwrap();
+    let (radio, _) = radio("a", "driver=sim", &env, &root()).unwrap();
     let server = std::sync::Arc::new(waveglass::http::Server::bind("127.0.0.1:0").unwrap());
     let (url, serving, of) = (format!("http://{}", server.addr()), server.clone(), radio.clone());
     std::thread::spawn(move || serving.serve(&[], move |_| snapshot(&of, Duration::ZERO)));
@@ -233,7 +239,7 @@ fn a_device_is_opened_and_found_through_the_library() {
 
 #[test]
 fn the_program_is_a_worker_and_ends_with_its_input() {
-    let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("WAVEGLASS_WORKER_SECRET", "s").env(RECORD_ENV, record("sim").to_string())
+    let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("WAVEGLASS_ROOT", root()).env("WAVEGLASS_WORKER_SECRET", "s").env(RECORD_ENV, record("sim").to_string())
         .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut line = String::new();
     let mut out = BufReader::new(p.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
@@ -267,6 +273,28 @@ fn what_the_switches_do_is_said_without_starting_a_program() {
     drop(p.stdin.take());
     assert!(p.wait().unwrap().success());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_recording_is_read_without_a_radio() {
+    let dir = std::env::temp_dir().join(format!("waveglass-read-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let read = |name: &str, text: &str, more: &[&str]| {
+        let file = dir.join(name);
+        std::fs::write(&file, text).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("read").env("WAVEGLASS_ROOT", root()).arg(&file).args(more).output().unwrap();
+        (out.status.success(), serde_json::from_slice::<Value>(&out.stdout).unwrap_or_default(), String::from_utf8(out.stderr).unwrap())
+    };
+    let (ok, said, _) = read("a.sub", "Filetype: Flipper SubGhz Key File\nFrequency: 433920000\nProtocol: Princeton\nBit: 24\n", &[]);
+    assert!(ok && said["claimed"]["protocol"] == "Princeton", "{said}");
+    let (ok, said, _) = read("quiet.bin", &"\0".repeat(40_000), &["--format", "cs8", "--rate", "1000000", "--centre", "433920000"]);
+    assert!(ok && said["status"] == "no_match" && said["seconds"] == 0.02, "{said}");
+    let (ok, said, why) = read("a.cs8", "abcd", &[]);
+    assert!(!ok && said["status"] == "error" && why.contains("say the rate and the centre"), "{said} {why}");
+    assert!(read("a", "abcd", &["--format", "wav"]).2.contains("there is no format"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let gone = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("read").env("WAVEGLASS_ROOT", root()).arg(dir.join("a.sub")).output().unwrap();
+    assert!(!gone.status.success() && String::from_utf8(gone.stderr).unwrap().contains("a.sub"));
 }
 
 #[test]

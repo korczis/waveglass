@@ -8,8 +8,9 @@ import '../src/band-list.js';
 import '../src/allocations.js';
 import '../src/modules.js';
 import '../src/profiles.js';
+import { loadKnowledge, onTheAir } from '../scripts/knowledge.mjs';
 
-const { trim, ask, views, script, here, signals, modulated } = globalThis.WaveglassAllocations;
+const { trim, ask, views, script, here, signals, modulated, carried } = globalThis.WaveglassAllocations;
 const { check, complete, interpreter } = globalThis.WaveglassBands;
 const { resolve } = globalThis.WaveglassModules;
 const at = (all, tuning, how) => resolve(all, tuning, how).band;
@@ -115,6 +116,14 @@ test('the answer names who has the frequency, who uses it and where it is writte
   assert.match(html, /href="https:\/\/example\.org\/10-20%20mhz"/);
   assert.doesNotMatch(here(SMALL, 'en', 25e6, words), /Used by/);
   assert.match(here(SMALL, 'en', 90e6, words), /does not reach/);
+});
+test('what rides on OFDM in every signal there is told apart from what is sent by itself', () => {
+  const all = { places: [[1e6, 2e6, 'dab'], [2e6, 4e6, 'wifi'], [3e6, 4e6, 'bt']], uses: { dab: ['ofdm', 'pi4-dqpsk'], wifi: ['ofdm', 'qpsk'], bt: ['gfsk', 'pi4-dqpsk'] },
+    modulations: { ofdm: 'OFDM', 'pi4-dqpsk': 'D', qpsk: 'Q', gfsk: 'G' } };
+  assert.deepEqual([1.5e6, 2.5e6, 3.5e6, 9e6].map((hz) => carried(all, hz)), [['pi4-dqpsk'], ['qpsk'], ['qpsk'], []]);
+  // and as the knowledge base has it: DAB+, and TETRA, whose symbols are sent by themselves
+  const known = onTheAir(loadKnowledge(new URL('../', import.meta.url).pathname));
+  assert.deepEqual([204.6e6, 425e6].map((hz) => [modulated, carried].map((of) => of(known, hz).includes('pi4-dqpsk'))), [[true, true], [true, false]]);
 });
 test('the signals of the knowledge base that are on the air there are named, four at most, the narrowest first', () => {
   const known = { places: [[1e6, 30e6, 'wide'], [10e6, 12e6, 'talk'], [11e6, 11e6, 'beep'], [11e6, 11e6, 'beep'], [1e6, 31e6, 'c'], [1e6, 32e6, 'd']],

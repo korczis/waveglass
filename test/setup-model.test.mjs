@@ -26,6 +26,9 @@ test('a draft stands, is renewed, or clashes with what somebody else saved', () 
   assert.equal(standing(own(attic), attic, now), 'renew');
   assert.equal(standing({ ...own(attic), name: 'Mine' }, attic, now), 'clash');
   assert.equal(standing({ ...own(attic), name: 'Mine' }, attic, { ...attic, revision: 4 }), 'renew');
+  // a job is set in a form of its own: it takes no draft of the settings away
+  const works = { ...attic, revision: 4, job: { kind: 'watch' } };
+  assert.deepEqual([standing({ ...own(attic), name: 'Mine' }, attic, works), standing(null, attic, works), changed(attic, works), own(works).job], ['keep', 'renew', ['job'], { kind: 'watch' }]);
 });
 
 test('an import is told a line a radio', () => {

@@ -57,6 +57,9 @@ impl Agent {
     fn tool(&mut self, name: &str, args: Value) -> Result<Value, String> {
         let told = self.ask("tools/call", json!({ "name": name, "arguments": args }))["result"].clone();
         let text = told["content"][0]["text"].as_str().unwrap();
+        // the value stands beside its text whenever it is an object, and never beside a refusal
+        let value = serde_json::from_str::<Value>(text).ok().filter(|v| v.is_object() && told["isError"] == false);
+        assert_eq!(told.get("structuredContent"), value.as_ref(), "{name}");
         if told["isError"] == true { Err(text.into()) } else { Ok(serde_json::from_str(text).unwrap()) }
     }
     /// The tool's first answer that `wanted` takes, within `s` seconds.
@@ -161,6 +164,10 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!((f["db"].as_array().unwrap().len(), &f["span_mhz"]), (100, &json!(2.0)));
     let peaks = a.until(20, "peaks", |p| p.as_ref().is_ok_and(|p| !p["peaks"].as_array().unwrap().is_empty())).unwrap();
     assert!(peaks["peaks"].as_array().unwrap().iter().any(|p| (p["mhz"].as_f64().unwrap() - 99.1).abs() < 0.15), "{peaks}");
+    // whether a line looks like interference is said once the band was watched long enough
+    assert!(f.get("interference").is_some() && peaks["peaks"][0].get("interference").is_some(), "{peaks}");
+    let watched = a.tool("watch", json!({ "seconds": 9 })).unwrap();
+    assert_eq!(watched["interference"], json!([]), "{watched}");
 
     // and what was seen is remembered
     let told = a.tool("emissions", json!({ "seconds": 3, "from_mhz": 99, "to_mhz": 99.2 })).unwrap();
@@ -220,6 +227,32 @@ fn an_agent_drives_the_simulated_radio() {
     a.end();
 }
 
+/// The hint is a promise to every client that runs a reading tool unasked: it sends the radio no tuning.
+#[test]
+fn a_tool_that_says_it_reads_never_tunes() {
+    let radio = Fake::new(false, |_| ok(json!({ "listen": 0, "freq": 98_500_000, "span": 2_000_000 })));
+    let mut a = Agent::new(&radio.url, &[]);
+    let spec = read("mcp.json");
+    let tunes = |radio: &Fake| radio.got.lock().unwrap().iter().filter(|r| r.starts_with("POST /api/tune")).count();
+    for t in spec["tools"].as_array().unwrap() {
+        let name = t["name"].as_str().unwrap();
+        let before = tunes(&radio);
+        // refused or answered, what counts is what the radio was asked
+        let known = |key: &str| t["inputSchema"]["properties"].get(key).is_some();
+        let all = json!({ "seconds": 1, "listen_mhz": 99.1, "freq_mhz": 98.5, "id": "wfm", "profile": "wfm", "mhz": 99.1, "params": {} });
+        let args: serde_json::Map<String, Value> = all.as_object().unwrap().clone().into_iter().filter(|(k, _)| known(k)).collect();
+        for args in [Value::Object(args), json!({})] {
+            let said = a.tool(name, args).err().unwrap_or_default();
+            assert!(!said.contains("unknown argument"), "{name} was not really asked: {said}");
+        }
+        assert!(tunes(&radio) == before || t["annotations"]["readOnlyHint"] == false, "{name} says it reads, and tunes");
+    }
+    assert!(radio.got.lock().unwrap().iter().any(|r| r.starts_with("POST /api/plan")), "a plan of a profile was asked for");
+    a.tool("tune", json!({ "freq_mhz": 98.5 })).unwrap();
+    assert!(tunes(&radio) > 0, "the count sees a tuning");
+    a.end();
+}
+
 #[test]
 fn what_the_page_is_built_from_is_answered_without_a_radio() {
     let mut a = Agent::new("http://127.0.0.1:9", &[]);
@@ -245,7 +278,9 @@ fn what_the_page_is_built_from_is_answered_without_a_radio() {
     assert!(index["entities"].as_array().unwrap().contains(&one));
     assert_eq!(one["facts"]["frequency_mhz"], 99.1);
     assert!(a.tool("entity", json!({ "kind": "planet" })).unwrap_err().starts_with("unknown kind: planet (one of guides, stations, bands"));
-    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am, usb, lsb, analog-fm-citizens-band, analysis-spectrum)");
+    let modes: Vec<_> = index["entities"].as_array().unwrap().iter().filter(|e| e["kind"] == "mode").map(|e| e["id"].as_str().unwrap()).collect();
+    assert!(modes.contains(&"usb") && modes.contains(&"qpsk"), "{modes:?}");
+    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), format!("no mode ssb (one of {})", modes.join(", ")));
 
     // what is no request, no tool, no method, no radio
     a.say("\nnot json");
@@ -272,6 +307,17 @@ fn the_token_and_the_bridge_go_where_they_must() {
     a.tool("status", json!({})).unwrap();
     assert!(radio.last().starts_with("GET /api/status?bridge=the%20garden ") && !radio.last().contains("secret"), "reading needs no token");
     assert_eq!(a.tool("listen", json!({})).unwrap_err(), "no radio bridge gone is known here");
+    a.end();
+}
+
+#[test]
+fn a_receiver_of_symbols_has_nothing_to_listen_to_and_says_so_at_once() {
+    let radio = Fake::new(false, |path| match path {
+        "/api/plan" => ok(json!({ "configuration": 1, "plan": { "gives": ["level", "symbols"] } })),
+        other => panic!("{other} is not to be asked: no sound will come"),
+    });
+    let mut a = Agent::new(&radio.url, &[]);
+    assert!(a.tool("listen", json!({})).unwrap_err().contains("gives points and no sound"));
     a.end();
 }
 
@@ -306,6 +352,23 @@ fn a_radio_that_answers_badly_is_named_never_believed() {
     // audio that breaks off is described as far as it came: here not far enough
     let radio = Fake::new(true, |path| if path == "/api/audio" { (200, vec![0; 401]) } else { ok(json!({ "listen": 1 })) });
     assert_eq!(Api::new(&radio.url, "", "").audio(0.5).unwrap().len(), 100);
+}
+
+#[test]
+fn an_agent_that_only_looks_keeps_no_job_waiting_and_one_that_took_the_radio_keeps_it() {
+    for (job, holds) in [(json!(null), false), (json!({ "state": "starting" }), false), (json!({ "state": "paused", "held": { "by": "page" } }), false), (json!({ "state": "paused", "held": { "by": "agent" } }), true)] {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let frame = fresh_frame(|path| {
+            asked.borrow_mut().push(path.to_owned());
+            Ok(if path == "/api/status" { json!({ "job": job, "params": { "freq": 1, "rate": 2 } }) } else { json!({ "freq": 1, "rate": 2 }) })
+        }, Duration::from_secs(5));
+        assert!(frame.is_ok());
+        assert_eq!(asked.into_inner()[1], if holds { "/api/spectrum" } else { "/api/spectrum?holds=0" }, "{job}");
+        let status = json!({ "job": job }).to_string().into_bytes();
+        let radio = Fake::new(false, move |_| (200, status.clone()));
+        let _ = Api::new(&radio.url, "", "attic").watch(1.0, |_| ());
+        assert!(radio.last().starts_with(if holds { "GET /api/stream?bridge=attic " } else { "GET /api/stream?holds=0&bridge=attic " }), "{}", radio.last());
+    }
 }
 
 #[test]

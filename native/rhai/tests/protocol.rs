@@ -1,4 +1,4 @@
-//! The protocol decoder and encoder (native/rhai/protocol.rs) driven across the public JSON
+//! The protocol decoder and encoder (native/rhai/protocol/) driven across the public JSON
 //! boundary `waveglass_rhai::call`, the way the page and the serialiser reach it. The module keeps
 //! its own `#[cfg(test)]` suite as well; this is the gate's registered test (proofs/registry.json),
 //! and it runs every reading path from the outside: pulse-first and gap-first coding, the
@@ -82,6 +82,19 @@ fn a_gap_first_burst_reads_and_the_shift_is_real() {
 }
 
 #[test]
+fn a_weak_press_is_read_though_noise_breaks_it() {
+    let whole = sent(&remote(), json!({ "id": 165 }));
+    let mut runs = whole.clone();
+    // noise in the first pause, and in the first gap of the second row
+    for at in [21, 1] {
+        let gap = runs[at];
+        runs.splice(at..at + 1, [gap / 2.0, 50.0, gap / 2.0 - 50.0]);
+    }
+    assert_eq!(decode(&remote(), &runs), decode(&remote(), &whole));
+    assert_eq!(decode(&remote(), &runs)[0]["count"], 4);
+}
+
+#[test]
 fn a_tri_state_code_is_read_back() {
     let v = json!({ "address": "0F1F0F10", "data": "1F0F" });
     let got = decode(&keyfob(), &sent(&keyfob(), v.clone()));
@@ -151,5 +164,5 @@ fn nonsense_and_bad_values_are_refused() {
         assert!(encode(&t, v.clone())["error"]["message"].as_str().unwrap().contains(says), "{v}");
     }
     assert!(encode(&keyfob(), json!({ "address": "0F1F0F1", "data": "1F0F" }))["error"]["message"].as_str().unwrap().contains("does not fit"));
-    assert!(encode(&keyfob(), json!({ "address": "0F1F0FX0", "data": "1F0F" }))["error"]["message"].as_str().unwrap().contains("tri-state code"));
+    assert!(encode(&keyfob(), json!({ "address": "0F1F0FX0", "data": "1F0F" }))["error"]["message"].as_str().unwrap().contains("is not a code of 0, 1 and F"));
 }

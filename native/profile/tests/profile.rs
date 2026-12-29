@@ -25,10 +25,19 @@ fn a_sound_package_is_installed_and_shown() {
     let r = one(manifest("local.profile.voice")).unwrap();
     let p = r.profile("local.profile.voice").unwrap();
     assert_eq!((p.origin.as_str(), &p.order[..], &p.gives[..]), ("here", &["receiver".to_owned(), "listener".into()][..], &["audio".to_owned(), "level".into()][..]));
-    assert_eq!(p.parameters.keys().collect::<Vec<_>>(), ["audio_cut", "deviation", "width"]);
+    assert_eq!(p.parameters.keys().collect::<Vec<_>>(), ["afc", "audio_cut", "ctcss", "deviation", "hang", "squelch", "width"]);
     let shown = r.shown();
     assert_eq!((shown["authority"].as_str(), shown["profiles"][0]["id"].as_str(), shown["blocks"].as_array().unwrap().len()), (Some("here"), Some("local.profile.voice"), blocks().len()));
     assert_eq!((r.authority(), r.revision().len(), r.profiles().count()), ("here", 16, 1));
+}
+#[test]
+fn the_rules_of_a_package_are_shown_and_go_with_its_plan() {
+    let ruled = json!({ "squelch": "usual && tone_hz == 88.5" });
+    let r = one(with(json!({ "rules": ruled }))).unwrap();
+    assert_eq!(r.shown()["profiles"][0]["rules"], ruled);
+    assert_eq!(json!(r.resolve(&ask("local.profile.voice", json!({}))).unwrap())["rules"], ruled);
+    let plain = one(manifest("local.profile.voice")).unwrap();
+    assert!(plain.shown()["profiles"][0].get("rules").is_none() && plain.revision() != r.revision());
 }
 #[test]
 fn the_revision_follows_the_content_and_not_the_order() {
@@ -186,4 +195,18 @@ fn a_profile_listens_on_the_side_of_its_receiver() {
     assert_eq!((side("usb"), side("lsb"), side("am"), side("waveglass.profile.analysis.spectrum")), (Some(Side::Upper), Some(Side::Lower), None, None));
     let shown = serde_json::to_value(all.profile("usb").unwrap()).unwrap();
     assert_eq!((&shown["side"], shown["short"].as_str()), (&json!("upper"), Some("USB")));
+}
+/// A receiver of symbols: its points and their places come from its block, its numbers reach the kernel in the
+/// kernel's own size (`told` of proofs/Waveglass/Symbols.lean), and it lists no audio.
+#[test]
+fn a_receiver_of_symbols_gives_points_and_tells_its_kernel_shares() {
+    let all = Registry::shipped();
+    let p = all.profile("qpsk").unwrap();
+    assert_eq!((&p.gives[..], p.table.as_ref().map(Vec::len), p.side), (&["level".to_owned(), "symbols".into()][..], Some(4), None));
+    assert!(all.profile("nfm").unwrap().table.is_none());
+    let plan = all.resolve(&ask("qpsk", json!({ "rolloff": 25, "carrier-loop": 2 }))).unwrap();
+    assert_eq!((plan.told("symbol-rate"), plan.told("rolloff"), plan.told("carrier-loop"), plan.told("width")), (Some(4_800.0), Some(0.25), Some(0.2), None));
+    assert_eq!((plan.parameters["rolloff"].per, plan.parameters["symbol-rate"].per, plan.guard), (Some(100), None, 70_000));
+    let wfm = all.resolve(&ask("wfm", json!({ "stereo": false }))).unwrap();
+    assert_eq!((wfm.told("stereo"), wfm.told("blend"), wfm.told("width")), (Some(0.0), Some(1.0), Some(220_000.0)));
 }

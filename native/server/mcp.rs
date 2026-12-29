@@ -127,9 +127,10 @@ impl Api {
     }
 
     /// Every frame of `seconds` of watching. The radio hears a band for devices only while someone
-    /// watches it, and a burst that falls between two single frames is lost.
+    /// watches it, and a burst that falls between two single frames is lost. It keeps no job waiting: one that waits
+    /// for the radio starts meanwhile, and then the frames are of its band.
     pub fn watch(&self, seconds: f64, mut each: impl FnMut(&Value)) -> Result<(), String> {
-        let lines = BufReader::new(self.open("/api/stream", seconds)?).lines();
+        let lines = BufReader::new(self.open(&unheld("/api/stream", &self.get("/api/status").unwrap_or_default()), seconds)?).lines();
         let end = Instant::now() + Duration::from_secs_f64(seconds);
         let mut any = false;
         for line in lines.map_while(Result::ok) {
@@ -203,6 +204,12 @@ pub fn describe(audio: &[[f32; 2]]) -> Told {
             "difference_rms": round(rms(&|f| f[0] - f[1]), 4) } }))
 }
 
+/// Where an agent reads a radio with this status: only looking, it keeps no job off the radio, unless an agent took
+/// the radio over, who then keeps it by reading it.
+fn unheld(path: &str, status: &Value) -> String {
+    if status["job"]["held"]["by"] == "agent" { path.to_owned() } else { format!("{path}?holds=0") }
+}
+
 /// The newest frame of the current tuning: just after a retune the newest one can still be of the
 /// old band, so this waits, up to `wait`, for one whose centre and rate match.
 pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
@@ -210,7 +217,7 @@ pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
     let asked = &status["params"];
     let end = Instant::now() + wait;
     loop {
-        let f = get("/api/spectrum")?;
+        let f = get(&unheld("/api/spectrum", &status))?;
         if let Some(e) = f["error"].as_str() {
             return Err(e.into());
         }
@@ -293,16 +300,21 @@ fn levels(db: &Value, points: usize) -> Vec<f64> {
     }).collect()
 }
 
+/// How far a peak stands above the noise where it is; above the frame's one floor when the radio is older than that.
+pub(crate) fn above(peak: &Value, frame: &Value) -> f64 {
+    peak["above"].as_f64().unwrap_or_else(|| num(&peak["db"]) - num(&frame["floor"]))
+}
+
 fn spectrum(f: &Value, name: &str, args: &Value) -> Value {
     let peaks: Value = list(&f["peaks"]).map(|p| json!({ "mhz": round(num(&p["hz"]) / 1e6, 4), "dbfs": p["db"],
-        "above_floor_db": round(num(&p["db"]) - num(&f["floor"]), 1), "station": p["name"] })).collect();
+        "above_floor_db": round(above(p, f), 1), "station": p["name"], "interference": p["interference"] })).collect();
     let centre = num(&f["freq"]) / 1e6;
     if name == "peaks" {
-        return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "simulated": f["simulated"] });
+        return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "interference": f["interference"], "simulated": f["simulated"] });
     }
     let points = args["points"].as_f64().unwrap_or(128.0).clamp(16.0, 1024.0) as usize;
     json!({ "centre_mhz": centre, "span_mhz": num(&f["rate"]) / 1e6, "rbw_hz": f["rbw"], "averages": f["averages"],
-        "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks, "db": levels(&f["db"], points) })
+        "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks, "interference": f["interference"], "db": levels(&f["db"], points) })
 }
 
 /// `more`'s fields after those of `told`; nothing when there are none.
@@ -329,6 +341,13 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
     match name {
         "status" => api.get("/api/status"),
         "bridges" => api.get("/api/bridges"),
+        "jobs" => {
+            known(name, args.as_object().unwrap_or(&Map::new()))?;
+            let bridges = api.get("/api/bridges")?;
+            let work: Vec<Value> = bridges["bridges"].as_array().into_iter().flatten().filter(|b| !b["job"].is_null())
+                .map(|b| json!({ "bridge": b["id"], "name": b["name"], "job": b["job"] })).collect();
+            Ok(json!({ "now": num(&bridges["now"]), "radios": work, "kinds": crate::jobs::SPEC["kinds"], "tuning": crate::jobs::SPEC["tuning"] }))
+        }
         "readings" => {
             known(name, args.as_object().unwrap_or(&Map::new()))?;
             api.get(&format!("/api/readings?limit={}", args["limit"].as_u64().unwrap_or(100).clamp(1, 1000)))
@@ -341,10 +360,14 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
         "tune" => api.post("/api/tune", &tuning(args)?),
         "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
         "watch" => {
-            let mut seen = Watch::default();
+            let (mut seen, mut lines) = (Watch::default(), Value::Null);
             frame()?; // the first frames after a retune can still be of the old band
-            api.watch(args["seconds"].as_f64().unwrap_or(5.0).clamp(WATCH_S.0, WATCH_S.1), |f| seen.take(f))?;
+            api.watch(args["seconds"].as_f64().unwrap_or(5.0).clamp(WATCH_S.0, WATCH_S.1), |f| {
+                lines = f["interference"].clone();
+                seen.take(f);
+            })?;
             let mut told = seen.told();
+            told["interference"] = lines;
             let speaks = api.get("/api/bridges")?;
             told["streams"] = json!({ "frames": "/api/stream", "audio": "/api/audio" });
             if list(&speaks["speaks"]).any(|s| s == "websocket") {
@@ -390,6 +413,11 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             if let Some(hz) = hertz(args, "listen_mhz", 1e6)? {
                 api.post("/api/tune", &json!({ "listen": hz }))?;
             }
+            // points are read with the tool `receiver`: waiting for their sound would only time out
+            let gives = api.get("/api/plan").unwrap_or_default();
+            if list(&gives["plan"]["gives"]).any(|g| g == "symbols") {
+                return Err("this receiver gives points and no sound: read them with the tool receiver, or tune another mode".into());
+            }
             let hz = num(&api.get("/api/params")?["listen"]);
             if hz == 0.0 {
                 return Err("no channel: pass listen_mhz inside the tuned band".into());
@@ -416,8 +444,12 @@ pub(crate) fn handle(api: &Api, msg: &Value) -> Option<Value> {
         "tools/call" => {
             let p = &msg["params"];
             let told = call(api, p["name"].as_str().unwrap_or_default(), &p["arguments"]);
-            let (text, wrong) = told.map_or_else(|e| (e, true), |v| (v.to_string(), false));
-            json!({ "content": [{ "type": "text", "text": text }], "isError": wrong })
+            // A program reads the value itself; the text beside it is for a client that knows only text.
+            match told {
+                Err(why) => json!({ "content": [{ "type": "text", "text": why }], "isError": true }),
+                Ok(v) if v.is_object() => json!({ "content": [{ "type": "text", "text": v.to_string() }], "structuredContent": v, "isError": false }),
+                Ok(v) => json!({ "content": [{ "type": "text", "text": v.to_string() }], "isError": false }),
+            }
         }
         _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("method not found: {method}") } })),
     };

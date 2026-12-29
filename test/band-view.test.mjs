@@ -3,6 +3,7 @@
 // Run: node --test test/band-view.test.mjs
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { guards } from './guards.mjs';
 
@@ -56,6 +57,28 @@ test('the panel left open is remembered for each band, and kept while its script
   view.show({ ...AIR, panels: ['density'] });
   assert.equal(view.open(), 'density', 'one that is gone gives way');
 });
+test('the card stays for the next band of the same kind, with what it shows, and gives way to another kind', () => {
+  view.show(AIR);
+  $('now-playing').textContent = 'heard so far';
+  view.show({ ...AIR, id: 'sea', label: 'Sea' });
+  assert.deepEqual([names().filter((n) => n === 'make ~channel').length, $('now-playing').textContent], [1, 'heard so far']);
+  view.show({ ...AIR, id: 'road', card: 'traffic' });
+  view.dialCard({ snr: 3 });
+  assert.deepEqual([names().filter((n) => n === 'make ~traffic').length, $('now-playing').textContent, asked.at(-1)[0], asked.at(-1)[1].band.id], [1, '', 'traffic', 'road']);
+});
+test('only a panel the reader chose is remembered: what was forgotten does not come back with the next band', () => {
+  view.show(AIR);
+  view.show({ ...AIR, id: 'sea' });
+  assert.deepEqual(kept, {}, 'the radio was tuned, nobody chose a panel');
+  view.go('density');
+  key('ArrowLeft');
+  assert.deepEqual(kept, { sea: 'activity' });
+  tab('log').click();
+  assert.deepEqual(kept, { sea: 'log' });
+  kept = {};
+  view.show(AIR);
+  assert.deepEqual(kept, {});
+});
 test('a panel that holds something gives it back when the band is left', () => {
   let ended = 0;
   window.WaveglassPanels.map = part('map', { destroy: () => { ended += 1; } });
@@ -102,4 +125,13 @@ test('each frame is heard and read, and the open panel painted three times a sec
   assert.deepEqual(asked[2][1], { frame: 'f1', band: AIR, signals: 'signals', channels: 'channels', log: 'log', dial: 1e6, now: 10000, settled: true });
   view.dialCard({ snr: 3 });
   assert.deepEqual(asked.at(-1), ['channel', { band: AIR, channels: 'channels', log: 'log', pulse: 'pulse', now: 10300, snr: 3 }]);
+});
+test('a long list of devices scrolls in its own rows and takes no height from the panels under it', () => {
+  // jsdom lays nothing out: the box is held here, the height of the panel in test/e2e.cjs
+  const { document: page } = new JSDOM(readFileSync(new URL('../src/index.html', import.meta.url), 'utf8')).window;
+  const list = page.getElementById('band-devices');
+  const has = (el, ...names) => assert.deepEqual(names.filter((n) => !el.classList.contains(n)), []);
+  has(list, 'shrink-0', 'max-h-28', 'lg:max-h-14', 'overflow-y-auto');
+  has(page.getElementById('band-panels'), 'lg:flex-1');
+  assert.equal(list.parentElement, page.getElementById('band-panels').parentElement, 'they share one column');
 });

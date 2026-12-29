@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use waveglass_profile::{shipped, Refusal, Registry};
+use waveglass_profile::{shipped, Profile, Refusal, Registry};
 use waveglass_rhai::profile::registry;
 
 /// Where a worker finds the packages.
@@ -73,10 +73,15 @@ impl Profiles {
         registry(&self.authority, &shipped(), own)
     }
     /// The packages with `source` among them, in place of an older one of its id; and the file it is kept in.
-    pub fn with(&self, source: &str) -> Result<(Own, String), Vec<Refusal>> {
+    /// One that decides by expressions of its own gets in only when who sends it has `accepted` them.
+    pub fn with(&self, source: &str, accepted: bool) -> Result<(Own, String), Vec<Refusal>> {
         let made = self.made(&Own::from([("package".into(), source.into())]))?;
         // the shipped ones have ids of their own, so the one that came from here is this one
-        let id = made.profiles().find(|p| p.origin == self.authority).map(|p| p.id.clone()).unwrap_or_default();
+        let new = made.profiles().find(|p| p.origin == self.authority);
+        let id = new.map(|p| p.id.clone()).unwrap_or_default();
+        if let Some(p) = new.filter(|p| !accepted && !p.rules.is_empty()) {
+            return Err(vec![carries(p)]);
+        }
         let (mut own, file) = (self.own(), format!("{id}.rhai"));
         own.insert(file.clone(), source.into());
         self.made(&own)?;
@@ -102,6 +107,11 @@ impl Profiles {
             None => std::fs::remove_file(at),
         }
     }
+}
+/// A profile whose expressions somebody has to see first: they are the refusal's value.
+fn carries(p: &Profile) -> Refusal {
+    let what = p.rules.keys().cloned().collect::<Vec<_>>().join(", ");
+    Refusal::new("carries_rules", &p.id, "rules", serde_json::json!(p.rules), format!("it decides by expressions of its own: {what}"), "Read them, then send it again with accept_rules: true.")
 }
 /// Refusals as an answer carries them.
 pub fn told(refusals: &[Refusal]) -> Value {

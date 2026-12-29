@@ -12,7 +12,7 @@ const BARS = { categories: ['a', 'b'], series: [{ name: 's', values: [1, 2] }], 
 
 test('where fields lie in a row, which gap is damaged, a bin\'s frequency and the filter for a rate: the proven cases', () => {
   const { spansOf, gapOf, binOf, filterOf } = open().page.models;
-  for (const [[lead, widths], is, why] of guards('Models', 'fields')) assert.deepEqual(spansOf(widths, lead), is, why);
+  for (const [[, widths], is, why] of guards('Models', 'fields')) assert.deepEqual(spansOf(widths), is, why);
   for (const [args, is, why] of guards('Models', 'gap')) assert.equal(gapOf(...args), is, why);
   for (const [args, is, why] of guards('Models', 'bin')) assert.equal(binOf(...args), is, why);
   for (const [args, is, why] of guards('Models', 'filter')) assert.equal(filterOf(...args), is, why);
@@ -219,6 +219,9 @@ test('a frame is sent and read back: each field over its own bits, whichever com
   for (const protocol of PROTOCOLS.filter((p) => p.frame && p.fields)) {
     const w = open({ protocol });
     await w.near('frame');
+    // a record whose rows need not agree is proven by one, by its sum or its remainder
+    const { times } = protocol.checks.find((c) => c.kind === 'agree') || { times: 1 };
+    const none = [`fewer than ${times}`, 'nothing: the frame is not proven, so no reading is shown'];
     assert.equal(w.out().rows, String(protocol.frame.repeats), protocol.id);
     const [line] = w.option().series;
     const { names } = JSON.parse(w.$('frame-props').textContent);
@@ -227,19 +230,23 @@ test('a frame is sent and read back: each field over its own bits, whichever com
     areas.slice(1).forEach(([a], i) => assert.equal(a.xAxis, areas[i][1].xAxis, 'one field begins where the last one ends'));
     const edges = line.data.filter((_, i) => i % 2 === 0);
     const [start, end] = [areas[0][0].xAxis, areas.at(-1)[1].xAxis];
-    const inside = edges.filter(([t]) => t >= start && t < end);
-    assert.deepEqual([inside.length, inside[0][1]], [2 * protocol.frame.bits, protocol.line.first === 'gap' ? 0 : 1], `${protocol.id}: a pulse and a gap a bit`);
+    const inside = edges.filter(([t]) => t > start - 1e-6 && t < end - 1e-6); // both are sums of runs, added in another order
+    // two runs a bit, four where its complement follows; a burst of one row ends on a pulse, without the last gap
+    const runs = (protocol.line.complement ? 4 : 2) * protocol.frame.bits;
+    if (!protocol.line.code) assert.ok([runs, protocol.frame.repeats === 1 ? runs - 1 : runs].includes(inside.length) && inside[0][1] === (protocol.line.first === 'gap' ? 0 : 1), `${protocol.id}: ${inside.length} runs of ${runs}`);
+    else assert.ok(inside.length > protocol.frame.bits / 2 && inside.length <= 2 * protocol.frame.bits, `${protocol.id}: ${inside.length} runs of ${protocol.frame.bits} bits`);
     assert.deepEqual([w.option().tooltip.valueFormatter(1), w.option().tooltip.valueFormatter(0)], ['on', 'off']);
     // one gap too long damages one row
     const before = w.out();
     await w.set('lost', '1');
-    assert.deepEqual([w.out().rows, w.out().reading], [String(protocol.frame.repeats - 1), before.reading], protocol.id);
+    const left = protocol.frame.repeats - 1;
+    assert.deepEqual([w.out().rows, w.out().reading], left < times ? none : [String(left), before.reading], protocol.id);
     await w.set('lost', String(protocol.frame.repeats));
-    assert.deepEqual([w.out().rows, w.out().reading], [`fewer than ${protocol.checks[0].times}`, 'nothing: too few rows agree, so no reading is shown']);
+    assert.deepEqual([w.out().rows, w.out().reading], none, protocol.id);
     await w.set('lost', '0');
-    await w.set('clock', '10');
-    assert.equal(w.out().reading, before.reading, 'a clock ten percent slow');
-    const flag = protocol.fields.find((f) => f.name && f.bits === 1);
+    await w.set('clock', protocol.line.code ? '2' : '10'); // a line of cells keeps closer time
+    assert.equal(w.out().reading, before.reading, `${protocol.id}: a clock a little slow`);
+    const flag = protocol.fields.find((f) => typeof protocol.example.values[f.name] === 'boolean');
     if (flag) { await w.set(flag.name, true); assert.match(w.out().reading, new RegExp(`L ${flag.name}: yes`)); assert.match(before.reading, new RegExp(`L ${flag.name}: no`)); }
     assert.deepEqual([w.assets, w.fetched], [['../bands.js'], ['../app/rhai.wasm']]);
   }

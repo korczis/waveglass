@@ -36,6 +36,8 @@
   const nameOf = (p) => p.aliases[0] || p.id;
   // The block that makes something to hear or to show of the band: the first of a profile.
   const receiverOf = (p) => p.compose[p.order[0]].block;
+  // A number of the page is whole; its receiver takes it divided by `per` (Plan::told of native/profile).
+  const told = (v, per) => (per ? v / per : v);
 
   function of(list) {
     const by = new Map(list.flatMap((p) => [p.id, ...p.aliases].map((name) => [name, p])));
@@ -49,12 +51,20 @@
       /** The older name of the first profile with the same receiver: whose page and explanation fit. */
       kin: (name) => { const p = by.get(name); const like = p && list.find((q) => q.aliases.length && receiverOf(q) === receiverOf(p)); return like ? nameOf(like) : null; },
       hears: (name) => by.has(name) && by.get(name).gives.includes('audio'),
+      /** Whether an output of it is of the domain `symbols`, whatever the modulation: drawn and not heard. */
+      draws: (name) => by.has(name) && by.get(name).gives.includes('symbols'),
+      /** How wide a signal of symbols is, Hz, as its rate and its roll-off say; 0 of any other receiver. */
+      wide(params) {
+        if (!this.draws(params.profile || params.mode)) return 0;
+        const { values } = this.how(params);
+        return Math.round(values['symbol-rate'] * (1 + values.rolloff));
+      },
       name: (name) => (by.has(name) ? nameOf(by.get(name)) : name),
       /** What a receiver in this page is built from: the block, and every value it takes. */
       how(params) {
         const p = by.get(params.profile || params.mode);
         const own = (k, spec) => (params.parameters && k in params.parameters ? params.parameters[k] : OLD.includes(k) && params[k] != null ? params[k] : spec.default);
-        return { block: receiverOf(p), station: p.gives.includes('station'), values: Object.fromEntries(Object.entries(p.parameters).map(([k, spec]) => [k, own(k, spec)])) };
+        return { block: receiverOf(p), station: p.gives.includes('station'), ...(p.rules && { rules: p.rules }), values: Object.fromEntries(Object.entries(p.parameters).map(([k, spec]) => [k, told(own(k, spec), spec.per)])) };
       },
     };
   }
@@ -63,7 +73,9 @@
     if (limits.profiles) return limits.profiles;
     return shipped.filter((p) => limits.modes[p.aliases[0]]).map((p) => {
       const { bandwidth, min, max, step } = limits.modes[p.aliases[0]];
-      return { ...p, parameters: { ...p.parameters, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
+      // such a radio has no squelch by noise and follows no carrier: a control for them would do nothing
+      const { squelch, hang, afc, ctcss, ...known } = p.parameters;
+      return { ...p, parameters: { ...known, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
     });
   }
 
@@ -129,12 +141,18 @@
       /** `goesOn(choose)` refuses a registry that what is received now could not be tuned by. */
       uses(goesOn) { users.add(goesOn); return () => users.delete(goesOn); },
       choose: (...asked) => choosing(running)(...asked),
-      /** Checks a package's source and publishes it, whole or not at all: the profile. */
-      async install(source) {
+      /** Checks a package's source and publishes it, whole or not at all: the profile. One that decides by
+       *  expressions of its own is refused with them until `accept` says they were seen. */
+      async install(source, accept) {
         host = host || await interpreter(await rhai());
         const said = host.call({ op: 'package', file: 'own.rhai', source });
         if (said.error) throw wrong(said);
         const id = String(said.ok.id);
+        const rules = said.ok.rules || {};
+        if (Object.keys(rules).length && !accept) {
+          const message = `it decides by expressions of its own: ${Object.keys(rules).join(', ')}`;
+          throw wrong({ error: message, refusals: [{ code: 'carries_rules', entity: id, field: 'rules', value: rules, message, remedy: '' }] });
+        }
         publish(id, { file: `${id}.rhai`, source, record: said.ok });
         return now.profiles.find((q) => q.id === id);
       },
@@ -147,18 +165,20 @@
     let now = null;
     let number = 0;
     const leave = all.uses((choose) => { if (now) choose(now.choice, {}, now.at); });
-    const alike = (a, b) => JSON.stringify([a.choice, a.plan]) === JSON.stringify([b.choice, b.plan]);
+    // who asked for a value, and in what words, changes nothing that runs
+    const runs = ({ parameters, ...plan }) => JSON.stringify([plan, Object.entries(parameters).map(([k, p]) => [k, p.value])]);
+    const alike = (a, b) => runs(a.plan) === runs(b.plan) && JSON.stringify(a.told) === JSON.stringify(b.told);
     const shown = (of) => ({ configuration: number, plan: of.plan, wishes: of.choice.wishes });
     return {
       get told() { return now.told; },
       get number() { return number; },
-      get how() { const node = now.plan.nodes[0]; return { block: node.block, station: now.plan.gives.includes('station'), values: Object.fromEntries(Object.entries(now.plan.parameters).map(([k, p]) => [k, p.value])) }; },
+      get how() { const node = now.plan.nodes[0]; return { block: node.block, station: now.plan.gives.includes('station'), ...(now.plan.rules && { rules: now.plan.rules }), values: Object.fromEntries(Object.entries(now.plan.parameters).map(([k, p]) => [k, told(p.value, p.per)])) }; },
       ask: (update, at) => ({ ...all.choose(now && now.choice, update, at), at }),
       set(next) { if (!now || !alike(now, next)) number += 1; now = next; },
       leave,
       plan: () => shown(now),
       /** What a request would come to; a listener stays while its receiver is the same. */
-      preview: (next) => ({ ...shown(next), restarts: JSON.stringify(next.plan) !== JSON.stringify(now.plan) }),
+      preview: (next) => ({ ...shown(next), restarts: runs(next.plan) !== runs(now.plan) }),
     };
   }
   /** A request parted: the radio's own fields, and what is a choice of receiver. */
@@ -170,9 +190,14 @@
   // ---- a profile's parameters as controls: what a package declares is what the page shows -------------
   const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11';
   const SWITCH = "relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand";
-  function controls(profile, { esc, word }) {
-    // the width has its own slider beside the dial, and its edges in the spectrum
-    return Object.entries(profile.parameters).filter(([k]) => k !== 'width').map(([k, p]) => {
+  const RULES = { floor: { about: 'Noise floor' }, squelch: { about: 'Squelch' }, afc: { about: 'Follow the carrier' } };
+  function controls(profile, { esc, word, say = word }) {
+    // a receiver that decides by expressions of its own says so where its settings are
+    const own = Object.entries(profile.rules || {});
+    const rules = own.length ? `<div class="mb-2 text-xs text-body"><p class="font-medium text-heading">${esc(say('This receiver decides by its own expressions'))}</p>${own.map(([name, text]) =>
+      `<p class="mt-1">${esc(word((RULES[name] || { about: name }).about))}: <code class="break-words">${esc(text)}</code></p>`).join('')}<p id="rules-wrong" role="status" class="mt-1 text-fg-danger-strong"></p></div>` : '';
+    // the width and the squelch have their own sliders beside the dial
+    return rules + Object.entries(profile.parameters).filter(([k]) => k !== 'width' && k !== 'squelch').map(([k, p]) => {
       const id = `in-${esc(k)}`;
       const at = `id="${id}" data-parameter="${esc(k)}" aria-describedby="${id}-help"`;
       const label = `<label for="${id}" class="block mb-1 text-sm font-medium text-heading">${esc(word(p.label))}${p.unit ? ` <span class="font-normal text-body">(${esc(p.unit)})</span>` : ''}</label>`;
@@ -191,5 +216,5 @@
     }
   }
 
-  g.WaveglassProfiles = { of, span, dialFor, tuned, following, offered, missing, stand, local, chosen, parted, controls, valueOf, fill, ID, OLD };
+  g.WaveglassProfiles = { of, span, dialFor, tuned, following, offered, missing, stand, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
 })(globalThis);

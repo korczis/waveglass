@@ -22,7 +22,7 @@ fn set(name: &str, times: Times, open: impl Fn() -> Result<Box<dyn Source>, Stri
     let record = std::fs::read_to_string(format!("{}/../../drivers/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let protocols: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
     Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), profiles: waveglass_profile::Registry::shipped(), open: Box::new(open),
-        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
+        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, rules: |_| None, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
 }
 fn air(times: Times) -> Radio {
     Radio::new(set("sim", times, || Ok(Box::new(Air::shipped()?))))
@@ -51,6 +51,9 @@ fn a_band_is_shown_heard_and_named() {
     let f = until(&frames, "the name of the station listened to", |f| f["channel"]["rds"]["ps"] == "SIM FM 3" && f["stations"][0]["name"] == "SIM FM 3");
     assert_eq!((&f["schema"], &f["bins"], &f["rbw"], &f["gain"]["lna"]), (&json!("frame/1"), &json!(1024), &json!(2e6 / 4096.0), &json!(24)));
     assert_eq!((f["db"].as_array().unwrap().len(), &f["stations"][0]["pi"], &f["devices"]), (1024, &json!("C0DE"), &Value::Null));
+    let floors: Vec<f64> = f["floors"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+    assert!(floors.len() == 33 && floors.contains(&f["floor"].as_f64().unwrap()), "{floors:?}");
+    assert!(f["peaks"].as_array().unwrap().iter().all(|p| p["above"].as_f64().unwrap() >= 5.9), "{}", f["peaks"]);
     assert!(f["peaks"].as_array().unwrap().iter().any(|p| p["name"] == "SIM FM 3" && (p["hz"].as_f64().unwrap() - 99.1e6).abs() < 1e5), "{}", f["peaks"]);
     assert!(f["between"].is_null() && f["channel"]["bandwidth"] == 220_000 && f["simulated"] == true);
     assert_eq!(iq.next(WAIT).unwrap().len(), 32_000);
@@ -99,6 +102,34 @@ fn a_device_heard_is_in_the_frames_of_its_band_and_stays_over_a_retune() {
     assert!(!f["devices"]["devices"].as_array().unwrap().is_empty() && f["devices"]["lost"].is_u64());
     tune(&radio, json!({ "rate": 4_000_000 }));
     until(&frames, "the new rate", |f| f["rate"] == 4_000_000 && f["devices"].is_object());
+}
+
+/// A profile's own floor is what the frame stands on, and a rule that is not followed is said with its reason.
+#[test]
+fn the_rules_of_a_profile_decide_and_a_wrong_one_is_said() {
+    use waveglass_profile::{shipped, Package, Registry};
+    let own = json!({ "schema": 1, "host": 1, "id": "local.profile.ruled", "version": "1.0.0", "label": "Ruled voice", "short": "R", "about": "Voice.", "group": [],
+        "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "squelch": { "default": 4 } }, "rules": { "floor": "-20", "squelch": "broken" }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 0 } });
+    let all = shipped().into_iter().map(|(file, v)| Package { origin: "shipped".into(), file, record: Ok(v) })
+        .chain([Package { origin: "test".into(), file: "own".into(), record: Ok(own) }]).collect();
+    let mut how = set("sim", Times::default(), || Ok(Box::new(Air::shipped()?)));
+    how.profiles = Registry::new("test", all).unwrap();
+    how.rules = |texts| {
+        let floor: f64 = texts.get("floor")?.parse().ok()?;
+        Some(Box::new(move |name, given| match name {
+            "floor" => Some((json!(vec![floor; given["usual"].as_array()?.len()]), None)),
+            "squelch" => Some((json!(true), Some("nobody knows broken".into()))),
+            _ => None,
+        }))
+    };
+    let radio = Radio::new(how);
+    let (frames, _audio) = (radio.read(Kind::Frames), radio.read(Kind::Audio));
+    tune(&radio, json!({ "freq": 446_000_000, "rate": 2_000_000, "listen": 446_056_250, "mode": "nfm" }));
+    let f = until(&frames, "the shipped one", |f| f["mode"] == "nfm" && f["channel"].is_object());
+    assert!(f["rules"].is_null() && f["floor"].as_f64() < Some(-30.0), "{}", f["floor"]);
+    tune(&radio, json!({ "profile": "local.profile.ruled" }));
+    let f = until(&frames, "the reason", |f| f["rules"]["wrong"] == "nobody knows broken");
+    assert_eq!((&f["rules"]["for"], &f["floor"], &f["floors"]), (&json!(["floor", "squelch"]), &json!(-20.0), &json!(vec![-20.0; 33])));
 }
 
 #[test]
@@ -422,6 +453,172 @@ fn what_is_over_is_cut_out_and_a_retune_is_a_gap_in_it() {
     assert_eq!((samples(0.0125), samples(0.0), samples(-1.0)), (5_000, 0, 0));
 }
 
+/// A receiver of symbols runs for whoever sees the frames, its points go with them, and a listener gets nothing.
+#[test]
+fn points_go_with_the_frames_and_make_no_sound() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 1_296_500_000_i64, "rate": 2_000_000, "listen": 1_296_200_000_i64, "mode": "qpsk" }));
+    let frames = radio.read(Kind::Frames);
+    let f = until(&frames, "a receiver that holds: the first frame that says locked is still finding the points", |f| f["channel"]["symbols"]["locked"] == true && f["channel"]["symbols"]["evm"].as_f64().is_some_and(|e| e < 0.15) && f["channel"]["symbols"]["points"].as_array().unwrap().len() == 512);
+    let s = &f["channel"]["symbols"];
+    assert!((s["rate"].as_f64().unwrap() - 4_800.0).abs() < 5.0 && s["carrier"].as_f64().unwrap().abs() < 20.0, "{s}");
+    assert_eq!((&f["mode"], &f["channel"]["bandwidth"]), (&json!("qpsk"), &json!(6_480)));
+    let audio = radio.read(Kind::Audio);
+    assert!(audio.next(ms(400)).is_none(), "points are not sound");
+    let told = tune(&radio, json!({ "parameters": { "symbol-rate": 9_600 } }));
+    assert_eq!((&told["parameters"]["symbol-rate"], &told["width"]), (&json!(9_600), &Value::Null));
+    until(&frames, "another receiver, which finds no 9600 there", |f| f["channel"]["bandwidth"] == 12_960 && f["channel"]["symbols"]["locked"] == false);
+    tune(&radio, json!({ "mode": "nfm" }));
+    until(&frames, "no symbols", |f| f["mode"] == "nfm" && f["channel"]["symbols"].is_null() && !f["channel"].is_null());
+}
+
+/// A driver with buffers of its own, as SoapyHackRF and SoapyRTLSDR have them: the radio fills one after another
+/// whether or not anybody reads, 15 full ones wait, another frequency empties none, and one that is not read in
+/// time takes the place of the oldest and is told as a loss. A carrier 200 kHz above 98 MHz, silence elsewhere;
+/// for 50 ms after it was told the radio is where it was.
+struct Buffered(Arc<Mutex<Ring>>);
+struct Ring {
+    rate: u64,
+    began: Instant,
+    /// How long its reader is held up as it asks for another frequency, once.
+    stall: Duration,
+    /// The same as it reads the first time after that.
+    again: Duration,
+    /// From which sample it stood at which frequency.
+    stood: Vec<(u64, i64)>,
+    /// The next sample to be read, and how many a reader got; told once that some were lost.
+    next: u64,
+    lost: u64,
+    said: u64,
+    /// It never says that it has none left, as where the reader is slower than the radio.
+    endless: bool,
+}
+const BUFFER: u64 = 131_072;
+impl Ring {
+    fn new(rate: u64) -> Arc<Mutex<Self>> {
+        Arc::new(Mutex::new(Self { rate, began: Instant::now(), stall: ms(0), again: ms(0), stood: Vec::new(), next: 0, lost: 0, said: 0, endless: false }))
+    }
+    fn made(&self) -> u64 {
+        (self.began.elapsed().as_nanos() * u128::from(self.rate) / 1_000_000_000) as u64
+    }
+    /// Up to `into.len()` samples of the buffer that is read; None while it is not full.
+    fn give(&mut self, into: &mut [C32]) -> Option<Got> {
+        let full = self.made() / BUFFER;
+        let oldest = full.saturating_sub(15) * BUFFER;
+        if self.next < oldest {
+            self.lost += oldest - self.next;
+            self.next = oldest;
+            self.said += 1;
+            return Some(Got::Lost(-4));
+        }
+        let end = (self.next / BUFFER + 1) * BUFFER;
+        if end > full * BUFFER { return None; }
+        let n = into.len().min((end - self.next) as usize);
+        for (s, at) in into[..n].iter_mut().zip(self.next..) {
+            let hz = self.stood.iter().rev().find(|(from, _)| *from <= at).map_or(0, |(_, hz)| *hz);
+            let turn = std::f32::consts::TAU * 0.1 * (at % 10) as f32;
+            *s = if hz == 98_000_000 { C32::new(0.5 * turn.cos(), 0.5 * turn.sin()) } else { C32::new(0.0, 0.0) };
+        }
+        self.next += n as u64;
+        Some(Got::Samples(n))
+    }
+}
+impl Source for Buffered {
+    fn rate(&mut self, _: u32, _: f64) -> Result<(), String> { Ok(()) }
+    fn freq(&mut self, hz: i64) -> Result<(), String> {
+        let stall = std::mem::take(&mut self.0.lock().unwrap().stall);
+        std::thread::sleep(stall);
+        let mut r = self.0.lock().unwrap();
+        let from = if r.stood.is_empty() { 0 } else { r.made() + r.rate / 20 };
+        r.stood.push((from, hz));
+        Ok(())
+    }
+    fn manual(&mut self) -> Result<(), String> { Ok(()) }
+    fn gain(&mut self, _: &str, _: i64) -> Result<(), String> { Ok(()) }
+    fn setting(&mut self, _: &str, _: &str) -> Result<(), String> { Ok(()) }
+    fn start(&mut self) -> Result<(), String> {
+        let mut r = self.0.lock().unwrap();
+        (r.began, r.next) = (Instant::now(), 0);
+        Ok(())
+    }
+    fn stop(&mut self) -> Result<(), String> { Ok(()) }
+    fn read(&mut self, into: &mut [C32]) -> Got {
+        let again = { let mut r = self.0.lock().unwrap(); if r.stood.len() > 1 { std::mem::take(&mut r.again) } else { ms(0) } };
+        std::thread::sleep(again);
+        loop {
+            if let Some(got) = self.0.lock().unwrap().give(into) { return got; }
+            std::thread::sleep(ms(1));
+        }
+    }
+    fn held(&mut self, into: &mut [C32]) -> Got {
+        let mut r = self.0.lock().unwrap();
+        r.give(into).unwrap_or(if r.endless { Got::Samples(into.len()) } else { Got::Nothing })
+    }
+    fn buffer(&self) -> usize { BUFFER as usize }
+}
+/// The page's radio on USB had it first: a thread that was held up found the driver's buffers full of the frequency
+/// before, and gave them out as the new one.
+#[test]
+fn what_the_driver_still_holds_of_the_old_frequency_is_not_given_out_as_the_new_one() {
+    // at 1.2 MS/s one buffer lasts nearly as long as the radio settles; 1300 ms are more than 15 buffers at 2 MS/s
+    for (rate, stall, again) in [(2_000_000, 0, 0), (2_000_000, 500, 0), (2_000_000, 0, 400), (2_000_000, 500, 400), (2_000_000, 1300, 0), (8_000_000, 200, 0), (1_200_000, 0, 0)] {
+        let ring = Ring::new(rate);
+        let dev = ring.clone();
+        let radio = Radio::new(set(if rate == 1_200_000 { "rtlsdr" } else { "sim" }, Times::default(), move || Ok(Box::new(Buffered(dev.clone())))));
+        tune(&radio, json!({ "freq": 98_000_000, "rate": rate, "listen": 98_200_000 }));
+        let frames = radio.read(Kind::Frames);
+        let carrier = |f: &Value| f["peaks"].as_array().unwrap().iter().any(|p| p["db"].as_f64() > Some(-20.0));
+        until(&frames, "the carrier", |f| carrier(f) && f["seq"].as_u64() > Some(3));
+        { let mut r = ring.lock().unwrap(); (r.stall, r.again) = (ms(stall), ms(again)); }
+        tune(&radio, json!({ "freq": 100_000_000, "listen": 100_200_000 }));
+        let what = format!("{rate} samples a second, held up {stall} ms before it and {again} ms after");
+        let f = until(&frames, "the new frequency", |f| f["freq"] == 100_000_000);
+        assert!(!carrier(&f), "{what}: a frame of the old frequency, {}", f["peaks"]);
+        let held = || radio.last(60.0).0.into_iter().filter(|p| p.block.centre == 100_200_000).collect::<Vec<_>>();
+        soon("the new channel is kept", || held().len() >= 10);
+        let cut = held();
+        let loud: Vec<_> = cut.iter().map(|p| loudest(p.bytes())).filter(|l| *l > 50).collect();
+        assert!(loud.is_empty(), "{what}: {} of {} pieces hold the old frequency", loud.len(), cut.len());
+
+        // and what was passed over is counted: the pieces are numbered as the radio made them
+        let was = ring.lock().unwrap().next;
+        let end = held().last().unwrap().block.end() * (rate / 400_000);
+        let r = ring.lock().unwrap();
+        assert_eq!(radio.state()["overflows"], r.said, "{what}");
+        assert_eq!(r.said > 0, stall > 1000, "{what}");
+        if r.said == 0 {
+            assert!(end <= r.next && end + 65_536 + 8_000 * rate / 400_000 >= was, "{what}: {end} of {was} to {}", r.next);
+        }
+    }
+}
+
+#[test]
+fn a_gain_alone_passes_over_nothing() {
+    let ring = Ring::new(2_000_000);
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Buffered(ring.clone())))));
+    tune(&radio, json!({ "freq": 98_000_000, "rate": 2_000_000, "listen": 98_200_000 }));
+    let _frames = radio.read(Kind::Frames);
+    let pieces = || radio.last(60.0).0;
+    soon("the channel is kept", || pieces().len() >= 5);
+    tune(&radio, json!({ "gains": { "lna": 8 } }));
+    let n = pieces().len();
+    soon("it goes on", || pieces().len() >= n + 20);
+    assert!(pieces().iter().skip(1).all(|p| p.join == Join::Next));
+}
+
+#[test]
+fn a_driver_that_never_runs_empty_holds_a_retune_up_no_longer_than_it_can_hold_samples() {
+    let ring = Ring::new(2_000_000);
+    ring.lock().unwrap().endless = true;
+    let dev = ring.clone();
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Buffered(dev.clone())))));
+    tune(&radio, json!({ "freq": 98_000_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    frame(&frames);
+    tune(&radio, json!({ "freq": 100_000_000 }));
+    until(&frames, "the new frequency", |f| f["freq"] == 100_000_000);
+}
+
 /// A package installed while the radio runs is received at the next tuning, and what is refused changes nothing.
 #[test]
 fn a_profile_installed_while_it_runs_is_received() {
@@ -467,4 +664,37 @@ fn a_profile_installed_while_it_runs_is_received() {
     frame(&frames);
     assert!(audio.next(ms(200)).is_none(), "the audio stays silent while the picture goes on");
     radio.install(with(vec![])).unwrap();
+}
+
+/// A supply of eight lines 141 kHz apart, a lone carrier and a voice: only the lines are a row, and not at once.
+#[test]
+fn channels_of_a_band_are_told_by_its_own_raster() {
+    // CB, 10 kHz apart by the plan and received as NFM, whose own step is 12.5 kHz: every ninth channel, always on
+    let stations: Vec<Value> = (0..8).map(|k| json!({ "name": format!("channel {k}"), "kind": "carrier", "mhz": 26.565 + f64::from(k) * 0.09, "dbfs": -50.0 })).collect();
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Air::new(&json!({ "stations": stations }), &json!({}))?))));
+    tune(&radio, json!({ "freq": 26_985_000, "rate": 2_000_000, "mode": "nfm" }));
+    let frames = radio.read(Kind::Frames);
+    let f = until(&frames, "judged", |f| f["freq"] == 26_985_000 && !f["interference"].is_null());
+    assert_eq!(f["interference"], json!([]));
+    assert!(f["peaks"].as_array().unwrap().len() >= 8, "{}", f["peaks"]);
+}
+#[test]
+fn a_row_of_bare_lines_is_told_from_stations() {
+    let mut stations: Vec<Value> = (0..8).map(|k| json!({ "name": format!("line {k}"), "kind": "carrier", "mhz": 144.607 + f64::from(k) * 0.141, "dbfs": -50.0 })).collect();
+    stations.push(json!({ "name": "a carrier", "kind": "carrier", "mhz": 145.7, "dbfs": -45.0 }));
+    stations.push(json!({ "name": "a voice", "kind": "nfm", "mhz": 145.8, "dbfs": -40.0, "tone_hz": 700 }));
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Air::new(&json!({ "stations": stations }), &json!({}))?))));
+    tune(&radio, json!({ "freq": 145_100_000, "rate": 2_000_000, "mode": "nfm" }));
+    let frames = radio.read(Kind::Frames);
+    let first = until(&frames, "the first peaks", |f| f["freq"] == 145_100_000 && f["peaks"].as_array().is_some_and(|p| !p.is_empty()));
+    assert!(first["interference"].is_null() && first["peaks"][0]["interference"].is_null(), "it has not looked long enough: {}", first["peaks"]);
+    let f = until(&frames, "the row", |f| f["interference"][0]["at"].as_array().is_some_and(|at| at.len() == 8));
+    let row = &f["interference"][0];
+    assert!((row["spacing"].as_i64().unwrap() - 141_000).abs() < 600 && row["coarse"] == false && row["why"].as_str().unwrap().ends_with("looks like interference"), "{row}");
+    let said = |mhz: f64| f["peaks"].as_array().unwrap().iter().find(|p| (p["hz"].as_f64().unwrap() - mhz * 1e6).abs() < 5e3).unwrap_or_else(|| panic!("no peak at {mhz}"))["interference"].clone();
+    assert_eq!((said(145.03), said(145.7), said(145.8)), (json!(true), json!(false), json!(false)));
+    // twice the span and more: a channel is no wider than a bin, and it says that it cannot tell
+    tune(&radio, json!({ "rate": 8_000_000 }));
+    let f = until(&frames, "a new band, not judged", |f| f["rate"] == 8_000_000);
+    assert!(f["interference"].is_null());
 }

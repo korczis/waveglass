@@ -64,7 +64,7 @@ since the first pilot cannot be heard. The data sheet gives a clock of 3 kHz wit
 
 ## The clock
 
-The receiver is not told the clock. The oscillator is set by a resistor, and the voltage has its say as well. waveglass takes the unit from the message, as with [the EV1527](protocol:ev1527): the shortest pulses of a burst are one unit long. Then each length must agree with its number of units to within 30 %.
+The receiver is not told the clock. The oscillator is set by a resistor, and the voltage has its say as well. waveglass takes the unit from the message, as with [the EV1527](protocol:ev1527): the shortest pulses of a burst that at least three have in common are one unit long. Then each length must agree with its number of units to within 30 %.
 
 Here lies a small trap. The pulses of this chip are one or two units long, where the EV1527 has one and three. The distance is smaller, so the tolerance has to be smaller too. A pulse of one unit may reach up to 1.3, and one of two units begins at 1.4. With 35 % the two would overlap, and some lengths could be read as either.
 
@@ -95,13 +95,13 @@ There is one more rule. If all twelve bits are equal, waveglass refuses the word
 
 ## How strong a signal must be
 
-The whole way was simulated: the example of the data sheet, sent four times with a unit of 300 µs, with noise added, then found, cut and read by the same steps as in the receiver.
+The whole way was simulated: the example of the data sheet, sent four times with a unit of 300 µs, with noise added, then found, cut and read by the receiver itself, 200 presses for each strength.
 
-- With the pulses 10 dB over the noise behind the filter, 50 presses of a hundred are read.
-- With 11 dB it is 83, and with 12 dB 98.
-- From 13 dB on, every press is read.
+- With the pulses 7.6 dB over the noise behind the filter, 32 presses of a hundred are read.
+- With 8.6 dB it is 71, and with 9.6 dB 95.
+- From 10.6 dB on, every press is read.
 
-This is about half a decibel better than the EV1527 at the same clock. The message is shorter, so there is less time in which something can go wrong. What goes wrong is the same: noise stays over the cut for longer than 40 µs, this splinter becomes the shortest pulse of the burst, and the clock is taken from it. How often noise climbs to a given height was worked out by [Rice, 1944](#ref-rice1944). The chance falls with the square of the height in the exponent, and so two decibels lie between a coin's toss and certainty.
+This is about one decibel better than the EV1527 at the same clock. The message is shorter, so there is less time in which something can go wrong. What goes wrong is the same: noise stays over the cut for a while or pulls a pulse under it. A short splinter is joined to the times around it and does no harm. One that is as long as a pulse of the chip, or one that moves an edge too far, spoils its word. How often noise climbs to a given height was worked out by [Rice, 1944](#ref-rice1944). The chance falls with the square of the height in the exponent, and so three decibels lie between a third of the presses and all of them.
 
 A remote is usually far above that. It has a fresh battery, it is in the same house, and people come closer if it does not work. If yours is not read, the reason is more often the frequency. Old senders have no crystal. They are tuned with a small coil and may lie several hundred kilohertz beside 433.92. The record looks for them within 150 kHz.
 
@@ -156,13 +156,13 @@ Now somebody changes the resistor so that the clock runs at 1.5 kHz, half as fas
 
 ## Where this lives in waveglass
 
-The record is [`protocols/ht12e.rhai`](file:protocols/ht12e.rhai). It holds the two shapes, the pilot, the tolerance and the two fields, and its first lines tell from which pages of the data sheet they come. One decoder for all records, [`native/rhai/protocol.rs`](file:native/rhai/protocol.rs), reads it. That a gap may come first was added to this decoder for the two chips of Holtek. How the bursts are found is described with [the EV1527](protocol:ev1527), and what such devices look like on the page under [device protocols](feature:device-protocols).
+The record is [`protocols/ht12e.rhai`](file:protocols/ht12e.rhai). It holds the two shapes, the pilot, the tolerance and the two fields, and its first lines tell from which pages of the data sheet they come. One decoder for all records, [`native/rhai/protocol/mod.rs`](file:native/rhai/protocol/mod.rs), reads it. That a gap may come first was added to this decoder for the two chips of Holtek. How the bursts are found is described with [the EV1527](protocol:ev1527), and what such devices look like on the page under [device protocols](feature:device-protocols).
 
 The two shapes that this chip and the HT6P20 share are the same. What tells them apart is the pilot, 36 units here and 23 there, and the number of bits. A test sends each record's example to all the others and accepts no answer from any of them.
 
 ## Limits
 
-- The shapes come from the data sheet and not from a recording. The start pulse and the length of a unit still wait for a real device to confirm them. The file of the record says so too.
+- The shapes come from the data sheet. Two recordings of real senders were at hand, and both were read right. That is little to say how far other makers stray from the sheet.
 - The simulation knows even noise and a pure wave. A real sender without a crystal drifts, sometimes by more than the filter of the receiver allows.
 - The two formulas for the neighbours take the changed switches as set by chance. People like patterns, all up or one down, and so equal addresses are more frequent than computed.
 - In reach means something else for each house. A radio hears a doorbell through more walls than the bell itself does.

@@ -41,7 +41,8 @@ check('one page per entity of each source', () => {
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
     ...Object.fromEntries(['modulations', 'signals', 'laws', 'sources'].map((k) => [k, readdirSync(join(ROOT, 'knowledge', k), { recursive: true })
       .filter((n) => n.endsWith('.rhai') && n !== 'index.rhai').length])),
-    modes: readdirSync(join(ROOT, 'profiles/receive'), { recursive: true }).filter((f) => String(f).endsWith('manifest.rhai')).length,
+    modes: readdirSync(join(ROOT, 'profiles/receive'), { recursive: true }).filter((f) => String(f).endsWith('manifest.rhai')).length
+      + json('native/profile/live.json').filter((b) => b.table).length, // a receiver of symbols has no package
     stages: json('server/dsp-chain.json').stages.length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
       .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,
@@ -63,7 +64,7 @@ check('one page per entity of each source', () => {
   }
 });
 
-check('a mode runs the stages of its receiver, and one that only looks runs the spectrum\'s alone', () => {
+check('a mode runs the stages of its receiver, and one that gives points the one of the points, and one that only looks runs the spectrum\'s alone', () => {
   const stages = json('server/dsp-chain.json').stages;
   const spectrum = stages.filter((s) => s.part === 'spectrum').map((s) => s.id);
   const receivers = [];
@@ -71,13 +72,25 @@ check('a mode runs the stages of its receiver, and one that only looks runs the 
     const heard = Object.values(e.data.compose).some((n) => n.block === 'waveglass.block.sink.audio'); // what is heard has a receiver
     const own = stages.filter((s) => s.part === 'receiver' && s.modes.includes(e.data.path)).map((s) => s.id);
     assert.deepEqual(e.relations.stage, [...spectrum, ...own], e.key);
-    assert.equal(own.length > 0, heard, `${e.key}: stages of a receiver`);
+    const points = !heard && Object.values(e.data.compose).some((n) => n.block.startsWith('waveglass.block.algoglyph.')); // one compiled receiver, whole
+    if (points) assert.deepEqual(own, ['symbols'], e.key); else assert.equal(own.length > 0, heard, `${e.key}: stages of a receiver`);
     if (heard) receivers.push(e.id);
     if (heard) for (const id of ['nco', 'decimation', 'channel-filter', 'resampler']) assert.ok(own.includes(id), `${e.key}: ${id}`);
   }
   assert.ok(['wfm', 'nfm', 'am'].every((id) => receivers.includes(id)));
   assert.deepEqual(r.byKey.get('stage:nco').relations.mode, receivers);
   assert.ok(r.byKey.get('stage:fft').relations.mode.includes('analysis-spectrum'));
+});
+
+check('a protocol says on its page whether it was ever tried on a real device', () => {
+  const { protocols } = json('protocols/captures.json');
+  for (const { data: p } of r.kinds.find((k) => k.kind === 'protocol').entities) {
+    const page = readFileSync(join(DIST, 'protocols', p.id, 'index.html'), 'utf8').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const m = protocols[p.id];
+    assert.match(page, /Heard live by a radio of ours never yet/, p.id);
+    if (m && m.wrong) assert.ok(page.includes(`Read, but not as published ${m.wrong}`), p.id);
+    if (m) assert.ok(page.includes(`Read right ${m.right} of ${m.recordings}`), p.id); else assert.match(page, /Recordings of a real one none was at hand/, p.id);
+  }
 });
 
 check('a tab title names the page, its kind and the product, each once', () => {

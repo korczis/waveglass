@@ -4,6 +4,8 @@
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
 //                                              { offer(i8, rate, freq), heard(rate, freq),
 //                                                needs(rate, freq), close() }
+//   WaveglassDevices.recorded(module, records, bytes, said)  what a file holds, read in a Worker of its own:
+//                                              said = { name, format?, rate?, centre? } → the answer of native/recording.rs
 //   WaveglassDevices.replay(wasm, archive, records)  what a saved cut says (native/replay.rs), with no radio
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
@@ -12,16 +14,22 @@
   /** The Worker's whole program: made of this text, so it uses nothing from around it. */
   // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
   function program(receiver) {
-    let x = null; let records = null; let rx = null; let at = 0;
+    let module = null; let records = null; let ready = null; let rx = null; let at = 0;
   // untested-end
     onmessage = async ({ data }) => {
-      if (data.module) { records = data.records; x = (await WebAssembly.instantiate(data.module, {})).exports; return; }
+      if (data.module) { ({ module, records } = data); return; }
       const { iq, rate, freq, now, first } = data;
-      if (x) {
-        if (rate !== at) { if (rx) rx.free(); rx = receiver(x, rate, records); at = rate; }
+      // whatever fails is answered: a rejection in here would reach nobody, and the page would wait for ever
+      try {
+        ready = ready || WebAssembly.instantiate(module, {});
+        const x = (await ready).exports;
+        if (!rx || rate !== at) { if (rx) rx.free(); rx = null; rx = receiver(x, rate, records); at = rate; }
         rx.feedBytes(iq, freq, now, first);
+        postMessage({ said: rx.report() });
+      } catch (e) {
+        ready = rx = null; // what is left of it is not to be trusted: the next block begins anew
+        postMessage({ error: e.message });
       }
-      postMessage(rx && rx.report());
     };
   }
   function apart(module, records) {
@@ -29,8 +37,9 @@
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     worker.postMessage({ module, records });
-    let waiting = 0; let lost = 0; let count = 0; let latest = null;
-    worker.onmessage = ({ data }) => { waiting -= 1; latest = data || latest; };
+    let waiting = 0; let lost = 0; let count = 0; let latest = null; let error = '';
+    worker.onmessage = ({ data }) => { waiting -= 1; latest = data.said || latest; error = data.error || ''; };
+    worker.onerror = (e) => { error = e.message || 'the Worker did not start'; };
     const radios = records.map((r) => r.radio);
     const receives = (rate, freq) => radios.some((r) => g.WaveglassCarrier.reads(r, rate, freq));
     return {
@@ -43,8 +52,8 @@
         const iq = i8.slice();
         worker.postMessage({ iq, rate, freq, now: Date.now() / 1000, first }, [iq.buffer]);
       },
-      /** What a frame says of this band: null where no record has a device. */
-      heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost } : null),
+      /** What a frame says of this band: null where no record has a device; `error` while its receiver fails. */
+      heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost, ...(error && { error }) } : null),
       /** What the band lacks for its devices to be read: null where it lacks nothing. */
       needs: (rate, freq) => g.WaveglassCarrier.needs(radios, rate, freq),
       close() { worker.terminate(); },
@@ -81,6 +90,34 @@
         return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_devices_answer(h), n)));
       },
     };
+  }
+
+  /** The Worker that reads one file and is done. */
+  // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
+  function reader() {
+    const read = async (data) => {
+      const x = (await WebAssembly.instantiate(data.module, {})).exports;
+      [data.bytes, new TextEncoder().encode(data.said)].forEach((part, what) => {
+        const at = x.wg_recording_input(what, part.length);
+        new Uint8Array(x.memory.buffer, at, part.length).set(part);
+      });
+      const n = x.wg_recording_read();
+      return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_recording_answer(), n)));
+    };
+    // what fails after a wait is no error of the Worker: unsaid, the page would wait for ever
+    onmessage = ({ data }) => read(data).then(postMessage, () => postMessage(null));
+  }
+  // untested-end
+  function recorded(module, records, bytes, said) {
+    const url = URL.createObjectURL(new Blob([`(${reader})()`], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    return new Promise((done, fail) => {
+      const failed = () => fail(new Error('the file could not be read'));
+      worker.onmessage = ({ data }) => (data ? done(data) : failed());
+      worker.onerror = (e) => { e.preventDefault(); failed(); };
+      worker.postMessage({ module, bytes, said: JSON.stringify({ ...said, records }) }, [bytes.buffer]);
+    }).finally(() => worker.terminate());
   }
 
   /** What the devices said in a SigMF archive, its times in seconds from the first sample; throws why it cannot be heard. */
@@ -138,5 +175,5 @@
       return iq;
     };
   }
-  g.WaveglassDevices = { receiver, apart, replay, air };
+  g.WaveglassDevices = { receiver, apart, recorded, replay, air };
 })(globalThis);

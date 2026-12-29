@@ -112,7 +112,7 @@ impl Reach for Air {
             t.number += 1;
             if !t.back { t.freq = freq; } // else somebody tunes it back at once
             if std::mem::take(&mut t.lost) { return Tuned::Again("not a word".into()); }
-            Tuned::Band(freq, t.rate)
+            Tuned::Band(freq, t.rate, Value::Null)
         })
     }
 }
@@ -318,7 +318,7 @@ fn a_radio_that_gives_a_narrower_window_leaves_no_holes() {
 
 #[test]
 fn what_cannot_be_scanned_is_said_before_it_is_saved() {
-    let no = |more: Value| job(scan(&more)).check().unwrap_err();
+    let no = |more: Value| job(scan(&more)).check().unwrap_err().why;
     assert_eq!(job(scan(&json!({}))).check(), Ok(()));
     let rate = "a job of the kind scan needs tuning.rate, the width of one window, from 250000 to 20000000 Hz";
     let ends = "from must be over 0 and under to, and to at most 10000000000 Hz";
@@ -383,6 +383,24 @@ fn a_clock_set_back_does_not_stop_it_and_a_pass_is_told_as_long_as_it_takes() {
     assert_ne!(kept.centre(), Some(second));
     let told = kept.last(1402.0).unwrap();
     assert_eq!(told["pass_s"], 12.0, "1.1 s and 1.5 s for two of nine: {told}");
+}
+
+#[test]
+fn how_far_a_signal_stands_out_is_the_radios_word_where_it_has_one() {
+    let job = job(scan(&json!({ "look_ms": 200 })));
+    let mut kept: Box<dyn Keep> = (job.kind().unwrap().keeper)(&job);
+    let first = kept.centre().unwrap();
+    // one stands on a hill of the floor, the other comes from a radio that does not say it
+    for t in [1.0, 1.1, 1.2, 1.3] {
+        let (hill, plain) = (first as f64 - 5e5, first as f64 + 5e5);
+        let said = json!({ "t": t, "freq": first, "rate": RATE, "floor": -90.0, "db": vec![-90.0; 256], "peaks": [{ "hz": hill, "db": -50.0, "above": 12.0 }, { "hz": plain, "db": -50.0 }] });
+        kept.take(Frame::read(format!("data: {said}\n\n").as_bytes()).unwrap());
+    }
+    assert_ne!(kept.centre(), Some(first));
+    let told = kept.ask("emissions", &serde_json::Map::new(), 1.3).unwrap().unwrap();
+    let mut out: Vec<f64> = told["emissions"].as_array().unwrap().iter().map(|e| e["best_snr_db"].as_f64().unwrap()).collect();
+    out.sort_by(f64::total_cmp);
+    assert_eq!(out, [12.0, 40.0], "{told}");
 }
 
 #[test]

@@ -6,18 +6,9 @@
 (function () {
   'use strict';
 
-  // Reading tools change nothing; tune and listen move the shared dial, which anyone can move
-  // back (receive only, so nothing they do is consequential). The receiver's RDS text comes off
-  // the air, and a radio bridge names itself: content no one here vouches for. listen returns
-  // measurements, not broadcast text.
-  const READ_ONLY = new Set(['status', 'bridges', 'presets', 'module', 'spectrum', 'peaks', 'watch', 'devices', 'readings', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'modulations', 'entity', 'survey', 'emissions', 'changes', 'explain']);
-  const FROM_THE_AIR = new Set(['receiver', 'bridges', 'readings', 'watch', 'emissions', 'changes', 'explain']);
-
-  const annotations = (name) => ({
-    readOnlyHint: READ_ONLY.has(name),
-    untrustedContentHint: FROM_THE_AIR.has(name),
-    consequentialHint: false,
-  });
+  // What each tool does is declared beside it in server/mcp.json, for this page and the server
+  // alike. What can do damage (tune can power the antenna) is worth asking a person about first.
+  const annotations = (tool) => ({ ...tool.annotations, consequentialHint: tool.annotations.destructiveHint });
 
   function context(doc = document) {
     const mc = doc.modelContext || (typeof navigator !== 'undefined' && navigator.modelContext);
@@ -41,7 +32,7 @@
       const run = handlers[t.name];
       if (!run) throw new Error(`WebMCP: no handler for the tool ${t.name}`);
       await mc.registerTool({ name: t.name, description: t.description, inputSchema: t.inputSchema,
-        annotations: annotations(t.name), execute: (input) => answer(run, input) }, signal ? { signal } : undefined);
+        annotations: annotations(t), execute: (input) => answer(run, input) }, signal ? { signal } : undefined);
     }
     return { offered: true, names: tools.map((t) => t.name) };
   }

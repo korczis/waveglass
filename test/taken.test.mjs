@@ -60,7 +60,7 @@ test('each kind of job the server has is said in the words of the page, not by i
   const strange = [];
   const other = window.WaveglassTaken({ $, say, word: (id) => { strange.push(id); return id; }, tune() {}, give() {}, ask() {}, harmless: (u) => u });
   const said = [...kinds].map(([, kind]) => { other.refused(`this radio works for its job ${kind}: `, {}); return kind; });
-  assert.deepEqual([said, strange], [['watch', 'decode', 'scan'], []]);
+  assert.deepEqual([said, strange], [['watch', 'decode', 'scan', 'listen'], []]);
 });
 
 test('who has the radio and for how long is said, looked at again, kept or given back', () => {
@@ -77,6 +77,10 @@ test('who has the radio and for how long is said, looked at again, kept or given
   card.show({ ...states.paused, held: { by: 'a later word', until: Date.now() / 1000 + 290 } });
   assert.match(text(), /^a later word has this radio.* in 5 min/);
   assert.ok($('taken').classList.contains('border-warning'), 'the last minutes are told apart');
+  // the server's clock is an hour ahead of this one: the minutes are counted by the server's
+  card.show({ ...states.paused, held: { by: 'agent', until: Date.now() / 1000 + 3600 + 600 } }, Date.now() / 1000 + 3600);
+  assert.match(text(), /^An agent has this radio.* in 10 min/);
+  card.show({ ...states.paused, held: { by: 'a later word', until: Date.now() / 1000 + 290 } });
   $('taken-yes').click();
   assert.deepEqual(did.at(-1), ['tune', { take: 'page' }]);
   card.show(states.paused);

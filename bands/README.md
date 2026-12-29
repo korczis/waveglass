@@ -24,7 +24,7 @@ Everything left out follows a convention:
 | `step` | the tuning step, Hz | the mode's: 100 kHz, 12.5 kHz, 25 kHz |
 | `rate` | the span to open, Hz | 8 MHz |
 | `width` | how wide one signal is, Hz | what the profile says a signal occupies: 220 kHz, 12.5 kHz, 10 kHz |
-| `plan` | the band's channels, `[#{ name, mhz, about? }]` | none: what is heard makes its own |
+| `plan` | the band's channels, `[#{ name, mhz, about?, width? }]`, `width` in Hz where one differs from the band's | none: what is heard makes its own |
 | `parts` | named parts of the band, drawn over the spectrum | none |
 | `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log`; `found` joins them everywhere |
 | `audible` | whether there is anything to hear | `true`; `false` puts the band's pulse in place of the listening controls |
@@ -53,8 +53,9 @@ no network and no clock, and it ends after a million operations.
 
 The panels are components, each in a file of its own under `src/panels/`, and any band may use any
 of them: `stations`, `channels`, `activity`, `log`, `found`, `occupancy`, `density`, `devices`, `sky`,
-`map`. `devices`, `sky` and `map` show what the decoders read from the samples; the others stand on the
-spectrum. The cards beside the dial live the same way under `src/cards/`.
+`map`, `constellation`. `devices`, `sky` and `map` show what the decoders read from the samples, and
+`constellation` the points of a receiver of symbols, which brings it to any view by itself; the others stand on
+the spectrum. The cards beside the dial live the same way under `src/cards/`.
 
 Two more things come from the plan alone. A channel with an `about` is a preset: it gets a button in
 the tuning bar and a key, Shift+1 to Shift+9. The scan walks from the lowest to the highest of

@@ -195,6 +195,8 @@ Somebody calls on channel 1 of PMR446, 446.00625 MHz, from 1 km away over fields
 
 The mode begins with a width of 12 kHz. You can set it from 4 to 16 in steps of 500 Hz. The step of tuning belongs to the band: 6.25 kHz for PMR446, 25 for ships.
 
+**Settings** beside the receiver holds the rest: the squelch and how long it stays open after a voice, how far a carrier is followed, and whether the low tone is named. [A station you keep](feature:receiver-settings) comes back with all of them.
+
 A test in the library algoglyph sends a tone with a swing of 2.5 kHz and checks that everything else stays at least 35 dB below it. A second one sets a transmitter 20 dB stronger into the next channel, 12.5 kHz away, and checks with a narrower filter that its voice stays at least 40 dB below the wanted one.
 
 To try it without a radio, there is [an invented one](station:446-05625-mhz) on channel 5 of PMR446. It swings by 2.5 kHz and says a tone of 1 kHz.
@@ -205,7 +207,7 @@ To try it without a radio, there is [an invented one](station:446-05625-mhz) on 
 - The two tones of the first lab and the single one of the second are not a voice. Speech swings far only now and then, so the roughness comes and goes.
 - The second lab gives all three the same carrier. If the largest power is the limit and not the mean, AM comes off worse by up to 6 dB.
 - The formula of Egli is for the middle case over hills. In a single place it can be 10 dB more or less, and it does not know houses.
-- Many networks have become digital. Such a call looks like narrow FM in the spectrum and sounds like an even rattle. waveglass does not decode it.
+- Many networks have become digital. Such a call looks like narrow FM in the spectrum and sounds like an even rattle. waveglass does not decode it. Where a network sends by the phase, it can show [the points of the signal](feature:constellation), but not what is said.
 - The hum of the low tone, if a radio sends one, is not filtered out.
 
 ## Conclusion

@@ -2,23 +2,39 @@
 //! samples into frames, audio and IQ, and lets it go a few seconds after the last reader left, so that
 //! other software can have it. What takes long (the RDS of other stations, the devices heard) is beside
 //! that thread (native/aside.rs), which never waits for it.
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
-use spectrum_core::pace::Pace;
+use spectrum_core::interference::{Band, Interference, Row, Sight};
+use spectrum_core::pace::{Pace, HELD};
 use spectrum_core::ring::{Piece, Ring};
+use spectrum_core::settle::Settle;
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::carrier;
 use waveglass_dsp::devices::Devices;
+use waveglass_dsp::look::tenth;
 use waveglass_dsp::receiver::{pcm, Channel, How, Receiver, AUDIO_RATE, COMPOSITE_RATE};
 use waveglass_dsp::spectrum::{Analyzer, Look, Peak};
 use waveglass_dsp::stations::{Scout, Seen, Station, Stations, Target};
 use waveglass_dsp::C32;
 use waveglass_profile::Registry;
+
+/// The channels of every band the page knows too; a band with none is where its centre is.
+static BANDS: LazyLock<Vec<Band>> = LazyLock::new(|| {
+    let all: Value = serde_json::from_str(include_str!("../../server/bands.json")).expect("bands.json is JSON");
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let hz = |v: &Value| (v.as_f64().unwrap_or(0.0) * 1e6).round() as i64;
+    list(&all["bands"]).iter().map(|b| {
+        let mut edges: Vec<i64> = list(&b["parts"]).iter().flat_map(|p| [hz(&p["from"]), hz(&p["to"])]).chain(list(&b["plan"]).iter().map(|c| hz(&c["mhz"]))).collect();
+        if edges.is_empty() { edges.push(hz(&b["mhz"])); }
+        Band { step: b["step"].as_i64().unwrap_or(0), from: edges.iter().copied().min().unwrap_or(0), to: edges.iter().copied().max().unwrap_or(0) }
+    }).collect()
+});
 
 use crate::fan::{lock, Fan, Item, Reader};
 use crate::source::{configure, Got, Source};
@@ -47,7 +63,7 @@ fn a_second(rate: u32, samples: usize) -> usize {
 pub struct Times {
     /// Between two looks: frames with peaks, stations and devices.
     pub frame: Duration,
-    /// After a retune the device's buffers still hold the old frequency.
+    /// So long the radio is on its way to another frequency; what the driver's buffers held before is passed over besides.
     pub settle: Duration,
     /// The device is let go of this long after the last reader.
     pub idle: Duration,
@@ -90,10 +106,28 @@ pub struct Settings {
     pub scout: bool,
     /// server/protocols.json's records: what the devices heard are read by.
     pub protocols: Vec<Value>,
+    /// Makes a profile's rules askable (ADR 0026); the interpreter is the host's, not this crate's.
+    pub rules: Rules,
     /// Bytes of the channel's last samples kept to be cut out later; 0: none.
     pub keep: usize,
     /// How long things take.
     pub times: Times,
+}
+
+/// A profile's rules, asked by the decision's name: the answer, and what was wrong with the rule.
+pub type Answers = Box<dyn Fn(&str, &Value) -> Option<(Value, Option<String>)>>;
+/// From the expressions of a profile to what answers them; none where they will not do.
+pub type Rules = fn(&BTreeMap<String, String>) -> Option<Answers>;
+/// The rules in force, made again only when they change.
+#[derive(Default)]
+struct Ruled(BTreeMap<String, String>, Option<Answers>);
+impl Ruled {
+    fn of(&mut self, texts: &BTreeMap<String, String>, make: Rules) -> Option<&Answers> {
+        if self.0 != *texts {
+            (self.0, self.1) = (texts.clone(), make(texts));
+        }
+        self.1.as_ref()
+    }
 }
 
 /// A stream's name in the API.
@@ -188,6 +222,7 @@ struct Inner {
 ///     find: Box::new(|| Ok(json!([]))),
 ///     scout: false,
 ///     protocols: Vec::new(),
+///     rules: |_| None, // no profile here decides by itself
 ///     keep: 0,
 ///     times: Times::default(),
 /// });
@@ -208,9 +243,6 @@ pub fn unix() -> f64 {
 fn to(x: f64, digits: i32) -> f64 {
     let p = 10f64.powi(digits);
     (x * p).round() / p
-}
-fn tenth(x: f32) -> f64 {
-    to(f64::from(x), 1)
 }
 /// `head` with the spectrum as its last field: a thousand levels, a decimal each.
 fn with_levels(head: &Value, db: &[f32]) -> String {
@@ -409,7 +441,12 @@ fn channel_stays(a: &Tuning, b: &Tuning) -> bool {
     (a.rate, a.freq, a.listen) == (b.rate, b.freq, b.listen)
 }
 fn receiver_stays(a: &Tuning, b: &Tuning) -> bool {
-    channel_stays(a, b) && How::of(&a.plan).map(|h| h.at(0)) == How::of(&b.plan).map(|h| h.at(0))
+    channel_stays(a, b) && How::of(&a.plan).map(How::lasting) == How::of(&b.plan).map(How::lasting)
+}
+
+/// A row of lines as a frame says it.
+fn evenly(r: &Row) -> Value {
+    json!({ "spacing": r.spacing, "coarse": r.coarse, "at": r.at, "why": r.why() })
 }
 
 /// The scout beside the radio, and the station it is to read next.
@@ -417,7 +454,7 @@ type Scouting = (Aside<ForScout>, Arc<Mutex<Option<Target>>>);
 
 /// What the scout's thread is given.
 enum ForScout {
-    Look { peaks: Vec<Peak>, floor: f32, rate: u32, freq: i64, listening: Option<i64> },
+    Look { peaks: Vec<Peak>, rate: u32, freq: i64, listening: Option<i64> },
     Block(Target, Vec<C32>),
 }
 
@@ -425,7 +462,10 @@ enum ForScout {
 struct Work<'a> {
     i: &'a Inner,
     look: Analyzer,
+    /// Which lines look like interference: judged on the frames readers get.
+    lines: Interference,
     receiver: Kept<Receiver>,
+    rules: Ruled,
     channel: Kept<Channel>,
     audio: Vec<f32>,
     /// The channel's IQ not yet sent: less than one block.
@@ -438,8 +478,8 @@ struct Work<'a> {
     /// Which samples come next: another epoch after some were lost that nobody counted.
     epoch: u32,
     taken: u64,
-    /// When the radio is surely at the frequency last asked for.
-    settled: Instant,
+    /// What is still passed over after another frequency, and since when.
+    settling: Option<(Settle, Instant)>,
     /// The number of the channel's next sample.
     cut: u64,
     /// Which tuning it works by.
@@ -451,9 +491,9 @@ impl<'a> Work<'a> {
     fn new(i: &'a Inner, t: &Tuning) -> Result<Self, String> {
         let heard: Arc<Mutex<Value>> = Arc::default();
         Ok(Self {
-            i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
+            i, look: analyzer(i, t)?, lines: Interference::default(), receiver: Kept(None), rules: Ruled::default(), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
             scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
-            settled: Instant::now(), cut: 0, number: 0, heard,
+            settling: None, cut: 0, number: 0, heard,
         })
     }
 
@@ -463,16 +503,19 @@ impl<'a> Work<'a> {
         self.channel = Kept(None);
     }
 
-    /// Everything one block of the radio gives. A block asked for while the radio still settled may come
-    /// long after it has: when it was asked for says whether its frequency is the new one. Of one that is
-    /// not, only the number of its samples is taken: they are missing under the new frequency.
+    /// Everything one block of the radio gives. Of samples that may be of the frequency before, only the number
+    /// is taken: they are missing under the new one.
     fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
-        let which = Block { source: 0, epoch: self.epoch, first: self.taken, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };
+        let past = self.settling.as_mut().map_or(0, |(s, since)| s.passes(iq.len(), nanos(since.elapsed())));
+        let first = self.taken + past as u64;
         self.taken += iq.len() as u64;
-        if asked < self.settled {
+        let iq = &iq[past..];
+        if iq.is_empty() {
             return Ok(());
         }
+        self.settling = None;
+        let which = Block { source: 0, epoch: self.epoch, first, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };
         if i.frames.readers() > 0 {
             if let Some((aside, target)) = &mut self.scout {
                 let of = lock(target).filter(|of| (of.rate, of.freq) == (t.rate, t.freq));
@@ -482,7 +525,9 @@ impl<'a> Work<'a> {
                 self.devices.offer_within(a_second(t.rate, iq.len()), (which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
             }
         }
-        if t.listen != 0 && i.audio.readers() > 0 {
+        // points are drawn, not heard: whoever sees the frames is enough of a reader for them
+        let points = t.plan.gives.iter().any(|g| g == "symbols");
+        if t.listen != 0 && (i.audio.readers() > 0 || (points && i.frames.readers() > 0)) {
             self.listen(t, iq)?;
         } else {
             self.receiver = Kept(None);
@@ -496,9 +541,15 @@ impl<'a> Work<'a> {
             let smooth = if i.between.readers() > 0 { BETWEEN } else { 1 };
             self.next = due(self.next, i.set.times.frame / smooth, asked);
             self.drawn = (self.drawn + 1) % smooth;
-            if let Some(seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) {
-                self.frame(t, &seen);
-            }
+            let Some(mut seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) else { return Ok(()) };
+            let ask = self.rules.of(&t.plan.rules, i.set.rules);
+            let said = ask.and_then(|ask| ask("floor", &json!({ "usual": seen.floors, "median": seen.floor })));
+            let wrong = said.and_then(|(floors, wrong)| {
+                let floors: Vec<f32> = floors.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|f| f as f32).collect();
+                if let Some(own) = self.look.stand(t.freq as f64, f64::from(t.rate), &floors) { seen = own; }
+                wrong
+            });
+            self.frame(t, &seen, wrong);
         }
         Ok(())
     }
@@ -510,11 +561,10 @@ impl<'a> Work<'a> {
             return Ok(());
         };
         let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, how))?;
-        if r.width() != how.width() {
-            r.set_width(how.width())?;
-        }
+        r.follow(how)?;
         self.audio.clear();
-        r.process(iq, &mut self.audio);
+        let rules = self.rules.of(&t.plan.rules, self.i.set.rules);
+        r.process_by(iq, &mut self.audio, &|name, given| rules.and_then(|ask| ask(name, given)));
         if !self.audio.is_empty() {
             let mut out = Vec::new();
             pcm(&self.audio, r.channels(), &mut out);
@@ -547,11 +597,12 @@ impl<'a> Work<'a> {
         Ok(())
     }
 
-    fn frame(&mut self, t: &Tuning, seen: &Look) {
+    fn frame(&mut self, t: &Tuning, seen: &Look, wrong: Option<String>) {
         let (i, now) = (self.i, unix());
         let seq = { let mut s = lock(&i.state); s.frames += 1; s.frames };
         let mut head = json!({ "schema": FRAME, "t": now, "seq": seq, "freq": t.freq, "rate": t.rate, "bins": seen.db.len(), "listen": t.listen,
-            "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": self.number, "simulated": i.simulated(), "floor": tenth(seen.floor), "peaks": [] });
+            "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": self.number, "simulated": i.simulated(), "floor": tenth(seen.floor),
+            "floors": seen.floors.iter().map(|f| tenth(*f)).collect::<Vec<_>>(), "noise": seen.noise.iter().map(|f| tenth(*f)).collect::<Vec<_>>(), "peaks": [] });
         if self.drawn != 0 {
             head["between"] = json!(true);
             return i.between.put(event(&with_levels(&head, &seen.db)));
@@ -564,8 +615,26 @@ impl<'a> Work<'a> {
             }
             let half = i64::from(t.rate / 2);
             let near: Vec<Value> = stations.within(t.freq - half, t.freq + half).iter().map(shown).collect();
-            (near, seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "name": stations.name_of(p) })).collect::<Vec<_>>())
+            (near, {
+                let (step, occupied) = lock(&i.profiles).profile(&t.plan.profile).map_or((0, 0), |p| (p.presentation.step, i64::from(p.presentation.occupied)));
+                let sight = Sight { freq: t.freq, rate: i64::from(t.rate), fft: t.fft, db: &seen.db, floor: seen.under(), bands: &BANDS, step, occupied };
+                // a peak stands for a line within two bins; a line need not be among the peaks, which are the strongest only
+                let bin = i64::from(t.rate) / seen.db.len() as i64;
+                self.lines.see(&sight, |hz| [-2, 0, 2].iter().any(|k| stations.name_at((hz + k * bin) as f64).is_some()));
+                let judged = self.lines.rows().is_some();
+                let said = |hz: f64| match self.lines.at(hz as i64, 2 * bin) {
+                    Some(r) => (!r.coarse).then_some(true),
+                    None => judged.then_some(false),
+                };
+                seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "above": tenth(p.above), "name": stations.name_of(p), "interference": said(p.hz) })).collect::<Vec<_>>()
+            })
         };
+        if !t.plan.rules.is_empty() {
+            // which decisions are the profile's, and why one of them is not followed
+            let wrong = wrong.or_else(|| receiver.and_then(Receiver::said).and_then(|s| s.wrong.clone()));
+            head["rules"] = json!({ "for": t.plan.rules.keys().collect::<Vec<_>>(), "wrong": wrong });
+        }
+        head["interference"] = self.lines.rows().map(|rows| rows.iter().map(evenly).collect::<Vec<_>>()).into();
         head["fft"] = json!(t.fft);
         head["rbw"] = json!(f64::from(t.rate) / t.fft as f64);
         head["averages"] = json!(seen.averages);
@@ -585,13 +654,16 @@ impl<'a> Work<'a> {
         if let Some((aside, _)) = &mut self.scout {
             // the station listened to is the receiver's only while somebody listens
             let listening = receiver.map(|_| t.listen);
-            aside.offer(ForScout::Look { peaks: seen.peaks.clone(), floor: seen.floor, rate: t.rate, freq: t.freq, listening });
+            aside.offer(ForScout::Look { peaks: seen.peaks.clone(), rate: t.rate, freq: t.freq, listening });
         }
         i.frames.put(event(&with_levels(&head, &seen.db)));
         lock(&i.state).last = Some(Instant::now());
     }
 }
 
+fn nanos(of: Duration) -> u64 {
+    of.as_nanos().min(u128::from(u64::MAX)) as u64
+}
 /// When the next frame is due: on a grid, so that a block's length does not add to each interval, and
 /// at once when the radio is behind it (proofs/Waveglass/Tuning.lean).
 fn due(next: Instant, every: Duration, now: Instant) -> Instant {
@@ -606,10 +678,21 @@ fn shown(s: &Station) -> Value {
 /// What a frame says of the channel listened to.
 fn channel(r: &Receiver) -> Value {
     let mut c = json!({ "db": tenth(r.level_db()), "bandwidth": r.width() });
+    if let Some(s) = r.said() {
+        c["open"] = json!(s.open);
+        c["noise"] = s.noise_db.map(tenth).into();
+        c["off"] = s.off_hz.map(|hz| hz.round() as i64).into();
+        c["moved"] = json!(s.moved_hz.round() as i64);
+        c["tone"] = s.tone_hz.map(tenth).into();
+    }
     if let (Some(q), Some(rds)) = (r.quality(), r.rds()) {
         let more = json!({ "snr": tenth(q.snr), "cutoff": q.cutoff.round() as i64, "pilot": to(f64::from(q.pilot), 3), "separation": to(f64::from(q.separation), 2),
             "rds": serde_json::from_str::<Value>(&rds).unwrap_or_default() });
         c.as_object_mut().into_iter().for_each(|c| c.extend(more.as_object().cloned().unwrap_or_default()));
+    }
+    if let Some(s) = r.symbols() {
+        c["symbols"] = json!({ "rate": to(s.rate, 1), "locked": s.locked, "evm": s.evm.map(|e| to(e, 4)), "carrier": s.carrier.map(|hz| to(hz, 1)),
+            "points": s.points.iter().map(|x| to(f64::from(*x), 3)).collect::<Vec<_>>() });
     }
     c
 }
@@ -623,7 +706,7 @@ fn scout(stations: Arc<Mutex<Stations>>) -> (Aside<ForScout>, Arc<Mutex<Option<T
         Box::new(move |item| {
             let mut scout = lock(&scout);
             match item {
-                ForScout::Look { peaks, floor, rate, freq, listening } => scout.look(Seen { peaks: &peaks, floor, rate, freq, listening }, &lock(&stations), unix()),
+                ForScout::Look { peaks, rate, freq, listening } => scout.look(Seen { peaks: &peaks, rate, freq, listening }, &lock(&stations), unix()),
                 ForScout::Block(of, iq) => {
                     let hear = |rds: &_, at| { let mut s = lock(&stations); s.hear(of.hz, rds, at); s.at(of.hz) };
                     let _ = scout.read(&iq, of, unix(), hear); // a station it cannot receive is left by the next look
@@ -724,7 +807,7 @@ impl Inner {
             match dev.read(&mut room) {
                 Got::Samples(n) => {
                     heard = Instant::now();
-                    if pace.races(n, t.rate, (heard - std::mem::replace(&mut last, heard)).as_nanos() as u64) {
+                    if pace.races(n, t.rate, nanos(heard - std::mem::replace(&mut last, heard))) {
                         return Err("the radio gave the same samples again: it is opened anew".into());
                     }
                     work.block(&t, &room[..n], asked)?;
@@ -750,8 +833,12 @@ impl Inner {
         }
         configure(dev, &self.set.record, new, Some(was))?;
         if new.freq != was.freq {
-            work.settled = Instant::now() + self.set.times.settle;
-            work.next = work.settled;
+            if !restart {
+                self.drain(dev, work, room);
+            }
+            let filling = if restart { 0 } else { dev.buffer() as u64 }; // a stream that starts now holds nothing old
+            work.settling = Some((Settle::new(new.rate, nanos(self.set.times.settle), filling), Instant::now()));
+            work.next = Instant::now();
         }
         if restart {
             work.look = analyzer(self, new)?;
@@ -760,6 +847,26 @@ impl Inner {
             work.broken();
         }
         Ok(())
+    }
+
+    /// Reads away what the driver held as the radio took its last setting. It gives the oldest first, so after as many
+    /// samples as any driver holds the rest is newer, also where a slow computer never finds it empty.
+    fn drain(&self, dev: &mut dyn Source, work: &mut Work, room: &mut [C32]) {
+        let mut read = 0;
+        while read < HELD {
+            match dev.held(room) {
+                Got::Samples(n) => {
+                    work.taken += n as u64;
+                    read += n as u64;
+                }
+                Got::Nothing => return,
+                Got::Lost(_) => {
+                    lock(&self.state).overflows += 1;
+                    work.broken();
+                    read += room.len() as u64;
+                }
+            }
+        }
     }
 }
 

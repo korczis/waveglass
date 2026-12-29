@@ -156,7 +156,7 @@ In waveglass a station in AM meets five stages on its way to the ear:
 - [The envelope detector](stage:am-envelope) takes the length and divides it by its mean over 50 ms.
 - [The resampler](stage:resampler) makes the sound for the loudspeaker and cuts it at half the width, at most at 4.5 kHz.
 
-It is the shortest chain of the three modes. The picture above it comes from [the FFT](stage:fft), and in the airband it is as useful as the sound: a call shows as a short line with two soft edges long before you have found its channel.
+No mode with sound has a shorter chain. The picture above it comes from [the FFT](stage:fft), and in the airband it is as useful as the sound: a call shows as a short line with two soft edges long before you have found its channel.
 
 Dividing by the carrier has a side that surprises at first. An empty channel is loud. In the measurement pure noise came out only 3 dB softer than a tone at 80 %. So waveglass keeps the squelch shut while no carrier quiets the noise above the voice. For AM 2 dB is enough. A steady carrier about 5 kHz beside a station can keep it shut too, although you would understand the voice; then open it by hand. If you open it to hear the very faintest calls, turn the volume down before you go from a station to a free channel.
 
@@ -210,7 +210,7 @@ A test in the library algoglyph sends such a station with noise through the whol
 ## Limits
 
 - waveglass has no second detector that finds the carrier by itself, as [Costas, 1956](#ref-costas1956) proposed. It would keep the voice whole when a hollow falls on the carrier.
-- It cannot receive the voices without a carrier that amateurs and ships use on short wave. In this mode they sound like a duck.
+- It cannot receive the voices without a carrier that amateurs and ships use on short wave. In this mode they sound like a duck. [The upper](mode:usb) and [the lower sideband](mode:lsb) have modes of their own.
 - The first lab filters with a simple curve and not with the filter of waveglass. The measured values of the text come from the real receiver, and the two agree to within two decibels.
 - The second lab stands still. On a real path the angle and both strengths change all the time, and there are often more than two ways.
 - The noise of 14 dB above the inevitable, used for the aircraft, is that of a small town at 125 MHz. On short wave it is far higher, and there it is the noise and not the receiver that decides.

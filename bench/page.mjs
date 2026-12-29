@@ -16,7 +16,9 @@ import '../src/auto-receiver.js';
 import '../src/modulations.js';
 import '../src/band-editor.js';
 import '../src/band-path.js';
+import '../src/activity.js';
 import '../src/tree.js';
+import '../src/typed.js';
 import '../src/band-tree.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
@@ -35,6 +37,7 @@ import '../src/remote-keys.js';
 import '../src/bands.js';
 import '../src/pan.js';
 import '../src/patience.js';
+import '../src/keep-up.js';
 import '../src/rows.js';
 import '../src/survey.js';
 import '../src/profiles.js';
@@ -42,16 +45,21 @@ import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/order.js';
 import '../src/steady.js';
+import '../src/even-row.js';
+import '../src/interference.js';
 import '../src/hush.js';
 import '../src/flac.js';
 import '../src/recorder.js';
 import '../src/clip.js';
 import '../src/setup-model.js';
+import '../src/floor.js';
+import '../src/job-model.js';
 import '../src/watch.js';
 import { labs, settings } from '../scripts/labs.mjs';
 import '../src/wave.js';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
+const paced = globalThis.WaveglassKeepUp(() => { sink += 1; });
 const wave = globalThis.WaveglassWave;
 const waves = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(fileURLToPath(new URL('../src/wasm/waves.wasm', import.meta.url))))).exports;
 const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
@@ -73,6 +81,16 @@ async function cost(fn, rounds = ROUNDS) {
 let sink = 0;
 const order = globalThis.WaveglassOrder.create();
 const steady = globalThis.WaveglassSteady();
+// a row of sixteen lines and eight more beside it, as they stand after a minute: every fifth look searches
+const LINES = globalThis.WaveglassInterference.create();
+const EVEN = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60, simulated: false, db: new Array(1024).fill(-60) };
+const TEETH = [...Array.from({ length: 16 }, (_, k) => 20 + k * 41), 31, 77, 183, 290, 411, 777, 852, 940];
+for (const i of TEETH) EVEN.db[i] = -45;
+const SORTED = TEETH.map((i) => Math.round(149.8e6 + ((i + 0.5) * 2.4e6) / 1024)).sort((a, b) => a - b);
+let dice = 7;
+const RANDOM = Array.from({ length: 42 }, () => { dice = (Math.imul(dice, 1664525) + 1013904223) >>> 0; return Math.round(26e6 + (dice / 2 ** 32) * 2e6); }).sort((a, b) => a - b);
+const LOOKED = { bands: [], step: 12500, occupied: 12000, named: () => false };
+for (let i = 0; i < 100; i++) LINES.read(EVEN, LOOKED);
 const hush = globalThis.WaveglassHush({ rate: 48000 });
 const SOUND = new Float32Array(1920).fill(0.5);
 const AIR = Array.from({ length: 40 }, (_, i) => ({ hz: 87500000 + ((i * 17) % 40) * 200000, name: i % 5 ? `Radio ${i % 9}` : '', level: i % 13 }));
@@ -87,6 +105,9 @@ await import('../src/panels/kit.js');
 const memory = await globalThis.WaveglassSurvey({ wasm: readFileSync(fileURLToPath(new URL('../src/wasm/survey.wasm', import.meta.url))), bands: [] });
 const LOOK = { t: 1, freq: 98e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90.5), peaks: Array.from({ length: 32 }, (_, k) => ({ hz: 98.1e6 + k * 1e5, db: -40 })) };
 const model = globalThis.WaveglassSetupModel;
+const jobModel = globalThis.WaveglassJobModel;
+const fromServer = (f) => JSON.parse(readFileSync(fileURLToPath(new URL(`../server/${f}.json`, import.meta.url)), 'utf8'));
+const JOBS = { spec: fromServer('jobs'), record: JSON.parse(readFileSync(fileURLToPath(new URL('../drivers/hackrf.json', import.meta.url)), 'utf8')), profiles: fromServer('profiles').registry.profiles, protocols: fromServer('protocols').protocols.map(({ id }) => ({ id, title: id })) };
 const watch = globalThis.WaveglassWatch.create();
 const BAND = { freq: 1e8, rate: 8e6, rbw: 1000, floor: -90, simulated: true, peaks: Array.from({ length: 40 }, (_, i) => ({ hz: 97e6 + i * 1e5, db: -20 - i })) };
 const TONE = Float64Array.from({ length: 1024 }, (_, i) => Math.cos(i / 3));
@@ -134,6 +155,13 @@ const SAID = { label: 'Own', mhz: 446.1, mode: 'nfm', parts: [{ from: 446, to: 4
 const { protocols: PROTOCOLS } = JSON.parse(readFileSync(fileURLToPath(new URL('../server/protocols.json', import.meta.url)), 'utf8'));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
 const EVERY_MODULATION = JSON.parse(readFileSync(new URL('../server/modulations.json', import.meta.url), 'utf8')).modulations;
+// every channel of GSM in use at once, and a Wi-Fi sender as wide as its channel
+const crowd = globalThis.WaveglassActivity.create();
+const gsm = BAND_ROWS.find((b) => b.id === 'gsm-900');
+const FULL = { freq: 947e6, rate: 20e6, fft: 4096, bins: 1024, floor: -90, simulated: true, peaks: [], db: Array.from({ length: 1024 }, (_, i) => -90 + (i % 10 < 7 ? 40 : 12)) };
+const overlap = globalThis.WaveglassActivity.create();
+const wifi = BAND_ROWS.find((b) => b.id === 'wi-fi-2-4-ghz');
+const SENDER = { ...FULL, freq: 2437e6, db: Array.from({ length: 1024 }, (_, i) => -90 + (Math.abs(i - 512) < 450 ? 25 + (i % 5) : 0)) };
 const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds, PROTOCOLS)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
@@ -179,9 +207,9 @@ const at = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
 const { protocols: RECORDS } = JSON.parse(readFileSync(at('server/protocols.json'), 'utf8'));
 const { kinds: KINDS } = JSON.parse(readFileSync(at('server/kinds.json'), 'utf8'));
 const dom = new JSDOM('<html lang="en"><main></main></html>').window;
-for (const file of ['src/panels/kit.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
+for (const file of ['src/panels/kit.js', 'src/device-panel.js', 'src/recording.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
 const devicesPanel = dom.WaveglassPanels.devices.make({ root: dom.document.querySelector('main'), say: (s, ...v) => s + v, word: (s) => s, listen() {}, kinds: KINDS, aircraft: { sent: () => true, why: () => null, mend() {} },
-  protocol: (id) => ({ title: id, href: '#', says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
+  protocol: (id) => ({ title: id, href: '#', panel: [], range: () => [0, 1], says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
 const TABLES = [0, 1].map((n) => ({ now: 1e12 + n * 1000, frame: { devices: { bursts: 64 + n, read: 64, devices: Array.from({ length: 64 }, (_, i) => ({ device: i, protocol: 'mode-s', hz: 1090e6,
   level_db: -40 - n, snr_db: null, last: 1e9, readings: 5 + n, values: { callsign: `SIM${i}`, altitude: 30000 + n * 25, speed: 400, track: 90 } })) } } }));
 devicesPanel.paint(TABLES[0]);
@@ -227,6 +255,11 @@ export const FIGURES = [
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
+  { module: 'src/activity.js', name: 'a frame of a full GSM band', bound: 12e6, rounds: 100, run: () => crowd.read(FULL, gsm, []) },
+  { module: 'src/activity.js', name: 'its channels told, with their share of the time', bound: 6e6, rounds: 100, run: () => { sink += crowd.channels().length; } },
+  { module: 'src/activity.js', name: 'a frame with a Wi-Fi sender', bound: 6e6, rounds: 100, run: () => overlap.read(SENDER, wifi, []) },
+  // each tuning: the form filled and the address written
+  { module: 'src/typed.js', name: 'a frequency shown and read', bound: 25000, run: (i) => { sink += globalThis.WaveglassTyped.frequency(globalThis.WaveglassTyped.shown(446006250 + i)); } },
   { module: 'src/tree.js', name: 'the tree of every band', bound: 20e6, run: () => { sink += TREE.branches(EVERY_BAND).length; }, rounds: 50 },
   { module: 'src/tree.js', name: 'the tree drawn', bound: 20e6, run: () => { sink += globalThis.WaveglassTree.html(BRANCHES, TREE_WORDS).length; }, rounds: 100 },
   { module: 'src/tree.js', name: 'a search as it is typed', bound: 20e6, run: () => { sink += TREE.search(EVERY_BAND, 'letectvi 124').length; }, rounds: 50 },
@@ -244,6 +277,7 @@ export const FIGURES = [
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each frame, 30 a second
+  { module: 'src/keep-up.js', name: 'a frame heard', bound: 2000, run: (i) => { paced.hear({ between: i % 3 !== 0 }); } },
   { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
   // each level of each frame, 1024 of them; and a change of theme
   { module: 'src/ramp.js', name: 'the colours of a row', bound: 200e3, run: (i) => { for (let k = 0; k < 1024; k++) sink += WaveglassRamp.step(-90 + (k % 60), -80 - (i % 3)); }, rounds: 2000 },
@@ -277,6 +311,9 @@ export const FIGURES = [
     } },
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // each row of the list, ten times a second
+  { module: 'src/even-row.js', name: 'a row of 16 among 24 lines', rounds: 500, bound: 2e7, run: () => { sink += globalThis.WaveglassEvenRow.find(SORTED, 2930, [12500, 25000, 100000]).at.length; } },
+  { module: 'src/even-row.js', name: 'no row among 42 lines at random', rounds: 200, bound: 2e7, run: () => { sink += globalThis.WaveglassEvenRow.find(RANDOM, 2441, [10000, 12500, 25000, 100000]) ? 1 : 0; } },
+  { module: 'src/interference.js', name: 'a look at 24 lines, 16 of them a row', rounds: 2000, bound: 4e6, run: () => { LINES.read(EVEN, LOOKED); sink += LINES.rows().length; } },
   { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },
   // each 20 ms of sound
   { module: 'src/hush.js', name: 'a block let through', bound: 20000, run: () => { sink += hush.pass(SOUND)[0]; } },
@@ -309,6 +346,8 @@ export const FIGURES = [
   // once a page
   { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },
+  // each choice of a kind of job, and each change in its form
+  { module: 'src/job-model.js', name: 'the settings of every kind of job, and one written', bound: 2e6, run: () => { for (const k of JOBS.spec.kinds) sink += jobModel.write(k, jobModel.fields(k, JOBS), (d) => d.default, null).kind.length; }, rounds: 300 },
   { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(BAND), rounds: 2000 },
   // each move of a control in an article; a page redraws within a frame or two
   { module: 'src/labs/kit.js', name: 'a spectrum of 1024 samples', bound: 5e6, run: () => { sink += globalThis.WaveglassLabKit.spectrum(TONE, TONE)[1]; }, rounds: 50 },

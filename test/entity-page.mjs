@@ -35,11 +35,11 @@ const task = (t, i) => `<li data-lab-task="${i}"><output></output><button data-l
 /** A lab as an article places it: its controls carry its name (scripts/labs.mjs). */
 const placed = (id, s = settings(labs[id])) => figure(`lab-${id}`, 'lab', { lab: id, uses: labs[id].uses }, `${labs[id].controls.map((c) => (c.options
   ? `<select data-fig-control="${id}.${c.name}">${c.options.map(([v]) => `<option value="${v}"${v === s[c.name] ? ' selected' : ''}></option>`).join('')}</select>` : range(`${id}.${c.name}`, s[c.name], c.max, c.min))).join('')}${outs(...Object.keys(labs[id].outputs))}${labs[id].tasks.map(task).join('')}`);
-/** The figure of a protocol, as scripts/pages.mjs makes it. */
+/** The figure of a protocol, as scripts/pages.mjs makes it: it starts from the values of the record's example. */
 function frame(p) {
   const record = JSON.stringify({ id: p.id, line: p.line, frame: p.frame, checks: p.checks, fields: p.fields });
   const names = Object.fromEntries(p.fields.filter((f) => f.name).map((f, i) => [f.name, { label: `L ${f.name}`, ...(i ? { unit: 'u' } : {}) }]));
-  return figure('frame', 'frame', { record, names }, `${p.fields.filter((f) => f.name).map((f) => (f.bits === 1 ? `<input type="checkbox" data-fig-control="${f.name}">` : range(f.name, 1))).join('')}${range('clock', 0)}${range('lost', 0, p.frame.repeats)}${outs('raw', 'rows', 'reading')}`);
+  return figure('frame', 'frame', { record, names }, `${p.fields.filter((f) => f.name).map((f) => (typeof p.example.values[f.name] === 'boolean' ? `<input type="checkbox" data-fig-control="${f.name}">` : range(f.name, p.example.values[f.name], 2 ** 40, -1000))).join('')}${range('clock', 0)}${range('lost', 0, p.frame.repeats)}${outs('raw', 'rows', 'reading')}`);
 }
 
 export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], lab, protocol, charts = {}, table = [], second = [], few = false, explorer = false, echarts: there = true } = {}) {

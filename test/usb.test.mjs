@@ -240,7 +240,7 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
     r.onBlock = (...x) => read.push(x);
     await d.give(4096);
     const posted = [];
-    onWorker({ postMessage: (m, give) => { assert.equal(give[0], m.iq.buffer); posted.push(m.iq.length); } });
+    onWorker({ postMessage: (m, give) => { assert.equal(give[0], m.iq.buffer); assert.ok(m.at > 0 && m.at <= performance.now()); posted.push(m.iq.length); } });
     for (let i = 0; i < a; i++) await d.give(4096);
     for (let i = 0; i < b; i++) onBlock('q', 'p');
     for (let i = 0; i < c; i++) await d.give(4096);
@@ -256,7 +256,47 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
   assert.deepEqual([plan().offset, plan().how.values.stereo, plan().how.values.blend], [0, true, true], 'nothing chosen: the centre');
   await r.tune({ listen: 100.7e6, stereo: false, blend: false });
   assert.deepEqual([plan().offset, plan().listen, plan().how.values.stereo, plan().how.values.blend, plan().feed], [700000, 100.7e6, false, false, true]);
+  await r.tune({ mode: 'nfm', parameters: { hang: 3000 } });
+  assert.equal(plan().how.values.hang, 3000, 'how long its squelch stays open is told to the receiver too');
   await r.close();
+});
+test('a receiver that ends after another began leaves the other its samples', async () => {
+  const ons = [];
+  mock.method(window.WaveglassDsp, 'receive', (p, block, note, on) => { ons.push(on); });
+  const { d, r } = await radio({});
+  r.audioSource();
+  r.audioSource();
+  const got = [0, 0];
+  ons.forEach((on, i) => on({ postMessage: () => { got[i] += 1; } })); // the heard one, then the unheard one
+  ons[0](null);
+  await d.give(4096);
+  assert.deepEqual([got, (await r.status()).radio.listeners], [[0, 1], 1]);
+  ons[1](null);
+  await d.give(4096);
+  assert.deepEqual([got, (await r.status()).radio.listeners], [[0, 1], 0]);
+  await r.close();
+});
+test('a profile\'s rule for the floor holds the radio\'s frames against it, once its interpreter is there', async () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
+  let tick;
+  mock.method(globalThis, 'setInterval', (fn) => { tick = fn; return 9; });
+  const own = await registry();
+  const { id } = await own.install(String(read('docs/examples/profiles/one-flat-floor.rhai')), true);
+  window.WaveglassDsp.rules = async () => new WebAssembly.Module(read('src/wasm/rhai.wasm'));
+  const d = await device();
+  const r = await Usb.createUsbRadio(d, { freq: 100e6, rate: 8e6, fft: 1024 }, [], own);
+  await turn();
+  await r.tune({ profile: id });
+  const seen = [];
+  r.connect((f) => seen.push(f), () => assert.fail('no failure'));
+  for (let i = 0; i < 2; i++) { await d.give(); tick(); await turn(); }
+  const [usual, flat] = seen;
+  assert.deepEqual([usual.rules, flat.rules], Array(2).fill({ for: ['floor'], wrong: null }));
+  assert.ok(new Set(usual.floors).size > 1, 'a curve until then');
+  assert.equal(new Set(flat.floors).size, 1);
+  assert.ok(Math.abs(flat.floor - usual.floor - 2) < 1.5, `${usual.floor} ${flat.floor}`);
+  await r.close();
+  delete window.WaveglassDsp.rules;
 });
 test('a stream that stalls is said once a tick to who looks, and one that is closed is no failure', async () => {
   const { d, r, tick } = await radio({});
