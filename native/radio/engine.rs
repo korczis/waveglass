@@ -411,7 +411,9 @@ impl Radio {
             "radio": self.state(), "params": self.tuning(), "limits": r.limits(&self.profiles()), "tune_needs_token": false })
     }
 
-    /// What the switches of this run do, in the words of the status and without what the status looks up.
+    /// What the switches of this run do, in the words of the status and without what the status looks up. The settings a
+    /// radio describes itself (`limits.params` of the status) stand here too, once there are any: the gates before the
+    /// radio judge by this alone and refuse what it does not say (issue #127).
     pub fn switches(&self) -> Value {
         let r = &self.0.set.record;
         json!({ "driver": { "id": r.driver() }, "limits": { "switches": r.switches } })

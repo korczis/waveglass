@@ -20,7 +20,39 @@ def joined : Block.Join → String
   | .restarted => "3,0"
   | .behind n => s!"4,{n}"
 
+/-- A value as JSON has it. -/
+def valued : Drivers.Value → String
+  | .off => "false"
+  | .on => "true"
+  | .at n => toString n
+  | .null => "null"
+
+def word : Option Bool → String
+  | none => "null"
+  | some b => toString b
+
+/-- What a tuning says of the setting `feed`. -/
+def sent (s : Drivers.Sent) : String :=
+  let flat := s.flat.toList.map fun v => s!"\"feed\":{valued v}"
+  let among := s.among.toList.map fun v => s!"\"settings\":\{\"feed\":{valued v}}"
+  "{" ++ String.intercalate "," (flat ++ among) ++ "}"
+
 def main : IO Unit := do
+  -- who may send a setting that a radio describes itself, and what the page draws of it
+  let values : List Drivers.Value := [.off, .on, .at 5, .at 12, .null]
+  let says : List Drivers.Sent := ⟨none, none⟩ :: (values.map fun v => ⟨some v, none⟩) ++ (values.map fun v => ⟨none, some v⟩) ++
+    [⟨some .off, some .on⟩, ⟨some .on, some .off⟩, ⟨some (.at 5), some (.at 5)⟩, ⟨some (.at 12), some (.at 5)⟩, ⟨some .off, some (.at 5)⟩]
+  for (name, gate) in ([("many", .many false), ("many-admin", .many true), ("bridge", .bridge false), ("bridge-power", .bridge true), ("relay", .relay)] : List (String × Drivers.Gate)) do
+    for said in ([none, some none, some (some true), some (some false)] : List Drivers.Said) do
+      for stands in values do
+        let answers := says.map fun s =>
+          let v := match Drivers.judge gate said stands s with | .passes => "passes" | .without => "without" | .refused => "refused"
+          s!"[{sent s},\"{v}\"]"
+        let told := match said with | none => "\"undescribed\"" | some w => word w
+        IO.println s!"[\"described\",\"{name}\",{told},{valued stands},[{String.intercalate "," answers}]]"
+  for w in [none, some true, some false] do
+    for isSwitch in [false, true] do
+      IO.println s!"[\"drawn\",{word w},{isSwitch},{word (Drivers.drawn w isSwitch)}]"
   for sizes in [[1], [3, 1, 4, 1, 5], [2, 2, 2, 2], [7, 1, 1, 9, 2, 6]] do
     for room in List.range 24 do
       let kept := Ring.keep room sizes.reverse

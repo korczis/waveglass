@@ -831,7 +831,9 @@ its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF'
 `limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
 on (the program of one radio, `bridge`, does so only when it was started with `--antenna-power`), and over the
 internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
-a switch the id of a harmless one (`amp`).
+a switch the id of a harmless one (`amp`). The same holds for a setting that a radio describes itself. Lean 4 proves
+that nothing but "off" comes to one without the key or that option ([`Drivers.lean`](proofs/Waveglass/Drivers.lean)), and the
+server and the page answer the proven cases.
 
 **The RTL-SDR was run on the hardware**: `"tested": true`. A dongle with the R820T tuner ran every
 sample rate of its record and received broadcast FM with stereo and RDS at the default gain of 30 dB,

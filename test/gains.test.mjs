@@ -107,6 +107,16 @@ test('a setting a radio describes that may power the antenna stands in no addres
   assert.deepEqual(f.harmless({ freq: 1, bias: true, feed: true, ...on }), { freq: 1, gains: { s1: 7 }, switches: {}, settings: { lamp: true } });
   assert.deepEqual(f.harmless({ freq: 1 }), { freq: 1 });
 });
+test('an address, and a tuning sent again, carry a described setting only where it is proven that they may', () => {
+  for (const [[powers], may, line] of guards('Drivers', 'carried')) {
+    const { f } = made();
+    f.paint({ params: [{ key: 'feed', name: 'Feed', kind: 'switch', ...(powers !== null && { powers }) }] });
+    const q = new URLSearchParams();
+    f.toUrl(q, { settings: { feed: true } });
+    const again = f.harmless({ feed: true, settings: { feed: true } });
+    assert.deepEqual([q.has('feed'), 'settings' in f.fromUrl(new URLSearchParams('feed=1')), 'feed' in again, 'feed' in again.settings], [may, may, may, may], line);
+  }
+});
 test('a switch an older server does not explain is known from the records of the radios', () => {
   document.body.innerHTML = '<form></form>';
   const records = { a: { switches: [{ id: 'amp', powers_antenna: false }, { id: 'bias', powers_antenna: true }] }, b: {} };

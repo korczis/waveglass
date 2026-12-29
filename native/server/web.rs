@@ -14,12 +14,11 @@ use waveglass_radio::engine::Radio;
 use waveglass_radio::tuning::Record;
 
 use crate::discovery::{beacon, routes, Announcer, Listener, Table, EVERY, HERE};
-use crate::drivers::{may_switch, Drivers};
+use crate::drivers::{Drivers, Gate, Held};
 use crate::front::{body, document, no, own_page, page, query, said, same, say, No, TUNE_MAX};
 use crate::gateway::{self, Bridge, Gateway, Kind, Refused, Stream};
 use crate::http::{Answer, Asked, Server};
 use crate::protocols::{self, Protocols};
-use crate::remote::kept_off;
 use crate::worker::{self, Host};
 
 /// One radio of this process.
@@ -57,6 +56,7 @@ impl Own {
         if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
             return Err((401, "tuning needs the bearer token".into()));
         }
+        let gate = Gate::Bridge { allowed: self.antenna_power };
         match (asked.method.as_str(), asked.path.split('?').next().unwrap_or_default()) {
             (_, "/api/status") => Ok(say(200, &self.status())),
             (_, "/api/protocols") => self.protocols.shown().map(|all| say(200, &all)).map_err(|why| (500, why)),
@@ -64,11 +64,11 @@ impl Own {
             (_, "/api/switches") => Err((404, "not found".into())),
             ("POST", "/api/tune") => match worker::wish(asked, worker::BODY) {
                 // who asks cannot be told: a tunnel or a proxy beside this program calls from this machine too
-                Ok(update) if may_switch(&update) && !self.antenna_power => {
-                    let why = |label: &str| format!("{label}: off until this radio's program is started with --antenna-power, it can damage what is connected");
+                Ok(update) if gate.asks(&update) => {
+                    let why = |label: String| format!("{label}: off until this radio's program is started with --antenna-power, it can damage what is connected");
                     let mut said = self.radio.switches(); // not the status: that one starts other programs
                     said["params"] = self.radio.tuning();
-                    let update = kept_off(&said, &update, why).map_err(|no| (no.status, no.error))?;
+                    let update = gate.judge(&said, &update).map_err(|held| (403, match held { Held::Powers(label) => why(label), Held::Unknown(why) => why }))?;
                     Ok(worker::tune(&self.radio, update))
                 }
                 Ok(update) => Ok(worker::tune(&self.radio, update)),

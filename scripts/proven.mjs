@@ -17,6 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
 const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring', 'server-even'],
   'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'],
+  'native/server/tests/data/proven-gates.jsonl': ['described'],
   'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps', 'leaves', 'setting'] };
 // what the page and the server both decide: held to in both
 const BOTH = ['module'];
@@ -167,6 +168,10 @@ export async function differs(lines, {
       const blocks = ends.map(([from, to]) => ({ from, to }));
       const found = plan.ask({ blocks, places: [], channels: [] }, x);
       said = [found && blocks.indexOf(found.block)]; proven = [i];
+    } else if (kind === 'drawn') {
+      const [powers, isSwitch, answer] = c;
+      const { params: [d] } = params.of({ params: [{ key: 'feed', name: 'Feed', kind: isSwitch ? 'switch' : 'text', ...(powers !== null && { powers }) }] });
+      said = [d ? d.powers : null]; proven = [answer];
     } else if (kind === 'offered') {
       said = [jobs.offered(c[0].map((powers) => ({ powers_antenna: powers }))).map((s) => s.powers_antenna)]; proven = [c[1]];
     } else if (kind === 'setting') {

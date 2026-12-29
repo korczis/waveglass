@@ -221,6 +221,7 @@ impl Record {
     pub fn begins(&self, start: &Value, job: &Value, all: &Registry) -> Result<Tuning, Wrong> {
         let plain = self.defaults(all);
         let mut from = self.tune(&plain, start, all).unwrap_or(plain);
+        // a setting the radio describes itself, once it takes any, is cleared here as well unless it says `powers: false` (#127)
         for (switch, on) in self.switches.iter().zip(&mut from.switches) {
             *on &= !switch.powers_antenna;
         }

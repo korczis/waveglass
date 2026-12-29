@@ -336,7 +336,9 @@ fn the_switches_are_said_without_looking_anything_up() {
     let said = radio.switches();
     assert_eq!((looks.load(SeqCst), &said["driver"]["id"]), (0, &json!("rtlsdr")));
     assert!(said["limits"]["switches"].as_array().is_some_and(|all| !all.is_empty()), "{said}");
-    assert_eq!(said["limits"]["switches"], radio.status()["limits"]["switches"], "the same as the status says");
+    // and the settings it describes itself: a gate refuses one that stands in the status alone
+    let limits = radio.status()["limits"].clone();
+    assert_eq!((&said["limits"]["switches"], &said["limits"]["params"]), (&limits["switches"], &limits["params"]), "the same as the status says");
 }
 
 #[test]

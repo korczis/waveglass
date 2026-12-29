@@ -2,7 +2,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use waveglass::drivers::{command, may_switch, powering, Drivers, SHIPPED};
+use waveglass::drivers::{command, may_switch, powering, Drivers, Gate, Held, SHIPPED};
 use waveglass::registry::Radio;
 
 struct Dir(PathBuf);
@@ -73,6 +73,46 @@ fn a_setting_a_radio_describes_powers_the_antenna_unless_it_says_that_it_does_no
     assert_eq!(powering(&radio, &json!({ "settings": { "mast": 1 } })).unwrap_err(), "this radio has no setting mast");
     assert_eq!(powering(&json!({ "limits": { "switches": [] } }), &json!({ "settings": { "volts": true } })).unwrap_err(), "this radio has no setting volts");
     assert!(may_switch(&json!({ "settings": { "taper": "flat" } })), "so the radio is asked first");
+}
+
+/// Who may send what for a setting that a radio describes itself, at each gate: the cases of `judge` in
+/// proofs/Waveglass/Drivers.lean.
+#[test]
+fn a_setting_goes_on_as_it_is_proven() {
+    let mut seen = 0;
+    for line in include_str!("data/proven-gates.jsonl").lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        let gate = match case[1].as_str().unwrap() {
+            "many" => Gate::Many { admin: false },
+            "many-admin" => Gate::Many { admin: true },
+            "bridge" => Gate::Bridge { allowed: false },
+            "bridge-power" => Gate::Bridge { allowed: true },
+            _ => Gate::Relay,
+        };
+        let params = match &case[2] {
+            Value::String(_) => json!([]),
+            Value::Null => json!([{ "key": "feed", "name": "Feed" }]),
+            word => json!([{ "key": "feed", "name": "Feed", "powers": word }]),
+        };
+        let said = json!({ "limits": { "switches": [], "params": params }, "params": { "settings": { "feed": case[3] } } });
+        for answer in case[4].as_array().unwrap() {
+            let sent = &answer[0];
+            let mut without = sent.clone();
+            without.as_object_mut().unwrap().remove("feed");
+            if let Some(its) = without.get_mut("settings").and_then(Value::as_object_mut) {
+                its.remove("feed");
+            }
+            let proven = match answer[1].as_str().unwrap() {
+                "passes" => Ok(sent.clone()),
+                "without" => Ok(without),
+                _ if case[2] == "undescribed" => Err(Held::Unknown("this radio has no setting feed".into())),
+                _ => Err(Held::Powers("Feed".into())),
+            };
+            assert_eq!(gate.judge(&said, sent), proven, "{sent} of {line}");
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 5 * 4 * 5 * 16);
 }
 
 /// What a radio's program says that is older than `powers_antenna`: only a shipped record clears a switch.

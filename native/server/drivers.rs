@@ -65,6 +65,68 @@ pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<Powering<'a>>
         .filter(|p| asked(p.part, p.id)).collect())
 }
 
+/// What stands before a radio, and whether who sends may put a voltage on its antenna (`Gate` in
+/// proofs/Waveglass/Drivers.lean, whose cases tests/drivers.rs holds this to).
+#[derive(Clone, Copy, Debug)]
+pub enum Gate {
+    /// A server of many radios: the admin key, or none.
+    Many {
+        /// Whether who sends has that key.
+        admin: bool,
+    },
+    /// The program of one radio.
+    Bridge {
+        /// Whether it was started with `--antenna-power`.
+        allowed: bool,
+    },
+    /// The way from the internet: a key to it is made to be passed on in a link, so none opens it.
+    Relay,
+}
+/// Why a tuning does not go on.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Held {
+    /// It turns on what puts a voltage on the antenna: the label of that.
+    Powers(String),
+    /// Nobody can tell what it does, and why.
+    Unknown(String),
+}
+impl Gate {
+    /// Whether nothing is held here.
+    pub fn open(self) -> bool {
+        match self {
+            Self::Many { admin } => admin,
+            Self::Bridge { allowed } => allowed,
+            Self::Relay => false,
+        }
+    }
+    /// Whether the radio has to say first what its switches and settings do: most tunings name none.
+    pub fn asks(self, update: &Value) -> bool {
+        !self.open() && may_switch(update)
+    }
+    /// The tuning as it may go on to a radio that says `said` of itself. "Off" always may. Before one radio, what
+    /// stands already (a page sends all it shows) is taken out, so nobody turns it on again behind who turned it off.
+    pub fn judge(self, said: &Value, update: &Value) -> Result<Value, Held> {
+        let mut out = update.clone();
+        if !self.asks(update) {
+            return Ok(out);
+        }
+        for Powering { part, id, label } in powering(said, update).map_err(Held::Unknown)? {
+            let is = &said["params"][part][id];
+            // a setting may hold more than on and off: what it stands at may be sent along, and nothing else
+            let stands = |sent: &Value| !is.is_null() && (*is == true || sent == is);
+            if matches!(self, Self::Many { .. }) || ![update.get(id), update[part].get(id)].into_iter().flatten().all(stands) {
+                return Err(Held::Powers(label.to_owned()));
+            }
+            for at in [String::new(), format!("/{part}")] {
+                if let Some(its) = out.pointer_mut(&at).and_then(Value::as_object_mut) {
+                    its.remove(id);
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
 /// The texts of a folder's files that end in one of `kinds`, by their names: of two alike the first kind stands.
 fn texts(dir: &Path, kinds: &[&str]) -> Vec<(String, String, String)> {
     let files: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()).collect();

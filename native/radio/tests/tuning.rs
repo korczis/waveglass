@@ -101,6 +101,20 @@ fn a_mode_brings_its_width_and_a_retune_leaves_a_channel_it_cannot_reach() {
     assert!(inside(1_010_000, 0, 2_400_000) && !inside(-1_010_001, 0, 2_400_000));
 }
 
+/// No radio takes a setting it describes itself yet. Who changes that finds this test red, and owes three things: a job
+/// begins with none that may power the antenna (`begins`), `/api/switches` lists them (`Radio::switches`), and each says
+/// `powers` (issue #127).
+#[test]
+fn a_radio_takes_no_settings_until_a_job_can_begin_without_their_voltage() {
+    let (r, all) = (record("rtlsdr"), Registry::shipped());
+    let feed = json!({ "settings": { "feed": true } });
+    for why in [r.tune(&r.defaults(&all), &feed, &all).unwrap_err(), r.begins(&json!({}), &feed, &all).unwrap_err()] {
+        assert_eq!(why.why, "unknown parameter: settings");
+    }
+    let began = |start: &Value| r.shown(&r.begins(start, &json!({ "freq": 98_000_000 }), &all).unwrap(), &all);
+    assert_eq!(began(&feed), began(&json!({})), "nor does a job begin with one from the radio's start");
+}
+
 #[test]
 fn a_record_that_contradicts_itself_is_refused() {
     let with = |key: &str, v: Value| { let mut r = raw("hackrf"); r[key] = v; Record::read(&r).unwrap_err() };
