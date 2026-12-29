@@ -68,9 +68,14 @@ fn a_setting_a_radio_describes_powers_the_antenna_unless_it_says_that_it_does_no
         }
         assert!(on(json!({ "settings": { "taper": v } })).is_empty(), "{v}");
     }
-    assert!(on(json!({ "settings": { "volts": false, "odd": false, "taper": "flat" }, "switches": { "amp": true } })).is_empty(), "off is anybody's");
+    // "off" is a value like any other: what holds a voltage back is dangerous there. Of a switch it is off
+    assert_eq!(on(json!({ "settings": { "volts": false, "odd": false, "taper": "flat" }, "switches": { "amp": true } })).len(), 2);
+    let named = |key: &str, driver: &str| powering(&json!({ "driver": { "id": driver }, "limits": { "switches": [], "params": [{ "key": key, "name": "It", "powers": false }] } }), &json!({ "settings": { key: true } })).unwrap().len();
+    assert_eq!((named("biastee", "rtlsdr"), named("biastee", "mine"), named("lamp", "rtlsdr")), (1, 0, 0), "the shipped record knows better, and a driver of one's own is trusted");
     // one of a name the radio does not describe, and a radio that describes none
-    assert_eq!(powering(&radio, &json!({ "settings": { "mast": 1 } })).unwrap_err(), "this radio has no setting mast");
+    for v in [json!(1), json!(false), Value::Null] {
+        assert_eq!(powering(&radio, &json!({ "settings": { "mast": v } })).unwrap_err(), "this radio has no setting mast");
+    }
     assert_eq!(powering(&json!({ "limits": { "switches": [] } }), &json!({ "settings": { "volts": true } })).unwrap_err(), "this radio has no setting volts");
     assert!(may_switch(&json!({ "settings": { "taper": "flat" } })), "so the radio is asked first");
 }
@@ -89,30 +94,51 @@ fn a_setting_goes_on_as_it_is_proven() {
             "bridge-power" => Gate::Bridge { allowed: true },
             _ => Gate::Relay,
         };
-        let params = match &case[2] {
+        let key = case[2].as_str().unwrap();
+        let params = match &case[3] {
             Value::String(_) => json!([]),
-            Value::Null => json!([{ "key": "feed", "name": "Feed" }]),
-            word => json!([{ "key": "feed", "name": "Feed", "powers": word }]),
+            Value::Null => json!([{ "key": key, "name": "Feed" }]),
+            word => json!([{ "key": key, "name": "Feed", "powers": word }]),
         };
-        let said = json!({ "limits": { "switches": [], "params": params }, "params": { "settings": { "feed": case[3] } } });
-        for answer in case[4].as_array().unwrap() {
+        let said = json!({ "driver": { "id": "rtlsdr" }, "limits": { "switches": [], "params": params }, "params": { "settings": { key: case[4] } } });
+        for answer in case[5].as_array().unwrap() {
             let sent = &answer[0];
             let mut without = sent.clone();
-            without.as_object_mut().unwrap().remove("feed");
+            without.as_object_mut().unwrap().remove(key);
             if let Some(its) = without.get_mut("settings").and_then(Value::as_object_mut) {
-                its.remove("feed");
+                its.remove(key);
             }
             let proven = match answer[1].as_str().unwrap() {
                 "passes" => Ok(sent.clone()),
                 "without" => Ok(without),
-                _ if case[2] == "undescribed" => Err(Held::Unknown("this radio has no setting feed".into())),
+                _ if case[3] == "undescribed" && sent.get("settings").is_some() => Err(Held::Unknown("this radio has no setting feed".into())),
+                _ if case[3] == "undescribed" => Err(Held::Stray("feed".into())),
                 _ => Err(Held::Powers("Feed".into())),
             };
             assert_eq!(gate.judge(&said, sent), proven, "{sent} of {line}");
             seen += 1;
         }
     }
-    assert_eq!(seen, 5 * 4 * 5 * 16);
+    assert_eq!(seen, 5 * 6 * 5 * 16);
+}
+
+/// Said by itself, a name is a part of a tuning, a gain's short name or what the radio describes; nothing else goes on,
+/// whatever its value, and it is refused in the radio's own words.
+#[test]
+fn a_name_that_nobody_knows_goes_no_further() {
+    let said = json!({ "limits": { "switches": [{ "id": "amp", "powers_antenna": false }, { "id": "volts", "powers_antenna": true }], "params": [{ "key": "taper", "name": "Taper", "powers": false }] }, "params": { "switches": { "volts": false } } });
+    for gate in [Gate::Many { admin: false }, Gate::Bridge { allowed: false }, Gate::Relay] {
+        for update in [json!({ "undescribed": true }), json!({ "voltage": 12 }), json!({ "voltage": false }), json!({ "Volts": true }), json!({ "voltage": null, "freq": 1 })] {
+            let held = gate.judge(&said, &update).unwrap_err();
+            assert!(matches!(&held, Held::Stray(id) if update.get(id).is_some()), "{gate:?} {update}");
+            let (status, why) = held.answer(401, str::to_owned);
+            assert_eq!((status, why.starts_with("unknown parameter: ")), (400, true), "{why}");
+        }
+        for update in [json!({ "lna": 8, "vga": 2, "amp": true, "taper": 3, "volts": false, "take": true, "mode": "am" }), json!({ "switches": { "volts": false }, "settings": { "taper": false } })] {
+            assert_eq!(gate.judge(&said, &update).unwrap(), update, "{gate:?}");
+        }
+    }
+    assert_eq!(Gate::Many { admin: true }.judge(&said, &json!({ "voltage": 12 })).unwrap(), json!({ "voltage": 12 }), "the radio itself refuses that");
 }
 
 /// What a radio's program says that is older than `powers_antenna`: only a shipped record clears a switch.

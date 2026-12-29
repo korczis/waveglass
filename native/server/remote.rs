@@ -44,7 +44,7 @@ use webrtc::peer_connection::{
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
-use crate::drivers::{Gate, Held};
+use crate::drivers::Gate;
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 use crate::log::Went;
@@ -440,13 +440,13 @@ fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, o
 }
 
 /// A tuning without the voltage on the antenna, for a radio that says `said` of itself: a key to a radio over the
-/// internet is made to be passed on in a link, so what does that is turned on at the radio itself. Who may tune turns it
-/// off, and where it is on already it stays out of what is asked.
+/// internet is made to be passed on in a link, so what does that is turned on at the radio itself. Who may tune turns
+/// a switch off, and what stands already stays out of what is asked.
 pub fn unpowered(said: &Value, update: &Value) -> Result<Value, Refused> {
-    Gate::Relay.judge(said, update).map_err(|held| Refused::new(403, match held {
-        Held::Powers(label) => format!("{label}: only at the radio itself, it can damage what is connected"),
-        Held::Unknown(why) => why,
-    }))
+    Gate::Relay.judge(said, update).map_err(|held| {
+        let (status, why) = held.answer(403, |label| format!("{label}: only at the radio itself, it can damage what is connected"));
+        Refused::new(status, why)
+    })
 }
 
 /// Answers every caller the rendezvous brings.

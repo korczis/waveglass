@@ -10,6 +10,7 @@ use waveglass_rhai::driver;
 
 use crate::registry::{is_id, Radio};
 use waveglass_profile::choice::chooses;
+use waveglass_radio::tuning::FLAT;
 
 /// The two folders of records. No record is kept in memory: every question reads the files again.
 pub struct Drivers {
@@ -52,15 +53,20 @@ pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<Powering<'a>>
         return Err(format!("this radio has no switch {id}"));
     }
     let described = said["limits"]["params"].as_array().map_or(&[][..], Vec::as_slice);
-    if let Some((id, _)) = update["settings"].as_object().into_iter().flatten().find(|(id, v)| on(v) && !described.iter().any(|d| d["key"] == **id)) {
+    if let Some((id, _)) = update["settings"].as_object().into_iter().flatten().find(|(id, _)| !described.iter().any(|d| d["key"] == **id)) {
         return Err(format!("this radio has no setting {id}"));
     }
     // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
     let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
     let known = |s: &Value| shipped["switches"].as_array().into_iter().flatten().find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
-    let asked = |part: &str, id: &str| update.get(id).is_some_and(on) || update[part].get(id).is_some_and(on);
+    // a switch counts when it goes on. "Off" may be the dangerous side of a setting (one that holds a voltage back), so
+    // any value of it counts
+    let asked = |part: &str, id: &str| [update.get(id), update[part].get(id)].into_iter().flatten().any(|v| part == "settings" || on(v));
     let switches = all.iter().filter(|s| s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).map(|s| ("switches", &s["id"], &s["label"], "this switch"));
-    let settings = described.iter().filter(|d| d["powers"] != json!(false)).map(|d| ("settings", &d["key"], &d["name"], "this setting"));
+    // no shipped record describes a setting, so it is the running program's word that counts, unless the record knows the
+    // name as a switch that powers the antenna. Whoever put a driver of their own on this machine is trusted with that
+    // word: their program opens the device
+    let settings = described.iter().filter(|d| d["powers"] != json!(false) || shipped["switches"].as_array().is_some_and(|all| all.iter().any(|k| k["id"] == d["key"] && k["powers_antenna"] == true))).map(|d| ("settings", &d["key"], &d["name"], "this setting"));
     Ok(switches.chain(settings).filter_map(|(part, id, label, unnamed)| Some(Powering { part, id: id.as_str()?, label: label.as_str().unwrap_or(unnamed) }))
         .filter(|p| asked(p.part, p.id)).collect())
 }
@@ -85,10 +91,22 @@ pub enum Gate {
 /// Why a tuning does not go on.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Held {
-    /// It turns on what puts a voltage on the antenna: the label of that.
+    /// It does what may put a voltage on the antenna: the label of that.
     Powers(String),
     /// Nobody can tell what it does, and why.
     Unknown(String),
+    /// It says something by itself that is no part of a tuning and that the radio does not describe.
+    Stray(String),
+}
+impl Held {
+    /// The answer to who sent it: `status` and `why`, of its label, are for what may power the antenna.
+    pub fn answer(self, status: u16, why: impl FnOnce(&str) -> String) -> (u16, String) {
+        match self {
+            Self::Powers(label) => (status, why(&label)),
+            Self::Unknown(why) => (403, why),
+            Self::Stray(name) => (400, format!("unknown parameter: {name}")), // as the radio itself says it
+        }
+    }
 }
 impl Gate {
     /// Whether nothing is held here.
@@ -103,18 +121,26 @@ impl Gate {
     pub fn asks(self, update: &Value) -> bool {
         !self.open() && may_switch(update)
     }
-    /// The tuning as it may go on to a radio that says `said` of itself. "Off" always may. Before one radio, what
-    /// stands already (a page sends all it shows) is taken out, so nobody turns it on again behind who turned it off.
+    /// The tuning as it may go on to a radio that says `said` of itself. A switch may always go off. Of a setting that may
+    /// power the antenna only what it stands at may be sent (a page sends all it shows), and before one radio the same
+    /// holds for a switch that is on; it is taken out, so nobody turns it on again behind who turned it off.
     pub fn judge(self, said: &Value, update: &Value) -> Result<Value, Held> {
         let mut out = update.clone();
         if !self.asks(update) {
             return Ok(out);
         }
-        for Powering { part, id, label } in powering(said, update).map_err(Held::Unknown)? {
+        let its = powering(said, update).map_err(Held::Unknown)?;
+        let named = |list: &str, key: &str, id: &str| said["limits"][list].as_array().is_some_and(|all| all.iter().any(|x| x[key] == *id));
+        if let Some(id) = update.as_object().into_iter().flat_map(Map::keys).find(|k| {
+            !(chooses(k) || NO_SWITCH.contains(&k.as_str()) || FLAT.contains(&k.as_str()) || ["switches", "settings"].contains(&k.as_str()) || named("switches", "id", k) || named("params", "key", k))
+        }) {
+            return Err(Held::Stray(id.clone()));
+        }
+        for Powering { part, id, label } in its {
             let is = &said["params"][part][id];
-            // a setting may hold more than on and off: what it stands at may be sent along, and nothing else
-            let stands = |sent: &Value| !is.is_null() && (*is == true || sent == is);
-            if matches!(self, Self::Many { .. }) || ![update.get(id), update[part].get(id)].into_iter().flatten().all(stands) {
+            let stands = |sent: &Value| !is.is_null() && (sent == is || (part == "switches" && *is == true));
+            let many = part == "switches" && matches!(self, Self::Many { .. });
+            if many || ![update.get(id), update[part].get(id)].into_iter().flatten().all(stands) {
                 return Err(Held::Powers(label.to_owned()));
             }
             for at in [String::new(), format!("/{part}")] {

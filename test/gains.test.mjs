@@ -15,11 +15,11 @@ await import('../src/front-end.js');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const record = (id) => { const { gains, switches } = JSON.parse(readFileSync(new URL(`../drivers/${id}.json`, import.meta.url), 'utf8')); return { gains, switches }; };
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
-function made() {
+function made(more = {}) {
   document.body.innerHTML = '<form></form>';
   const box = document.querySelector('form');
   const asked = [];
-  return { box, asked, f: window.WaveglassFrontEnd({ box, esc, say, word: (t) => t.toUpperCase(), onSet: (update, d) => asked.push([update, d && d.key]) }), names: () => [...box.querySelectorAll('input[name]')].map((i) => [i.name, i.type]) };
+  return { box, asked, f: window.WaveglassFrontEnd({ box, esc, say, word: (t) => t.toUpperCase(), onSet: (update, d) => asked.push([update, d && d.key]), ...more }), names: () => [...box.querySelectorAll('input[name]')].map((i) => [i.name, i.type]) };
 }
 const at = (key) => document.getElementById(`in-${key}`);
 const does = (el, what, value) => { if (value !== undefined) el.value = value; el.dispatchEvent(new window.Event(what)); };
@@ -108,13 +108,15 @@ test('a setting a radio describes that may power the antenna stands in no addres
   assert.deepEqual(f.harmless({ freq: 1 }), { freq: 1 });
 });
 test('an address, and a tuning sent again, carry a described setting only where it is proven that they may', () => {
-  for (const [[powers], may, line] of guards('Drivers', 'carried')) {
-    const { f } = made();
-    f.paint({ params: [{ key: 'feed', name: 'Feed', kind: 'switch', ...(powers !== null && { powers }) }] });
+  for (const [[powers, known], may, line] of guards('Drivers', 'carried')) {
+    const { f, asked } = made({ records: { one: { switches: [{ id: 'feed', powers_antenna: known }] } } });
+    f.paint({ params: [{ key: 'feed', name: 'Feed', kind: 'switch', default: true, ...(powers !== null && { powers }) }, { key: 'lamp', name: 'Lamp', kind: 'switch', default: true, powers: false }, null] });
+    f.fill({ settings: { feed: false, lamp: false } });
     const q = new URLSearchParams();
     f.toUrl(q, { settings: { feed: true } });
     const again = f.harmless({ feed: true, settings: { feed: true } });
-    assert.deepEqual([q.has('feed'), 'settings' in f.fromUrl(new URLSearchParams('feed=1')), 'feed' in again, 'feed' in again.settings], [may, may, may, may], line);
+    at('defaults').click();
+    assert.deepEqual([q.has('feed'), 'settings' in f.fromUrl(new URLSearchParams('feed=1')), 'feed' in again, 'feed' in again.settings, 'feed' in asked[0][0].settings], [may, may, may, may, may], line);
   }
 });
 test('a switch an older server does not explain is known from the records of the radios', () => {

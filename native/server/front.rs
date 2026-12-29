@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::{may_switch, powering, Drivers, Gate, Held};
+use crate::drivers::{may_switch, powering, Drivers, Gate};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
@@ -614,10 +614,7 @@ impl Front {
         // who may power the antenna needs no answer, unless the radio has a job
         let powers = may_switch(&update) && (!admin || radio.job.is_some()) && match self.switches(&way, radio) {
             Ok(said) => {
-                Gate::Many { admin }.judge(&said, &update).map_err(|held| match held {
-                    Held::Powers(label) => (401, format!("{label}: only with the admin key, it can damage what is connected")),
-                    Held::Unknown(why) => (403, why),
-                })?;
+                update = Gate::Many { admin }.judge(&said, &update).map_err(|held| held.answer(401, |label| format!("{label}: only with the admin key, it can damage what is connected")))?;
                 powering(&said, &update).map_or(true, |its| !its.is_empty()) // and what nobody can tell is taken for a voltage
             }
             Err(no) if !admin => return Err(no),

@@ -83,9 +83,6 @@ inductive Value where
   | null
 deriving DecidableEq
 
-/-- Anything but a plain "off" is on. -/
-def Value.isOn (v : Value) : Bool := v ≠ .off
-
 /-- What stands before a radio: a server of many radios, whose admin key the sender has or not; the bridge of one,
 started with `--antenna-power` or not; the way from the internet, which no key opens. -/
 inductive Gate where
@@ -99,11 +96,12 @@ def Gate.isOpen : Gate → Bool
   | .bridge allowed => allowed
   | .relay => false
 
-/-- Whether a described setting counts as powering the antenna, by its own word: only a plain `powers: false` clears it. -/
-def counts (word : Option Bool) : Bool := word ≠ some false
+/-- Whether a described setting counts as powering the antenna. Only a plain `powers: false` clears it, and not where the
+shipped record of that driver `knows` the name as a switch that powers the antenna. -/
+def counts (word : Option Bool) (knows : Bool) : Bool := knows || word ≠ some false
 
-/-- What a radio says of a setting: nothing at all, or its word, which it may leave out. -/
-abbrev Said := Option (Option Bool)
+/-- What a radio says of a setting: nothing at all, or its word, which it may leave out; and what the shipped record knows. -/
+abbrev Said := Option (Option Bool × Bool)
 
 /-- A tuning says a setting by itself, among its `settings`, or both. -/
 structure Sent where
@@ -119,68 +117,56 @@ inductive Verdict where
   | refused
 deriving DecidableEq
 
-/-- Whether `v` changes nothing where the setting stands at `stands`. -/
-def same (stands v : Value) : Bool := stands ≠ .null && (stands = .on || v = stands)
+/-- Whether `v` is what the setting stands at, as far as anybody knows. -/
+def same (stands v : Value) : Bool := stands ≠ .null && v = stands
 
-/-- The guard of a setting. -/
+/-- The guard of a setting. "Off" is a value like any other: of a setting that holds a voltage back it is the dangerous
+one, and nobody can tell which it is. (A switch is another matter: its "off" is off.) -/
 def judge (gate : Gate) (said : Said) (stands : Value) (sent : Sent) : Verdict :=
-  if gate.isOpen then .passes else
+  if gate.isOpen || sent.all.isEmpty then .passes else
   match said with
-  | none => if sent.among.any Value.isOn then .refused else .passes
-  | some word =>
-    if !(counts word && sent.all.any Value.isOn) then .passes else
-    match gate with
-    | .many _ => .refused
-    | _ => if sent.all.all (same stands) then .without else .refused
+  | none => .refused
+  | some (word, knows) =>
+    if !counts word knows then .passes
+    else if sent.all.all (same stands) then .without else .refused
 
-/-- Whether something but "off" comes to the setting: past the guard, and to a radio that has it. A name of its own that
-a radio does not know it refuses (`tune` of native/radio/tuning.rs). -/
-def comes (gate : Gate) (said : Said) (stands : Value) (sent : Sent) : Bool :=
-  judge gate said stands sent = .passes && said.isSome && sent.all.any Value.isOn
-
-/-- Without the admin key, or the option at a bridge, nothing but "off" comes to a setting that the radio does not
-describe, or of which it does not plainly say that it powers no antenna. -/
-theorem never_without_leave {gate : Gate} (closed : gate.isOpen = false) {said : Said} (h : said ≠ some (some false))
-    (stands : Value) (sent : Sent) : comes gate said stands sent = false := by
+/-- Without the admin key, or the option at a bridge, no word of a tuning comes to a setting that the radio does not
+describe, or that counts as powering the antenna: whatever is sent, "off" too. -/
+theorem never_without_leave {gate : Gate} (closed : gate.isOpen = false) {said : Said}
+    (h : ∀ word knows, said = some (word, knows) → counts word knows = true) (stands : Value) {sent : Sent}
+    (some : sent.all.isEmpty = false) : judge gate said stands sent ≠ .passes := by
   match said with
-  | none => simp [comes]
-  | some word =>
-    have c : counts word = true := by simp only [counts, ne_eq, decide_eq_true_eq]; intro e; exact h (by rw [e])
-    cases o : sent.all.any Value.isOn with
-    | false => simp [comes, o]
-    | true => cases gate <;> simp [comes, judge, closed, c, o] <;> split <;> simp
+  | none => simp [judge, closed, some]
+  | .some (word, knows) =>
+    simp only [judge, closed, some, h word knows rfl]
+    simp only [Bool.or_self, Bool.false_eq_true, Bool.not_true, ite_false]
+    split <;> simp
+
+/-- What the radio does not describe is refused, whatever is sent. -/
+theorem undescribed_is_refused {gate : Gate} (closed : gate.isOpen = false) (stands : Value) {sent : Sent}
+    (some : sent.all.isEmpty = false) : judge gate none stands sent = .refused := by simp [judge, closed, some]
 
 /-- From the internet nobody does it, whatever their key: no way opens that gate. -/
 theorem the_relay_is_never_open : Gate.relay.isOpen = false := rfl
 
-/-- What is not said counts as said. -/
-theorem silence_powers (gate : Gate) (stands : Value) (sent : Sent) :
-    judge gate (some none) stands sent = judge gate (some (some true)) stands sent := by
-  simp [judge, counts]
+/-- What is not said counts as said, -/
+theorem silence_powers (gate : Gate) (knows : Bool) (stands : Value) (sent : Sent) :
+    judge gate (some (none, knows)) stands sent = judge gate (some (some true, knows)) stands sent := by simp [judge, counts]
+/-- and a running program does not talk away what the shipped record knows. -/
+theorem the_shipped_record_wins (gate : Gate) (word : Option Bool) (stands : Value) (sent : Sent) :
+    judge gate (some (word, true)) stands sent = judge gate (some (some true, false)) stands sent := by simp [judge, counts]
 
-/-- Off is open to whoever may tune, at every gate and for every setting. -/
-theorem off_is_open (gate : Gate) (said : Said) (stands : Value) {sent : Sent} (h : sent.all.any Value.isOn = false) :
-    judge gate said stands sent = .passes := by
-  have among : sent.among.any Value.isOn = false := by
-    cases e : sent.among with
-    | none => rfl
-    | some v => simp only [Sent.all, e, List.any_append, Bool.or_eq_false_iff] at h; simpa using h.2
-  cases said <;> simp [judge, h, among]
-
-/-- What a known setting stands at may be sent along to a bridge and from the internet: it is not refused, -/
-theorem what_stands_goes_along {gate : Gate} (one : ∀ admin, gate ≠ .many admin) (word : Option Bool) {stands : Value}
-    (known : stands ≠ .null) {sent : Sent} (h : ∀ v ∈ sent.all, v = stands) :
-    judge gate (some word) stands sent ≠ .refused := by
+/-- What a described setting stands at may be sent along (a page sends all it shows): it is not refused, -/
+theorem what_stands_goes_along (gate : Gate) (its : Option Bool × Bool) {stands : Value} (known : stands ≠ .null)
+    {sent : Sent} (h : ∀ v ∈ sent.all, v = stands) : judge gate (some its) stands sent ≠ .refused := by
   have all : sent.all.all (same stands) = true := by
     simp only [List.all_eq_true]; intro v hv; simp [same, known, h v hv]
-  cases gate with
-  | many a => exact absurd rfl (one a)
-  | bridge a => simp only [judge, all]; split <;> (try split) <;> simp
-  | relay => simp only [judge, all]; split <;> (try split) <;> simp
+  simp only [judge, all, ite_true]
+  split <;> (try split) <;> simp
 
-/-- and what goes on without the setting asked for nothing new: it was on, or stood at just that. -/
+/-- and what goes on without the setting asked for nothing new: every value sent was the one it stood at. -/
 theorem nothing_new_is_dropped {gate : Gate} {said : Said} {stands : Value} {sent : Sent}
-    (h : judge gate said stands sent = .without) : ∀ v ∈ sent.all, stands = .on ∨ v = stands := by
+    (h : judge gate said stands sent = .without) : ∀ v ∈ sent.all, v = stands := by
   have all : sent.all.all (same stands) = true := by
     revert h; unfold judge
     split <;> try simp
@@ -189,12 +175,17 @@ theorem nothing_new_is_dropped {gate : Gate} {said : Said} {stands : Value} {sen
     all_goals (try split) <;> simp_all
   intro v hv
   have := List.all_eq_true.mp all v hv
-  simp only [same, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at this
+  simp only [same, Bool.and_eq_true, decide_eq_true_eq] at this
   exact this.2
 
-/-- One that plainly powers no antenna is held up nowhere, -/
-theorem harmless_passes (gate : Gate) (stands : Value) (sent : Sent) : judge gate (some (some false)) stands sent = .passes := by
-  simp [judge, counts]
+/-- So "off" is refused where such a setting is on: it may be what holds the voltage back. -/
+theorem off_is_a_value {gate : Gate} (closed : gate.isOpen = false) {word : Option Bool} {knows : Bool}
+    (h : counts word knows = true) : judge gate (some (word, knows)) .on ⟨none, some .off⟩ = .refused := by
+  simp [judge, closed, h, Sent.all, same]
+
+/-- One that plainly powers no antenna, and that no shipped record knows as one that does, is held up nowhere, -/
+theorem harmless_passes (gate : Gate) (stands : Value) (sent : Sent) :
+    judge gate (some (some false, false)) stands sent = .passes := by simp [judge, counts]
 /-- and who has the key, or the option, sends what they like. -/
 theorem with_leave (gate : Gate) (h : gate.isOpen = true) (said : Said) (stands : Value) (sent : Sent) :
     judge gate said stands sent = .passes := by simp [judge, h]
@@ -202,23 +193,23 @@ theorem with_leave (gate : Gate) (h : gate.isOpen = true) (said : Said) (stands 
 /-- What the page draws of a described setting: whether it says that it powers the antenna, or nothing at all for one
 that counts as such and is no switch. -/
 def drawn (word : Option Bool) (isSwitch : Bool) : Option Bool :=
-  if counts word && !isSwitch then none else some (counts word)
+  if counts word false && !isSwitch then none else some (counts word false)
 
-/-- Whether an address, or a tuning sent again after a question, may carry a setting. -/
-def carried (word : Option Bool) : Bool := !counts word
+/-- Whether an address, a tuning sent again after a question, and "back to the defaults" may carry a setting. -/
+def carried (word : Option Bool) (knows : Bool) : Bool := !counts word knows
 
-/-- What the page draws without a warning is what a gate lets through, and so is what it lets an address carry. -/
-theorem drawn_as_judged {word : Option Bool} {isSwitch : Bool} (h : drawn word isSwitch = some false ∨ carried word = true)
-    (gate : Gate) (stands : Value) (sent : Sent) : judge gate (some word) stands sent = .passes := by
-  have c : counts word = false := by
-    rcases h with h | h
-    · unfold drawn at h; split at h <;> simp_all
-    · simpa [carried] using h
-  simp [judge, c]
+/-- What the page lets them carry is what every gate lets through. -/
+theorem carried_passes {word : Option Bool} {knows : Bool} (h : carried word knows = true)
+    (gate : Gate) (stands : Value) (sent : Sent) : judge gate (some (word, knows)) stands sent = .passes := by
+  simp only [carried, Bool.not_eq_true'] at h
+  simp [judge, h]
 
--- held to by the page's address and its second question (test/gains.test.mjs)
-#guard carried none = false
-#guard carried (some true) = false
-#guard carried (some false) = true
+-- held to by the page (test/gains.test.mjs)
+#guard carried none false = false
+#guard carried (some true) false = false
+#guard carried (some false) false = true
+#guard carried none true = false
+#guard carried (some true) true = false
+#guard carried (some false) true = false
 
 end Waveglass.Drivers

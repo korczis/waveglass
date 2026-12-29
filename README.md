@@ -831,9 +831,14 @@ its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF'
 `limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
 on (the program of one radio, `bridge`, does so only when it was started with `--antenna-power`), and over the
 internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
-a switch the id of a harmless one (`amp`). The same holds for a setting that a radio describes itself. Lean 4 proves
-that nothing but "off" comes to one without the key or that option ([`Drivers.lean`](proofs/Waveglass/Drivers.lean)), and the
-server and the page answer the proven cases.
+a switch the id of a harmless one (`amp`).
+
+A setting that a radio describes itself (`limits.params`) is held stricter, as nobody can tell which of its values is the safe
+one: "off" of what holds a voltage back puts it on. Unless it says `powers: false`, it goes on only at the value it stands at,
+and one that the radio does not describe never goes on, without the admin key or that option. Lean 4 proves it
+([`Drivers.lean`](proofs/Waveglass/Drivers.lean)), and the server and the page answer the proven cases. The word is the running
+program's: a shipped record wins over it where it knows the name as a switch that powers the antenna, and the program of a
+driver of your own is trusted, as you put it on this machine and it opens the device.
 
 **The RTL-SDR was run on the hardware**: `"tested": true`. A dongle with the R820T tuner ran every
 sample rate of its record and received broadcast FM with stereo and RDS at the default gain of 30 dB,

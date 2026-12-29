@@ -12,7 +12,7 @@ pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 pub const TUNES_PER_SECOND: usize = 20;
 /// The request fields older than `gains` and `switches`: a radio with a stage or a switch of that name
 /// takes and answers both forms.
-const FLAT: [&str; 3] = ["lna", "vga", "amp"];
+pub const FLAT: [&str; 3] = ["lna", "vga", "amp"];
 pub use waveglass_profile::choice::Wrong;
 
 /// What a radio can do, as its driver's file says. The fields are server/driver.schema.json's.

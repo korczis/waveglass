@@ -637,7 +637,8 @@ fn a_radio_that_does_not_say_what_powers_the_antenna_is_known_by_its_shipped_rec
     }
     assert_eq!(unpowered(&state(json!(5)), &json!({ "settings": { "feed": 5, "taper": "flat" } })).unwrap(), json!({ "settings": { "taper": "flat" } }));
     assert_eq!(unpowered(&state(json!(5)), &json!({ "feed": 12, "settings": { "feed": 5 } })).unwrap_err().status, 403, "said twice, each is looked at");
-    assert_eq!(unpowered(&state(json!(5)), &json!({ "settings": { "feed": false } })).unwrap(), json!({ "settings": { "feed": false } }));
+    assert_eq!(unpowered(&state(json!(5)), &json!({ "settings": { "feed": false } })).unwrap_err().status, 403, "its off may be what is dangerous");
+    assert_eq!(unpowered(&state(json!(true)), &json!({ "settings": { "feed": 5 } })).unwrap_err().status, 403);
     // one that names no switches at all
     assert_eq!(unpowered(&json!({}), &amp).unwrap_err().error, "this radio does not say what its switches do, so none is changed from here");
 }

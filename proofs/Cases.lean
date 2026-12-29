@@ -31,10 +31,10 @@ def word : Option Bool → String
   | none => "null"
   | some b => toString b
 
-/-- What a tuning says of the setting `feed`. -/
-def sent (s : Drivers.Sent) : String :=
-  let flat := s.flat.toList.map fun v => s!"\"feed\":{valued v}"
-  let among := s.among.toList.map fun v => s!"\"settings\":\{\"feed\":{valued v}}"
+/-- What a tuning says of the setting `name`. -/
+def sent (name : String) (s : Drivers.Sent) : String :=
+  let flat := s.flat.toList.map fun v => s!"\"{name}\":{valued v}"
+  let among := s.among.toList.map fun v => s!"\"settings\":\{\"{name}\":{valued v}}"
   "{" ++ String.intercalate "," (flat ++ among) ++ "}"
 
 def main : IO Unit := do
@@ -43,13 +43,14 @@ def main : IO Unit := do
   let says : List Drivers.Sent := ⟨none, none⟩ :: (values.map fun v => ⟨some v, none⟩) ++ (values.map fun v => ⟨none, some v⟩) ++
     [⟨some .off, some .on⟩, ⟨some .on, some .off⟩, ⟨some (.at 5), some (.at 5)⟩, ⟨some (.at 12), some (.at 5)⟩, ⟨some .off, some (.at 5)⟩]
   for (name, gate) in ([("many", .many false), ("many-admin", .many true), ("bridge", .bridge false), ("bridge-power", .bridge true), ("relay", .relay)] : List (String × Drivers.Gate)) do
-    for said in ([none, some none, some (some true), some (some false)] : List Drivers.Said) do
+    -- `biastee` is what the shipped record of the RTL-SDR knows as a switch that powers the antenna
+    for (key, said) in ([("feed", none), ("feed", some (none, false)), ("feed", some (some true, false)), ("feed", some (some false, false)), ("biastee", some (some false, true)), ("biastee", some (none, true))] : List (String × Drivers.Said)) do
       for stands in values do
         let answers := says.map fun s =>
           let v := match Drivers.judge gate said stands s with | .passes => "passes" | .without => "without" | .refused => "refused"
-          s!"[{sent s},\"{v}\"]"
-        let told := match said with | none => "\"undescribed\"" | some w => word w
-        IO.println s!"[\"described\",\"{name}\",{told},{valued stands},[{String.intercalate "," answers}]]"
+          s!"[{sent key s},\"{v}\"]"
+        let told := match said with | none => "\"undescribed\"" | some (w, _) => word w
+        IO.println s!"[\"described\",\"{name}\",\"{key}\",{told},{valued stands},[{String.intercalate "," answers}]]"
   for w in [none, some true, some false] do
     for isSwitch in [false, true] do
       IO.println s!"[\"drawn\",{word w},{isSwitch},{word (Drivers.drawn w isSwitch)}]"

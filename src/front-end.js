@@ -14,7 +14,8 @@
   window.WaveglassFrontEnd = ({ box, esc, word, say, onSet = () => {}, prefix = 'in', records = {}, unmet = 'told' }) => {
     // a server older than the word does not say it of its switch: the shipped records do, and one nobody knows counts as such
     const known = new Map(Object.values(records).flatMap((r) => (r.switches || []).map((s) => [s.id, !!s.powers_antenna])));
-    const told = (limits) => ({ ...limits, switches: (limits.switches || []).map((s) => ({ ...s, powers_antenna: s.powers_antenna ?? known.get(s.id) ?? true })) });
+    // nor may a setting by the name of such a switch say that it is harmless
+    const told = (limits) => ({ ...limits, ...(limits.params && { params: limits.params.map((x) => (x && known.get(x.key) ? { ...x, powers: true } : x)) }), switches: (limits.switches || []).map((s) => ({ ...s, powers_antenna: s.powers_antenna ?? known.get(s.id) ?? true })) });
     let params = [];
     let shown = '';
     const past = new Set(); // what an earlier device wrote in the address
@@ -63,7 +64,8 @@
       if (on) its.add(what); else its.delete(what);
       if (its.size) el(d).setAttribute('aria-describedby', [...its].map((x) => `${prefix}-${d.key}-${x}`).join(' ')); else el(d).removeAttribute('aria-describedby');
     }
-    const reset = () => valued().filter((d) => d.default !== undefined);
+    /** What "back to the defaults" sets. A switch goes off; a setting that may power the antenna is left as it is, as its "off" may be the dangerous side. */
+    const reset = () => valued().filter((d) => d.default !== undefined && !(d.powers && d.via === 'settings'));
     /** What follows from the values: which settings work now, and whether any is off its default. */
     function settle() {
       const works = P.allowed(params, get);
