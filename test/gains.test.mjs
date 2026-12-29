@@ -91,6 +91,22 @@ test('an address leaves a switch that powers the antenna alone, and says which o
   f.toUrl(q, { switches: { amp: false, bias: true, odd: true } });
   assert.equal(String(q), 'amp=0', 'nor does the page write it into a link');
 });
+test('a setting a radio describes that may power the antenna stands in no address, is taken from none, and is not sent again', () => {
+  const { f } = made();
+  const its = [{ key: 'feed', name: 'Feed', kind: 'switch' }, { key: 'lamp', name: 'Lamp', kind: 'switch', powers: false }];
+  f.paint({ gains: [stage(1)], switches: [{ id: 'bias', label: 'Bias', powers_antenna: true }], params: its });
+  const planted = new URLSearchParams('feed=1&lamp=1');
+  assert.deepEqual([f.fromUrl(planted), f.heldBack(planted)], [{ settings: { lamp: true } }, ['FEED']]);
+  const on = { gains: { s1: 7 }, switches: { bias: true }, settings: { feed: true, lamp: true } };
+  assert.deepEqual(f.powered(on), ['bias', 'feed']);
+  const q = new URLSearchParams('feed=1');
+  f.toUrl(q, on);
+  assert.equal(String(q), 's1=7&lamp=1', 'and one that was planted there goes');
+  assert.match(document.getElementById(at('feed').getAttribute('aria-describedby')).textContent, /voltage on the antenna/);
+  // after a question a tuning is sent again: its "on" may be an old one, by itself or among the others
+  assert.deepEqual(f.harmless({ freq: 1, bias: true, feed: true, ...on }), { freq: 1, gains: { s1: 7 }, switches: {}, settings: { lamp: true } });
+  assert.deepEqual(f.harmless({ freq: 1 }), { freq: 1 });
+});
 test('a switch an older server does not explain is known from the records of the radios', () => {
   document.body.innerHTML = '<form></form>';
   const records = { a: { switches: [{ id: 'amp', powers_antenna: false }, { id: 'bias', powers_antenna: true }] }, b: {} };

@@ -74,7 +74,8 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
             "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "switches": [{ "id": "amp", "label": "Amplifier", "powers_antenna": false },
                 { "id": "volts", "label": "Bias tee", "powers_antenna": true }, { "id": "mast", "label": "Mast supply", "powers_antenna": true },
-                { "id": "lna", "label": "Mast preamplifier", "powers_antenna": true }], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
+                { "id": "lna", "label": "Mast preamplifier", "powers_antenna": true }],
+                "params": [{ "key": "taper", "name": "Taper", "powers": false }, { "key": "feed", "name": "Feed" }], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
         "/api/params" => json!({ "freq": 98_000_000 }),
         "/api/plan" => json!({ "configuration": 7 }),
         "/api/readings?limit=100" => json!({ "schema": "waveglass-readings/1", "readings": [] }),
@@ -574,7 +575,12 @@ fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
         // a driver of one's own may call its switch what another radio calls a gain stage
         let no = who.ask("tune", json!({ "lna": true }));
         assert_eq!((&no["code"], &no["error"]), (&json!(403), &json!("Mast preamplifier: only at the radio itself, it can damage what is connected")));
-        assert!(!radio.asked().contains("volts") && !radio.asked().contains("lna"), "nothing of it reached the radio");
+        // a setting the radio describes itself, which does not say that it puts no voltage there
+        for update in [json!({ "settings": { "feed": 5 } }), json!({ "feed": true }), json!({ "take": true, "settings": { "taper": "flat", "feed": "on" } })] {
+            let no = who.ask("tune", update);
+            assert_eq!((&no["code"], &no["error"]), (&json!(403), &json!("Feed: only at the radio itself, it can damage what is connected")));
+        }
+        assert!(!["volts", "lna", "feed"].iter().any(|its| radio.asked().contains(its)), "nothing of it reached the radio");
     }
     for who in [&mut page, &mut owner] {
         assert_eq!(who.ask("tune", json!({ "switches": { "volts": false, "mast": false } }))["ok"]["listen"], 99_100_000);
@@ -623,6 +629,15 @@ fn a_radio_that_does_not_say_what_powers_the_antenna_is_known_by_its_shipped_rec
         assert_eq!(unpowered(&state(unknown.clone()), &json!({ "volts": true })).unwrap_err().status, 403, "{unknown}");
     }
     assert_eq!(unpowered(&state(json!({ "switches": { "volts": true } })), &json!({ "freq": 1, "volts": true })).unwrap(), json!({ "freq": 1 }));
+    // a setting the radio describes itself: refused, but for the value it stands at, which is taken out
+    let state = |now: Value| json!({ "params": { "settings": { "feed": now } }, "limits": { "switches": [], "params": [{ "key": "feed", "name": "Feed" }, { "key": "taper", "name": "Taper", "powers": false }] } });
+    for (now, asked) in [(json!(5), json!(12)), (json!(false), json!(true)), (Value::Null, json!(5)), (Value::Null, Value::Null)] {
+        let no = unpowered(&state(now.clone()), &json!({ "settings": { "feed": asked } })).unwrap_err();
+        assert_eq!((no.status, &*no.error), (403, "Feed: only at the radio itself, it can damage what is connected"), "{now} {asked}");
+    }
+    assert_eq!(unpowered(&state(json!(5)), &json!({ "settings": { "feed": 5, "taper": "flat" } })).unwrap(), json!({ "settings": { "taper": "flat" } }));
+    assert_eq!(unpowered(&state(json!(5)), &json!({ "feed": 12, "settings": { "feed": 5 } })).unwrap_err().status, 403, "said twice, each is looked at");
+    assert_eq!(unpowered(&state(json!(5)), &json!({ "settings": { "feed": false } })).unwrap(), json!({ "settings": { "feed": false } }));
     // one that names no switches at all
     assert_eq!(unpowered(&json!({}), &amp).unwrap_err().error, "this radio does not say what its switches do, so none is changed from here");
 }

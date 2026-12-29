@@ -219,7 +219,7 @@ pub fn powers(record: &Value, update: &Value) -> Result<Option<String>, String> 
     }
     let said = json!({ "driver": { "id": record["id"] }, "limits": { "switches": switches } });
     let on = powering(&said, update)?;
-    Ok(on.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()))
+    Ok(on.first().map(|p| p.label.to_owned()))
 }
 
 /// Whether this job may tune a radio of this driver's record.

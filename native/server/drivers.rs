@@ -30,20 +30,39 @@ pub fn may_switch(update: &Value) -> bool {
     update.as_object().is_none_or(|u| u.keys().any(|k| !chooses(k) && !NO_SWITCH.contains(&k.as_str())))
 }
 
-/// The switches that this tuning turns on and that put a voltage on the antenna, by `said`, the status of the
-/// radio that runs: its driver's file may have changed since it started. A switch counts by its own name or among
-/// `switches`, and anything but a plain "off" is on. One that the radio does not have is refused.
-pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<&'a Value>, String> {
+/// What a tuning turns on that puts a voltage on the antenna.
+#[derive(Debug)]
+pub struct Powering<'a> {
+    /// Where a tuning says it: `switches`, or `settings` for what a radio describes itself.
+    pub part: &'static str,
+    /// Its name there.
+    pub id: &'a str,
+    /// What a listener reads beside it.
+    pub label: &'a str,
+}
+
+/// The switches and settings that this tuning turns on and that put a voltage on the antenna, by `said`, the status of
+/// the radio that runs: its driver's file may have changed since it started. Each counts by its own name or among
+/// `switches` or `settings`, and anything but a plain "off" is on. One that the radio does not have is refused. A
+/// setting that a radio describes itself (`limits.params`) powers the antenna unless it plainly says `powers: false`.
+pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<Powering<'a>>, String> {
     let all = said["limits"]["switches"].as_array().ok_or("this radio does not say what its switches do, so none is changed from here")?;
     let on = |v: &Value| *v != json!(false);
     if let Some((id, _)) = update["switches"].as_object().into_iter().flatten().find(|(id, v)| on(v) && !all.iter().any(|s| s["id"] == **id)) {
         return Err(format!("this radio has no switch {id}"));
     }
+    let described = said["limits"]["params"].as_array().map_or(&[][..], Vec::as_slice);
+    if let Some((id, _)) = update["settings"].as_object().into_iter().flatten().find(|(id, v)| on(v) && !described.iter().any(|d| d["key"] == **id)) {
+        return Err(format!("this radio has no setting {id}"));
+    }
     // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
     let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
     let known = |s: &Value| shipped["switches"].as_array().into_iter().flatten().find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
-    let asked = |s: &Value| s["id"].as_str().is_some_and(|id| update.get(id).is_some_and(on) || update["switches"].get(id).is_some_and(on));
-    Ok(all.iter().filter(|s| asked(s) && s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).collect())
+    let asked = |part: &str, id: &str| update.get(id).is_some_and(on) || update[part].get(id).is_some_and(on);
+    let switches = all.iter().filter(|s| s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).map(|s| ("switches", &s["id"], &s["label"], "this switch"));
+    let settings = described.iter().filter(|d| d["powers"] != json!(false)).map(|d| ("settings", &d["key"], &d["name"], "this setting"));
+    Ok(switches.chain(settings).filter_map(|(part, id, label, unnamed)| Some(Powering { part, id: id.as_str()?, label: label.as_str().unwrap_or(unnamed) }))
+        .filter(|p| asked(p.part, p.id)).collect())
 }
 
 /// The texts of a folder's files that end in one of `kinds`, by their names: of two alike the first kind stands.

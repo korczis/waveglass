@@ -108,7 +108,7 @@ test('what is met before it is found is one device, once it is', () => {
   assert.deepEqual(s.devices.map((d) => [d.name, d.listed]), [['Far', true]]);
 });
 
-const RANGE = { key: 'gain', name: 'Gain', kind: 'range', min: 0, max: 10, step: 0.5 };
+const RANGE = { key: 'gain', name: 'Gain', kind: 'range', min: 0, max: 10, step: 0.5, powers: false };
 test('any valid setting holds a value of its own, and holding it again changes nothing', () => {
   for (let r = 0; r < 3000; r++) {
     const { roll, pick } = dice(SEED + r);
@@ -141,6 +141,18 @@ test('a wrong descriptor is refused and named, and takes no other with it', () =
   assert.deepEqual(params.map((d) => d.key), ['gain']);
   assert.deepEqual(refused, ['gain: described twice', 'key: <b>']);
 });
+test('a described setting powers the antenna unless it says that it does not, and only a switch may', () => {
+  const sw = { key: 'feed', name: 'Feed', kind: 'switch', default: true };
+  for (const [powers, does] of [[undefined, true], [true, true], ['no', true], [0, true], [null, true], [false, false]]) {
+    const { params: [d], refused } = P.of({ params: [{ ...sw, powers }] });
+    assert.deepEqual([d.powers, P.initial(d), refused], [does, !does, []], `${powers}`);
+  }
+  const others = [{ kind: 'range', min: 0, max: 12, step: 1 }, { kind: 'number' }, { kind: 'choice', options: [{ value: 'a', name: 'A' }] }, { kind: 'many', options: [{ value: 'a', name: 'A' }] }, { kind: 'action' }, { kind: 'text' }];
+  for (const its of others) {
+    for (const powers of [undefined, true]) assert.deepEqual(P.of({ params: [{ key: 'feed', name: 'Feed', ...its, powers }] }), { params: [], refused: ['feed: only a switch may put a voltage on the antenna; say powers: false where it does not'] }, its.kind);
+    assert.equal(P.of({ params: [{ key: 'feed', name: 'Feed', ...its, powers: false }] }).params.length, 1, its.kind);
+  }
+});
 test('a number is written in its own unit, a comma counts as a point, and what is no number is kept as it was written', () => {
   const mhz = { kind: 'number', scale: 1e6 };
   assert.deepEqual(['99.1', ' 99,1 ', '', ' ', 'far', '1e3'].map((t) => P.typed(mhz, t)), [99100000, 99100000, undefined, undefined, 'far', 1e9]);
@@ -151,7 +163,7 @@ test('a number is written in its own unit, a comma counts as a point, and what i
 test('a setting works only while all it needs, however far back, is met', () => {
   for (let r = 0; r < 2000; r++) {
     const { roll, pick } = dice(SEED + r);
-    const list = Array.from({ length: 1 + roll(8) }, (_, i) => ({ key: `k${i}`, name: 'n', ...pick([{ kind: 'switch' }, { kind: 'choice', options: [{ value: 'a', name: 'A' }, { value: 2, name: 'B' }] }]),
+    const list = Array.from({ length: 1 + roll(8) }, (_, i) => ({ key: `k${i}`, name: 'n', powers: false, ...pick([{ kind: 'switch' }, { kind: 'choice', options: [{ value: 'a', name: 'A' }, { value: 2, name: 'B' }] }]),
       ...(roll(3) && { needs: { key: `k${roll(9)}`, is: pick([[true], [false], ['a'], [2], ['a', 2], [true, false]]) } }) }));
     const { params, refused } = P.of({ params: list });
     const why = `GEAR_SEED=${SEED + r}: ${JSON.stringify(list)}`;
@@ -161,7 +173,7 @@ test('a setting works only while all it needs, however far back, is met', () => 
     const chain = (d) => { for (let at = d, n = 0; at.needs; n++) { assert.ok(n < params.length, `${why} waits for itself`); const on = params.find((x) => x.key === at.needs.key); assert.ok(on, why); if (!at.needs.is.includes(held.get(on.key))) return false; at = on; } return true; };
     for (const d of params) assert.equal(works.has(d.key), chain(d), `${why} ${d.key}`);
   }
-  const sw = { key: 's', name: 's', kind: 'switch' };
+  const sw = { key: 's', name: 's', kind: 'switch', powers: false };
   for (const needs of [null, {}, { key: 's' }, { key: 's', is: [] }, { key: 's', is: ['on'] }, { key: 'gain', is: [true] }, { key: 'later', is: [true] }, { key: 'x', is: [true] }]) {
     assert.match(P.of({ params: [sw, RANGE, { ...sw, key: 'x', needs }, { ...sw, key: 'later' }] }).refused.join(), /^x: needs/, JSON.stringify(needs));
   }

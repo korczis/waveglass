@@ -44,7 +44,7 @@ use webrtc::peer_connection::{
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
-use crate::drivers::{may_switch, powering};
+use crate::drivers::{may_switch, powering, Powering};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 use crate::log::Went;
@@ -449,14 +449,16 @@ pub fn unpowered(said: &Value, update: &Value) -> Result<Value, Refused> {
 /// The same, refused in the words of `why`, which is told the switch.
 pub fn kept_off(said: &Value, update: &Value, why: impl Fn(&str) -> String) -> Result<Value, Refused> {
     let mut out = update.clone();
-    for s in powering(said, update).map_err(|unknown| Refused::new(403, unknown))? {
-        let (id, label) = (s["id"].as_str().unwrap_or_default(), s["label"].as_str().unwrap_or("this switch"));
-        if said["params"]["switches"][id] != true {
+    for Powering { part, id, label } in powering(said, update).map_err(|unknown| Refused::new(403, unknown))? {
+        let is = &said["params"][part][id];
+        // a setting may hold more than on and off: what it stands at may be sent along, and nothing else
+        let stands = |sent: &Value| !is.is_null() && (*is == true || sent == is);
+        if ![update.get(id), update[part].get(id)].into_iter().flatten().all(stands) {
             return Err(Refused::new(403, why(label)));
         }
-        for at in ["", "/switches"] {
-            if let Some(part) = out.pointer_mut(at).and_then(Value::as_object_mut) {
-                part.remove(id);
+        for at in [String::new(), format!("/{part}")] {
+            if let Some(its) = out.pointer_mut(&at).and_then(Value::as_object_mut) {
+                its.remove(id);
             }
         }
     }

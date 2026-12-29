@@ -629,11 +629,11 @@ impl Front {
         };
         Ok(Answer::new(status, JSON, said))
     }
-    /// The switch, by its label, that a tuning turns on and that puts a voltage on the antenna of the radio that runs.
+    /// The switch or setting, by its label, that a tuning turns on and that puts a voltage on the antenna of the radio that runs.
     fn powered(&self, way: &Way, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
         let (_, raw) = self.ask_at(way, radio, "/api/switches", None, SWITCHES)
             .map_err(|_| (503, format!("the radio {} did not say what its switches do, so nothing was changed", radio.name)))?;
-        let on = powering(&serde_json::from_slice(&raw).unwrap_or_default(), update).map_err(|why| (403, why))?.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned());
+        let on = powering(&serde_json::from_slice(&raw).unwrap_or_default(), update).map_err(|why| (403, why))?.first().map(|p| p.label.to_owned());
         Ok(on)
     }
     /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
@@ -661,6 +661,7 @@ impl Front {
             radio.start.clear(); // which of it is such a switch, nobody can say
             return;
         };
+        radio.start.remove("settings"); // what a radio describes itself stands in no record
         for s in record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true) {
             let id = s["id"].as_str().unwrap_or_default();
             radio.start.remove(id);

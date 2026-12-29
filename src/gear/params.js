@@ -9,7 +9,8 @@
 //          'many'     options               any of them, or none
 //          'action'                       a button; it keeps no value
 //          'text'     hint, secret, needed   words: an address, a name; `needed`: not without one
-//     powers     true: a switch that puts a voltage on the antenna. It is said beside it, and it starts off
+//     powers     true: a switch that puts a voltage on the antenna. It is said beside it, and it starts off. A setting
+//                that a device describes itself counts as one unless it says `powers: false`, and no other kind may
 //     confirm    a sentence the reader says yes to first: for an action that cannot be taken back
 //     help       a sentence under it
 //     needs      { key, is: [values] }: it works only while an earlier switch or choice holds one of these
@@ -36,6 +37,7 @@
     if (!text(d.name)) return `${d.key}: no name`;
     if (!KINDS.includes(d.kind)) return `${d.key}: kind ${d.kind}`;
     if (!flag(d.advanced) || !flag(d.guest)) return `${d.key}: advanced and guest are true or false`;
+    if (d.powers && d.kind !== 'switch') return `${d.key}: only a switch may put a voltage on the antenna; say powers: false where it does not`;
     if (d.confirm !== undefined && (typeof d.confirm !== 'string' || !d.confirm || d.kind !== 'action')) return `${d.key}: only an action asks first, in words`;
     if (d.needs !== undefined && !(d.needs && typeof d.needs.key === 'string' && Array.isArray(d.needs.is) && d.needs.is.length)) return `${d.key}: needs a key and the values it may have`;
     if (d.kind === 'range') {
@@ -101,7 +103,7 @@
       ...(limits.gains || []).map((x) => ({ key: x.id, name: x.label, kind: 'range', min: x.min, max: x.max, step: x.step, default: x.default, unit: 'dB', group: 'gain', via: 'gains', guest: true })),
       // a switch may put a voltage on the antenna or drive an amplifier: not a guest's, unless it says so
       ...(limits.switches || []).map((x) => ({ key: x.id, name: x.label, kind: 'switch', default: x.default && !x.powers_antenna, ...(x.powers_antenna && { powers: true }), group: 'gain', via: 'switches', guest: x.guest === true })),
-      ...(limits.params || []).map((x) => ({ ...x, via: 'settings' })),
+      ...(limits.params || []).map((x) => ({ ...x, via: 'settings', powers: !x || x.powers !== false })),
     ];
     const params = []; const refused = [];
     for (const d of all) {

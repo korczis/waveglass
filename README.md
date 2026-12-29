@@ -945,6 +945,8 @@ device needs no change of the page (rule `project.devices-are-data`):
   `{ id, name, kind, transport, here, about, may }`, whatever the transport.
 - **A setting** (`src/gear/params.js`) is `{ key, name, kind, min, max, step, unit, default }`: a slider, a
   switch, a list or a button. With `needs: { key, is }` it works only while an earlier one holds such a value. A wrong one is left out and named in the browser's console.
+  Each says `powers: false` when it puts no voltage on the antenna. A switch that does not say so counts as one that does:
+  no link touches it, and a server refuses it where it refuses such a switch of the radio. Of any other kind it is left out.
 
 What the page knows of them changes by the events of `src/gear/state.js` only. Lean 4 proves that no order of
 events leaves two devices in use or one connecting for ever; random runs check that every place on the page

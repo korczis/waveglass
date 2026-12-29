@@ -54,6 +54,27 @@ fn a_switch_the_running_radio_does_not_have_is_refused() {
     }
 }
 
+/// A setting that a radio describes itself is held to the rule of the switches, and one that does not plainly say that
+/// it puts no voltage on the antenna counts as one that does.
+#[test]
+fn a_setting_a_radio_describes_powers_the_antenna_unless_it_says_that_it_does_not() {
+    let radio = json!({ "limits": { "switches": [{ "id": "amp", "powers_antenna": false }], "params": [{ "key": "taper", "name": "Taper", "powers": false },
+        { "key": "volts", "name": "Mast supply", "powers": true }, { "key": "odd", "name": "Odd" }, { "key": "maybe", "name": "Maybe", "powers": "no" }] } });
+    let on = |update: Value| powering(&radio, &update).unwrap().iter().map(|p| (p.part, p.id.to_owned(), p.label.to_owned())).collect::<Vec<_>>();
+    for v in [json!(true), json!(1), json!(5.5), json!("on"), json!(["a"]), Value::Null] {
+        for (id, label) in [("volts", "Mast supply"), ("odd", "Odd"), ("maybe", "Maybe")] {
+            let one = vec![("settings", id.to_owned(), label.to_owned())];
+            assert_eq!((on(json!({ "settings": { id: v } })), on(json!({ id: v }))), (one.clone(), one), "{id} {v}");
+        }
+        assert!(on(json!({ "settings": { "taper": v } })).is_empty(), "{v}");
+    }
+    assert!(on(json!({ "settings": { "volts": false, "odd": false, "taper": "flat" }, "switches": { "amp": true } })).is_empty(), "off is anybody's");
+    // one of a name the radio does not describe, and a radio that describes none
+    assert_eq!(powering(&radio, &json!({ "settings": { "mast": 1 } })).unwrap_err(), "this radio has no setting mast");
+    assert_eq!(powering(&json!({ "limits": { "switches": [] } }), &json!({ "settings": { "volts": true } })).unwrap_err(), "this radio has no setting volts");
+    assert!(may_switch(&json!({ "settings": { "taper": "flat" } })), "so the radio is asked first");
+}
+
 /// What a radio's program says that is older than `powers_antenna`: only a shipped record clears a switch.
 #[test]
 fn a_switch_nobody_can_tell_about_counts_as_powering_the_antenna() {
