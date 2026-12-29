@@ -67,7 +67,7 @@ An option wins over its variable.
 | `--device` | `WAVEGLASS_DEVICE` | `driver=hackrf` | `bridge` | SoapySDR's arguments of the device, or driver=sim for the simulated radio |
 | `--id` | `WAVEGLASS_BRIDGE_ID` |  | `bridge` | The id a page's address names this radio by; a new one for each start when not set |
 | `--page` | `WAVEGLASS_PAGE` |  | `bridge` | A page to serve at /, such as dist/app/index.html; without one it is a bridge alone |
-| `--antenna-power` | `WAVEGLASS_ANTENNA_POWER` |  | `bridge` | Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected |
+| `--antenna-power` | `WAVEGLASS_ANTENNA_POWER` |  | `bridge` | Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected. It needs WAVEGLASS_TOKEN; without one the program does not start |
 | `--discover` | `WAVEGLASS_DISCOVERY` |  | `bridge` | Announce this radio to the web servers of the network |
 | `--discovery-port` | `WAVEGLASS_DISCOVERY_PORT` | `8074` | `bridge`, `web` | The UDP port of the beacons |
 | `--discovery-addr` | `WAVEGLASS_DISCOVERY_ADDR` | `255.255.255.255` | `bridge` | Where the beacon goes: the broadcast address of the network, or one web server |
@@ -457,6 +457,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/modules.test.mjs` | build, test | The module of a frequency (src/modules.js), over the bands of the repository and over invented ones. |
 | `node --test test/names.test.mjs` | build | Every name a browser suite uses is defined: a step that calls what nobody defines fails only in a browser, and leaves the page as it was for the steps after it. |
 | `node --test test/no-radio.test.mjs` | build | No test opens a radio (test/no-radio.cjs, native/radio/tests/no_radio/mod.rs): the lock holds what it says, and every file of the tests that can start the server's program, a worker or a driver goes… |
+| `node --test test/offer.test.mjs` | build, test | What a link asked of a radio far away and the card that says it (src/offer.js), every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/og.test.mjs` | test | How the build draws its cards (scripts/og.mjs): a few at a time, each once, a refusal by its page's name, nothing half drawn kept, and only after everything else that can refuse the build has passed. |
 | `node --test test/one-build.test.mjs` | build | One build of a checkout at a time (scripts/one-build.mjs), every line and branch. |
 | `node --test test/order.test.mjs` | test | The orders of a list of stations (src/order.js): by name first, the same every time, and still. |
@@ -480,6 +481,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/rail.test.mjs` | test | The rail and its panes (src/rail.js) over the page's own HTML in jsdom, wide and on a phone. |
 | `node --test test/ranking.test.mjs` | test | The measurement of the ranking (scripts/ranking.mjs) on recordings made here: the real ones are not in this repository. |
 | `node --test test/readings.test.mjs` | test | The readings of CI's parts (scripts/readings.mjs) against what they must refuse, and the shape of .github/workflows/ci.yml: one build, tested by every part, judged whole, then published. |
+| `node --test test/real-radio.test.mjs` | build | The suite for a real radio (test/real-radio.mjs) on a radio made here: a band of carriers behind the program's API, whose air, clock, squelch and manners each test sets. |
 | `node --test test/recorder.test.mjs` | test | What a recording is written as (src/recorder.js). |
 | `node --test test/recording.test.mjs` | test | The reading of a file under the devices heard (src/recording.js) in jsdom, over the receiver the page ships with. |
 | `node test/release-notes.test.mjs` | test | The release notes say what the registry says and nothing more. |
@@ -517,6 +519,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/unheard.test.mjs` | test | What runs a receiver nobody hears (src/unheard.js), over sources the test holds. |
 | `node test/usb-rest.test.mjs` | test | node test/usb-rest.test.mjs: the page's own radio on USB (src/usb.js) outside a browser, on the model of a HackRF (test/fake-hackrf.js): tunes are taken one after another, and nothing is made of… |
 | `node --test test/usb.test.mjs` | test | A HackRF over WebUSB (src/usb.js) against the model of one the browser test uses (test/fake-hackrf.js): no real device is opened. |
+| `node --test test/voice-bands.test.mjs` | build | Every band where a voice can be tuned in is heard. |
 | `node --test test/watch.test.mjs` | test | The page's digest of a watched band (src/watch.js) answers as the server's does (native/server/tests/watch.rs reads the same cases). |
 | `node --test test/waterfall.test.mjs` | test | The waterfall's pixels (src/waterfall.js) on a canvas that keeps what it was asked to draw. |
 | `node --test test/wave.test.mjs` | test | The drawing of a wave (src/wave.js), over every record of the knowledge base and the page's own wasm. |

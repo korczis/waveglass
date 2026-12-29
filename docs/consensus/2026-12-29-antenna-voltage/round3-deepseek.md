@@ -1,0 +1,7 @@
+1. My round-1 `rate` finding was refuted wrongly; the exact `{"rate":2000000,"switches":{"rate":false}}` case is now fixed. No earlier finding remains open. I found no new way to stop an off or lock out a tuning right in the changed paths.
+
+2. **Voltage path, sure of the code; hardware impact suspected:** `unpower` on a `PUT` import retains any `device` key equal to `known`, even when the import changes the driver. After `PATCH /a {"device":{"biastee":"true"}}` on an old or harmless driver, an import `{"id":"a","driver":"<a record whose module reads biastee>","device":{"biastee":"true"}}` keeps it through `known.get(k) == Some(v)`. A `PATCH` driver change strips it; an import driver change does not. Pass an empty `known` there too when `r.driver != was.driver`.
+
+3. **Suspected, latent:** `unpower` removes `start["settings"]` from imports, but not top-level keys matching a described setting. A radio with a powering setting `taper` and imported `start:{"taper":"on"}` would keep it; the gate counts a top-level described-setting name as a setting. No current record has `params`, so shipped records cannot reach this yet. Strip top-level keys named by `record.params` from an imported `start`.
+
+**Verdict: yes with a condition** — fix the import driver-change retention and clear described-setting keys from imported starts first. Without that, no imported file should carry a non-tell device value onto another driver.
