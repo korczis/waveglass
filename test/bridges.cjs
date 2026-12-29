@@ -272,7 +272,7 @@ const tcpPort = () => new Promise((resolve) => {
     await page.waitForFunction(() => !document.getElementById('radio-panel').offsetParent && window.__sdr.last && window.__sdr.last.gain.tuner === 30, null, { timeout: 20000 });
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).catch(() => {}));
     await page.locator('#tune-error', { hasText: 'needs the bearer token' }).waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'in-token');
+    await page.waitForFunction(() => document.activeElement.id === 'in-token');
     await page.fill('#in-token', 'opensesame');
     await page.click('#token-form button');
     await page.waitForFunction(() => /with the access token kept here/.test(document.getElementById('station-list').textContent));
