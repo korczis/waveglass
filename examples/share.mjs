@@ -25,7 +25,8 @@ const calm = { post, nap, pause: () => 200 };
 
 const link = await create(); // the key goes to the friend; the secret stays with the owner
 const pressed = [];
-const owner = host({ ...link, ...calm, how: 'press', press: async (device, button) => { pressed.push(`${device} ${button}`); } });
+const by = [];
+const owner = host({ ...link, ...calm, how: 'press', onPress: (one) => by.push(one), press: async (device, button, long, still) => { if (!still()) return false; pressed.push(`${device} ${button}`); return true; } });
 const lamp = owner.unit('lamp', { name: 'Lamp', about: 'invented', keys: [{ key: 'ok', label: 'Shine', on: 'Enter', at: 5 }] });
 const picture = (n) => lamp.frame(new Uint8Array(1024).fill(n));
 picture(1);
@@ -37,8 +38,8 @@ console.log(`Petr (${sign(await friend.id)}) sees: ${seen.units.get('lamp').fact
 
 for (const button of ['ok', 'ok']) friend.wish('lamp', button);
 await until(() => pressed.length === 2, 'both are pressed');
-const last = owner.last();
-console.log(`pressed at once, in order: ${pressed.join(', ')}; the last one by ${last.name} (${sign(last.id)})`);
+await until(() => by.length === 2, 'the owner reads of both');
+console.log(`pressed at once, in order: ${pressed.join(', ')}; the owner reads by whom: ${by.map((one) => `${one.name} (${sign(one.id)})`).join(', ')}`);
 owner.choose('none');
 await until(() => seen.may === 'none', 'the friend is told');
 console.log(`stopped by the owner, a press is sent: ${await friend.wish('lamp', 'ok') !== null}`);

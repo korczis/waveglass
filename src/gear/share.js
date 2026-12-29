@@ -5,8 +5,9 @@
 // is a wish, shown beside the live picture, and the owner presses it once or drops it (ADR 0019).
 // What is said between the two, and what presses a button, is decided in src/gear/room.js.
 //
-//   const share = WaveglassShare({ $, say, danger, gear, face, identity, locks, put, post, link, whose, opened })
+//   const share = WaveglassShare({ $, say, heard, danger, gear, face, identity, locks, put, post, link, whose, opened })
 //       identity (id) → which device that is, by its own word, or null: it stays in this browser
+//       heard(text)    what a device answered, in the reader's words
 //       locks    the browser's locks (navigator.locks), or null: every tab answers for the link
 //       put      the source 'room' of src/gear/page.js        post   one request to the gate, or null: there is none
 //       link     (key, { remote, key } | null) → the address to send
@@ -21,6 +22,9 @@
   const QUIET_MS = 1000; // a wish is before the owner's eyes this long before it can be confirmed, and the next one comes this long after
   const OWN = 'waveglass.share'; // the owner's: for as long as the link is good, { key, secret, on: [{ is: which device, d: its name in
   // the room, made by chance, name }], radio: { remote, key } | null, ever: [every radio it had: their keys outlive it], stopped: no guest presses anything now }
+  const WRITES = 'waveglass.share.write'; // the lock under which the link is read, changed and written
+  const LOG = 100; // presses that are listed
+  const TOLD_MS = 10000; // a friend reads for so long which press was not made, whatever is pressed after it
   const PRESSES = 'waveglass.presses'; // the owner's choice, for every link of this browser
   const HELD = 'waveglass.shared'; // the key this tab was opened with
   const NAME = 'waveglass.name';
@@ -35,7 +39,7 @@
     } catch (_) { return null; }
   }
 
-  g.WaveglassShare = ({ $, say, danger, gear, face, identity, locks = null, put, post, link, whose, opened, preset, now = Date.now, every = setInterval }) => {
+  g.WaveglassShare = ({ $, say, heard: inWords, danger, gear, face, identity, locks = null, put, post, link, whose, opened, preset, now = Date.now, every = setInterval }) => {
     const { host, guest, room, create, good, sign } = g.WaveglassRoom;
     const { nap, pause, chance } = g.WaveglassPatience;
     const { picture } = g.WaveglassFace;
@@ -54,6 +58,11 @@
     }
     let own = stored();
     let live = null; // the room, open while one of the devices is here
+    let opens = ''; // the key of that room's link
+    const called = new Map(); // a device's name in the room → the words for the button pressed last, and for the device
+    const log = []; // the presses of guests, the newest first, { at, said }
+    let hidden = false; // the owner has put the list away: the next press brings it back
+    let stoppedAt = -Infinity;
     const units = new Map(); // a device's name in the room → { id, unit, about, rests, last: its picture, stop }
     const once = new Map(); // a device that does not say which one it is → a name for as long as it stays connected
     const openId = () => (g.WaveglassGear.opened(gear.get()) || {}).id;
@@ -65,12 +74,24 @@
     const asks = () => { const is = chosen() || preset; return !!is && is !== 'at-once'; };
     const how = () => (!own || own.stopped ? 'none' : asks() ? 'ask' : 'press');
     function settle() { if (live) live.choose(how()); paint(); }
-    function keep(more) {
-      own = more && { ...own, ...more };
+    /** The link is this one from now on, or there is none. */
+    function be(next) {
+      own = next;
       if (live) live.choose(how()); // at once, before anything else
-      if (own) localStorage.setItem(OWN, JSON.stringify(own)); else localStorage.removeItem(OWN);
       follow();
       paint();
+    }
+    /** What is stored is changed in one step: `change` is given what stands there now, which another tab may have written. */
+    async function write(change) {
+      const at = () => { const next = change(stored()); if (next) localStorage.setItem(OWN, JSON.stringify(next)); else localStorage.removeItem(OWN); be(next); };
+      if (locks) await locks.request(WRITES, at); else at();
+    }
+    /** This link is changed, in this page at once and then where it is stored. One that another tab has revoked meanwhile, or put
+     *  another in its place, stays so: a key that was thrown away never comes back. */
+    function keep(change) {
+      const { key } = own;
+      be(change(own));
+      return write((was) => (was && was.key === key ? change(was) : was));
     }
 
     // Two tabs of the owner would both answer for one link: the lock is the turn of one, the other waits for it.
@@ -89,14 +110,16 @@
       live = null;
       if (locks) turn = 'closing';
       if (was) await was.close();
-      if (!locks) return;
-      turn = 'free';
-      over();
+      if (locks) { turn = 'free'; over(); }
       follow();
     }
     const facts = (d) => ({ name: d.title || d.name, about: d.about, rest: face.rests(d.id), keys: face.keys(d.id), ...face.size(d.id) });
     function begin(e, d) {
-      live = live || host({ key: own.key, secret: own.secret, post, ...calm, now, every, how: how(), press: (name, button, long) => face.press(units.get(name).id, button, long), onChange: paint });
+      if (!live) {
+        opens = own.key;
+        live = host({ key: own.key, secret: own.secret, post, ...calm, now, every, how: how(), onChange: paint, onPress: pressed,
+          press(name, button, long, still) { const { id } = units.get(name); called.set(name, words(id, button)); return face.press(id, button, long, still); } });
+      }
       const unit = live.unit(e.d, facts(d));
       const u = { id: d.id, unit, about: d.about, rests: face.rests(d.id), last: null };
       units.set(e.d, u);
@@ -116,6 +139,7 @@
     }
     /** A device that came, or came back, is shared again by the link; one that left, or was taken out of it, is not. */
     function follow() {
+      if (live && !(own && own.key === opens)) { for (const name of [...units.keys()]) end(name); close(); return; } // another link has its own room
       const here = gear.get().devices.filter((d) => d.phase === 'on' && SCREEN.every((x) => d.can.includes(x)) && face.has(d.id));
       for (const id of [...once.keys()]) if (!here.some((d) => d.id === id)) once.delete(id);
       const on = new Map(((post && own && own.on) || []).map((e) => [e, here.find((d) => which(d.id) === e.is)]).filter(([, d]) => d));
@@ -135,18 +159,33 @@
       if (!shown && all.length && now() >= quiet) { shown = { live, id: all[0].id, since: now() }; live.show(shown.id); }
       return shown && { ...all.find((w) => w.id === shown.id), more: all.length - 1 };
     }
-    /** What stands over the panes of presses that go to the device at once: the last one, while its guest is here. */
-    function pressedNow() {
-      if (!live || !own || !live.guests().length) return '';
-      if (own.stopped) return say('Guests cannot press anything now.');
-      const last = live.last();
-      const u = last && units.get(last.d);
-      if (asks() || !u || !live.guests().some((x) => x.id === last.id)) return '';
-      const k = face.keys(u.id).find((x) => x.key === last.key);
-      const of = find(u.id);
-      const words = [`${nameOf(last)} (${sign(last.id)})`, k ? say(k.label) : last.key, of.title || of.name];
-      if (last.how === 'failed') return say('{1} pressed {2} on {3}: the device did not take it', ...words);
-      return last.long ? say('{1} pressed {2}, held, on {3}', ...words) : say('{1} pressed {2} on {3}', ...words);
+    /** The words for a button and its device, as they are now. */
+    function words(id, key) {
+      const k = face.keys(id).find((x) => x.key === key);
+      const of = find(id);
+      return [k ? say(k.label) : key, of.title || of.name];
+    }
+    /** A guest's press went to the device: one line of the list, the newest first. It stays when the guest, the device or the link is gone. */
+    function pressed({ id, name, d, long, how: is, why, at }) {
+      if (asks() && is !== 'failed') return; // the owner has pressed that one themselves
+      const said = [`${nameOf({ name })} (${sign(id)})`, ...called.get(d)];
+      log.unshift({ at: new Date(at).toLocaleTimeString(), said: is === 'failed' ? say('{1} pressed {2} on {3}, and that went wrong: {4}', ...said, inWords(why))
+        : long ? say('{1} pressed {2}, held, on {3}', ...said) : say('{1} pressed {2} on {3}', ...said) });
+      log.splice(LOG);
+      hidden = false;
+      const rows = log.map((one) => { const li = document.createElement('li'); li.textContent = `${one.at} · ${one.said}`; return li; });
+      $('share-live-list').replaceChildren(...rows);
+    }
+    /** What stands over all panes: the last press, and those before it, until the owner puts it away. */
+    function overAll() {
+      const stopped = !!own && !!own.stopped;
+      show('share-live', !hidden && (log.length > 0 || (stopped && !!live && live.guests().length > 0)));
+      text('share-live-said', stopped ? say('Guests cannot press anything now. You let them press again where you share the device.') : log.length ? log[0].said : '');
+      show('share-live-list', log.length > 1 || (stopped && log.length > 0));
+      show('btn-share-live-stop', !!own);
+      for (const id of ['btn-share-stop', 'btn-share-live-stop']) $(id).disabled = stopped;
+      show('btn-share-resume', stopped);
+      $('btn-share-resume').disabled = now() - stoppedAt < QUIET_MS; // the hand that stopped them may click twice
     }
     /** What is known of who sees it: a guest who only listens tells nobody. */
     function watched() {
@@ -183,11 +222,7 @@
       text('share-reach', face.reach(openId()) || say('Whoever has this link can press everything on this device.'));
       $('share-confirm').checked = asks();
       text('share-from', `${asks() ? say('Each press waits for you.') : say('A press goes to the device at once.')} ${chosen() ? say('You chose that in this browser.') : preset ? say('The program that serves this page is set so.') : say('It is so until you choose.')}`);
-      const stopped = !!own && !!own.stopped;
-      for (const id of ['btn-share-stop', 'btn-share-live-stop']) text(id, stopped ? say('Let guests press again') : say('Stop guests\' presses'));
-      const did = pressedNow();
-      show('share-live', !!did);
-      if (did) text('share-live-said', did);
+      overAll();
       const m = matter();
       show('share-bar', !!m);
       if (!m) return;
@@ -208,27 +243,34 @@
     $('btn-share').addEventListener('click', async () => {
       const d = find(openId());
       if (!identity(d.id)) once.set(d.id, `once:${crypto.randomUUID()}`);
-      const made = own || { ...await create(), radio: null, on: [], ever: [] };
+      const one = { is: which(d.id), d: crypto.randomUUID().slice(0, 8), name: d.name };
+      const { key } = own || {};
+      const made = key ? null : { ...await create(), radio: null, on: [], ever: [] };
       text('share-revoked', '');
       text('share-standing-ended', '');
-      keep({ ...made, on: [...made.on.filter((e) => !e.is.startsWith('once:') || [...once.values()].includes(e.is)), { is: which(d.id), d: crypto.randomUUID().slice(0, 8), name: d.name }] });
+      await write((was) => { // a new link only where no other tab has made one meanwhile
+        const to = was || made;
+        if (!to || (key && to.key !== key)) return was;
+        return { ...to, on: [...to.on.filter((e) => e.is !== one.is && (!e.is.startsWith('once:') || [...once.values()].includes(e.is))), one] };
+      });
       $('share-link').focus();
       $('share-link').select();
     });
     $('btn-share-copy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText($('share-link').value); text('share-copied', say('link copied')); } catch (_) { $('share-link').select(); text('share-copied', say('copy the selected link yourself: the browser did not')); }
     });
-    $('btn-share-end').addEventListener('click', () => { text('share-copied', ''); const out = entry(); keep({ on: own.on.filter((e) => e !== out) }); $('btn-share').focus(); });
+    $('btn-share-end').addEventListener('click', () => { text('share-copied', ''); const out = entry().is; const done = keep((o) => ({ ...o, on: o.on.filter((e) => e.is !== out) })); $('btn-share').focus(); return done; });
     function revoke() {
       const { ever } = own;
-      keep(null);
+      const done = keep(() => null);
       text('share-copied', '');
       // the radio's key lives at the radio: only there can it be taken back, also when the radio was taken out of the link
       const said = ever.length ? say('The link shows no device any more. The key of the radio {1} is good until you revoke it there: waveglass guest revoke <name>', ever.join(', ')) : say('The link opens nothing any more.');
       for (const id of ['share-revoked', 'share-standing-ended']) text(id, said);
+      return done;
     }
-    $('btn-share-revoke').addEventListener('click', () => { revoke(); $('btn-share').focus(); });
-    $('btn-share-standing-revoke').addEventListener('click', () => { revoke(); $('radio-panel').focus(); });
+    $('btn-share-revoke').addEventListener('click', () => { const done = revoke(); $('btn-share').focus(); return done; });
+    $('btn-share-standing-revoke').addEventListener('click', () => { const done = revoke(); $('radio-panel').focus(); return done; });
     $('share-radio-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const tell = (said, bad = false) => { text('share-radio-state', said); danger($('share-radio-state'), bad); };
@@ -240,27 +282,32 @@
         const is = await whose(radio.remote, radio.key);
         if (is === 'main') tell(say('that is the radio\'s main key: it never goes into a link for a guest. waveglass guest add <name> makes one of their own'), true);
         else if (is !== 'guest') tell(say('the radio does not say that this is a guest\'s key: is the key right, and its program up to date?'), true);
-        else { $('in-share-radio').value = ''; if (own) keep({ radio, ever: [...new Set([...own.ever, radio.remote])] }); tell(say('the link opens the radio {1} too: send it again', radio.remote)); }
+        else { $('in-share-radio').value = ''; if (own) await keep((o) => ({ ...o, radio, ever: [...new Set([...o.ever, radio.remote])] })); tell(say('the link opens the radio {1} too: send it again', radio.remote)); }
       } catch (err) { tell(say('the radio could not be asked: {1}', err.message), true); }
       $('btn-share-radio').disabled = false;
     });
-    $('btn-share-radio-out').addEventListener('click', () => { keep({ radio: null }); text('share-radio-state', say('The link you copy now opens no radio. One sent before still does, until you revoke its key at the radio.')); });
+    $('btn-share-radio-out').addEventListener('click', () => { text('share-radio-state', say('The link you copy now opens no radio. One sent before still does, until you revoke its key at the radio.')); return keep((o) => ({ ...o, radio: null })); });
     $('share-confirm').addEventListener('change', () => { localStorage.setItem(PRESSES, $('share-confirm').checked ? 'confirm' : 'at-once'); settle(); });
-    for (const id of ['btn-share-stop', 'btn-share-live-stop']) $(id).addEventListener('click', () => keep({ stopped: !own.stopped }));
+    for (const id of ['btn-share-stop', 'btn-share-live-stop']) $(id).addEventListener('click', () => { stoppedAt = now(); hidden = false; return keep((o) => ({ ...o, stopped: true })); });
+    $('btn-share-resume').addEventListener('click', () => (now() - stoppedAt < QUIET_MS ? null : keep((o) => ({ ...o, stopped: false }))));
+    $('btn-share-live-hide').addEventListener('click', () => { hidden = true; paint(); });
     $('btn-share-press').addEventListener('click', () => (stood(shown) ? shown.live.confirm(shown.id) : null));
     $('btn-share-looked').addEventListener('click', () => shown.live.looked(shown.id));
     $('btn-share-drop').addEventListener('click', () => shown.live.drop(shown.id));
 
     // ---- the guest's side -----------------------------------------------------------------------------
     // One link, some devices: the first to come takes the row that stood there while the owner was called.
-    let held = null; // { id, key, talk, rows: [{ id, d, name, about, keys, here, up: it was said to be, own, rest }], may, sent, wish, ended: what src/gear/room.js says of this page's own }
+    let held = null; // { id, key, talk, rows: [{ id, d, name, about, keys, here, up: it was said to be, own, rest }], may, sent, wish, ended, refused: what src/gear/room.js says of this page's own }
     const row = (id) => ({ id, d: null, name: say('A shared device'), about: say('on its owner\'s computer'), keys: '', here: true, up: false, own: null, rest: false });
     const whole = (r) => `room:${r.id}`;
     const seen = () => { const at = held && openId(); return (at && held.rows.find((r) => whole(r) === at)) || null; };
     function list() {
       put(held ? held.rows.map((r) => ({ id: r.id, name: r.name, about: r.about, kind: 'device', transport: 'room', here: r.here, may: ['screen', 'asks'] })) : []);
     }
-    const DIRECT = { pressed: (b) => say('{1} was pressed.', b), failed: (b) => say('The device did not take {1}. What you pressed after it was not pressed either.', b),
+    const DIRECT = { dropped: (b) => say('{1} was not pressed: the device does not take it now.', b),
+      changed: (b) => say('{1} was not pressed: the owner had just changed what a press does. What you pressed after it was not pressed either.', b),
+      unsent: (b) => say('{1} did not reach the meeting place, so it was not pressed.', b),
+       pressed: (b) => say('{1} was pressed.', b), failed: (b) => say('The device did not take {1}. What you pressed after it was not pressed either.', b),
       late: (b) => say('{1} came too late and was not pressed, nor was what you pressed after it.', b), many: (b) => say('That was too fast: {1} was not pressed, nor was what you pressed after it.', b),
       lost: (b) => say('A press before {1} got lost on the way. So {1} was not pressed, nor was what you pressed after it.', b) };
     const ENDED = { stopped: (b) => say('{1} was not pressed: the owner has stopped it.', b), pressed: (b) => say('The owner pressed {1}.', b), dropped: (b) => say('The owner did not press {1}.', b), old: (b) => say('Nobody answered in a minute, so {1} was not pressed.', b),
@@ -268,15 +315,19 @@
     function word() {
       const r = seen();
       if (!r || !r.own) return;
-      const { may, sent, wish, ended } = held;
+      const { may, sent, wish, ended, refused } = held;
       text('unit-may', may === 'ask' ? say('A button you press here is a wish. The owner sees it beside the live picture and presses it, or does not.')
         : may === 'none' ? say('The owner lets nobody press anything now.') : say('A button you press here is pressed on the device at once.'));
       const button = (key) => { const k = face.keys(whole(r)).find((x) => x.key === key); return k ? say(k.label) : key; };
-      text('unit-word', !r.here ? '' : r.rest ? say('Its owner uses it for something else now: its screen and its buttons wait.')
+      const over = (e) => ((e.direct && DIRECT[e.how]) || ENDED[e.how] || DIRECT[e.how])(button(e.key));
+      const is = !r.here ? '' : r.rest ? say('Its owner uses it for something else now: its screen and its buttons wait.')
         : wish ? wish.d === r.d ? say('You wish {1}. Its owner sees it, and decides.', button(wish.key)) : say('One wish at a time: its owner has not answered the last one yet.')
           : sent && sent.d === r.d ? say('On its way: {1}', button(sent.key))
-            : ended && ended.d === r.d ? ((ended.direct && DIRECT[ended.how]) || ENDED[ended.how])(button(ended.key))
-              : may === 'press' ? say('Press a button.') : may === 'none' ? say('The owner lets nobody press anything now.') : say('Press a button, and its owner is asked.'));
+            : ended && ended.d === r.d ? over(ended)
+              : may === 'press' ? say('Press a button.') : may === 'none' ? say('The owner lets nobody press anything now.') : say('Press a button, and its owner is asked.');
+      // the first one not made stays told while others are made after it
+      const first = refused && r.here && refused.d === r.d && now() - refused.at < TOLD_MS ? over({ ...refused, direct: true }) : '';
+      text('unit-word', first && first !== is ? `${first} ${is}` : is);
     }
     const WHY = { nobody: say('its owner does not share it now: waiting'), away: say('this page does not reach the meeting place: is it online? It tries again'), full: say('as many guests have it open as the link takes: it opens when one leaves') };
     const lost = (r, why) => { Object.assign(r, { here: false, up: false }); if (r.own) r.own.lets(false); gear.send({ type: 'lost', id: whole(r), why: WHY[why] }); };
@@ -297,7 +348,7 @@
     }
     function heard(state) {
       const back = [];
-      Object.assign(held, { may: state.may, sent: state.sent, wish: state.wish, ended: state.ended });
+      Object.assign(held, { may: state.may, sent: state.sent, wish: state.wish, ended: state.ended, refused: state.refused });
       for (const [d, unit] of state.here ? state.units : []) {
         let r = held.rows.find((x) => x.d === d) || held.rows.find((x) => x.d === null);
         if (!r) { r = row(`${held.id}-${d}`); held.rows.push(r); }
@@ -339,13 +390,13 @@
       if (!good(key)) { text('local-state', say('that link is not whole: ask for it again, and copy all of it')); danger($('local-state'), true); return; }
       sessionStorage.setItem(HELD, key);
       if (held && held.talk) leave();
-      held = { id: (await room(key)).id.slice(0, 12), key, talk: null, rows: [], may: 'ask', sent: null, wish: null, ended: null };
+      held = { id: (await room(key)).id.slice(0, 12), key, talk: null, rows: [], may: 'ask', sent: null, wish: null, ended: null, refused: null };
       held.rows.push(row(held.id));
       list();
       choose();
     }
     // revoked, or changed, in another tab of this browser: this one keeps nothing going that was ended there
-    g.addEventListener('storage', (e) => { if (e.key === OWN || e.key === PRESSES || e.key === null) { own = stored(); settle(); follow(); paint(); } });
+    g.addEventListener('storage', (e) => { if (e.key === OWN || e.key === PRESSES || e.key === null) be(stored()); });
     $('in-unit-name').value = localStorage.getItem(NAME) || '';
     $('in-unit-name').addEventListener('change', () => localStorage.setItem(NAME, $('in-unit-name').value.trim()));
 

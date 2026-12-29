@@ -9694,7 +9694,7 @@
    "kind": "feature",
    "id": "guest-link",
    "title": "One link for a friend",
-   "summary": "Send one link, and a friend sees your devices live and presses their buttons; you see each press and can stop them.",
+   "summary": "Anyone with your link sees your devices live and presses their buttons at once. On a Flipper that can mean transmitting or typing into your computer. You see each press and can stop them all.",
    "page": "https://korczis.github.io/waveglass/features/guest-link/",
    "api": "https://korczis.github.io/waveglass/api/features/guest-link.json",
    "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm",

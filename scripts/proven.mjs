@@ -138,7 +138,7 @@ export async function differs(lines, {
     } else if (kind === 'presses') {
       const desk = room.desk('press');
       const out = [];
-      const does = { sent: (guest, d, key, at, miss, turn, until, over, now) => desk.sent({ guest, d, key, at: at * 1000, miss, turn, until, over }, now * 1000), failed: (g) => desk.cut((w) => w.guest === g, g), choose: (m) => desk.choose(m),
+      const does = { sent: (guest, d, key, at, miss, turn, era, until, over, now) => desk.sent({ guest, d, key, at: at * 1000, miss, turn, era, until, over }, now * 1000), still: (at, era, now) => out.push([desk.not({ at: at * 1000, era }, now * 1000) ? 0 : 1]), failed: (g) => desk.cut((w) => w.guest === g, g), choose: (m) => desk.choose(m),
         next(now) { const x = desk.next(now * 1000); if (x && !x.how) out.push([x.w.guest, x.w.d, x.w.key]); }, picture: (d, p) => desk.show(d, p), shown: (id) => desk.stand(id), looked: (id) => desk.look(id),
         confirm(id, at) { const w = desk.take(id, at); if (w) out.push([w.guest, w.d, w.key, w.id]); } };
       for (const d of [0, 1]) desk.show(d, 0);

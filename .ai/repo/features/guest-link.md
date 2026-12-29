@@ -4,7 +4,7 @@ id: guest-link
 kind: feature
 title: One link for a friend, to all the devices and the radio you share
 short_title: One link for a friend
-headline: Send one link, and a friend sees your devices live and presses their buttons; you see each press and can stop them.
+headline: Anyone with your link sees your devices live and presses their buttons at once. On a Flipper that can mean transmitting or typing into your computer. You see each press and can stop them all.
 summary: src/gear/share.js makes one link for every device you add to it, and for a radio by a guest's key. The pages meet in a room at the public gate, which reads nothing. A button a friend presses goes to the device at once, and your page says whose press it was; or you confirm each press beside the live picture.
 status: stable
 weight: 102
@@ -15,7 +15,7 @@ tags: [remote, security, ui]
 
 ## What it does
 
-You choose what the link opens, device by device, and the friend has all of it in one list, on a phone too. They see each screen as it changes. A button they press goes to the device at once: a notice over your page says who pressed which button of which device, with a sign the friend sees too, and one control there stops all of it. A press that comes too late, too fast or after a lost one is not made, and the friend is told. With Confirm each press on, a press is a wish instead: it stands beside the live picture, and you press it once or drop it. You turn that on in the pane, or the program that serves the page is set so. The link has no end until you revoke it, and it goes on after either page is loaded again or the gate was away. The radio's main key never gets into it: the radio itself says whose key it is given.
+You choose what the link opens, device by device, and the friend has all of it in one list, on a phone too. They see each screen as it changes. A button they press goes to the device at once: a list over your page says who pressed which button of which device and when, with a sign the friend sees too, and stays when they have left. One control there stops all of it; another one, where the link is, lets them press again. A press that comes too late, too fast, after a lost one, or was meant for what you have changed since is not made, and the friend is told which one and why. With Confirm each press on, a press is a wish instead: it stands beside the live picture, and you press it once or drop it. You turn that on in the pane, or the program that serves the page is set so. The link has no end until you revoke it, and it goes on after either page is loaded again or the gate was away. The radio's main key never gets into it: the radio itself says whose key it is given.
 
 ## What it does not do
 
@@ -43,7 +43,7 @@ A device is shown only while your page is open. The link opens the very device y
 - test: test/room.test.mjs
 - test: test/share.test.mjs
 - doc: ### One link for a friend
-- explained: Who has it sees each screen, live
+- explained: Anyone with your link sees your devices live
 - ui: btn-share
 - opens: ?f=433.920&m=nfm
 

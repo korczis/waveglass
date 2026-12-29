@@ -327,7 +327,7 @@
           </section>
           <section id="share" aria-labelledby="share-title" class="px-2" x-show="$store.gear.can('screen') && $store.gear.can('buttons')">
             <h2 id="share-title" class="mb-1 text-sm font-semibold text-heading">Share it with a friend</h2>
-            <p class="text-xs text-body">One link opens all you add to it. Who has it sees each screen, live, and presses its buttons. This page shows you who pressed what, and stops it at once when you say so.</p>
+            <p class="text-xs text-body">One link opens all you add to it. Anyone with your link sees your devices live and presses their buttons at once. You see each press and can stop them all.</p>
             <p id="share-reach" class="mt-1 text-xs font-medium text-heading"></p>
             <label class="flex min-h-11 items-center gap-2 mt-1 text-sm text-heading"><input id="share-confirm" type="checkbox" aria-describedby="share-from" class="h-4 w-4 shrink-0 rounded-xs border border-default-medium bg-neutral-secondary-medium text-brand focus:ring-2 focus:ring-brand">Confirm each press</label>
             <p id="share-from" role="status" class="text-xs text-body"></p>
@@ -348,6 +348,7 @@
               <p id="share-opens" class="text-xs font-medium text-heading"></p>
               <p id="share-who" class="text-xs text-body"></p>
               <button id="btn-share-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Stop guests' presses</button>
+              <button id="btn-share-resume" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden w-full">Let guests press again</button>
               <details class="text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">A radio of yours in the same link</summary>
                 <p>Make your friend a key of their own beside the radio, with waveglass guest add &lt;name&gt;, and paste the link it prints. The radio's main key is refused here.</p>
                 <form id="share-radio-form" class="mt-2 space-y-2">
@@ -774,7 +775,9 @@
         </div>
         <div id="share-live" role="group" aria-labelledby="share-live-said" class="hidden pointer-events-auto w-full flex flex-wrap items-center gap-2 p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-default-medium sm:max-w-sm">
           <p id="share-live-said" role="status" class="min-w-0 basis-full break-words text-heading"></p>
+          <ol id="share-live-list" tabindex="0" aria-label="The presses of your guests, the last one first" class="hidden min-w-0 basis-full max-h-32 overflow-y-auto space-y-1 text-xs text-body tabular-nums break-words rounded-base focus-visible:outline-2 focus-visible:outline-brand"></ol>
           <button id="btn-share-live-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Stop guests' presses</button>
+          <button id="btn-share-live-hide" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Hide until the next press</button>
         </div>
         <div id="share-bar" role="group" aria-labelledby="share-said" class="hidden pointer-events-auto w-full max-h-[80dvh] overflow-y-auto p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-warning-subtle sm:max-w-sm">
           <p class="font-medium text-heading"><span id="share-said" role="status"></span> <span id="share-left" class="tabular-nums"></span></p>

@@ -6,7 +6,9 @@
 //   host({ key, secret, post, press, how, … })   shows screens, and carries out what the guests press, as its owner chose
 //     .choose(how)                     'press': a guest's button is pressed at once; 'ask': its owner confirms each one;
 //                                      'none': nothing is pressed for a guest. What waited is let go
-//     .last()                          the last press made at once, { id, name, d, key, long, how: 'pressed' | 'failed' }, or null
+//     press(d, key, long, still)       carries one out. `still()` is asked once more right before the button goes down: false, and it is
+//                                      not made, and press() gives false
+//     onPress({ id, name, d, key, long, how: 'pressed' | 'failed', why, at })   each press that went to the device, as it is over
 //     .unit(d, facts) → { frame(bytes), facts({ name, about, width, height, keys, rest }), end() }   one device, by a short name
 //     .wishes()                        the presses wished for, the oldest first: [{ id, guest, d, key, long, until, moved }]; `moved`: the
 //                                      picture is one the owner has not looked at since the wish was made
@@ -16,9 +18,11 @@
 //     .guests()                        who says that they are here: [{ id, name, twin }]
 //     .gate()                          'asking' | 'up' | 'full' | 'away' | 'none': how the meeting place answers; 'none': it has no rooms at all
 //   guest({ key, post, name, … })      .wish(d, key, long)      a button was pressed here
-//     onState({ here, why, units: Map(d → { facts }), may, sent, wish, ended })   what is shared now; `may`: 'press' | 'ask' | 'none', as its
-//                                      owner chose; `sent`: a press on its way, { d, key }, or null; the button this page wishes for and has
-//                                      no answer about, { d, key }, or null; how the last one ended, { d, key, how: one of ENDS, direct }, or null;
+//     onState({ here, why, units: Map(d → { facts }), may, sent, wish, ended, refused })   what is shared now; `may`: 'press' | 'ask' | 'none',
+//                                      as its owner chose; `sent`: a press on its way, { d, key }, or null; the button this page wishes for and
+//                                      has no answer about, { d, key }, or null; how the last one ended, { d, key, how: one of ENDS, or 'unsent',
+//                                      direct }, or null; `refused`: the first press that was not made, { d, key, how, at }: what is pressed after
+//                                      it does not take its place;
 //                                      `why` it is not here: 'nobody' | 'away' | 'full'
 //   sign(id)                           a guest's name in the room as two people can compare it
 //
@@ -31,10 +35,15 @@
 // or lost on the way is not pressed, and nothing that guest sent after it either: in a menu the button after a missing one
 // does something else. A press is whole, down and up, made here, so a guest who is lost holds no button down.
 //
+// How old a press is, the host judges by what it knows itself. With all it says goes a word made by chance; a guest's press
+// carries the last one it heard, and is as old as that word, whatever the guest says and however wrong its clock is. A guest
+// whose word is old asks for a new one first. The word also tells under which choice of the owner it was given: what was sent
+// before the owner changed anything, stopped the presses or let them go on again, is not made. All of it is judged once more
+// right before the button goes down, for the device may have been busy.
+//
 // Where the owner confirms each one, a press of a guest is a wish: the owner confirms or drops it, and one word presses
-// one button once. A wish is old a minute after the host said what its guest answers, by the host's own clock,
-// so one the gate kept back is not younger than it is. It names the picture it was made over; while the device shows another,
-// one its owner has not looked at since, it is not confirmed. A guest has one wish open, and a new one never takes its
+// one button once. A wish is old a minute after the host said what its guest answers. It names the picture it was made over; while the device shows another,
+// one its owner has not looked at since, it is not confirmed, and it can name none that its guest was not shown. A guest has one wish open, and a new one never takes its
 // place, so the button under the owner's finger stays the one they read (proofs/Waveglass/Share.lean).
 //
 // Everybody signs what they say. The link's key is the digest of the host's public key, so nobody who has the link can
@@ -48,11 +57,12 @@
   const WISH_MS = 60000; // from then on a wish is old
   const PICTURES = 64; // a device's last ones, told apart by what they show
   const LATE_MS = 5000; // a press made at once is no use later: the screen it was made for is gone
+  const FRESH_MS = 2000; // a guest's page asks for a new word of the host when its last one is older
   const WAITING = 4; // presses of one guest in the line
   const MADE = 256; // presses a guest's page remembers by their number
   const GAP_MS = 100; // from one press to the next
   const HOW = ['press', 'ask', 'none'];
-  const ENDS = ['pressed', 'dropped', 'old', 'failed', 'stopped', 'late', 'many', 'lost'];
+  const ENDS = ['pressed', 'dropped', 'old', 'failed', 'stopped', 'late', 'many', 'lost', 'changed'];
   const GUESTS = 8;
   const UNITS = 8;
   const NAME = 40;
@@ -78,6 +88,10 @@
   const unitName = (d) => typeof d === 'string' && /^[\w-]{1,40}$/.test(d);
   /** A text somebody else wrote, short and without what is not seen (a turned line, a hidden sign). */
   const plain = (text, most) => (typeof text === 'string' ? text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').slice(0, most) : '');
+
+  /** A guest's name, which stands beside their sign: the sign is what is in brackets, so no name has any, and four signs, a
+   *  dash and four more are no name either. */
+  const called = (text) => plain(plain(text, 1000).replace(/[\p{Ps}\p{Pe}]/gu, '').replace(/(?<![\p{L}\p{N}])([\p{L}\p{N}]{4})\s*[\p{Pd}\u2212]\s*(?=[\p{L}\p{N}]{4}(?![\p{L}\p{N}]))/gu, '$1 '), NAME);
 
   /** Who speaks: `secret` is one made before, or null for one that lives as long as the page. */
   async function voice(secret = null) {
@@ -127,7 +141,8 @@
    *  once. `how` is the owner's choice, one of HOW. It waits for nothing and knows no page and no gate:
    *  proofs/Waveglass/Share.lean proves these steps, and its runs are played here too (scripts/proven.mjs). */
   function desk(how = 'ask') {
-    let line = []; // { guest, d, key, …, at: when it was made, miss, turn }
+    let line = []; // { guest, d, key, …, at: when it was made, era, miss, turn }
+    let era = 1; // another one with each choice: what was sent under an earlier one is not made
     const past = new Map(); // guest → { miss: how many of theirs were refused, turn: which one came last since }
     const of = (guest) => { if (!past.has(guest)) past.set(guest, { miss: 0, turn: 0 }); return past.get(guest); };
     const refuse = (guest) => { const p = of(guest); p.miss += 1; p.turn = 0; };
@@ -161,6 +176,11 @@
       out(which) { const gone = open.filter(which); open = open.filter((w) => !gone.includes(w)); return gone; },
 
       how: () => how,
+      era: () => era,
+      /** Why this press, which has its turn, is not to be made now after all, or null. */
+      not: (w, now) => (how === 'none' ? 'stopped' : w.era !== era || how !== 'press' ? 'changed' : now - w.at > LATE_MS ? 'late' : null),
+      /** The same of a wish that its owner has confirmed. */
+      notWished: (w, at) => (how === 'none' ? 'stopped' : w.era !== era ? 'changed' : at >= w.until ? 'old' : w.seen.includes(now.get(w.d)) ? null : 'dropped'),
       misses: (guest) => of(guest).miss,
       /** The owner's choice. What waited is let go, and given: of the line the first of each guest. */
       choose(next) {
@@ -168,16 +188,18 @@
         for (const w of open) refuse(w.guest);
         open = [];
         how = next;
+        era += 1;
         return gone;
       },
-      /** A press that came: 'waits' in the line, 'asks' the owner, or why it is not made. Null for one that is not looked
-       *  at: its guest had not heard yet that one before it was refused. */
+      /** A press that came: 'waits' in the line, 'asks' the owner, or { w, how }: which is the first not made, and why. It
+       *  takes along what its guest has waiting. Null for one that is not looked at: its guest had not heard yet that one
+       *  before it was refused. */
       sent(w, now) {
         const p = of(w.guest);
         if (w.miss !== p.miss) return null;
-        if (how === 'ask' && this.add(w)) { p.turn = Math.max(p.turn, w.turn); return 'asks'; }
-        const no = how === 'none' ? 'stopped' : how === 'ask' ? 'many' : w.turn !== p.turn + 1 ? 'lost' : line.filter((x) => x.guest === w.guest).length >= WAITING ? 'many' : now - w.at > LATE_MS ? 'late' : null;
-        if (no) { refuse(w.guest); return no; }
+        if (how === 'ask' && w.era === era && this.add(w)) { p.turn = Math.max(p.turn, w.turn); return 'asks'; }
+        const no = how === 'ask' && w.era === era ? 'many' : this.not(w, now) || (w.turn !== p.turn + 1 ? 'lost' : line.filter((x) => x.guest === w.guest).length >= WAITING ? 'many' : null);
+        if (no) { const [first] = this.cut((x) => x.guest === w.guest, w.guest); return { w: first || w, how: no }; }
         p.turn = w.turn;
         line.push(w);
         return 'waits';
@@ -257,24 +279,26 @@
     }
     listen();
     return {
+      /** Whether the gate took it. */
       say(what) {
-        last = last.then(async () => { const [r, me] = await Promise.all([there, who]); if (open) await post(r.id, side, { after: null, say: [await r.close(side, what, me)], hold: false }); }).catch(() => {}); // the listener says that the gate is away
+        last = last.then(async () => { const [r, me] = await Promise.all([there, who]); if (open) await post(r.id, side, { after: null, say: [await r.close(side, what, me)], hold: false }); return true; }).catch(() => false); // why, the listener says
         return last;
       },
       close() { open = false; },
     };
   }
 
-  function host({ key: k, secret, post, press, how = 'ask', onChange = () => {}, nap, pause, now = Date.now, every = setInterval, timer = setTimeout }) {
+  function host({ key: k, secret, post, press, how = 'ask', onChange = () => {}, onPress = () => {}, nap, pause, now = Date.now, every = setInterval, timer = setTimeout }) {
     const me = hex(chance(8)); // this run: what was said to an earlier one is not taken again
     const here = new Map(); // guest → { name, seen, c: its challenge, until it knows this run, ended: how its last wish ended }
     const turned = new Map(); // guest → its challenge: who came when all places were taken, until they are told
     let door = 'asking';
     const count = new Map(); // guest → the newest item taken, kept when the guest is gone: the gate could give an old press again
-    const units = new Map(); // device → { about, keys: the names of its buttons, rest, shown, pictures: what it showed → its number, due }
+    const units = new Map(); // device → { about, keys: the names of its buttons, rest, shown, pictures: what it showed → its number, told: that number → the guests who were shown it, due }
     let turning = null;
     const wishes = desk(how);
-    let last = null;
+    const words = new Map(); // a word made by chance → { at: when it was given, era: under which choice }: the ones a wish can still answer
+    let timing = false; // a new word is on its way to a guest who asked for one
     let busy = false; // a press is being made
     let pictures = 0;
     let n = 0;
@@ -284,56 +308,86 @@
         if (here.size >= GUESTS) { turn(from, c); return; }
         // one who was away longer reads anew how many of their presses were refused
         const miss = wishes.misses(from);
-        here.set(from, { name: plain(m.name, NAME), seen: now(), c, ended: miss ? [short(from), 0, 'lost', miss] : null });
+        here.set(from, { name: called(m.name), seen: now(), c, ended: miss ? [short(from), 0, 'lost', miss] : null });
         onChange();
         all();
       }
       const guest = here.get(from);
       if (!guest) return;
       guest.seen = now();
-      if (!wishes.all().some((w) => w.guest === from)) guest.name = plain(m.name, NAME); // the one the owner is asked about stays
+      if (!wishes.all().some((w) => w.guest === from)) guest.name = called(m.name); // the one the owner is asked about stays
       if (m.do === 'here') { guest.c = c; for (const d of units.keys()) soon(d); } // a screen that stands still would look like a device that is gone
       if (m.to !== me || !Number.isSafeInteger(m.n) || m.n <= (count.get(from) || 0)) return; // said to an earlier run, or said again
       count.set(from, m.n);
+      if (m.do === 'time') { if (!timing) { timing = true; say({}).then(() => { timing = false; }); } return; }
       const u = units.get(m.d);
-      if (m.do !== 'wish' || ![m.t, m.s, m.miss, m.turn].every((x) => Number.isSafeInteger(x) && x >= 0) || m.t > now()) return;
-      const there = u && u.keys.has(m.key) && !u.rest && u.shown;
-      if (!there && wishes.how() === 'ask') return;
-      const w = { guest: from, n: m.n, d: m.d, key: m.key, long: m.long === true, until: m.t + WISH_MS, over: m.over, at: Math.min(now(), m.t + m.s), miss: m.miss, turn: there ? m.turn : 0 }; // no press is number 0
+      if (m.do !== 'wish' || ![m.s, m.miss, m.turn].every((x) => Number.isSafeInteger(x) && x >= 0)) return;
+      // a word that is not known is an old one, or none: such a press is late; what the guest says of the time makes it older only
+      const given = words.get(m.k) || { at: -Infinity, era: wishes.era() };
+      const at = given.at - m.s;
+      const w = { guest: from, n: m.n, d: m.d, key: m.key, long: m.long === true, until: at + WISH_MS, over: m.over, at, era: given.era, miss: m.miss, turn: m.turn };
+      const saw = u && u.keys.has(m.key) && !u.rest && u.told.get(m.over);
+      if (!saw || !saw.has(guest)) {
+        if (w.miss !== wishes.misses(from)) return;
+        const [first] = wishes.cut((x) => x.guest === from, from);
+        end(first || w, 'dropped');
+        return;
+      }
       const is = wishes.sent(w, now());
       if (!is) return;
-      if (is !== 'asks' && is !== 'waits') { end(w, is); return; }
+      if (is.how) { end(is.w, is.how); return; }
       guest.ended = null;
       if (is === 'waits') { pump(); return; }
       onChange();
       soon(m.d);
       age();
     } });
-    /** A press or a wish is over, one way or another, and its guest is told which, and how many were refused so far. */
+    /** A press or a wish is over, one way or another, and its guest is told which, and how many were refused so far. The first
+     *  one that was not made stays said until its guest has heard of it: a press made since is no news against that. */
     function end(wish, is) {
-      if (here.has(wish.guest)) here.get(wish.guest).ended = [short(wish.guest), wish.n, is, wishes.misses(wish.guest)];
-      onChange();
+      const who = here.get(wish.guest);
+      const misses = wishes.misses(wish.guest);
+      const [, n, how, then] = (who && who.ended) || [];
+      const stays = how && how !== 'pressed' && wish.miss < then && (is === 'pressed' || n <= wish.n);
+      if (who) who.ended = stays ? [short(wish.guest), n, how, misses] : [short(wish.guest), wish.n, is, misses];
       for (const d of units.keys()) soon(d); // on any of them: the one it was for may be gone
+      onChange();
     }
     const drop = (which, is) => { for (const w of [...wishes.out(which), ...wishes.cut(which)]) end(w, is); };
-    /** The line is worked off, one press after another. */
+    /** One press, and how it ended. `not()` says why it is not to be made: it is asked again when the device is free for it. */
+    async function make(w, not) {
+      const { name } = here.get(w.guest); // what a guest who is gone sent is let go
+      let why = null;
+      const still = () => { const u = units.get(w.d); why = !u || u.rest || !u.keys.has(w.key) ? 'dropped' : not(); return !why; };
+      let [is, what] = ['pressed', ''];
+      try { if (await press(w.d, w.key, w.long, still) === false) return why; } catch (e) { is = 'failed'; what = e.message; }
+      onPress({ id: w.guest, name, d: w.d, key: w.key, long: w.long, how: is, ...(what && { why: what }), at: now() });
+      return is;
+    }
+    async function one({ w, how: old }) {
+      const is = old || await make(w, () => wishes.not(w, now()));
+      if (!old && is !== 'pressed') wishes.cut(() => false, w.guest);
+      end(w, is);
+    }
+    /** The line is worked off, one press after another. Whatever breaks at one of them, the others have their turn. */
     async function pump() {
       if (busy) return;
       busy = true;
       for (let x = wishes.next(now()); x; x = wishes.next(now())) {
-        const { w } = x;
-        if (x.how) { end(w, x.how); continue; }
-        const { name } = here.get(w.guest); // what a guest who is gone sent is not in the line
-        let is = 'pressed';
-        try { await press(w.d, w.key, w.long); } catch (_) { is = 'failed'; wishes.cut(() => false, w.guest); }
-        last = { id: w.guest, name, d: w.d, key: w.key, long: w.long, how: is };
-        end(w, is);
+        try { await one(x); } catch (e) { console.error(e); }
         await new Promise((r) => { timer(r, GAP_MS); });
       }
       busy = false;
     }
     const age = () => drop((w) => now() >= w.until || !here.has(w.guest), 'old');
-    const say = (what) => { n += 1; const ans = [...here.values()].map((w) => w.c).filter(Boolean); return line.say({ do: 'is', me, n, may: wishes.how(), has: [...units.keys()], ...(ans.length && { ans }), ...what }); };
+    /** A new word for what is said now; those no wish can answer any more are forgotten. */
+    function given() {
+      const word = to64(chance(6));
+      for (const [old, { at }] of words) { if (now() - at < WISH_MS) break; words.delete(old); }
+      words.set(word, { at: now(), era: wishes.era() });
+      return word;
+    }
+    const say = (what) => { n += 1; const ans = [...here.values()].map((w) => w.c).filter(Boolean); return line.say({ do: 'is', me, n, k: given(), may: wishes.how(), has: [...units.keys()], ...(ans.length && { ans }), ...what }); };
     /** Nine are too many: the ninth is told so, all of them in one item a moment. */
     function turn(guest, c) {
       if (c && turned.size < GUESTS) turned.set(guest, c);
@@ -345,7 +399,16 @@
       const u = units.get(d);
       if (!u) return;
       u.due = null;
-      if (call || here.size) say({ d, about: u.about, t: now(), wishes: wishes.all().filter((w) => w.d === d).map((w) => [short(w.guest), w.n, w.key]), ended: [...here.values()].map((w) => w.ended).filter(Boolean), ...(u.shown && { p: wishes.picture(d), screen: u.shown }) });
+      if (!call && !here.size) return;
+      const p = wishes.picture(d);
+      if (u.shown) {
+        const told = u.told.get(p) || new WeakSet();
+        for (const who of here.values()) told.add(who);
+        u.told.delete(p); // the newest stands last
+        u.told.set(p, told);
+        if (u.told.size > PICTURES) u.told.delete(u.told.keys().next().value);
+      }
+      say({ d, about: u.about, wishes: wishes.all().filter((w) => w.d === d).map((w) => [short(w.guest), w.n, w.key]), ended: [...here.values()].map((w) => w.ended).filter(Boolean), ...(u.shown && { p, screen: u.shown }) });
     }
     const all = (call) => { for (const d of units.keys()) tell(d, call); };
     function soon(d) { const u = units.get(d); if (u.due === null) u.due = timer(() => tell(d), FRAME_MS); }
@@ -358,7 +421,7 @@
     return {
       unit(d, about = {}) {
         const said = (facts) => { const about_ = sent(facts); return { about: about_, rest: facts.rest === true, keys: new Set(keysOf(about_.keys).map((k) => k.key)) }; };
-        units.set(d, { ...said(about), shown: null, pictures: new Map(), due: null });
+        units.set(d, { ...said(about), shown: null, pictures: new Map(), told: new Map(), due: null });
         tell(d, true);
         return {
           /** A picture shown before keeps its number: a screen that moves in a circle comes to an end of new ones. */
@@ -393,7 +456,6 @@
       guests: () => [...here].map(([id, { name }]) => ({ id, name, twin: [...here].some(([x, w]) => x !== id && same(w.name) === same(name)) })),
       gate: () => door,
       wishes: () => wishes.all().map((w) => ({ id: w.id, guest: w.guest, d: w.d, key: w.key, long: w.long, until: w.until, moved: wishes.moved(w) })),
-      last: () => last,
       choose(next) {
         if (next === wishes.how()) return;
         for (const w of wishes.choose(next)) end(w, next === 'none' ? 'stopped' : 'dropped');
@@ -402,14 +464,12 @@
       },
       show: (id) => wishes.stand(id),
       looked(id) { wishes.look(id); onChange(); },
-      /** The one place a guest's button is pressed. */
       async confirm(id) {
         const w = wishes.take(id, now());
         if (!w) return false;
-        let how = 'pressed';
-        try { await press(w.d, w.key, w.long); } catch (_) { how = 'failed'; }
-        end(w, how);
-        return how === 'pressed';
+        const is = await make(w, () => wishes.notWished(w, now()));
+        end(w, is);
+        return is === 'pressed';
       },
       drop(id) { drop((w) => w.id === id, 'dropped'); },
       async close() { clearInterval(sweep); wishes.choose('none'); here.clear(); units.clear(); await say({}); line.close(); },
@@ -427,25 +487,58 @@
     let heard = 0;
     let asked = null; // the wish nobody has answered, { d, key, n, until }
     let sent = null; // the newest press made at once that nothing is known of, { d, key, n }
+    let held = []; // presses that wait for a new word of the host, { d, key, long, over, since }
+    let word = null; // the host's last one, { k, got: when it came }
     let ended = null;
+    let refused = null; // the first press that was not made, { d, key, how, at }
+    let unsent = { n: 0 }; // the last one that did not reach the gate, as far as this page knows
     let may = 'ask'; // as the host says
     let run = ''; // whose the counts below are: they go on when the same run is found again
     let miss = 0; // presses refused, as far as this page was told
     let turn = 0; // presses since
     let made = new Map(); // the number of an item → the press in it, the last ones
     let state = { here: false, units: new Map(), may, sent, wish: null, ended: null };
-    const set = (here, units, reason = '') => { state = { here, why: reason, units, may, sent, wish: asked, ended }; onState(state); };
+    const set = (here, units, reason = '') => { state = { here, why: reason, units, may, sent, wish: asked, ended, refused }; onState(state); };
     const finish = (how) => { ended = { d: asked.d, key: asked.key, how, direct: false }; asked = null; };
+    /** A press made at once is over, `its` what is known of it. */
+    const over = (its, how) => { ended = its ? { d: its.d, key: its.key, how, direct: true } : null; if (ended && how !== 'pressed' && !(how === 'lost' && refused && refused.how === 'unsent')) refused = { d: its.d, key: its.key, how, at: now() }; sent = null; };
     /** How a press ended, as the host says. */
-    function heardOf([, of, how, refused]) {
+    function heardOf([, of, how, misses]) {
       if (!ENDS.includes(how)) return;
-      const more = Number.isSafeInteger(refused) && refused > miss;
-      if (more) { miss = refused; turn = 0; }
+      const more = Number.isSafeInteger(misses) && misses > miss;
+      if (more) { miss = misses; turn = 0; }
       if (asked && of === asked.n) finish(how);
-      else if (more || (sent && of === sent.n)) { ended = made.has(of) ? { ...made.get(of), how, direct: true } : null; sent = null; }
+      else if (more || (sent && of === sent.n)) over(made.get(of), how);
+      else if (of === unsent.n && made.has(of)) { // it did, and only the gate's word of it was lost
+        if (miss === unsent.miss && turn === unsent.turn - 1) ({ turn } = unsent);
+        unsent = { n: 0 };
+        refused = null;
+        over(made.get(of), how);
+      }
+    }
+    /** One press goes out, after the word it answers. */
+    async function send({ since, ...press }) {
+      turn += 1;
+      const its = { d: press.d, key: press.key, n: n + 1, turn, miss, run };
+      if (may === 'ask') asked = { d: its.d, key: its.key, n: its.n, until: now() + WISH_MS };
+      else { sent = { d: its.d, key: its.key, n: its.n }; made.set(its.n, { d: its.d, key: its.key }); if (made.size > MADE) made.delete(made.keys().next().value); }
+      if (await say({ do: 'wish', ...press, k: word.k, s: Math.max(0, word.got - since), miss, turn })) return;
+      const wished = asked && asked.n === its.n;
+      if (!wished && !(sent && sent.n >= its.n)) return; // the host has answered it by now
+      // where it was the last one the next press takes its number, and is not taken for one after a lost one
+      if (run === its.run && miss === its.miss && turn === its.turn) turn -= 1;
+      if (wished) finish('unsent'); else over(its, 'unsent');
+      unsent = its;
+      set(state.here, state.units, state.why);
+    }
+    /** What waited for a new word goes out, unless its owner has chosen another way meanwhile. */
+    function release() {
+      const all = held;
+      held = [];
+      if (all.length && may !== 'press') over(all[0], 'changed'); else all.forEach(send);
     }
     /** Nothing is shown as true now. The host has to prove itself anew: what the gate kept back is no proof. */
-    const away = (reason) => { to = ''; called = ''; asked = null; sent = null; ended = null; set(false, state.units, reason); };
+    const away = (reason) => { to = ''; called = ''; asked = null; sent = null; held = []; ended = null; set(false, state.units, reason); };
     const greet = () => say({ do: 'here', c });
     const say = (what) => { n += 1; return line.say({ name: typeof name === 'function' ? name() : name, to, n, ...what }); };
     const line = talk({ side: 'guest', post, k, who: mine, nap, pause, onUp: (up, e) => { if (up) greet(); else away(why(e, 'full')); }, onItem: async (m) => {
@@ -463,34 +556,37 @@
       may = HOW.includes(m.may) ? m.may : 'ask';
       taken = m.n;
       heard = now();
+      word = { k: plain(m.k, 16), got: now() };
       const has = Array.isArray(m.has) ? m.has.filter(unitName).slice(0, UNITS) : [];
       const units = new Map([...state.units].filter(([d]) => has.includes(d)));
       if (has.includes(m.d)) {
-        units.set(m.d, { facts: factsOf(m.about), p: m.p, t: m.t, got: now() });
+        units.set(m.d, { facts: factsOf(m.about), p: m.p });
         const stands = mineOf(m.wishes, id);
         if (!asked && stands) asked = { d: m.d, key: plain(stands[2], 12), n: stands[1], until: now() + WISH_MS }; // this page lost its way meanwhile, and its wish still stands
-        if (sent && stands && stands[1] === sent.n) sent = null; // its owner is asked by now
         const over = mineOf(m.ended, id);
         if (over) heardOf(over);
       }
       if (asked && !units.has(asked.d)) finish('dropped');
       if (sent && !units.has(sent.d)) sent = null;
+      release();
       set(has.length > 0, units, has.length ? '' : 'nobody');
       if (units.has(m.d) && typeof m.screen === 'string') onFrame(m.d, from64(m.screen));
     } });
     const beat = every(() => { if (asked && now() >= asked.until) { finish('old'); set(state.here, state.units, state.why); } if ((state.here || !heard) && now() - heard > GONE_MS) away('nobody'); greet(); }, HERE_MS);
     return { id: mine.then((v) => v.id),
-      /** What this page saw goes with it: the picture, the host's own time of it, and how long ago that came. A wish is one at a
-       *  time; presses made at once follow each other. */
+      /** What this page saw goes with it: the picture, and the host's last word; a press made at once waits for a new one where
+       *  that is old. A wish is one at a time; presses made at once follow each other. */
       wish(d, which, long = false) {
         const u = state.units.get(d);
         if (!state.here || !u || asked || may === 'none') return null;
         ended = null;
-        turn += 1;
-        const press = { d, key: which };
-        if (may === 'ask') asked = { ...press, n: n + 1, until: now() + WISH_MS };
-        else { sent = { ...press, n: n + 1 }; made.set(n + 1, press); if (made.size > MADE) made.delete(made.keys().next().value); }
-        const said = say({ do: 'wish', ...press, long, over: u.p, t: u.t, s: Math.max(0, now() - u.got), miss, turn });
+        const press = { d, key: which, long, over: u.p, since: now() };
+        let said;
+        if (may === 'press' && (held.length || now() - word.got > FRESH_MS)) {
+          sent = { d, key: which, n: 0 };
+          held.push(press);
+          said = held.length > 1 ? Promise.resolve() : say({ do: 'time' }).then((went) => { if (!went && held.length) { over(held[0], 'unsent'); held = []; set(state.here, state.units, state.why); } });
+        } else said = send(press);
         set(true, state.units);
         return said;
       },
@@ -499,10 +595,10 @@
 
   /** One request to the gate at `base`; its refusal as an error with its status. */
   const gate = (base, fetcher = fetch) => async (id, side, body) => {
-    const res = await fetcher(`${base}/rooms/${id}/${side}`, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(35000) }); // past the 25 s it holds
+    const res = await fetcher(`${base}/rooms/${id}/${side}`, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(body.hold ? 35000 : 8000) }); // past the 25 s it holds one that waits
     const said = await res.json();
     if (!res.ok) throw Object.assign(new Error(said.error), { status: res.status });
     return said;
   };
-  g.WaveglassRoom = { create, good, sign, voice, room, may, desk, host, guest, gate, ENDS, HOW, LATE_MS, WAITING, FRAME_MS, HERE_MS, GONE_MS, WISH_MS };
+  g.WaveglassRoom = { create, good, sign, voice, room, may, desk, host, guest, gate, ENDS, HOW, LATE_MS, FRESH_MS, WAITING, FRAME_MS, HERE_MS, GONE_MS, WISH_MS };
 })(globalThis);

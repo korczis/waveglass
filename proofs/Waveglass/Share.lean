@@ -190,8 +190,9 @@ inductive Mode
   | press | ask | none
 deriving DecidableEq
 
-/-- A press as its guest sent it: when, how many of the guest's presses were refused as far as the guest knew, and which
-one it is since then. -/
+/-- A press as its guest sent it: when, how many of the guest's presses were refused as far as the guest knew, which one it is
+since then, and under which choice of the owner. The time and the choice are not the guest's to say: they are those of the last
+word of the owner's page that the press carries. -/
 structure Sent where
   guest : Nat
   device : Nat
@@ -199,15 +200,17 @@ structure Sent where
   at' : Nat
   miss : Nat
   turn : Nat
+  era : Nat
 
-/-- The owner's page: the wishes, the choice, the presses that wait, and of each guest how many were refused and which one
-came last since. -/
+/-- The owner's page: the wishes, the choice and how many there were before it, the presses that wait, and of each guest how
+many were refused and which one came last since. -/
 structure Page where
   host : Host
   mode : Mode
   line : List Sent
   miss : Nat → Nat
   turn : Nat → Nat
+  era : Nat
 
 /-- So many presses of one guest wait at most, and one so old is not pressed (seconds; the page counts milliseconds). -/
 def most : Nat := 4
@@ -217,7 +220,8 @@ def put (f : Nat → Nat) (g n : Nat) : Nat → Nat := fun x => if x = g then n 
 
 /-- One press of a guest is refused. What was sent after it carries the old count, and is not taken. -/
 def refuse (p : Page) (g : Nat) : Page := { p with miss := put p.miss g (p.miss g + 1), turn := put p.turn g 0 }
-/-- One that waited is not pressed, and nothing that its guest sent after it. -/
+/-- A press is not made, whether it waited or has just come: nothing that its guest has waiting is made either, nor what they
+sent after it. -/
 def cut (p : Page) (g : Nat) : Page := { refuse p g with line := p.line.filter (·.guest != g) }
 
 /-- Whether something of this guest is not done yet. -/
@@ -239,12 +243,12 @@ def act (p : Page) : Act → Page × Option Out
   | .sent s till over now =>
     if s.miss ≠ p.miss s.guest then (p, none) else
     match p.mode with
-    | .none => (refuse p s.guest, none)
+    | .none => (cut p s.guest, none)
     | .ask =>
-      if p.host.wishes.any (·.guest == s.guest) then (refuse p s.guest, none)
+      if s.era ≠ p.era ∨ p.host.wishes.any (·.guest == s.guest) = true then (cut p s.guest, none)
       else ({ p with host := (step p.host (.wish s.guest s.device s.key till over)).1, turn := put p.turn s.guest (max (p.turn s.guest) s.turn) }, none)
     | .press =>
-      if s.turn ≠ p.turn s.guest + 1 ∨ most ≤ (p.line.filter (·.guest == s.guest)).length ∨ late s now = true then (refuse p s.guest, none)
+      if s.era ≠ p.era ∨ s.turn ≠ p.turn s.guest + 1 ∨ most ≤ (p.line.filter (·.guest == s.guest)).length ∨ late s now = true then (cut p s.guest, none)
       else ({ p with line := p.line ++ [s], turn := put p.turn s.guest s.turn }, none)
   | .next now =>
     match p.line with
@@ -253,9 +257,12 @@ def act (p : Page) : Act → Page × Option Out
   | .failed g => (cut p g, none)
   | .choose m =>
     ({ host := { p.host with wishes := [] }, mode := m, line := [], turn := fun g => if waits p g then 0 else p.turn g,
-       miss := fun g => if waits p g then p.miss g + 1 else p.miss g }, none)
+       miss := fun g => if waits p g then p.miss g + 1 else p.miss g, era := p.era + 1 }, none)
   | .owner e =>
     if p.mode = .ask ∨ e.isConfirm = false then ({ p with host := (step p.host e).1 }, (step p.host e).2.map .word) else (p, none)
+
+/-- Asked right before the button goes down, for the device may have been busy with something else since the press had its turn. -/
+def still (p : Page) (s : Sent) (now : Nat) : Bool := decide (p.mode = .press) && decide (s.era = p.era) && !late s now
 
 def outs (p : Page) : List Act → List Out
   | [] => []
@@ -285,8 +292,9 @@ theorem sound_stays {p : Page} (h : p.Sound) (a : Act) : (act p a).1.Sound := by
   | sent s till over now =>
     have pn : p.mode ≠ .press := fun e => m ((mode_stays p _ rfl).trans e)
     simp only [act]; split; · exact h pn
-    split; · exact h pn
-    · split <;> exact h pn
+    split; · simp [cut, h pn]
+    · split; · simp [cut, h pn]
+      exact h pn
     · rename_i e; exact absurd e pn
   | next now =>
     have pn : p.mode ≠ .press := fun e => m ((mode_stays p _ rfl).trans e)
@@ -367,9 +375,10 @@ theorem a_guest_has_few_waiting {p : Page} (h : ∀ g, (p.line.filter (·.guest 
   cases a with
   | sent s till over now =>
     simp only [act]; split; · exact h g
-    split; · exact h g
-    · split <;> exact h g
-    split; · exact h g
+    split; · exact less _
+    · split; · exact less _
+      exact h g
+    split; · exact less _
     rename_i c
     simp only [not_or] at c
     simp only [List.filter_append, List.length_append]
@@ -414,15 +423,13 @@ theorem ordered_stays {p : Page} (o : p.Ordered) (a : Act) :
   have cuts (g : Nat) : (cut p g).Ordered ∧ ∀ s, (cut p g).Awaits s → p.Awaits s :=
     ⟨⟨o.line.filter _, fun s m => (refused g).1 s ((List.mem_filter.mp m).1)⟩,
       fun s m => m.elim (fun x => .inl ((List.mem_filter.mp x).1)) fun x => .inr ((refused g).2 s x)⟩
-  have refuses (g : Nat) : (refuse p g).Ordered ∧ ∀ s, (refuse p g).Awaits s → p.Awaits s :=
-    ⟨⟨o.line, (refused g).1⟩, fun s m => m.elim .inl fun x => .inr ((refused g).2 s x)⟩
   cases a with
   | sent s till over now =>
     simp only [act]; split; · exact ⟨o, fun _ => id⟩
     rename_i mi; simp only [ne_eq, Decidable.not_not] at mi
     split
-    · exact refuses _
-    · split; · exact refuses _
+    · exact cuts _
+    · split; · exact cuts _
       refine ⟨⟨o.line, fun x m => ?_⟩, fun x m => m.elim .inl fun y => .inr ?_⟩
       · have := o.known x m; simp only [put, upTo] at *; split
         · rename_i e; rw [← e]; omega
@@ -430,7 +437,7 @@ theorem ordered_stays {p : Page} (o : p.Ordered) (a : Act) :
       · simp only [put, before] at *; split at y
         · rename_i e; rw [e] at y ⊢; omega
         · exact y
-    split; · exact refuses _
+    split; · exact cuts _
     rename_i c; simp only [not_or, ne_eq, Decidable.not_not] at c
     refine ⟨⟨?_, ?_⟩, ?_⟩
     · refine List.pairwise_append.mpr ⟨o.line, List.pairwise_singleton _ _, fun x m y my e => ?_⟩
@@ -508,16 +515,17 @@ theorem once_and_in_order (as : List Act) (p : Page) (o : p.Ordered) :
 /-- **Nothing is pressed after one that was not.** A press joins the line only as the very next of its guest, in the count
 of refusals the page has; so what was sent before the guest heard of a refusal is not taken. -/
 theorem joins_only_as_the_next {p : Page} {s x : Sent} {till over now : Nat} (m : x ∈ (act p (.sent s till over now)).1.line) :
-    x ∈ p.line ∨ x = s ∧ s.miss = p.miss s.guest ∧ s.turn = p.turn s.guest + 1 := by
+    x ∈ p.line ∨ x = s ∧ s.miss = p.miss s.guest ∧ s.turn = p.turn s.guest + 1 ∧ s.era = p.era := by
   simp only [act] at m; split at m; · exact .inl m
   rename_i mi; split at m
-  · exact .inl m
-  · split at m <;> exact .inl m
-  split at m; · exact .inl m
+  · exact .inl (List.mem_filter.mp m).1
+  · split at m; · exact .inl (List.mem_filter.mp m).1
+    exact .inl m
+  split at m; · exact .inl (List.mem_filter.mp m).1
   rename_i c; simp only [not_or, ne_eq, Decidable.not_not] at c mi
   rcases List.mem_append.mp m with m | m
   · exact .inl m
-  · exact .inr ⟨List.mem_singleton.mp m, mi, c.1⟩
+  · exact .inr ⟨List.mem_singleton.mp m, mi, c.2.1, c.1⟩
 
 /-- One that waited and was not pressed takes with it all its guest had waiting, and all they sent before they heard. -/
 theorem none_after_a_cut (p : Page) (g : Nat) : (∀ s ∈ (cut p g).line, s.guest ≠ g) ∧
@@ -527,5 +535,91 @@ theorem none_after_a_cut (p : Page) (g : Nat) : (∀ s ∈ (cut p g).line, s.gue
   · intro s till over now e old
     have : s.miss ≠ (cut p g).miss s.guest := by simp only [cut, refuse, put, e, ite_true]; omega
     simp [act, this]
+
+/-- A press that comes and is refused lets go all its guest has waiting: the first of those is the first not made. -/
+theorem a_refusal_lets_go (p : Page) (s : Sent) (till over now : Nat) (heard : s.miss = p.miss s.guest)
+    (r : (act p (.sent s till over now)).1.miss s.guest ≠ p.miss s.guest) : ∀ x ∈ (act p (.sent s till over now)).1.line, x.guest ≠ s.guest := by
+  intro x m
+  have gone : x ∈ (cut p s.guest).line → x.guest ≠ s.guest := (none_after_a_cut p s.guest).1 x
+  simp only [act, heard, ne_eq, not_true_eq_false, ite_false] at m
+  split at m
+  · exact gone m
+  · split at m
+    · exact gone m
+    · rename_i e c; exact absurd (by simp only [act, heard, ne_eq, not_true_eq_false, ite_false, e]; rw [ite_eq_right c]) r
+  · split at m
+    · exact gone m
+    · rename_i e c; exact absurd (by simp only [act, heard, ne_eq, not_true_eq_false, ite_false, e]; rw [ite_eq_right c]) r
+
+/-- All that waits was sent under the choice that is in force. -/
+def Page.Dated (p : Page) : Prop := ∀ s ∈ p.line, s.era = p.era
+
+theorem era_grows (p : Page) (a : Act) : p.era ≤ (act p a).1.era := by
+  cases a with
+  | sent s till over now => simp only [act]; split; · exact Nat.le_refl _
+                            split <;> (try split) <;> exact Nat.le_refl _
+  | next now => simp only [act]; split; · exact Nat.le_refl _
+                split <;> exact Nat.le_refl _
+  | failed g => exact Nat.le_refl _
+  | choose m => exact Nat.le_succ _
+  | owner e => simp only [act]; split <;> exact Nat.le_refl _
+
+theorem dated_stays {p : Page} (d : p.Dated) (a : Act) : (act p a).1.Dated := by
+  have cuts (g : Nat) : (cut p g).Dated := fun s m => d s (List.mem_filter.mp m).1
+  cases a with
+  | sent s till over now =>
+    simp only [act]; split; · exact d
+    split; · exact cuts _
+    · split; · exact cuts _
+      exact d
+    split; · exact cuts _
+    rename_i c; simp only [not_or, ne_eq, Decidable.not_not] at c
+    intro x m
+    rcases List.mem_append.mp m with m | m
+    · exact d x m
+    · obtain rfl := List.mem_singleton.mp m; exact c.1
+  | next now =>
+    simp only [act]; split; · exact d
+    rename_i s rest l; split; · exact cuts _
+    exact fun x m => d x (by rw [l]; exact List.mem_cons_of_mem _ m)
+  | failed g => exact cuts g
+  | choose m => intro s h; simp [act] at h
+  | owner e => simp only [act]; split <;> exact d
+
+/-- **Nothing sent before the owner's choice is pressed at once after it**: not when presses were confirmed until then, nor
+when they were stopped and let go on, however late it comes and in whatever order. -/
+theorem none_from_before_a_choice (as : List Act) (p : Page) (d : p.Dated) (e : Nat) (old : e < p.era) :
+    ∀ s ∈ direct (outs p as), e < s.era := by
+  induction as generalizing p with
+  | nil => intro s m; simp [outs, direct] at m
+  | cons a as ih =>
+    have rest := ih _ (dated_stays d a) (Nat.lt_of_lt_of_le old (era_grows p a))
+    intro s m
+    cases o : (act p a).2 with
+    | none => simp only [outs, o, Option.toList_none, List.nil_append] at m; exact rest s m
+    | some x =>
+      cases x with
+      | word w => simp only [outs, o, Option.toList_some, List.cons_append, List.nil_append, direct] at m; exact rest s m
+      | direct x =>
+        simp only [outs, o, Option.toList_some, List.cons_append, List.nil_append, direct] at m
+        rcases List.mem_cons.mp m with rfl | m
+        · obtain ⟨_, _, hd, _⟩ := pressed_in_turn o
+          rw [d s (List.mem_of_head? hd)]; exact old
+        · exact rest s m
+
+/-- **A press that had its turn is not made either once the owner has chosen anew**, if its button is not down yet. -/
+theorem not_down_after_a_choice (as : List Act) (p : Page) (m : Mode) (s : Sent) (now : Nat) (its : s.era ≤ p.era) :
+    still (as.foldl (fun q a => (act q a).1) (act p (.choose m)).1) s now = false := by
+  have grows : ∀ (as : List Act) (q : Page), q.era ≤ (as.foldl (fun q a => (act q a).1) q).era := by
+    intro as; induction as with
+    | nil => exact fun q => Nat.le_refl _
+    | cons a as ih => exact fun q => Nat.le_trans (era_grows q a) (ih _)
+  have g := grows as (act p (.choose m)).1
+  have : (act p (.choose m)).1.era = p.era + 1 := rfl
+  have : s.era ≠ (as.foldl (fun q a => (act q a).1) (act p (.choose m)).1).era := by omega
+  simp [still, this]
+
+/-- Nor one that got old while the device was busy. -/
+theorem not_down_when_late (p : Page) (s : Sent) (now : Nat) (old : late s now = true) : still p s now = false := by simp [still, old]
 
 end Waveglass.Share

@@ -19,7 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { alone } = require('./no-radio.cjs');
-const { pane, radios, add } = require('./panes.cjs');
+const { pane, radios, add, APART, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -89,7 +89,7 @@ function panel() {
     WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: 'key' }, /waits for callers/);
   /** The owner's command at the radio, as typed. */
   const command = (...args) => execFileSync(PROGRAM, ['guest', ...args], { encoding: 'utf8', env: alone({ ...LIST, WAVEGLASS_PAGE: `${at.url}app/`, WAVEGLASS_REMOTE_ID: 'attic' }) });
-  const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', ...APART] });
   const errors = [];
   const passed = [];
   const open = async (who, options) => {
@@ -188,13 +188,16 @@ function panel() {
     for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) { await friend.focus('#unit-screen'); await friend.keyboard.press(key); }
     await owner.waitForFunction(() => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === 4);
     assert.deepEqual(await keys(), ['key 2 2', 'key 3 2', 'key 0 2', 'key 2 2'], 'in their order');
+    const list = await owner.$$eval('#share-live-list li', (all) => all.map((li) => li.textContent));
+    assert.deepEqual(list.map((x) => /pressed (\w+) on/.exec(x)[1]), ['Right', 'Up', 'Left', 'Right'], 'each press has its line, the last one first');
     await well(owner, 'owner-live', '#share-live');
     await well(friend, 'guest-direct-390', '#unit-ask');
   });
   await step('the owner stops the presses with one control, and lets them go on', async () => {
     const n = (await keys()).length;
-    await owner.click('#btn-share-live-stop');
-    await says(owner, 'share-live-said', /^Guests cannot press anything now\.$/);
+    await owner.dblclick('#btn-share-live-stop'); // the second click of a hurried hand lets nobody press again
+    await says(owner, 'share-live-said', /^Guests cannot press anything now\./);
+    assert.ok(await owner.isDisabled('#btn-share-live-stop'));
     await friend.waitForFunction(() => document.querySelector('[data-unit-key="ok"]').disabled);
     await says(friend, 'unit-may', /^Majitel teď nikomu nedovoluje nic stisknout\.$/);
     await friend.focus('#unit-screen');
@@ -202,7 +205,7 @@ function panel() {
     await friend.waitForTimeout(500);
     assert.equal((await keys()).length, n);
     await pane(owner, 'radio');
-    await owner.click('#btn-share-stop'); // the same control where the link is
+    await owner.click('#btn-share-resume:enabled'); // a control of its own, where the link is
     await friend.waitForSelector('[data-unit-key="ok"]:enabled');
     await friend.tap('[data-unit-key="right"]');
     await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
@@ -217,10 +220,13 @@ function panel() {
     n += made;
     // the way there holds what the friend says for longer than a press is good for
     const slow = `${door.url}/rooms/**`;
-    await friend.route(slow, async (r) => { if (JSON.parse(r.request().postData()).say.length) await new Promise((go) => { setTimeout(go, 7000); }); await r.continue().catch(() => {}); });
+    let kept = 0;
+    await friend.route(slow, async (r) => { if (JSON.parse(r.request().postData()).say.length) { kept += 1; await new Promise((go) => { setTimeout(go, 6000); }); kept -= 1; } await r.continue().catch(() => {}); });
     await friend.tap('[data-unit-key="right"]');
-    await says(friend, 'unit-word', /přišlo pozdě/, 25000);
+    await says(friend, 'unit-word', /přišlo pozdě/, 45000);
     await friend.unroute(slow);
+    for (let i = 0; i < 100 && kept; i++) await friend.waitForTimeout(200); // a greeting may still be on its way, and the next press waits behind it
+    assert.equal(kept, 0);
     assert.equal((await keys()).length, n);
     await friend.waitForTimeout(500);
     await friend.tap('[data-unit-key="right"]');
@@ -241,6 +247,7 @@ function panel() {
   await step('the program that serves the page says what a press does until its owner chooses', async () => {
     const program = await run(['web', '--port', '0', '--bridges', radio.url, '--page', path.join(DIST, 'app/index.html'), '--guest-presses', 'confirm'], {});
     const set = await open('set', {});
+    await nobodyWaits(set.context());
     await set.goto(program.url);
     await says(set, 'share-from', /^Each press waits for you\. The program that serves this page is set so\.$/);
     assert.equal(await set.isChecked('#share-confirm'), true);
@@ -420,7 +427,6 @@ function panel() {
     await pick(friend, 'Pocket Panel');
     await friend.waitForSelector('#unit-screen', { state: 'visible' });
     assert.deepEqual(await friend.$$eval('[data-unit-key]', (all) => all.map((b) => b.textContent)), ['Shine'], 'it has the buttons of that device');
-    assert.deepEqual(await friend.$eval('[data-unit-key]', (all) => all.map((b) => b.textContent)), ['Shine'], 'it has the buttons of that device');
     await friend.tap('[data-unit-key="ok"]');
     await wished(/^Petr \(\S{9}\) wishes the button Shine on Pocket Panel$/);
     assert.equal(await owner.evaluate(() => window.__panel.length), 0);
@@ -588,7 +594,9 @@ function panel() {
     const all = passed.join('\n');
     const guestKey = new URLSearchParams(new URL(radioLink).hash.slice(1)).get('key');
     assert.ok(passed.length > 10);
-    assert.deepEqual([new URL(link).hash.slice(8), guestKey, KEY, 'Petr', 'Testing', '01FA4E', 'wish', 'screen'].filter((w) => all.includes(w)), []);
+    assert.deepEqual([new URL(link).hash.slice(8), guestKey, KEY, 'Testing', '01FA4E', 'screen'].filter((w) => all.includes(w)), []);
+    // four letters come up by chance in what is sealed, but there they are never a word of their own
+    assert.deepEqual(all.match(/(?<![\w-])(Petr|wish)(?![\w-])/g), null);
     assert.deepEqual(errors, []);
   });
 

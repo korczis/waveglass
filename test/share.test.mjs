@@ -28,7 +28,8 @@ const beat = async () => { for (const b of beats) b(); await later(10); };
 /** The gate: a guest finds nobody in a room without its host. */
 function place() {
   const rooms = new Map();
-  return { rooms, async post(id, side, { after, say }) {
+  const at = { rooms, fails: false, async post(id, side, { after, say }) {
+    if (at.fails && side === 'guest' && say.length) throw new Error('lost');
     if (!rooms.has(id)) { if (side === 'guest') throw Object.assign(new Error('nobody'), { status: 404 }); rooms.set(id, { host: [], guest: [] }); }
     const r = rooms.get(id);
     if (side === 'guest' && r.loses && say.length) { r.loses = false; say = say.slice(1); }
@@ -37,6 +38,7 @@ function place() {
     for (let i = 0; after !== null && other.length === after && i < 5; i++) await later(1);
     return { at: other.length, heard: after === null ? [] : other.slice(after) };
   } };
+  return at;
 }
 const KEYS = [{ key: 'ok', label: 'OK', on: 'Enter', at: 5 }];
 /** One page: its elements, its store of devices, its face and its sharing. */
@@ -52,7 +54,7 @@ function side(post, now = clock, name = '', more = {}) {
   const say = (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]);
   const face = Face({ $: dom.$, say, open: () => (Gear.opened(gear.get()) || {}).id, failed: (e) => at.failed.push(e.message) });
   gear.on(() => face.follow());
-  const share = Share({ $: dom.$, say, danger(el, on) { el.bad = on; }, gear, face, post, now, ...more, identity: (id) => at.is.get(id) || null, link: (key, radio) => `page#${key}${radio ? ` ${radio.remote} ${radio.key}` : ''}`, whose: async (...of) => at.whose(...of), opened: (id) => at.opened.push(id),
+  const share = Share({ $: dom.$, say, heard: (t) => t, danger(el, on) { el.bad = on; }, gear, face, post, now, ...more, identity: (id) => at.is.get(id) || null, link: (key, radio) => `page#${key}${radio ? ` ${radio.remote} ${radio.key}` : ''}`, whose: async (...of) => at.whose(...of), opened: (id) => at.opened.push(id),
     put: (found) => gear.send({ type: 'seen', way: 'room', devices: found.map((d) => ({ ...d, id: `room:${d.id}`, reach: d.here, can: ['screen', 'buttons', 'asks'] })) }) });
   return { ...dom, gear, face, share, at, kept, text: (id) => dom.$(id).textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
     click: (id) => dom.$(id).fire('click'), device: (n = 0) => gear.get().devices[n] };
@@ -70,7 +72,7 @@ function owner(post, now, kept, more) {
     if (!o.names.some(([x]) => x === id)) o.names.push([id, name]);
     o.gear.send({ type: 'seen', way: 'local', devices: o.names.map(([x, y]) => ({ id: x, name: y, about: 'full', can: ['screen', 'buttons'] })) });
     o.gear.send({ type: 'open', id });
-    const own = o.face.put(id, { width: 128, height: 64, keys: keys || KEYS, press: async (...k) => { o.pressed.push([n, ...k]); } });
+    const own = o.face.put(id, { width: 128, height: 64, keys: keys || KEYS, press: async (k, long, still) => { if (!still()) return false; o.pressed.push([n, k, long]); return true; } });
     o.gear.send({ type: 'opened', id, note: 'ready' });
     o.gear.send({ type: 'inspect', id });
     own.draw(new Uint8Array(1024).fill(n));
@@ -358,7 +360,7 @@ test('one that is left while its screen comes does not speak again, and a device
   await until(() => f.device().phase === 'on', 'here');
   assert.equal(f.device().name, 'A shared device');
   f.$('unit-screen').painted = null;
-  h.frame(new Uint8Array(1024));
+  h.frame(new Uint8Array(1024).fill(1));
   await until(() => f.$('unit-screen').painted, 'the next frame');
   assert.equal(f.device().name, 'A shared device', 'and keeps it');
   h.frame(new Uint8Array(1024).fill(2));
@@ -641,17 +643,35 @@ test('a friend presses at once, the owner reads who pressed what, and one contro
   f.button('ok').fire('pointerdown', { timeStamp: 1 });
   await f.button('ok').fire('click', { timeStamp: 900 });
   await until(() => o.text('share-live-said') === `Petr (${sign}) pressed OK, held, on Thing`, 'held');
+  assert.deepEqual([o.hidden('share-live-list'), o.$('share-live-list').kids.length], [false, 2], 'each press has its line');
+  assert.match(o.$('share-live-list').kids[1].textContent, new RegExp(`^\\d.* · Petr .${sign}. pressed OK on Thing$`));
+  // a double click on it stops, and nothing else
   await o.does('btn-share-live-stop');
-  assert.deepEqual([o.text('share-live-said'), o.text('btn-share-live-stop'), o.text('btn-share-stop')], ['Guests cannot press anything now.', 'Let guests press again', 'Let guests press again']);
+  assert.equal(o.$('btn-share-live-stop').disabled, true);
+  await o.does('btn-share-live-stop');
+  await o.does('btn-share-stop');
+  assert.deepEqual([o.$('btn-share-stop').disabled, o.hidden('btn-share-resume'), o.$('btn-share-resume').disabled], [true, false, true]);
+  await o.does('btn-share-resume');
+  assert.match(o.text('share-live-said'), /^Guests cannot press anything now/);
   await until(() => f.button('ok').disabled && f.text('unit-may') === 'The owner lets nobody press anything now.', 'the friend sees it');
   assert.equal(JSON.parse(o.kept[0].getItem('waveglass.share')).stopped, true, 'and it stays so over a reload');
-  await o.does('btn-share-stop');
+  o.wait();
+  assert.equal(o.$('btn-share-resume').disabled, false);
+  await o.does('btn-share-resume');
+  assert.deepEqual([o.hidden('btn-share-resume'), o.$('btn-share-stop').disabled], [true, false]);
   await until(() => !f.button('ok').disabled, 'again');
   await f.button('ok').fire('click');
   await until(() => o.pressed.length === 3, 'pressed');
   f.share.acts({ phase: 'on' })[0].run();
   for (let i = 0; i < 2; i++) { ahead += Room.GONE_MS + 1; await beat(); }
-  await until(() => o.hidden('share-live'), 'nobody is there to be stopped');
+  await until(() => o.text('share-who') === 'Nobody says that they watch now.', 'the friend has left');
+  assert.deepEqual([o.hidden('share-live'), o.$('share-live-list').kids.length], [false, 3], 'what they did stays to be read');
+  o.click('btn-share-live-hide');
+  assert.equal(o.hidden('share-live'), true);
+  await o.does('btn-share-live-stop');
+  assert.deepEqual([o.hidden('share-live'), o.hidden('share-live-list')], [false, false]);
+  await o.does('btn-share-revoke');
+  assert.deepEqual([o.hidden('share-live'), o.hidden('btn-share-live-stop'), o.$('share-live-list').kids.length], [false, true, 3], 'also when the link is gone');
 });
 
 test('a device that fails a press is told to both, and a button the face does not name by its word', async () => {
@@ -668,11 +688,9 @@ test('a device that fails a press is told to both, and a button the face does no
   await until(() => f.device().phase === 'on' && !f.button('ok').disabled, 'back');
   await f.button('ok').fire('click');
   await until(() => /^The device did not take OK/.test(f.text('unit-word')), 'told');
-  assert.equal(o.text('share-live-said'), `Petr (${sign}) pressed OK on Thing: the device did not take it`);
+  assert.equal(o.text('share-live-said'), `Petr (${sign}) pressed OK on Thing, and that went wrong: unplugged`);
   o.own.end();
   o.own = o.face.put('local:1', { width: 128, height: 64, keys: [], press: async () => {} });
-  await beat();
-  assert.match(o.text('share-live-said'), /pressed ok on Thing/);
   o.gear.send({ type: 'closed', id: 'local:1' });
   await until(() => f.device().phase !== 'on', 'gone');
   o.gear.send({ type: 'open', id: 'local:1' });
@@ -728,6 +746,12 @@ test('a friend who presses too fast, too late or into a stop reads which press w
   for (let i = 0; i < 9; i++) f.button('ok').fire('click');
   await until(() => /^That was too fast: OK was not pressed/.test(f.text('unit-word')), 'too fast');
   await until(() => go, 'the first is being made');
+  go(); go = null;
+  await later(30);
+  assert.match(f.text('unit-word'), /^That was too fast: OK was not pressed/, 'the first one was made, and hides nothing');
+  f.button('ok').fire('click'); f.button('ok').fire('click');
+  await until(() => go, 'being made');
+  await later(20);
   ahead += Room.LATE_MS + 1;
   go(); go = null;
   await until(() => /^OK came too late/.test(f.text('unit-word')), 'too late');
@@ -743,6 +767,145 @@ test('a friend who presses too fast, too late or into a stop reads which press w
   await until(() => go, 'being made');
   await later(20);
   await o.does('btn-share-live-stop');
-  go();
+  go(); go = null;
   await until(() => f.text('unit-word') === 'OK was not pressed: the owner has stopped it.', 'stopped');
+  // a refusal stays to be read while the next ones are made, for some seconds
+  o.wait();
+  await o.does('btn-share-resume');
+  await until(() => !f.button('ok').disabled, 'again');
+  f.button('ok').fire('click');
+  await until(() => go, 'being made');
+  go();
+  await until(() => f.text('unit-word') === 'OK was not pressed: the owner has stopped it. OK was pressed.', 'both');
+  ahead += 10_000;
+  await beat();
+  await until(() => /pressed.$/.test(f.text('unit-word')) && !/stopped/.test(f.text('unit-word')), 'then the last alone');
+});
+test('a press that did not reach the meeting place is said to be not made', async () => {
+  const { gate, o, f } = await letting();
+  await later(50);
+  gate.fails = true;
+  await f.button('ok').fire('click');
+  await until(() => f.text('unit-word') === 'OK did not reach the meeting place, so it was not pressed.', 'told');
+  gate.fails = false;
+  await f.button('ok').fire('click');
+  await until(() => o.pressed.length === 1, 'and the next one is pressed');
+  // stopped before anything was pressed: who is there to be stopped sees to it that it is shown
+  const q = await letting();
+  await q.o.does('btn-share-stop');
+  assert.deepEqual([q.o.hidden('share-live'), q.o.hidden('share-live-list')], [false, true]);
+  const alone = owner(place().post, clock, null, { preset: undefined });
+  await alone.does('btn-share');
+  await alone.does('btn-share-stop');
+  assert.equal(alone.hidden('share-live'), true);
+});
+test('there are words for every way a press or a wish can end, and none breaks the page', async () => {
+  const gate = place();
+  const f = side(gate.post);
+  const link = await Room.create();
+  const [r, me] = [await Room.room(link.key), await Room.voice(link.secret)];
+  await gate.post(r.id, 'host', { after: null, say: [] });
+  await f.share.join(link.key);
+  let ans = [];
+  const guest = async () => { for (const i of [...gate.rooms.get(r.id).guest].reverse()) { const { from, what } = await r.open('guest', i); if (what.c) return { from, c: what.c }; } return null; };
+  let n = 0;
+  const say = async (more) => { n += 1; await gate.post(r.id, 'host', { after: null, say: [await r.close('host', { do: 'is', me: 'x', n, ans, k: 'word', may: 'press', has: ['a'], d: 'a', about: { name: 'Thing', keys: 'ok|OK|Enter|5' }, ...more }, me)] }); };
+  await until(() => gate.rooms.get(r.id).guest.length, 'the friend calls');
+  const { from, c } = await guest();
+  ans = [c];
+  await say({});
+  await until(() => f.device().phase === 'on', 'here');
+  for (const may of ['press', 'ask']) {
+    for (const [i, how] of Room.ENDS.entries()) {
+      await say({ may, ended: [] });
+      await until(() => (may === 'ask') === /is a wish/.test(f.text('unit-may')) && !f.button('ok').disabled, may);
+      const before = n;
+      await f.button('ok').fire('click');
+      const its = (await r.open('guest', gate.rooms.get(r.id).guest.at(-1))).what;
+      await say({ may, ended: [[from.slice(0, 16), its.n, how, 0]] });
+      await until(() => /OK/.test(f.text('unit-word')) && !/^(On its way|You wish)/.test(f.text('unit-word')), `${may} ${how} ${before} ${i}`);
+      assert.ok(!/undefined/.test(f.text('unit-word')));
+    }
+  }
+  assert.equal(f.device().phase, 'on');
+});
+test('a device pulled out while a friend\'s press runs breaks nothing: it is said, and the other one is pressed as before', async () => {
+  const { o, f, sign } = await letting();
+  o.add(2, 'Other');
+  await o.does('btn-share');
+  await until(() => f.device(1) && f.device(1).phase === 'on', 'both');
+  const id = (name) => f.gear.get().devices.find((d) => d.name === name).id.slice(5);
+  let fail = null;
+  o.own.end();
+  o.own = o.face.put('local:1', { width: 128, height: 64, keys: KEYS, press: () => new Promise((_, no) => { fail = no; }) });
+  await later(20);
+  f.share.choose(id('Thing'));
+  f.button('ok').fire('click');
+  await until(() => fail, 'the press runs');
+  o.own.end(); // its pane is gone first, and the list of devices hears of it later
+  for (const b of beats) b();
+  fail(new Error('the Flipper was unplugged'));
+  await until(() => o.text('share-live-said') === `Petr (${sign}) pressed OK on Thing, and that went wrong: the Flipper was unplugged`, 'told');
+  await until(() => /^The device did not take/.test(f.text('unit-word')), 'and the friend');
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  f.$('unit-screen').painted = null;
+  f.share.choose(id('Other'));
+  await until(() => !f.button('ok').disabled && f.$('unit-screen').painted, 'the other one');
+  await f.button('ok').fire('click');
+  await until(() => o.pressed.some(([n]) => n === 2), 'has its turn');
+  // its pane goes, and a press comes before anybody has said so
+  o.gear.send({ type: 'inspect', id: 'local:2' });
+  o.face.put('local:2', { width: 128, height: 64, keys: KEYS, press() {} }).end();
+  await f.button('ok').fire('click');
+  await until(() => o.text('share-live-said') === `Petr (${sign}) pressed ok on Other, and that went wrong: the device is not connected any more`, 'no press to a dead connection');
+});
+/** The browser's locks, one for each name. */
+function manyLocks() {
+  const lines = new Map();
+  const log = [];
+  return { log, async request(name, how, fn = how) {
+    const line = lines.get(name) || Promise.resolve();
+    if (how.ifAvailable && lines.has(name)) return fn(null);
+    log.push(name);
+    const turn = line.then(() => fn({ name })).finally(() => { if (lines.get(name) === turn) lines.delete(name); });
+    lines.set(name, turn);
+    return turn;
+  } };
+}
+test('a tab that has not heard yet neither brings a revoked key back nor undoes what another tab changed', async () => {
+  const gate = place();
+  const locks = manyLocks();
+  const one = owner(gate.post, clock, null, { locks });
+  await one.does('btn-share');
+  const first = key(one);
+  const kept = () => JSON.parse(one.kept[0].getItem('waveglass.share'));
+  const tab = () => { const it = owner(gate.post, clock, one.kept[0], { locks }); it.gear.send({ type: 'inspect', id: 'local:1' }); return it; }; // no change of the others is heard there
+  const tabs = [tab(), tab(), tab(), tab()];
+  one.add(2, 'Other');
+  await one.does('btn-share');
+  await tabs[0].does('btn-share-stop');
+  assert.deepEqual([kept().stopped, kept().on.map((e) => e.name)], [true, ['Thing', 'Other']], 'the device another tab added is still in it');
+  await one.does('btn-share-revoke');
+  assert.equal(kept(), null);
+  tabs[0].wait();
+  for (const [i, id] of ['btn-share-resume', 'btn-share-end', 'btn-share-revoke'].entries()) {
+    assert.equal(tabs[i].hidden('share-on'), false, 'this tab does not know');
+    await tabs[i].does(id);
+    assert.deepEqual([kept(), tabs[i].hidden('share-standing')], [null, true], id);
+  }
+  // another link stands there now: neither is it changed by a tab that means the old one, nor shown under its key
+  const last = tabs[3];
+  last.add(2, 'Other');
+  await one.does('btn-share');
+  const now = kept();
+  assert.notEqual(now.key, first);
+  await last.does('btn-share');
+  assert.deepEqual(kept(), now);
+  await until(() => gate.rooms.size === 2, 'the new one has a room of its own');
+  // two tabs without a link make one at the same time: it is one link
+  await one.does('btn-share-revoke');
+  const [x, y] = [tab(), tab()];
+  await Promise.all([x.does('btn-share'), y.does('btn-share')]);
+  assert.equal(key(x), key(y));
+  assert.ok(locks.log.includes('waveglass.share.write'), 'read, changed and written under one lock');
 });

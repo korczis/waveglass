@@ -342,7 +342,7 @@ export const FIGURES = [
   // each wish of a guest, from the word that brings it to the owner's
   { module: 'src/gear/room.js', name: 'a wish shown, looked at and confirmed', bound: 20000, run: (i) => { const w = wishes.add({ guest: 'g', d: 'a', key: 'ok', until: i + 1, over: 1 }); wishes.stand(w.id); sink += wishes.take(w.id, i).id; }, rounds: 5000 },
   // each press of a guest that is made at once
-  { module: 'src/gear/room.js', name: 'a press taken into the line and out of it', bound: 20000, run: () => { made += 1; presses.sent({ guest: 'g', d: 'a', key: 'ok', n: made, at: 0, miss: 0, turn: made }, 0); sink += presses.next(0).w.n; }, rounds: 5000 },
+  { module: 'src/gear/room.js', name: 'a press taken into the line and out of it', bound: 20000, run: () => { made += 1; presses.sent({ guest: 'g', d: 'a', key: 'ok', n: made, at: 0, miss: 0, turn: made, era: presses.era() }, 0); sink += presses.next(0).w.n; }, rounds: 5000 },
   // once a page
   { module: 'src/gear/share.js', name: 'the sharing made ready', bound: 500000, run: () => { sink += globalThis.WaveglassShare(SHARING).acts({ phase: 'idle' }).length; }, rounds: 500 },
   { module: 'src/flipper/view.js', name: 'the driver made ready', bound: 200000, run: () => { handheld.make(PANE); sink += 1; }, rounds: 2000 },

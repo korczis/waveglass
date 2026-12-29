@@ -47,21 +47,34 @@ The link has no end until it is revoked (ADR 0018).
 1. **The owner's page is the host.** It has the devices, and the owner decides there. No new program.
 2. **They meet in a room at the gate** (`native/server/rooms.rs`): two short lists in memory, asked by HTTPS requests
    that wait. It works wherever a page opens, also where UDP is blocked. The rooms, their items, sizes and waiting
-   requests are bounded, and a room ends 90 s after its host left.
+   requests are bounded, and a room ends 90 s after its host left, or after 30 s when no guest ever came. A host waits in
+   places of its own, so a crowd of guests does not fill the room or the gate against it. One caller has at most 4 rooms and 11 waiting
+   requests, where the gate can know who calls (`WAVEGLASS_GATE_CALLERS`): an address the host in front vouches for,
+   kept in memory only as a digest under a key made at the start, of IPv6 its /64. Four and not two, because a link that is
+   revoked leaves its room behind for a while, and an owner who renews it twice in a minute must not be refused.
 3. **The gate reads nothing.** Every item is sealed with AES-GCM by a key made from the link's (HKDF), which stands behind
    the `#` and reaches no server. The room's name is made from it too, so it cannot be turned into the key.
 4. **A guest's button goes to the device at once, and the owner's page carries it out.** The page holds each press to these,
    and tells the guest which press was the first not made, and why:
    - **It is the guest's own, new and whole.** Sealed, signed, said to this run of the page and heard once (points 3, 8
-     and 9), for a button the device has. A press is down and up, both made in the owner's page, so a guest who is lost
-     holds no button down, and what waited of theirs is let go.
-   - **It is young.** A press more than 5 s old is dropped. Its age is counted from the last picture the guest had, by the
-     owner's own clock, so one the gate kept back is not younger than it is.
+     and 9), for a button the device has and a picture the owner's page has sent to that very guest. A press is down and
+     up, both made in the owner's page, so a guest who is lost holds no button down, and what waited of theirs is let go.
+   - **It is one unit in the device's own line.** Nothing of the owner's comes between down and up, and Start listening and
+     Disconnect wait for the up. An up that fails is tried once more; then the page says that the button may be down.
+   - **It is young.** A press more than 5 s old is dropped. Every item of the owner's page carries a word made by chance; the
+     press names the last one the guest had and how long it had waited then. The page knows when it gave that word, by its own
+     clock, so a guest can make a press older and never younger, and a wrong clock of theirs does not matter. A guest that
+     had no word for 2 s asks for one first.
+   - **It was meant for what holds now.** The word also tells which choice was in force when it was given. A press or a wish from
+     before a Stop, its end, or a change of the setting is not made.
+   - **It is judged twice**: when it comes, and once more right before the down, after all it waited behind.
    - **It is in its turn.** All presses stand in one line and are made one after another, at least 100 ms apart. A guest
      has at most four that wait. Each guest numbers theirs, and when one is refused, too many, too late or lost on the
-     way, none sent before the guest was told is made: the next button was meant for a screen that did not come.
-   - **It can be stopped.** The owner's page says who pressed which button on which device, and one control beside that
-     stops every guest's presses until the owner lets them go on, also over a reload.
+     way, none sent before the guest was told is made, those that wait among them: the next button was meant for a screen that
+     did not come. The guest reads which was the first not made, and no later success takes that away before it was read.
+   - **It can be stopped.** The owner's page lists who pressed which button on which device and when, also after they left, and
+     one control beside that stops every guest's presses, also over a reload. It only stops: letting them go on is another
+     control in another place, which waits for a second, so a double click does not undo the stop.
 
    **With Confirm each press on, a guest's button is a wish, and the owner presses it.** The one call that then presses for
    a guest is the owner's own word about one wish (`confirm` in `src/gear/room.js`). One word is one press,
@@ -69,8 +82,8 @@ The link has no end until it is revoked (ADR 0018).
    no list that one click confirms. A guest has one wish at a time, and a new one never takes its place. The owner's
    word is held to three things (`may`), proven in `proofs/Waveglass/Share.lean`, as the line of presses is, and the page's code repeats its runs:
    - **It stood before the owner**, beside the live picture of the device.
-   - **It is not old.** A wish carries the owner's own time out of the last picture the guest had, and is over 60 s after
-     that time by the owner's own clock. So one the gate kept back is as old as the picture it answers.
+   - **It is not old.** A wish carries the word of the last picture the guest had, and is over 60 s after the owner's page gave
+     that word, by the owner's own clock. So one the gate kept back is as old as the picture it answers.
    - **The picture is one the owner has looked at with it.** A wish carries the number of the picture it was made over.
      When the device shows another one, the press is held back until the owner says that they have seen the new one, and
      again when it changes once more. A picture shown before keeps its number, so a small animation that goes round
@@ -99,12 +112,15 @@ The link has no end until it is revoked (ADR 0018).
    shown again, whoever gives it.
 10. **The link names the device, not its place in the list.** It keeps what the device says of itself once connected (a
     Flipper's hardware id), in this browser only; the room knows it by a name made by chance. Another device of the
-    kind in the same row or port is not shared. One that says nothing of itself is shared by a click, until it is unplugged.
+    kind in the same row or port is not shared. One that says nothing of itself is shared by a click, until it is unplugged:
+    the name of its model is no sign of it.
 11. **With confirming on, the owner answers the wish they see.** It stays until it is answered, old, or its guest or its button is gone; the
     guest's name stays with it. It can be confirmed only after it has stood there for a second, and the next one comes a
     second later, so a click on its way to one wish never answers another. Names are free to choose, so a sign made of the guest's key
-    stands beside each, on both sides.
-12. **One tab of the owner answers for the link** (a Web Lock), and the others say so and take over when it closes.
+    stands beside each, on both sides, in brackets. A name loses its brackets and whatever reads like such a sign.
+12. **One tab of the owner answers for the link** (a Web Lock), and the others say so and take over when it closes. What
+    is stored of the link is read, changed and written under one lock, so a tab that has not heard yet neither brings a revoked
+    key back nor loses another tab's device.
 13. **One setting, press at once or confirm each press, with three sources.** First what the owner chose in the sharing
     pane, kept in that browser. Then what the program that serves the page was started with: `--guest-presses` or
     `WAVEGLASS_GUEST_PRESSES`, `at-once` or `confirm`, read as its other settings are, so also from the environment file
@@ -126,6 +142,9 @@ The link has no end until it is revoked (ADR 0018).
   theirs and shared with whom they chose. It stays as a setting.
 - **The setting at the gate, or in what the guest's page is told:** then somebody else than the owner could change it.
 - **A button held down for as long as the guest holds it:** a guest who is lost would leave it down.
+- **The age of a press from the guest's own clock or the numbers they send:** the first build. All three readers of it showed that
+  a guest makes an old press fresh so.
+- **To believe `X-Forwarded-For` on Gigalixir:** its documentation does not say that one a client sends is replaced.
 
 ## Consequences
 
@@ -143,12 +162,14 @@ The link has no end until it is revoked (ADR 0018).
 - Who runs the gate learns that a room is in use, when, how much passes and from which addresses. It can hold back or
   delay what passes: a wish it delays is old by the owner's clock.
 - Who has the link sees every screen and the names of the others who opened it. They can fill the room with rubbish or
-  take all eight places in it, which ends with **Revoke the link**. They can press buttons, or with confirming on wish for
+  take all eight places in it, or the host's places to wait, by asking the gate as the host does: it knows nobody and cannot
+  tell. That ends with **Revoke the link**. They can press buttons, or with confirming on wish for
   them, one at a time. They cannot pass for anybody else, and cannot make the line of presses longer than four of theirs.
-- The gate knows no accounts, so a stranger can open empty rooms until all 32 are taken, and then nobody new can share.
-  The owner's page then says that the meeting place is full and tries again by itself; rooms that are open go on, and the
-  radios are not touched. Rooms nobody keeps end after 90 s; one room holds at most ten waiting requests, so one link
-  takes no other's place.
+- The gate knows no accounts, and the public one runs with no bound for one caller (point 2), so a stranger can open empty
+  rooms until all 32 are taken, and then nobody new can share. The owner's page then says that the meeting place is full and
+  tries again by itself; rooms that are open go on, and the radios are not touched. One room holds at most nine waiting
+  requests of guests and two of its host, so one link takes no other's place.
+- A new gate begins with no rooms. Each owner's page opens its own again by itself, under the same link.
 - A gate older than this one has no rooms. The owner's page says that sharing is not available there.
 - Who has the link and says nothing is not counted: the page calls those it names the least there are.
 - The link's secret and the device's id stand in the browser's storage for the site, as the radio's keys do. Every page of

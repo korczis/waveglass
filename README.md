@@ -537,6 +537,7 @@ with the page when `--page` names it; `serve` runs many; `web` is the page over 
 | Bridges `waveglass web` reaches without discovery (comma-separated) | `--bridges` / `WAVEGLASS_BRIDGES` | none |
 | Sites whose pages may use this radio from a browser (comma-separated) | `--origins` / `WAVEGLASS_ORIGINS` | none |
 | What a guest's press does on a device you share from the served page: `at-once` or `confirm`; your own choice in the page goes over it | `--guest-presses` / `WAVEGLASS_GUEST_PRESSES` | `at-once`; another word is refused at the start |
+| Who tells the gate where a request comes from, so that one caller has at most 4 rooms and 11 waiting requests: `peer`, or a header its proxy sets itself | `--callers` / `WAVEGLASS_GATE_CALLERS` | none: only the bounds for all together |
 | The bridge's id in a page's address | `--id` / `WAVEGLASS_BRIDGE_ID` | random for each start |
 
 `deploy/waveglass.service` runs `waveglass bridge` with the page under systemd, as an unprivileged user in the
@@ -764,7 +765,7 @@ them:
 WAVEGLASS_ADDR=127.0.0.1 PORT=8077 WAVEGLASS_RADIOS=attic:... waveglass rendezvous
 WAVEGLASS_GATE=https://gate.example WAVEGLASS_GATE_SECRET=... WAVEGLASS_GATE_HOME=http://127.0.0.1:8077 waveglass uplink
 # on the public host: the SHA-256 of that secret
-WAVEGLASS_GATE_UPLINK=... PORT=8076 waveglass gate
+WAVEGLASS_GATE_UPLINK=... PORT=8076 waveglass gate      # with nothing before it: WAVEGLASS_GATE_CALLERS=peer
 curl -s https://gate.example/healthz     # "home": true while the uplink is there
 ```
 
@@ -967,17 +968,21 @@ opens on a phone too.
 3. Copy the link and send it: `…/app/?remote=attic#key=<guest's key>&shared=<key>`.
 
 Your friend has all of it in one list, sees each screen live, and tunes the radio when the guest's key allows
-it. **A button they press is pressed on the device at once.** A notice over your page says who pressed which button of
-which device, with a sign that your friend sees too, because anybody can take any name. **Stop guests' presses** in it
-does that for all of them, until you let them press again.
+it. **A button they press is pressed on the device at once.** A list over your page says who pressed which button of
+which device and when, the last one first, with a sign that your friend sees too, because anybody can take any name. It
+stays when they have left. **Stop guests' presses** in it does that for all of them, and only that: **Let guests press
+again** stands apart, where the link is.
 
 **Whoever has this link can press everything on the device.** On a Flipper that includes sending on the air and typing
 into the computer it hangs on. Send it to people you trust, and revoke it when that ends.
 
 - Presses are made in their order, a tenth of a second apart, and a guest has at most four that wait. One that is more
-  than 5 seconds old, one too many, or one after a press that got lost is not made, nor what was sent after it, and
-  your friend reads so.
-- A press is made whole, down and up, by your page. A friend whose connection breaks leaves no button down.
+  than 5 seconds old, one too many, or one after a press that got lost is not made, nor what that friend had waiting, and
+  they read which one and why. The age is told by your clock, not by theirs.
+- What was sent before you stopped the presses, or changed what a press does, is not made after it.
+- A press is made whole, down and up, by your page, and nothing else reaches the device in between. A friend whose
+  connection breaks leaves no button down. When the device does not confirm the up, it is sent once more, and if that
+  fails too, your page says which button to press on the device itself.
 
 **Confirm each press** is a box in the same pane, off at first, and you can change it while a friend is there. The
 program that serves the page can turn it on for browsers that have not chosen: `WAVEGLASS_GUEST_PRESSES=confirm`. The
@@ -994,14 +999,14 @@ has one at a time.
 The link has no end. It stands in the list of devices with **Revoke the link**, also when nothing is connected. From
 then on it shows no new screen; the last ones stay readable at the gate for about 90 seconds. The radio's key is taken
 back at the radio (`waveglass guest revoke petr`). The link opens the very device you added, by the device's own id,
-and never another of its kind. A device is shown while your page is open, and the same link goes on
+and never another of its kind; a device that tells no id is shared again after it was unplugged. A device is shown while your page is open, and the same link goes on
 after either page is loaded again. The radio works without your page.
 
 The two pages meet in a room at the public gate (`native/server/rooms.rs`), which sees only sealed bytes: the keys
 stand after the `#` and reach no server. Everybody in the room signs what they say, so who has the link can pass
 neither for you nor for another guest. They can see the screens and the names of the others who opened it, and can
 disturb the room until you revoke the link: give it to people you trust. The gate has 32 rooms and no accounts, so a
-stranger can fill it. Then your page says that the meeting place is full and tries again; links already open go on.
+stranger can fill it (`WAVEGLASS_GATE_CALLERS` bounds one caller, where the gate can know who calls). Then your page says that the meeting place is full and tries again; links already open go on.
 A gate that is older than this has no rooms, and the page says that sharing is not available
 ([ADR 0019](.ai/repo/adrs/0019-a-device-in-a-page-is-shared-through-a-room.md);
 [proven](proofs/Waveglass/Share.lean): no press without your word, one word one press).
