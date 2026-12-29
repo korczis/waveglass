@@ -350,6 +350,13 @@ test('a strong carrier is received in one piece of the band only, and every chan
   assert.equal(windows(place, rate).length, 12); // 760 channels, 69 at a time
 });
 
+test('as long is listened as is said: both streams have two numbers of 16 bits at a time', async () => {
+  const it = await radio();
+  const r = new Radio(it.url, { settle: 500 });
+  assert.equal((await r.samples('/api/audio', 3, 48_000)).length, 3 * 96_000);
+  assert.equal((await r.samples('/api/iq', 2, 400_000)).length, 2 * 800_000);
+});
+
 // ---- whose radio it is
 
 test('a radio that is not to be used is not tuned', async () => {

@@ -433,7 +433,7 @@ export class Radio {
 
   /** So many seconds of sound, or of the channel's IQ: pairs of 16-bit numbers. */
   async samples(path, seconds, perSecond) {
-    const [parts, need] = [[], Math.round(seconds * perSecond) * 2];
+    const [parts, need] = [[], Math.round(seconds * perSecond) * 4];
     const ends = new AbortController();
     const leaves = this.opens(path === '/api/iq' ? 'iq_listeners' : 'listeners');
     let bytes = 0;
