@@ -301,13 +301,14 @@
     #crumbs li[aria-current] { position: absolute; clip-path: inset(50%); }
   }
   /* Keep the same rows when an RDS name arrives, even on a narrow receiver. */
-  @container (810px <= width < 1040px) {
+  @container (810px <= width < 1120px) {
     #receiver > div:first-child {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto minmax(10rem, 20%);
       column-gap: .375rem;
     }
-    #mode-group button { padding-inline: .375rem; }
+    #mode-group button, #btn-auto-receiver { padding-inline: .375rem; }
+    #in-step { padding-inline-end: 1.5rem; }
     #crumbs { min-width: 0; }
     #crumbs + div { gap: .25rem; }
     #in-profile { width: 5rem; }
@@ -317,7 +318,7 @@
   @container (width < 810px) {
     #receiver > div:first-child {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) minmax(12rem, 32%);
+      grid-template-columns: auto minmax(0, 1fr) 10rem; /* Auto and five receivers keep one row at 1024 px */
       gap: .125rem .5rem;
     }
     #crumbs { grid-column: 2 / 4; }
@@ -386,6 +387,8 @@
   #plot-actions { gap: .375rem; }
   #btn-skip.invisible, #scan-state:empty { display: none; }
   @container (width < 810px) {
+    #crumbs + div { gap: .25rem; }
+    #in-profile { width: 5rem; }
     #rf-strip button svg { display: none; }
     #rf-strip { grid-column-end: 4; }
     #hearing { grid-row-end: 2; }
@@ -400,7 +403,8 @@
     #hearing #btn-record-format { min-height: 1.625rem; height: 1.625rem; }
     #btn-width-reset { flex-shrink: 0; }
     #receiver > div:first-child { column-gap: .375rem; }
-    #mode-group button { padding-inline: .375rem; }
+    #mode-group button, #btn-auto-receiver { padding-inline: .375rem; }
+    #in-step { padding-inline-end: 1.5rem; }
     #rf-strip dl { gap: .25rem; }
     #rf-strip button { padding-inline: .375rem; }
     #receiver > .grid { column-gap: .5rem; }

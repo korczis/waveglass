@@ -4,10 +4,11 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+/// What goes out: made once, shared by every reader.
 pub type Item = Arc<[u8]>;
 
 /// What a panic elsewhere left behind is still a list or a number.
-pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -27,6 +28,19 @@ struct Seat {
 #[derive(Default)]
 struct Seats(Mutex<Vec<Arc<Seat>>>);
 
+/// The source's side. A clone is the same fan.
+///
+/// ```
+/// use std::time::Duration;
+/// use waveglass_radio::fan::Fan;
+///
+/// let fan = Fan::default();
+/// let slow = fan.join(2);
+/// for n in 1..=3u8 {
+///     fan.put(vec![n]);
+/// }
+/// assert_eq!(slow.next(Duration::ZERO).as_deref(), Some(&[2][..])); // there was room for two: the first is lost
+/// ```
 #[derive(Clone, Default)]
 pub struct Fan(Arc<Seats>);
 
@@ -42,9 +56,11 @@ impl Fan {
         let seat = Arc::new(Seat { queue: Mutex::default(), came: Condvar::new(), room });
         Reader { seat, fans: Vec::new() }.and(self)
     }
+    /// How many read it now. One that also reads another fan counts in both.
     pub fn readers(&self) -> usize {
         lock(&self.0 .0).len()
     }
+    /// Gives `item` to everybody who reads now, and waits for nobody; with no reader it is gone.
     pub fn put(&self, item: impl Into<Item>) {
         let item = item.into();
         for seat in lock(&self.0 .0).iter() {

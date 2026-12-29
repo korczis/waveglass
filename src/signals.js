@@ -27,6 +27,14 @@
     return best === null ? own : best;
   }
 
+  /** The level and its distance from the noise in the same width, as the receiver of a channel reads them: what a
+   *  sideband's meter shows, as the spectrum's bins do not end at the dial. Null without such a reading. */
+  function heard(frame, width) {
+    const c = frame.channel;
+    if (!c || typeof c.db !== 'number' || c.bandwidth !== width) return null;
+    return { level: c.db, snr: Math.max(0, c.db - frame.floor - 10 * Math.log10(width * frame.bins / frame.rate)) };
+  }
+
   window.WaveglassSignals = ({ list, tally, empty, reading, page, genre, name, line }) => {
     const rows = new Map();
     const held = window.WaveglassPanelKit.hold(list);
@@ -78,4 +86,5 @@
     return { paint };
   };
   window.WaveglassSignals.level = level;
+  window.WaveglassSignals.heard = heard;
 })();

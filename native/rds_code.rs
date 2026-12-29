@@ -2,7 +2,8 @@
 //! check each other: groups of four 26-bit blocks, each 16 data bits and a check word with an offset.
 use serde_json::Value;
 
-pub const POLY: u32 = 0x5B9;
+/// The generator polynomial of the check word.
+const POLY: u32 = 0x5B9;
 /// Of the blocks A, B, C and D.
 pub const OFFSETS: [u32; 4] = [0x0FC, 0x198, 0x168, 0x1B4];
 

@@ -17,8 +17,9 @@
 // and a block between `// untested-begin: <reason>` and `// untested-end`. Every exemption is
 // listed with its reason, so the count is visible in every run; a marker without a reason fails.
 //
-// With --whole the page's code is judged whole, not only what the change touches: every line of every
-// src/**/*.js ran in a browser, or says why it cannot.
+// With --whole the page's code and the Rust are judged whole, not only what the change touches: every line
+// of every src/**/*.js ran in a browser and every line of native/ under the crates' tests, or says why it
+// cannot.
 //
 //   node scripts/coverage.mjs --browser <sim.json> --browser <demo.json> --rust <lcov> \
 //                             --node <dir> [--whole]
@@ -144,8 +145,8 @@ function nodeCoverage(dir) {
   return lines;
 }
 
-/** File -> its uncovered lines, from LCOV: a line several readings hold ran if any of them ran it. */
-export function rustCoverage(files) {
+/** File -> line -> how often it ran, from LCOV: a line several readings hold ran if any of them ran it. */
+function rustHits(files) {
   const out = new Map();
   for (const f of files) {
     let hits = null;
@@ -160,7 +161,18 @@ export function rustCoverage(files) {
       }
     }
   }
-  return new Map([...out].map(([file, hits]) => [file, new Set([...hits].filter(([, c]) => c === 0).map(([n]) => n))]));
+  return out;
+}
+
+/** File -> its uncovered lines, from LCOV. */
+export function rustCoverage(files) {
+  return new Map([...rustHits(files)].map(([file, hits]) => [file, new Set([...hits].filter(([, c]) => c === 0).map(([n]) => n))]));
+}
+
+/** File -> { covered, uncovered }, as a browser's reading has it. */
+export function rustLines(files) {
+  const some = (hits, ran) => [...hits].filter(([, c]) => (c > 0) === ran).map(([n]) => n).sort((a, b) => a - b);
+  return Object.fromEntries([...rustHits(files)].map(([file, hits]) => [file, { covered: some(hits, true), uncovered: some(hits, false) }]));
 }
 
 function arg(name) {
@@ -194,8 +206,11 @@ export function mergeBrowser(readings) {
   return merged;
 }
 
-/** Every line of the page's code no browser ran: `missing` those without a reason, `exempt` the others. */
-export function wholePage(files, browser, read) {
+const PAGE = { never: 'never ran in a browser', unread: 'no page of the tests loads it' };
+const RUST = { never: 'never ran under the tests', unread: 'no test of its crate reads it' };
+
+/** Every line of `files` that no reading ran: `missing` those without a reason, `exempted` the others. */
+export function whole(files, readings, read, says = PAGE) {
   const missing = [];
   const exempted = [];
   let lines = 0;
@@ -203,31 +218,43 @@ export function wholePage(files, browser, read) {
     const source = read(file);
     const { exempt, bad } = exemptions(source);
     for (const n of bad) missing.push(`${file}:${n}: an untested marker without a reason, or a block not closed`);
-    if (!browser[file]) { missing.push(`${file}: no page of the tests loads it`); continue; }
-    const { covered, uncovered } = browser[file];
+    if (!readings[file]) { missing.push(`${file}: ${says.unread}`); continue; }
+    const { covered, uncovered } = readings[file];
     lines += covered.length + uncovered.length;
     for (const n of uncovered) {
       if (exempt.has(n)) exempted.push(`${file}:${n}: ${exempt.get(n)}`);
-      else missing.push(`${file}:${n}: never ran in a browser: ${source.split('\n')[n - 1].trim().slice(0, 90)}`);
+      else missing.push(`${file}:${n}: ${says.never}: ${source.split('\n')[n - 1].trim().slice(0, 90)}`);
     }
   }
   return { missing, exempted, lines };
 }
 
+/** Whether anything in a Rust file runs: no reading names a list of modules or of types. */
+const hasCode = (source) => /\bfn\s/.test(source);
+
 function judgeWhole() {
-  const readings = args('--browser');
-  const absent = readings.filter((f) => !existsSync(f));
-  if (!readings.length || absent.length) {
-    console.error(`missing no coverage reading for browser (${absent.join(', ') || '--browser'})`);
-    return false;
-  }
-  const files = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', 'src']).split('\n')
-    .filter((f) => JUDGED[0].test(f) && existsSync(join(ROOT, f)));
-  const { missing, exempted, lines } = wholePage(files, mergeBrowser(readings), (f) => readFileSync(join(ROOT, f), 'utf8'));
-  for (const l of exempted) console.log(`exempt  ${l}`);
-  for (const m of missing) console.error(`missing ${m}`);
-  console.log(`coverage: the page whole: ${lines} line(s) of ${files.length} file(s), ${exempted.length} exempt with a reason, ${missing.length} problem(s)`);
-  return missing.length === 0;
+  const read = (f) => readFileSync(join(ROOT, f), 'utf8');
+  const judge = ({ kind, folder, name, of, says, runs }) => {
+    const readings = args(`--${kind}`);
+    const absent = readings.filter((f) => !existsSync(f));
+    if (!readings.length || absent.length) {
+      console.error(`missing no coverage reading for ${kind} (${absent.join(', ') || `--${kind}`})`);
+      return false;
+    }
+    const mine = JUDGED.find((j) => j.kind === kind);
+    const files = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', folder]).split('\n')
+      .filter((f) => mine.test(f) && existsSync(join(ROOT, f)) && runs(read(f)));
+    const { missing, exempted, lines } = whole(files, of(readings), read, says);
+    for (const l of exempted) console.log(`exempt  ${l}`);
+    for (const m of missing) console.error(`missing ${m}`);
+    console.log(`coverage: ${name} whole: ${lines} line(s) of ${files.length} file(s), ${exempted.length} exempt with a reason, ${missing.length} problem(s)`);
+    return missing.length === 0;
+  };
+  // both are judged, so one run says all that is missing
+  return [
+    judge({ kind: 'browser', folder: 'src', name: 'the page', of: mergeBrowser, says: PAGE, runs: () => true }),
+    judge({ kind: 'rust', folder: 'native', name: 'the Rust', of: rustLines, says: RUST, runs: hasCode }),
+  ].every(Boolean);
 }
 
 function main() {
@@ -274,7 +301,7 @@ function main() {
       uncovered = new Set(lines ? lines.uncovered : []);
       if (!lines) text.forEach((t, i) => { if (!/^\s*(?:$|\/\/|\/\*|\*|[{}()[\];,]+\s*$)/.test(t)) uncovered.add(i + 1); });
     } else {
-      if (!/\bfn\s/.test(source)) continue; // a list of modules: nothing in it runs, so no reading names it
+      if (!hasCode(source)) continue;
       if (!rust.has(file)) { unread.push(`rust (${file} is not in a reading of --rust)`); continue; }
       uncovered = rust.get(file);
     }

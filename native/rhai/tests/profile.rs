@@ -6,7 +6,8 @@ use waveglass_rhai::{call, profile::{evaluate, registry, MAX_SOURCE}};
 
 fn shipped() -> Map<String, Value> {
     [("broadcast", include_str!("../../../profiles/receive/analog/fm/broadcast/manifest.rhai")), ("voice", include_str!("../../../profiles/receive/analog/fm/voice/manifest.rhai")),
-        ("am", include_str!("../../../profiles/receive/analog/am/voice/manifest.rhai")), ("spectrum", include_str!("../../../profiles/receive/analysis/spectrum/manifest.rhai"))]
+        ("am", include_str!("../../../profiles/receive/analog/am/voice/manifest.rhai")), ("spectrum", include_str!("../../../profiles/receive/analysis/spectrum/manifest.rhai")),
+        ("upper", include_str!("../../../profiles/receive/analog/ssb/upper/manifest.rhai")), ("lower", include_str!("../../../profiles/receive/analog/ssb/lower/manifest.rhai"))]
         .map(|(file, source)| (file.to_owned(), evaluate(file, source, Value::Null).unwrap())).into_iter().collect()
 }
 const NARROW: &str = r#"compose([base("waveglass.profile.analog.fm.voice"), #{ id: "local.profile.analog.fm.voice-narrow", label: "Narrow voice", short: "NFM-N",
@@ -16,7 +17,7 @@ const NARROW: &str = r#"compose([base("waveglass.profile.analog.fm.voice"), #{ i
 fn the_shipped_profiles_keep_what_the_modes_had() {
     let r = registry("test", &shipped(), &BTreeMap::new()).unwrap();
     // the figures of native/receiver.rs before there were profiles
-    for (old, default, min, max, step) in [("wfm", 220_000, 100_000, 260_000, 10_000), ("nfm", 12_000, 4_000, 16_000, 500), ("am", 10_000, 2_000, 16_000, 500)] {
+    for (old, default, min, max, step) in [("wfm", 220_000, 100_000, 260_000, 10_000), ("nfm", 12_000, 4_000, 16_000, 500), ("am", 10_000, 2_000, 16_000, 500), ("usb", 2_800, 1_200, 4_000, 100), ("lsb", 2_800, 1_200, 4_000, 100)] {
         let w = &r.profile(old).unwrap().parameters["width"];
         assert_eq!((w.default.as_i64(), w.min, w.max, w.step), (Some(default), Some(min), Some(max), Some(step)), "{old}");
     }

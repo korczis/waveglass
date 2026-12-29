@@ -12,8 +12,11 @@ use crate::{evaluated, profile::MAX_SOURCE};
 /// What is wrong, and where in the file.
 #[derive(Debug, PartialEq)]
 pub struct No {
+    /// What is wrong, in words for a reader.
     pub message: String,
+    /// The line of the source it stands on, from 1.
     pub line: usize,
+    /// The place in that line, from 1.
     pub column: usize,
 }
 
@@ -28,8 +31,11 @@ fn powers(s: &Value) -> bool {
     s["powers_antenna"] == true
 }
 
-/// What the schema cannot say of a record: its defaults are among what it offers. The error is a path and a reason.
+/// What the schema cannot say of a record: its defaults are among what it offers, and its range is one. The error is a path and a reason.
 fn sound(r: &Value) -> Result<(), (String, String)> {
+    if r["freq"]["min"].as_i64() > r["freq"]["max"].as_i64() {
+        return Err((".freq.min".into(), "freq.min is above freq.max".into()));
+    }
     if r["kind"] != "device" && !list(r, "rates").any(|v| *v == r["default_rate"]) {
         return Err((".default_rate".into(), "default_rate is none of its rates".into()));
     }

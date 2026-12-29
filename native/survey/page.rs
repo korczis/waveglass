@@ -12,6 +12,7 @@ use crate::{seconds, Survey};
 
 thread_local! { static SEEN: RefCell<Option<Survey>> = const { RefCell::new(None) }; }
 
+/// Answers one request, in the form the module's head describes.
 pub fn call(request: &str) -> Value {
     let told = serde_json::from_str(request).map_err(|e| e.to_string()).and_then(|q: Value| SEEN.with_borrow_mut(|seen| {
         let mut args = q["args"].as_object().cloned().unwrap_or_else(Map::new);

@@ -14,6 +14,7 @@ pub type Item = Arc<[u8]>;
 /// How much one hub carries.
 #[derive(Clone, Copy, Debug)]
 pub struct Bounds {
+    /// Readers at once; one more is refused.
     pub readers: usize,
     /// Items that wait for one reader.
     pub queue: usize,
@@ -25,7 +26,14 @@ pub struct Bounds {
 #[derive(Debug, PartialEq)]
 pub enum Next {
     /// The next item, after `missed` that were lost before it, `skipped` bytes together.
-    Item { item: Item, missed: u64, skipped: u64 },
+    Item {
+        /// What the source put.
+        item: Item,
+        /// Items lost since the last one this reader took.
+        missed: u64,
+        /// Their bytes.
+        skipped: u64,
+    },
     /// Nothing came in time.
     Quiet,
     /// The source ended, or the reader was too slow.
@@ -123,6 +131,7 @@ impl Hub {
         Some(Reader { hub: self.0.clone(), seat })
     }
 
+    /// How many read now.
     pub fn readers(&self) -> usize {
         lock(&self.0.room).seats.len()
     }
@@ -167,6 +176,19 @@ impl Drop for Feed {
     }
 }
 
+/// A seat in a hub, left when it is dropped. The source ends after the last one.
+///
+/// ```
+/// use std::time::Duration;
+/// use waveglass::hub::{Bounds, Hub, Next};
+///
+/// let hub = Hub::new(Bounds { readers: 1, queue: 4, patience: 8 }, |feed| { feed.put(*b"look"); });
+/// let reader = hub.join().expect("the only place"); // the source starts, and one more would be refused
+///
+/// let soon = Duration::from_secs(5);
+/// assert!(matches!(reader.next(soon), Next::Item { item, missed: 0, .. } if &item[..] == b"look"));
+/// assert_eq!(reader.next(soon), Next::Over); // it put one item and ended
+/// ```
 pub struct Reader {
     hub: Arc<Shared>,
     seat: Arc<Seat>,

@@ -4,6 +4,8 @@
 //! Each question is one entry of [`QUESTIONS`]. The MCP tools, the page's and the command line are
 //! made from that list, so none can say something else than the others. It reads no clock: the caller
 //! says what time it is.
+#![deny(missing_docs)]
+
 pub mod page;
 
 use std::fmt::Write as _;
@@ -22,20 +24,36 @@ const REACH: i64 = 6_250;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Takes {
     /// A number between two, and the one taken without it; one outside them makes it required.
-    Number { least: f64, most: f64, without: f64 },
+    Number {
+        /// The least it may be.
+        least: f64,
+        /// The most it may be.
+        most: f64,
+        /// What is taken when it is not given.
+        without: f64,
+    },
     /// One of these; the first without it.
     Word(&'static [&'static str]),
 }
+/// One argument of a question.
 #[derive(Debug)]
 pub struct Arg {
+    /// Its name in a request.
     pub name: &'static str,
+    /// What it is for, as a caller reads it.
     pub about: &'static str,
+    /// What it takes.
     pub takes: Takes,
 }
+/// What a question comes to, or why it has no answer.
 pub type Answer = Result<Value, String>;
+/// Something that can be asked, and how it is answered.
 pub struct Question {
+    /// Its name: the tool's and the command's.
     pub name: &'static str,
+    /// What it answers, as a caller reads it.
     pub about: &'static str,
+    /// Its own arguments; `seconds` comes before them.
     pub args: &'static [Arg],
     /// Whether its answer carries text received off the air, which nobody here vouches for.
     pub from_the_air: bool,
@@ -49,6 +67,7 @@ const LIMIT: Arg = Arg { name: "limit", about: "The most signals told; `more` sa
 /// Every question takes it, before its own.
 const SECONDS: Arg = Arg { name: "seconds", about: "Watch the radio this long first, and remember it; 0 asks only what is remembered", takes: Takes::Number { least: 0.0, most: 3_600.0, without: 5.0 } };
 
+/// Everything that can be asked.
 pub const QUESTIONS: [Question; 4] = [
     Question { name: "survey", about: "How much of a range was looked at and what was found, in stretches: the part of each that was ever seen, looks, looks that heard something, the highest level and how long ago. What was not looked at is unknown, never quiet.",
         args: &[FROM, TO, Arg { name: "points", about: "In at most how many stretches", takes: Takes::Number { least: 1.0, most: 2_000.0, without: 50.0 } }], from_the_air: false, run: Survey::survey },
@@ -117,12 +136,17 @@ struct Band {
 
 /// One spectrum of the radio, as far as the memory needs it. Times in seconds, the levels from the lowest frequency up.
 pub struct Seen {
+    /// When it was seen.
     pub t: f64,
+    /// The middle of its band, Hz.
     pub freq: f64,
+    /// How wide the band is, Hz.
     pub rate: f64,
+    /// The level of the noise, dBFS.
     pub floor: f64,
     /// It only draws, and its peaks are left out.
     pub between: bool,
+    /// The level of each bin, dBFS.
     pub db: Vec<f32>,
     /// Where each stands, Hz, its level, dBFS, and what its transmission calls it.
     pub peaks: Vec<(f64, f64, Option<String>)>,

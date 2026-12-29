@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { guards } from './guards.mjs';
 
 const { window } = new JSDOM('<h2 id="band-title"></h2><button id="btn-band-edit"></button><div id="band-tabs"></div><div id="band-panels"></div><div id="now-playing"></div>');
 Object.assign(globalThis, { window, document: window.document });
@@ -86,6 +87,16 @@ test('the arrows walk the tabs in a circle and take the focus; other keys are th
   view.show(AIR);
   assert.deepEqual([key('ArrowLeft'), view.open(), document.activeElement.id], [true, 'density', 'tab-density']);
   assert.deepEqual([key('ArrowRight'), view.open(), key('m'), view.open()], [true, 'log', false, 'log']);
+});
+test('the arrows go to the tab beside, round the ends: the proven cases', () => {
+  const five = ['p0', 'p1', 'p2', 'p3', 'p4'];
+  Object.assign(window.WaveglassPanels, Object.fromEntries(five.map((k) => [k, part(k)])));
+  for (const [[n, i, step], to, line] of guards('Tabs', 'beside')) {
+    view.show({ ...AIR, id: `of-${n}`, panels: five.slice(0, n) });
+    view.go(five[i]);
+    assert.equal(key(step > 0 ? 'ArrowRight' : 'ArrowLeft'), true);
+    assert.deepEqual([view.open(), tab(five[to]).tabIndex], [five[to], 0], line);
+  }
 });
 test('a step of the way opens a panel by name, and the next one without', () => {
   view.show(AIR);

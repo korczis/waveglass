@@ -96,5 +96,5 @@
     near.observe(frame);
     return f;
   }
-  window.WaveglassGraphFigure = { mount, loadAsset, PALETTE, kinds: Object.keys(GRAPHS) };
+  window.WaveglassGraphFigure = { mount, loadAsset, PALETTE, kinds: Object.keys(GRAPHS), graphs: GRAPHS };
 })();

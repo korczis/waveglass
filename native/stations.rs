@@ -36,12 +36,18 @@ fn channel(hz: f64) -> i64 {
     (hz / STEP_HZ as f64).round() as i64 * STEP_HZ
 }
 
+/// What is known of one station.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Station {
+    /// The frequency it was heard on, Hz.
     pub hz: i64,
+    /// The programme's identity, the number RDS knows it by.
     pub pi: u16,
+    /// The name it showed longest; None until one has stood long enough to be believed.
     pub name: Option<String>,
+    /// The programme type's number, 1 to 31; 0 when it never sent one.
     pub pty: u8,
+    /// The last RadioText that came whole, without the spaces around it; empty before the first.
     pub text: String,
     /// When it was last read.
     pub at: f64,
@@ -100,6 +106,7 @@ impl Stations {
         s.last = name;
         s.name().is_some()
     }
+    /// The station heard on exactly `hz`; None when no RDS was read there.
     pub fn at(&self, hz: i64) -> Option<Station> {
         self.0.get(&hz).map(|s| Station { hz, pi: s.pi, name: s.name().map(str::to_string), pty: s.pty, text: s.text.clone(), at: s.at })
     }
@@ -133,17 +140,25 @@ pub fn candidates(peaks: &[Peak], floor: f32) -> Vec<i64> {
 /// What one frame saw, for the scout to choose from.
 #[derive(Clone, Copy)]
 pub struct Seen<'a> {
+    /// What stood out, strongest first.
     pub peaks: &'a [Peak],
+    /// The noise floor, dBFS.
     pub floor: f32,
+    /// Samples a second of the band captured.
     pub rate: u32,
+    /// The centre of the band, Hz.
     pub freq: i64,
     /// The station someone listens to, which needs no scout.
     pub listening: Option<i64>,
 }
+/// The station the scout reads, and the tuning it was chosen in: IQ of another tuning is not of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Target {
+    /// Samples a second of the band it is read from.
     pub rate: u32,
+    /// The centre of that band, Hz.
     pub freq: i64,
+    /// The station's own frequency, Hz.
     pub hz: i64,
 }
 struct Reading {
@@ -162,6 +177,7 @@ pub struct Scout {
 }
 
 impl Scout {
+    /// The station it wants the next blocks for; None when there is none to read.
     pub fn target(&self) -> Option<Target> {
         self.target
     }

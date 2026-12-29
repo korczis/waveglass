@@ -106,6 +106,7 @@ fn what_would_do_damage_or_is_no_record_is_refused_with_its_reason() {
         ("base(\"none\")", "no base none"),
         (&on("tested: 1"), "x.rhai:1:29: x.tested must be of type boolean"),
         (&on("default_rate: 400_000"), "default_rate is none of its rates"),
+        (&on("freq: #{ min: 2_000_000, max: 1_000_000 }"), "freq.min is above freq.max"),
         ("let r = base(\"rtlsdr\");\nr.gains[0][\"default\"] = 7; r.gains[0].step = 7; r.gains[0].min = 1; r", "x.rhai:2:12: x: the default of \"tuner\" is no step of its range"),
         ("let r = base(\"rtlsdr\"); r.gains[0][\"default\"] = 50; r", "is no step of its range"),
         ("let r = base(\"rtlsdr\"); r.gains[0][\"default\"] = -1; r", "is no step of its range"),

@@ -25,6 +25,8 @@
 //!   one_of(bits, [a, b])                             bits that are one of these numbers
 //!
 //! and the panel of a device is a list of value(name), gauge(name), trend(name), lamp(name), compass(name) (panel.rs).
+#![deny(missing_docs)]
+
 pub mod contract;
 pub mod driver;
 pub mod panel;

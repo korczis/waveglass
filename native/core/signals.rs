@@ -3,6 +3,7 @@
 
 /// How far over the noise a signal opens, and under what it no longer counts as there, dB.
 pub const OPENS_DB: f32 = 10.0;
+/// Under this it no longer counts as there, dB over the noise.
 pub const CLOSES_DB: f32 = 7.0;
 /// Looks at its frequency without it, one after another, before it is gone.
 pub const MISSES: u32 = 3;
@@ -14,39 +15,53 @@ pub const KEPT: usize = 4_096;
 /// Something that stood out in a look.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
+    /// Where it stands, Hz.
     pub hz: i64,
     /// Its level, dBFS, and that over the noise.
     pub db: f32,
+    /// Its level over the noise, dB.
     pub snr: f32,
     /// What a decoder calls it. Anybody can transmit a name.
     pub name: Option<String>,
 }
+/// Whether a signal is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
+    /// There at the last looks.
     Active,
+    /// Looked for and missed [`MISSES`] times in a row.
     Gone,
     /// It was there, and nobody has looked since.
     Unknown,
 }
+/// One signal and its history.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Signal {
+    /// Its number, never given to another.
     pub id: u64,
+    /// Where it was found, Hz.
     pub hz: i64,
+    /// What a decoder last called it.
     pub name: Option<String>,
     /// Its level when last heard, and the most it stood over the noise.
     pub db: f32,
+    /// The most it stood over the noise, dB.
     pub best: f32,
+    /// When it was found.
     pub first: i64,
+    /// When it was last heard.
     pub last: i64,
     /// When it was found gone.
     pub ended: Option<i64>,
     /// Looks at its frequency since it was found, and those that heard it.
     pub visits: u32,
+    /// Looks that heard it.
     pub hits: u32,
     looked: i64,
     misses: u32,
 }
 impl Signal {
+    /// What is known of it at `now`.
     pub fn state(&self, now: i64) -> State {
         match self.ended {
             Some(_) => State::Gone,
@@ -63,12 +78,14 @@ pub fn missed(misses: u32, heard: bool) -> (u32, bool) {
     (n, n >= MISSES)
 }
 
+/// Every signal kept, the lowest frequency first.
 #[derive(Default)]
 pub struct Signals {
     all: Vec<Signal>, // lowest first
     named: u64,
 }
 impl Signals {
+    /// All of them, the lowest frequency first.
     pub fn all(&self) -> &[Signal] {
         &self.all
     }

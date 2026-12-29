@@ -12,6 +12,12 @@ use waveglass_radio::engine::Kind;
 use waveglass_radio::fan::Fan;
 use waveglass_radio::tuning::Record;
 
+/// How many receive profiles are shipped, as the page counts them.
+fn shipped() -> usize {
+    let all: Value = serde_json::from_str(include_str!("../../../server/profiles.json")).unwrap();
+    all["profiles"].as_object().unwrap().len()
+}
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
 }
@@ -300,5 +306,5 @@ fn packages_come_whole_or_are_refused() {
     for body in ["", "{", "{}", r#"{"own":[]}"#, r#"{"own":{"a":1}}"#] {
         assert_eq!(w.send("POST", "/api/profiles", body).0, 400, "{body}");
     }
-    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), waveglass_profile::shipped().len());
+    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), shipped());
 }

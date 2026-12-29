@@ -8,7 +8,7 @@
 //      the band's when it is another, `decoders` and `panels` titles, `open` the title of the open one
 //   WaveglassBandPath.create({ root, about, say, word, act })   → { paint(now) }: act[key]() on a press
 (function (g) {
-  const mhz = (hz) => (hz / 1e6).toFixed(3);
+  const mhz = (hz) => (hz / 1e6).toFixed(6).replace(/0{1,3}$/, ''); // kHz, and what is finer where the dial is
   function steps(now, { say, word }) {
     const { band, by } = now;
     const WHY = {

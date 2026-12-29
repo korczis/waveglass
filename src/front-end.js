@@ -146,7 +146,8 @@
     /** The switches that an address would turn on and that no address touches, by their names. */
     const heldBack = (q) => params.filter((d) => d.powers && q.get(d.key) === '1').map((d) => word(d.name));
     /** What the address asks of this device; what it says of another one is left out. */
-    const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key) && !d.powers).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
+    const says = (d, v) => d.kind !== 'range' || (v.trim() !== '' && Number.isFinite(Number(v))); // `lna=loud` asks for nothing, not for the least
+    const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key) && !d.powers && says(d, q.get(d.key))).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
     function toUrl(q, p) {
       for (const id of past) q.delete(id);
       for (const [id, v] of Object.entries(values(p))) q.set(id, String(v));

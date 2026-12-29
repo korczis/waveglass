@@ -11,6 +11,7 @@ use waveglass_rhai::driver;
 use crate::registry::{is_id, Radio};
 use waveglass_profile::choice::chooses;
 
+/// The two folders of records. No record is kept in memory: every question reads the files again.
 pub struct Drivers {
     shipped: PathBuf,
     own: PathBuf,

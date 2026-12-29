@@ -1607,9 +1607,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.params.width === 140000);
     if (simulated) {
       await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 140000, null, { timeout: 10000 });
-      await page.waitForTimeout(1000);
-      const after = await rdsBlocks();
-      assert.ok(after >= blocksBefore + 20, `RDS blocks ${blocksBefore} before the new width, ${after} a second after`);
+      // on a busy machine the blocks come slower, but a receiver that kept its RDS never counts back
+      const after = await (await page.waitForFunction((n) => { const now = window.__sdr.last.channel?.rds?.blocks ?? 0; return (now < n || now >= n + 20) && { now }; }, blocksBefore, { polling: 20 })).evaluate((x) => x.now);
+      assert.ok(after >= blocksBefore + 20, `RDS blocks ${blocksBefore} before the new width, then ${after}`);
     }
     await page.keyboard.press('=');
     await page.keyboard.press('+');
@@ -1725,6 +1725,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
         try { rx.setWidth(1e9); return `took ${took}, refused nothing`; } catch (e) { return `took ${took}, ${e.message}`; } finally { rx.free(); }
       });
       assert.equal(said, 'took 150000, the receiver refused a width of 1000000000 Hz');
+      // so does one of algoglyph's modulations, and a name algoglyph does not know is refused
+      const sideband = await page.evaluate(async () => {
+        const d = window.WaveglassDsp;
+        const x = await d.load(await d.module());
+        const live = (row, width) => d.receiver(x, { block: `waveglass.block.algoglyph.${row}`, values: { width } }, 400000, 0);
+        const why = (f) => { try { f(); return 'nothing refused'; } catch (e) { return e.message; } };
+        const rx = live('usb', 2800);
+        rx.setWidth(2000);
+        const all = [rx.width, why(() => rx.setWidth(1e9)), why(() => live('no such row', 2800)), why(() => live('usb', 1))];
+        rx.free();
+        return all;
+      });
+      assert.deepEqual([sideband[0], sideband[1], sideband[3]], [2000, 'the receiver refused a width of 1000000000 Hz', 'the receiver refused a width of 1 Hz']);
+      assert.match(sideband[2], /^the no such row receiver refused \(\d+\)$/);
     }
     await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
       .dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
@@ -2709,6 +2723,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // a receiver this radio lacks: it goes on with its own, and so does the step
     const lacking = await visit('f=98&m=nobody', 'FM broadcast');
     assert.deepEqual([lacking.mode, lacking.step], ['wfm', 100000]);
+    assert.equal(await page.getAttribute('#btn-auto-receiver', 'aria-pressed'), 'true', 'nobody picked what the radio lacks');
     const named = await visit('module=ads-b', 'ADS-B');
     assert.deepEqual([named.freq, named.listen, named.rate, named.module], [1092e6, 1090e6, 8e6, 'ads-b']);
     // the name holds wherever the dial goes, until the frequency is let choose again
@@ -3562,9 +3577,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.fill('#band-script', '#{\n label: }');
     await page.click('#band-apply');
     await page.waitForFunction(() => /^Line 2: /.test(document.getElementById('band-errors').textContent), null, { timeout: 15000 });
-    await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "lsb" }');
+    await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "dsb" }');
     await page.press('#band-script', 'Control+Enter');
-    await page.waitForFunction(() => /lsb/.test(document.getElementById('band-errors').textContent));
+    await page.waitForFunction(() => /dsb/.test(document.getElementById('band-errors').textContent));
     await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "nfm", colour: 1 }');
     await page.click('#band-apply');
     await page.waitForFunction(() => /^colour is not a key the contract knows: /m.test(document.getElementById('band-errors').textContent));
@@ -3827,6 +3842,83 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 1092, span_mhz: 8, listen_mhz: 1090, mode: 'am' }));
   });
 
+  await step('a sideband lies on its own side of the dial, and its far edge sets the width', async () => {
+    const was = page.url();
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, span_mhz: 2, listen_mhz: 98.3, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6 && window.__sdr.dial === 98.3e6);
+    const drawn = () => page.evaluate(() => {
+      const [a, b] = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series.find((s) => s.id === 'live').markArea.data[0];
+      return [a.xAxis, b.xAxis].map((mhz) => Math.round(mhz * 1e6 - window.__sdr.dial));
+    });
+    for (const [key, mode, at] of [['4', 'usb', [0, 2800]], ['5', 'lsb', [-2800, 0]]]) {
+      if (mode === 'usb') await page.click('#mode-group [data-mode="usb"]'); else await page.keyboard.press(key);
+      await page.waitForFunction((m) => window.__sdr.params.mode === m && window.__sdr.params.width === 2800, mode);
+      await page.waitForFunction((n) => window.__sdr.frames > n + 1, await page.evaluate(() => window.__sdr.frames));
+      assert.deepEqual(await drawn(), at, mode);
+      assert.equal(await page.getAttribute('#btn-auto-receiver', 'aria-pressed'), 'false', `${mode} was picked by hand, so no band takes it back`);
+      const held = await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().graphic[0].elements.map((g) => !g.ignore));
+      assert.equal(held[mode === 'usb' ? 0 : 1], false, 'the edge on the dial is the dial');
+    }
+    // its far edge is dragged: the channel becomes as wide as the edge is far from the dial
+    await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+      .dispatchAction({ type: 'dataZoom', startValue: window.__sdr.dial / 1e6 - 0.01, endValue: window.__sdr.dial / 1e6 + 0.01 }));
+    await page.waitForFunction((n) => window.__sdr.frames > n + 2, await page.evaluate(() => window.__sdr.frames));
+    await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chart-spectrum').boundingBox();
+    const [from, to, y] = await page.evaluate(() => {
+      const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+      const at = (hz) => c.convertToPixel({ gridIndex: 0 }, [(window.__sdr.dial + hz) / 1e6, -60]);
+      return [at(-2800)[0], at(-3800)[0], at(0)[1]];
+    });
+    await page.mouse.move(box.x + from, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to, box.y + y, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForFunction(() => Math.abs(window.__sdr.params.width - 3800) <= 200);
+    assert.deepEqual(await page.$eval('#in-step', (el) => [el.value, el.selectedOptions[0]?.textContent]), ['100', 'step 100 Hz']);
+    await pane(page, 'sound');
+    await page.locator('#in-width').fill('2000');
+    await page.waitForFunction(() => window.__sdr.params.width === 2000);
+    await page.waitForFunction(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series.find((s) => s.id === 'live').markArea.data[0][0].xAxis < window.__sdr.dial / 1e6 - 0.0019);
+    // and it is heard: the carrier of the AM station, 1 kHz above the dial, is a tone in the upper sideband
+    if (simulated) {
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.449, mode: 'usb' }));
+      await page.waitForFunction(() => window.__sdr.params.mode === 'usb' && window.__sdr.params.listen === 124449000);
+      await listenAndHear(1000, 'the upper sideband of 124.449 MHz');
+      // a click beside the station tunes to the place clicked, not to the station: on either side its carrier is
+      // then a tone as high as the click was far from it
+      for (const [mode, at] of [['usb', 124449000], ['lsb', 124451000]]) {
+        await page.evaluate((m) => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.443, mode: m }), mode);
+        await page.waitForFunction((m) => window.__sdr.params.mode === m && window.__sdr.dial === 124443000 && window.__sdr.last.listen === 124443000, mode);
+        await page.waitForFunction(() => window.__sdr.signals.some((x) => Math.abs(x.hz - 124450000) <= 1000 && x.live), null, { timeout: 20000 });
+        await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).dispatchAction({ type: 'dataZoom', startValue: 124.44, endValue: 124.46 }));
+        await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+        const plot = await page.locator('#chart-spectrum').boundingBox();
+        const [x, height] = await page.evaluate((hz) => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).convertToPixel({ gridIndex: 0 }, [hz / 1e6, -60]), at);
+        await page.mouse.click(plot.x + x, plot.y + height);
+        await page.waitForFunction((hz) => Math.abs(window.__sdr.params.listen - hz) <= 100 && window.__sdr.params.listen % 100 === 0, at)
+          .catch(async (e) => { throw new Error(`a click at ${at} in ${mode} tuned to ${await page.evaluate(() => window.__sdr.params.listen)}: ${e.message}`); });
+        await listenAndHear(Math.abs(124450000 - await page.evaluate(() => window.__sdr.params.listen)), `${mode} where it was clicked`);
+      }
+      // the key for the next signal stops beside its peak, on the side where a carrier would stand, and says that the ear does the rest
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.3, mode: 'lsb' }));
+      await page.waitForFunction(() => window.__sdr.dial === 124300000 && window.__sdr.last.listen === 124300000 && window.__sdr.signals.some((x) => Math.abs(x.hz - 124450000) <= 1000));
+      await page.locator('#spectrum-title').click();
+      await page.keyboard.press(']');
+      await page.waitForFunction(() => window.__sdr.params.listen >= 124449500 && window.__sdr.params.listen <= 124451500);
+      await page.waitForFunction(() => !document.getElementById('tune-error').classList.contains('hidden') && /by ear/.test(document.getElementById('tune-error').textContent));
+      await page.waitForFunction(() => { const on = document.querySelector('#signals-list button[aria-pressed="true"]'); return on && Math.abs(on.dataset.listen - 124450000) <= 1000; });
+    }
+    // the page opened without a link goes on where it was, with the step of a sideband
+    if (MODE === 'demo') {
+      await page.goto(was.split('?')[0]);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params.mode === 'lsb', null, { timeout: 20000 });
+      assert.equal(await page.inputValue('#in-step'), '100');
+    }
+    await page.goto(was);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });
+  });
+
   await step('the URL survives a reload', async () => {
     await page.locator('#in-width').fill('6000');
     await page.waitForFunction(() => window.__sdr.params.width === 6000);
@@ -4043,6 +4135,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play'); // stop listening
     });
 
+    await step('a receiver that cannot be loaded is said, and the next press brings the sound', async () => {
+      await tuneForm({ 'in-freq': '99.000' });
+      await page.fill('#goto', '99.5');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.params.listen === 99.5e6 && !window.__sdr.player);
+      await page.evaluate(() => { // the next receiver is handed a module that holds no receiver
+        const post = Worker.prototype.postMessage;
+        const empty = WebAssembly.compile(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]));
+        Worker.prototype.postMessage = function (data, ...rest) {
+          if (!data.module || !data.plan) { post.call(this, data, ...rest); return; }
+          Worker.prototype.postMessage = post;
+          empty.then((module) => post.call(this, { ...data, module }, ...rest));
+        };
+      });
+      await page.locator('#spectrum-title').click();
+      await page.keyboard.press('Space');
+      await page.locator('#tune-error', { hasText: /^audio stopped: the receiver could not be loaded: ./ }).waitFor();
+      await page.waitForFunction(() => !window.__sdr.player && document.getElementById('radio-state').textContent === 'stopped');
+      assert.deepEqual(await page.evaluate(() => { const b = document.getElementById('btn-play'); return [document.getElementById('play-label').textContent, b.getAttribute('aria-pressed'), b.disabled]; }), ['Listen', 'false', false]);
+      await page.waitForTimeout(500);
+      assert.equal(await page.isVisible('#tune-error'), true, 'the reason stays');
+      await listenAndHear(1000, 'USB WFM after a receiver that could not be loaded');
+      assert.equal(await page.isVisible('#tune-error'), false);
+      await page.click('#btn-play');
+      await tuneForm({ 'in-freq': '105.000' });
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && window.__sdr.params.listen === 0 && !window.__sdr.player, null, { timeout: 5000 });
+    });
+
     await step('a HackRF on USB hears the devices of the band, read in this page', async () => {
       await page.evaluate(() => {
         const { runs } = JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'nexus-th').example;
@@ -4174,8 +4294,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await refused({ fail: 14 }, /request 14 answered stall/);
       await refused({ fail: 16 }, /request 16 answered stall/);
       await refused({ refuseGain: true }, /the radio refused a gain of \d+ dB/);
-      // a stream that stalls: the page says the radio stopped
+      // a tuning the radio takes in part: the frames say where it is
       await usbOpen();
+      await fake({ fail: 17 });
+      const half = await page.evaluate(() => window.__sdr.src.tune({ freq: 101e6, amp: !window.__sdr.last.gain.amp }).then(() => 'accepted', (e) => e.message));
+      assert.equal(half, 'request 17 answered stall');
+      await page.waitForFunction(() => window.__fakeHackrf.radio.freq === 101e6 && window.__sdr.last.freq === 101e6, null, { timeout: 10000 });
+      await fake(reset);
+      // a stream that stalls: the page says the radio stopped
       await fake({ stall: true });
       await page.waitForFunction(() => /^the radio stopped: the stream answered stall$/.test(document.getElementById('conn-badge').textContent),
         null, { timeout: 10000 });

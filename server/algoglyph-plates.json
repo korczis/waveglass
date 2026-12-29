@@ -162,6 +162,22 @@
       }
     },
     {
+      "id": "sideband",
+      "name": "Sideband detector",
+      "part": "receiver",
+      "modes": [
+        "usb",
+        "lsb"
+      ],
+      "does": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
+      "plate": {
+        "id": null,
+        "title": null,
+        "status": "none",
+        "url": null
+      }
+    },
+    {
       "id": "de-emphasis",
       "name": "De-emphasis",
       "part": "receiver",

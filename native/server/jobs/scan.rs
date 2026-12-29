@@ -22,18 +22,22 @@ use waveglass_survey::{Seen, Survey};
 
 use super::{values, Frame, Job, Keep, Kind, Wrong};
 
-/// How long it looks at a window, in ms, when it does not say; and the bounds of what it may say.
+/// How long it looks at a window, in ms, when it does not say.
 pub const LOOK_MS: u64 = 500;
+/// The shortest look it may ask for, ms.
 pub const LOOK_LEAST_MS: u64 = 200;
+/// The longest, ms.
 pub const LOOK_MOST_MS: u64 = 60_000;
-/// The narrowest and the widest window, and the highest frequency.
+/// The narrowest and the widest window, Hz.
 pub const RATES: (u64, u64) = (250_000, 20_000_000);
+/// The highest frequency of a range, Hz.
 pub const TOP_HZ: u64 = 10_000_000_000;
 /// The most windows of one pass: at the usual look, a pass of an hour.
 pub const WINDOWS_MAX: usize = 7_200;
 /// The most signals of a card.
 const CARD: u64 = 3;
 
+/// The kind `scan`.
 pub static KIND: Kind = Kind {
     id: "scan",
     station: false,

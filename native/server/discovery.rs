@@ -24,10 +24,12 @@ use socket2::{Domain, Socket, Type};
 use waveglass_rhai::contract::check;
 
 
+/// The UDP port beacons go to and are heard on, unless told otherwise.
 pub const PORT: u16 = 8074;
 /// The group of this machine: joined and sent to on the loopback only.
 pub const HERE: Ipv4Addr = Ipv4Addr::new(239, 255, 80, 74);
-pub const EVERY: Duration = Duration::from_secs(2);
+/// Between two beacons of a radio.
+pub(crate) const EVERY: Duration = Duration::from_secs(2);
 /// Three beacons lost in a row, and a little.
 pub const EXPIRE: Duration = Duration::from_secs(7);
 /// Bytes of a datagram.
@@ -35,13 +37,13 @@ pub const SIZE_MAX: usize = 1024;
 /// A table no flood fills.
 pub const BRIDGES_MAX: usize = 32;
 /// What a radio says of itself: the beacon's fields but its schema and port.
-pub const ABOUT: [&str; 7] = ["id", "name", "driver", "device", "simulated", "frame", "tune_needs_token"];
+pub(crate) const ABOUT: [&str; 7] = ["id", "name", "driver", "device", "simulated", "frame", "tune_needs_token"];
 
 static SCHEMA: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../server/bridge-beacon.schema.json")).expect("the schema is JSON"));
 
 /// A radio's account of itself, held to the beacon's schema.
-pub fn announced(about: &Value, port: u16, at: &str) -> Result<Value, String> {
+pub(crate) fn announced(about: &Value, port: u16, at: &str) -> Result<Value, String> {
     let mut said = json!({ "schema": "waveglass-bridge/1", "port": port });
     for key in ABOUT {
         said[key] = about[key].clone();
@@ -81,6 +83,8 @@ pub struct Announcer {
 }
 
 impl Announcer {
+    /// Starts the thread that sends `beacon`, the first one at once. An error when no socket can be opened at
+    /// `source`; a beacon that cannot be sent later is none: it is printed once and tried again.
     pub fn new(beacon: Vec<u8>, source: Option<Ipv4Addr>, to: SocketAddrV4, every: Duration) -> io::Result<Self> {
         let socket = Socket::new(Domain::IPV4, Type::DGRAM, None)?;
         socket.set_broadcast(true)?;
@@ -117,14 +121,19 @@ impl Drop for Announcer {
 /// A bridge heard: a claim of the machine at `address`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
+    /// What it said, held to the beacon's schema and to nothing else.
     pub beacon: Value,
+    /// Where the datagram came from, which can be forged.
     pub address: IpAddr,
+    /// When its last beacon came.
     pub at: Instant,
 }
 impl Heard {
+    /// The id it claims.
     pub fn id(&self) -> &str {
         self.beacon["id"].as_str().unwrap_or("")
     }
+    /// The port it claims to answer on, at `address`.
     pub fn port(&self) -> u16 {
         self.beacon["port"].as_u64().unwrap_or(0) as u16
     }
@@ -161,6 +170,7 @@ impl Table {
         }
     }
 
+    /// Those heard within [`EXPIRE`] of `now`, the first heard first. The others are forgotten by the asking.
     pub fn bridges(&self, now: Instant) -> Vec<Heard> {
         self.lately(now).clone()
     }
@@ -168,6 +178,7 @@ impl Table {
 
 /// Feeds a Table from the beacons that arrive on a port until it is dropped.
 pub struct Listener {
+    /// The port it listens on: the system's choice when 0 was asked for.
     pub port: u16,
     over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,

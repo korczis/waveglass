@@ -92,4 +92,68 @@ theorem always_a_whole_one (holds : α → Prop) (now : α) (h : holds now) (tri
       | ok new => exact built new (List.mem_cons_self ..)
     · exact fun new hn => built new (List.mem_cons_of_mem _ hn)
 
+/-! ### Who judges a value that the profile chosen has no parameter for (`elsewhere`, native/profile/choice.rs) -/
+
+/-- The first block that takes the value; where none does, the first that has the parameter says why. `blocks` are
+those that have it. -/
+def elsewhere (take : β → Option α) (blocks : List β) : Option β :=
+  (blocks.find? fun b => (take b).isSome).or blocks.head?
+
+/-- A value that any block takes is kept, whichever blocks come before it: a new block refuses nothing that was taken. -/
+theorem kept_where_one_takes (take : β → Option α) (blocks : List β) (b : β) (m : b ∈ blocks) (h : (take b).isSome) :
+    ∃ c ∈ blocks, elsewhere take blocks = some c ∧ (take c).isSome := by
+  cases e : blocks.find? fun b => (take b).isSome with
+  | none => exact absurd h (List.find?_eq_none.1 e b m)
+  | some c => exact ⟨c, List.mem_of_find?_eq_some e, by simp [elsewhere, e], List.find?_some (p := fun b => (take b).isSome) e⟩
+
+/-- What no block takes is refused, by one that has the parameter. -/
+theorem refused_where_none_takes (take : β → Option α) (blocks : List β) (h : ∀ b ∈ blocks, take b = none) :
+    elsewhere take blocks = blocks.head? ∧ ∀ c, elsewhere take blocks = some c → take c = none := by
+  have e : (blocks.find? fun b => (take b).isSome) = none := List.find?_eq_none.2 fun b m => by simp [h b m]
+  have r : elsewhere take blocks = blocks.head? := by simp [elsewhere, e]
+  exact ⟨r, fun c hc => h c (List.mem_of_head? (r ▸ hc))⟩
+
+/-! ### Where a channel lies beside the dial (span, src/profiles.js) -/
+
+inductive Side where | both | upper | lower
+
+/-- The two edges from the dial, in halves of a hertz so that a middle needs no rounding. -/
+def span : Side → Int → Int × Int
+  | .both, w => (-w, w)
+  | .upper, w => (0, 2 * w)
+  | .lower, w => (-(2 * w), 0)
+
+theorem a_span_is_as_wide_as_the_channel (s : Side) (w : Int) : (span s w).2 - (span s w).1 = 2 * w := by
+  cases s <;> simp only [span] <;> omega
+theorem the_dial_is_never_outside (s : Side) (w : Int) (h : 0 ≤ w) : (span s w).1 ≤ 0 ∧ 0 ≤ (span s w).2 := by
+  cases s <;> simp only [span] <;> omega
+/-- What one sideband takes the other leaves: nothing but the dial is in both. -/
+theorem sidebands_share_only_the_dial (w v x : Int) (up : (span .upper w).1 ≤ x) (low : x ≤ (span .lower v).2) : x = 0 := by
+  simp only [span] at up low; omega
+
+/-- The dial for a peak on a sideband (dialFor, src/profiles.js), before its 100 Hz: `voice` beside the peak, on
+the side where the carrier stands. -/
+def beside : Side → Int → Int → Int
+  | .both, _, peak => peak
+  | .upper, voice, peak => peak - voice
+  | .lower, voice, peak => peak + voice
+
+/-- The peak it was taken from is inside the channel then heard, whenever that is at least as wide as `voice`. -/
+theorem the_peak_is_heard (s : Side) (voice w peak : Int) (h : 0 ≤ voice ∧ voice ≤ w) :
+    (span s w).1 ≤ 2 * (peak - beside s voice peak) ∧ 2 * (peak - beside s voice peak) ≤ (span s w).2 := by
+  cases s <;> simp only [span, beside] <;> omega
+
+/-- The same by the word a block says of its side. -/
+def edges : String → Int → Int × Int
+  | "upper", w => span .upper w
+  | "lower", w => span .lower w
+  | _, w => span .both w
+
+-- what the page's own code is held to as well (test/guards.mjs)
+#guard edges "" 12000 = (-12000, 12000)
+#guard edges "" 2801 = (-2801, 2801)
+#guard edges "upper" 2800 = (0, 5600)
+#guard edges "lower" 2800 = (-5600, 0)
+#guard edges "upper" 0 = (0, 0)
+
 end Waveglass.Profile

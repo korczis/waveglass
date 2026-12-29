@@ -93,6 +93,10 @@
     if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);
     if (!(p.freq >= limits.freq[0] && p.freq <= limits.freq[1])) throw new Error(`freq must be within ${limits.freq[0]}..${limits.freq[1]} Hz`);
     if (!limits.rates.includes(p.rate)) throw new Error('rate must be one of ' + limits.rates.join(', '));
+    if (!limits.ffts.includes(p.fft)) throw new Error('fft must be one of ' + limits.ffts.join(', '));
+    for (const g of limits.gains) {
+      if (!(p[g.id] >= g.min && p[g.id] <= g.max && (p[g.id] - g.min) % g.step === 0)) throw new Error(`${g.id} must be ${g.min}..${g.max} in steps of ${g.step} dB`);
+    }
     if (p.listen && Math.abs(p.listen - p.freq) > Math.min(p.rate * 0.45, p.rate / 2 - 190000)) { // reach() of src/pan.js
       if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)');
       p.listen = 0;

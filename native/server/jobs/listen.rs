@@ -22,6 +22,7 @@ pub const ASIDE_HZ: u64 = 250_000;
 /// How far to each side its signal is looked for when the job names no width.
 const HALF_HZ: f64 = 5_000.0;
 
+/// The kind `listen`.
 pub static KIND: Kind = Kind {
     id: "listen",
     station: true,

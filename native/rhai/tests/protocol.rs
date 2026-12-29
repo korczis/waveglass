@@ -116,6 +116,22 @@ fn a_last_bit_without_its_gap_is_still_a_bit() {
     assert_eq!(decode(&remote(), &long)[0]["count"], 4);
     *long.iter_mut().rev().nth(1).unwrap() = 1.6 * 300.0;
     assert_eq!(decode(&remote(), &long)[0]["count"], 3);
+    // and so is a last zero
+    let mut zero = sent(&remote(), json!({ "id": 164 }));
+    zero.truncate(zero.len() - 2);
+    zero.push(90000.0);
+    assert_eq!((&decode(&remote(), &zero)[0]["raw"], &decode(&remote(), &zero)[0]["count"]), (&json!("a4"), &json!(4)));
+}
+
+#[test]
+fn a_pair_that_is_no_tri_state_digit_is_no_code() {
+    let mut bits = keyfob();
+    bits["fields"] = json!([{ "name": "all", "bits": 24 }]);
+    assert_eq!(decode(&keyfob(), &sent(&bits, json!({ "all": 3 })))[0]["values"]["data"], "0001");
+    assert_eq!(decode(&keyfob(), &sent(&bits, json!({ "all": 2 }))), json!([]), "a wide pulse and then a narrow one");
+    let mut odd = keyfob();
+    odd["fields"] = json!([{ "name": "code", "bits": 23, "tristate": true }, { "name": "last", "bits": 1 }]);
+    assert_eq!(decode(&odd, &sent(&bits, json!({ "all": 3 }))), json!([]), "half a digit");
 }
 
 #[test]

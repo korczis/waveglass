@@ -1,7 +1,7 @@
 //! What a listener chose and what a request makes of it, as Rust and as the page asks it.
 use serde_json::{json, Value};
 use waveglass_profile::choice::{call, chooses, Choice, Place};
-use waveglass_profile::{shipped, Registry};
+use waveglass_profile::{blocks, shipped, Registry};
 
 const HERE: Place = Place { rate: 2_000_000, offset: 0, target: "native" };
 fn narrow() -> Value {
@@ -61,14 +61,35 @@ fn a_choice_that_does_not_fit_stays_behind_and_one_refused_changes_nothing() {
     let fifty = chosen(&all, &all.first(), json!({ "deemph": 50, "stereo": false }));
     let there = chosen(&all, &fifty, json!({ "profile": "local.profile.american" }));
     assert_eq!(json!(there.wishes), json!({ "stereo": false }));
+    let look = chosen(&all, &fifty, json!({ "profile": "waveglass.profile.analysis.spectrum", "width": 10_000 }));
+    assert_eq!(look.wishes["width"], json!(10_000), "a receiver takes it, though not the first one that has a width");
     let no = |update: Value| { let e = all.choose(&fifty, update.as_object().unwrap()).unwrap_err(); (e.why, e.refusals.first().map(|r| r.code)) };
-    assert_eq!(no(json!({ "mode": "ssb" })), ("mode must be one of wfm, nfm, am, local.profile.american, local.profile.narrow, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum".into(), Some("unknown_profile")));
+    assert_eq!(no(json!({ "mode": "ssb" })), ("mode must be one of wfm, nfm, am, usb, lsb, local.profile.american, local.profile.narrow, waveglass.profile.analog.fm.citizens-band, waveglass.profile.analysis.spectrum".into(), Some("unknown_profile")));
     assert_eq!(no(json!({ "mode": "am", "profile": "waveglass.profile.analog.fm.voice" })).1, None);
     assert_eq!(no(json!({ "parameters": [1] })), ("parameters must be an object".into(), None));
     assert_eq!(no(json!({ "parameters": { "squelch": 3 } })).1, Some("unknown_parameter"));
     assert_eq!(no(json!({ "stereo": "yes" })), ("stereo must be true or false".into(), Some("bad_value")));
     let gone = Choice { profile: "local.profile.gone".into(), ..Choice::default() };
     assert_eq!((all.choose(&gone, &Default::default()).unwrap_err().refusals[0].code, all.plan(&gone, HERE).unwrap_err().refusals[0].code), ("unknown_profile", "unknown_profile"));
+}
+/// `elsewhere` of proofs/Waveglass/Profile.lean over every width there is and beyond: what a profile without a width
+/// keeps is what the first block that takes it makes of it, and what none takes the first one refuses.
+#[test]
+fn a_width_is_kept_where_any_block_takes_it_and_refused_where_none_does() {
+    let all = Registry::shipped();
+    let mut known = blocks();
+    known.sort_by(|a, b| a.id.cmp(&b.id));
+    let widths: Vec<_> = known.iter().filter_map(|b| b.parameters.get("width")).collect();
+    let look = chosen(&all, &all.first(), json!({ "profile": "waveglass.profile.analysis.spectrum" }));
+    let (mut kept, mut refused) = (0, 0);
+    for hz in (0..=270_000).step_by(50).map(|hz| json!(hz)) {
+        let got = all.choose(&look, json!({ "width": hz }).as_object().unwrap());
+        match widths.iter().find_map(|w| w.take(&hz).ok()) {
+            Some(taken) => { kept += 1; assert_eq!(got.unwrap().wishes["width"], taken, "{hz}"); }
+            None => { refused += 1; assert_eq!(got.unwrap_err().why, format!("width {}", widths[0].take(&hz).unwrap_err()), "{hz}"); }
+        }
+    }
+    assert!(kept > 1_000 && refused > 100, "{kept} {refused}");
 }
 #[test]
 fn the_page_gets_the_same_answers() {

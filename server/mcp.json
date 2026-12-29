@@ -21,7 +21,7 @@
     },
     {
       "name": "tune",
-      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits; a switch that powers the antenna puts a voltage on its socket, which can damage what is connected, and takes the admin key), listen_mhz (0 stops), mode (what is received: wfm, nfm, am, or the id of any profile receiver_profiles lists), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width, within the profile's own range: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the profile's step; a new profile starts from its own default). An unknown argument is refused. A radio at work for its job refuses to leave its band until you take it over (take_over): do so only when the person asks for that radio, and give it back (give_back) when you are done.",
+      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits; a switch that powers the antenna puts a voltage on its socket, which can damage what is connected, and takes the admin key), listen_mhz (0 stops), mode (what is received: wfm, nfm, am, usb, lsb, or the id of any profile receiver_profiles lists), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width, within the profile's own range: WFM 100-260, NFM 4-16, AM 2-16, USB and LSB 1.2-4; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the profile's step; a new profile starts from its own default). An unknown argument is refused. A radio at work for its job refuses to leave its band until you take it over (take_over): do so only when the person asks for that radio, and give it back (give_back) when you are done.",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
       "inputSchema": {
         "type": "object",
@@ -61,7 +61,7 @@
           },
           "mode": {
             "type": "string",
-            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives; auto takes the one of the band the tune goes to"
+            "description": "A receive profile: wfm, nfm, am, usb, lsb, or an id receiver_profiles gives; auto takes the one of the band the tune goes to"
           },
           "deemph": {
             "type": "integer",
@@ -78,7 +78,7 @@
           },
           "width_khz": {
             "type": "number",
-            "minimum": 2,
+            "minimum": 1.2,
             "maximum": 260
           },
           "take_over": {
@@ -235,7 +235,7 @@
         "properties": {
           "profile": {
             "type": "string",
-            "description": "A profile's id or older name (wfm, nfm, am)."
+            "description": "A profile's id or older name (wfm, nfm, am, usb, lsb)."
           }
         },
         "required": [

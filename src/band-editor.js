@@ -13,7 +13,7 @@
 
   const idOf = (label) => OWN + (label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'module');
   const template = ({ hz, mode, label }) => {
-    const at = (by) => ((hz + by) / 1e6).toFixed(3);
+    const at = (by) => ((hz + by) / 1e6).toFixed(6).replace(/0{1,3}$/, ''); // to the hertz: a sideband steps by 100 Hz
     return `// ${label}\n#{\n  label: ${JSON.stringify(label)},\n  about: "",\n  mhz: ${at(0)}, mode: ${JSON.stringify(mode)},\n`
       + `  // where it holds, MHz, and its channels\n  parts: [segment(${at(-100000)}, ${at(100000)}, ${JSON.stringify(label)})],\n  plan: [channel("1", ${at(0)})],\n`
       + '  // its view: activity, log, channels, density, found and the others of bands/README.md\n  panels: ["activity", "log", "channels"],\n}\n';
@@ -23,10 +23,12 @@
     const { interpreter, check, complete } = g.WaveglassBands;
     let rhai = null;
     let id = null; // null while a new module has no name yet
+    let turn = 0; // counts the scripts opened: what is applied belongs to the one that was open then
     const broken = new Map(); // id -> what is wrong with a kept script that does not run, for the reader to see
     const shipped = (k) => (Object.hasOwn(scripts, k) ? scripts[k] : undefined);
     const kept = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } };
-    const store = (all) => localStorage.setItem(KEY, JSON.stringify(all));
+    /** Keeps them, or answers why the browser does not: its storage may be full, or closed to this page. */
+    const store = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); return null; } catch (e) { return e.message; } };
     const load = async () => { rhai = rhai || await interpreter(await wasm()); return rhai; };
     const failed = (e) => says([say('The interpreter did not load: {1}', e.message)]);
 
@@ -101,40 +103,51 @@
     }
     async function apply() {
       const source = $('band-script').value;
+      const opened = turn; // another script may be open by the time the interpreter is there
+      const of = id;
+      const tell = (lines, good) => { if (turn === opened) says(lines, good); };
       let ran;
-      try { ran = await run(id, source); } catch (e) { failed(e); return; }
+      try { ran = await run(of, source); } catch (e) { failed(e); return; }
       const { band, wrong } = ran;
-      if (wrong) { says(wrong); return; }
-      if (id === null && Object.hasOwn(kept(), band.id)) { says([say('You already have a module called {1}: give this one another label.', band.label)]); return; }
+      if (wrong) { tell(wrong); return; }
+      if (of === null && Object.hasOwn(kept(), band.id)) { tell([say('You already have a module called {1}: give this one another label.', band.label)]); return; }
       // shown first and kept after: a script the page cannot show must not wait in the browser for the next start
       const why = await shows(onChange, band.id, band, [kept()[band.id], shipped(band.id)]);
-      if (why) { says([why]); return; }
-      id = band.id;
-      broken.delete(id);
-      try { store({ ...kept(), [id]: source }); } catch (e) { names(); says([say('The view runs your version, but this browser did not keep it: {1}', e.message)]); return; }
+      if (why) { tell([why]); return; }
+      broken.delete(band.id);
+      const lost = store({ ...kept(), [band.id]: source });
+      if (turn === opened) id = band.id;
       names();
-      says([say('The view runs your version. It stays in this browser.')], true);
+      tell([lost === null ? say('The view runs your version. It stays in this browser.') : say('The view runs your version, but this browser did not keep it: {1}', lost)], lost === null);
     }
+    const unforgotten = () => says([say('This browser could not forget your version: check the storage of this site.')]);
     async function reset() {
       const gone = id;
       // read when it is dropped: another band may be changed while the interpreter loads
-      const drop = () => { const { [gone]: _, ...rest } = kept(); broken.delete(gone); store(rest); };
+      const drop = () => {
+        const { [gone]: _, ...rest } = kept();
+        const lost = store(rest);
+        if (lost === null) broken.delete(gone);
+        return lost;
+      };
       if (shipped(gone) === undefined) {
-        drop();
+        if (drop() !== null) { unforgotten(); return; }
         $('band-dialog').close();
         onChange(gone, null);
         return;
       }
       let original;
       try { original = await run(gone, scripts[gone]); } catch (e) { failed(e); return; }
-      drop();
-      onChange(gone, original.band);
+      const lost = drop();
+      if (lost === null) onChange(gone, original.band);
       if (id !== gone) return; // the editor shows another band by now
+      if (lost !== null) { unforgotten(); return; }
       names();
       $('band-script').value = scripts[gone];
       says([say('The original is back.')], true);
     }
     function show(source) {
+      turn += 1;
       $('band-script').value = source;
       says([]);
       names();

@@ -37,13 +37,18 @@ test('an edge is a whole hertz: a band holds its own first and last frequency, a
 });
 test('the receiver has no say in it', () => {
   const t = { freq: 125 * MHZ, listen: 121.5 * MHZ, rate: 8e6 };
-  for (const mode of ['am', 'nfm', 'wfm']) assert.equal(resolve(bands, { ...t, mode }).band.id, 'airband');
+  for (const mode of ['am', 'nfm', 'wfm', 'usb', 'lsb']) assert.equal(resolve(bands, { ...t, mode }).band.id, 'airband');
+  for (const mode of ['nfm', 'am', 'usb', 'lsb']) assert.deepEqual(resolve(bands, { freq: 27 * MHZ, listen: 27.205 * MHZ, rate: 2e6, mode }), { band: bands.find((b) => b.id === 'cb-radio'), by: 'channel', name: '20' }, mode);
 });
 test('every channel and every part of every band leads to that band', () => {
   for (const b of bands) {
     for (const c of b.plan) assert.deepEqual(at(c.mhz, c.mhz).slice(0, 2), [b.id, 'channel'], `${b.id} ${c.name}`);
     for (const p of b.parts) assert.equal(at((p.from + p.to) / 2)[0], b.id);
   }
+});
+test('a channel on the very edge of a band is in it, whatever a double makes of its MHz', () => {
+  assert.ok(512.0125 * MHZ > 512012500, 'the product is not the number');
+  assert.equal(resolve([band('low', { mhz: 600, parts: [{ from: 512.0125, to: 700, name: 'P' }] })], { freq: 512012500, listen: 512012500, rate: 2e6 }).band.id, 'low');
 });
 test('what was named or opened comes first: the name everywhere, the opened one until the dial leaves it', () => {
   const [airband, fm] = ['airband', 'fm-broadcast'].map((id) => bands.find((b) => b.id === id));

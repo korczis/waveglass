@@ -37,6 +37,8 @@ const kept = () => JSON.parse(localStorage.getItem('waveglass.bands') || '{}');
 beforeEach(() => { localStorage.clear(); changes = []; dialog.open = false; });
 
 test('an id is made of the label, whatever it is written in', () => {
+  // a sideband's dial stands between two kilohertz, and the new channel stands on it
+  assert.match(template({ hz: 14285500, mode: 'usb', label: 'DX' }), /mhz: 14\.2855, [^]*segment\(14\.1855, 14\.3855, "DX"\)[^]*channel\("1", 14\.2855\)/);
   assert.deepEqual(['Meteostanice Žďár', ' 868 MHz! ', '雷'].map(idOf), ['own-meteostanice-zdar', 'own-868-mhz', 'own-module']);
 });
 test('the script to start from works at the frequency on the dial', async () => {
@@ -72,7 +74,7 @@ test('a script that is wrong says where, and nothing is kept', async () => {
   assert.match((await apply('#{\n label: }'))[0], /^Line 2: /);
   assert.match((await apply('|x| x'))[0], /^Output type incorrect/, 'what has no line is said without one');
   assert.match((await apply('#{ label: "PMR446", mhz: 446.1, mode: "nfm", colour: 1 }'))[0], /^colour is not a key/);
-  assert.match((await apply('#{ label: "PMR446", mhz: 446.1, mode: "lsb" }'))[0], /^lsb is no receiver of this radio: /);
+  assert.match((await apply('#{ label: "PMR446", mhz: 446.1, mode: "dsb" }'))[0], /^dsb is no receiver of this radio: /);
   assert.match((await apply('#{ label: "PMR446", mhz: 446.1, mode: "nfm", panels: ["devices"] }')).join(' '), /devices/);
   assert.deepEqual([changes, kept()], [[], {}]);
 });
@@ -188,6 +190,41 @@ test('a browser that keeps nothing says so, and the view runs all the same', asy
   window.Storage.prototype.setItem = () => { throw new Error('the quota is used up'); };
   try { assert.deepEqual(await apply(), ['The view runs your version, but this browser did not keep it: the quota is used up']); } finally { window.Storage.prototype.setItem = setItem; }
   assert.deepEqual([changes.length, kept()], [1, {}]);
+});
+test('a version the browser cannot forget is said, and neither the view nor what is kept changes', async () => {
+  editor.open('pmr446');
+  await apply('#{ label: "Mine", mhz: 446.1, mode: "nfm" }');
+  editor.create();
+  await apply();
+  const before = [changes.length, kept()];
+  const { setItem } = window.Storage.prototype;
+  window.Storage.prototype.setItem = () => { throw new Error('closed'); };
+  try {
+    for (const id of ['own-my-module', 'pmr446']) {
+      editor.open(id);
+      $('band-reset').click();
+      await wait(() => lines().length);
+      assert.deepEqual([lines(), dialog.open], [['This browser could not forget your version: check the storage of this site.'], true], id);
+    }
+  } finally { window.Storage.prototype.setItem = setItem; }
+  assert.deepEqual([changes.length, kept()], before);
+});
+test('a script applied while the interpreter still loads is kept for its own band, though another is open by then', async () => {
+  const { document: far } = page();
+  const $far = (id) => far.getElementById(id);
+  Object.assign($far('band-dialog'), { showModal() {}, close() {} });
+  let give;
+  const bytes = new Promise((r) => { give = r; });
+  const slow = make($far, () => bytes);
+  const mine = '#{ label: "Mine", mhz: 446.1, mode: "nfm" }';
+  slow.open('pmr446');
+  $far('band-script').value = mine;
+  $far('band-apply').click();
+  slow.create();
+  give(readFileSync(at('src/wasm/rhai.wasm')));
+  await wait(() => Object.keys(kept()).length);
+  assert.deepEqual([changes.map(([id, b]) => [id, b.label]), kept()], [[['pmr446', 'Mine']], { pmr446: mine }]);
+  assert.deepEqual([$far('band-script').value, $far('band-file').textContent, $far('band-errors').textContent], [template({ hz: 868.3e6, mode: 'nfm', label: 'My "module"' }), '', '']);
 });
 test('a script is opened from a file and saved to one', async () => {
   const input = $('band-open');

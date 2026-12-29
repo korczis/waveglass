@@ -51,7 +51,7 @@ impl Keyed {
     /// The share of sample `k` it is on for: an edge falls inside a sample, as at a real radio. A pulse
     /// of Mode S is 1.2 samples at 2.4 MS/s, and one of whole samples is no pulse a receiver knows.
     fn share(&self, k: i64, rate: i64) -> f32 {
-        let per = |s: f64| (s * rate as f64) as i64;
+        let per = |s: f64| ((s * rate as f64) as i64).max(1); // what is shorter than a sample is one
         match self {
             Keyed::Burst(on, every) => f32::from(u8::from(k % per(*every) < per(*on))),
             Keyed::Runs(edges, every) => {
@@ -95,7 +95,7 @@ impl Station {
             let runs = protocols["protocols"].as_array().into_iter().flatten().find(|p| p["id"] == id)
                 .and_then(|p| p["example"]["runs"].as_array()).ok_or_else(|| format!("{name}: no example of {id}"))?;
             let edges = runs.iter().filter_map(Value::as_f64).scan(0.0, |at, us| { *at += us; Some(*at) }).collect();
-            Some(Keyed::Runs(edges, need("every_s")?))
+            Some(Keyed::Runs(edges, need("every_s").and_then(|s| if s > 0.0 { Ok(s) } else { Err(format!("{name}: every_s is no time")) })?))
         } else {
             None
         };
@@ -206,6 +206,23 @@ fn draws(seed: u64, n: u64) -> u64 {
     z ^ z >> 31
 }
 
+/// The simulated receiver: tuned to 100 MHz at 8 MS/s and at the gain its stations are recorded for, until told
+/// otherwise.
+///
+/// ```
+/// use serde_json::json;
+/// use waveglass_dsp::{sim::Sim, C32};
+///
+/// let air = json!({ "stations": [{ "name": "a carrier", "mhz": 100.5, "dbfs": -20 }] });
+/// let mut sim = Sim::new(&air, &json!({}), 1).unwrap();
+/// let mut whole = [C32::new(0.0, 0.0); 64];
+/// sim.read(&mut whole);
+///
+/// sim.seek(32); // the same air again, from its middle
+/// let mut half = [C32::new(0.0, 0.0); 32];
+/// sim.read(&mut half);
+/// assert_eq!(half, whole[32..]);
+/// ```
 pub struct Sim {
     stations: Vec<Station>,
     noise: Vec<f32>, // the receiver's own, by 16-bit draw
@@ -231,6 +248,8 @@ impl Sim {
         let each = linear(dbfs) / 2f64.sqrt();
         self.noise = (0..1 << 16).map(|i| (each * normal((f64::from(i) + 0.5) / 65_536.0)) as f32).collect();
     }
+    /// Listens around `freq` Hz, `rate` samples a second wide. The number of the next sample stays, so the time it
+    /// stands for changes with the rate.
     pub fn tune(&mut self, freq: i64, rate: u32) {
         (self.freq, self.rate) = (freq, i64::from(rate.max(1)));
     }

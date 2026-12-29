@@ -49,8 +49,8 @@ bound on time.
 
 | Gate | Its denominator | Outside it |
 |---|---|---|
-| `scripts/proven.mjs` | every `src/**/*.js` and `native/**/*.rs` in git | `protocols/*.rhai`, `bands/*.rhai`; 51 older modules in the baseline |
-| `scripts/coverage.mjs` | changed lines; `--whole` for `src/` | a whole-file bound for Rust |
+| `scripts/proven.mjs` | every `src/**/*.js` and `native/**/*.rs` in git | `protocols/*.rhai`, `bands/*.rhai`; the older modules `scripts/proven-baseline.json` still lists |
+| `scripts/coverage.mjs` | changed lines; `--whole` for `src/` and `native/` | `scripts/` whole; tests, examples and benchmarks |
 | `scripts/existence.mjs` | the stable features | a module no feature names |
 
 Two lists written by hand had left out `native/core`: the crates whose coverage is read, and the crates

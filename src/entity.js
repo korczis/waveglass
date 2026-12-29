@@ -145,9 +145,11 @@
   const results = $('entity-search-results');
   let index = null;
   async function find(text) {
-    if (!index) index = await (await fetch(`${root}${lang === 'en' ? '' : `${lang}/`}search.json`)).json();
+    // one answer for all that wait for it, so that what was typed last is shown last
+    index = index || fetch(`${root}${lang === 'en' ? '' : `${lang}/`}search.json`).then((r) => r.json()).catch((e) => { index = null; throw e; });
+    const pages = await index;
     const q = text.trim().toLowerCase();
-    const hits = q ? index.filter((x) => `${x.t} ${x.k} ${x.s}`.toLowerCase().includes(q)).slice(0, 8) : [];
+    const hits = q ? pages.filter((x) => `${x.t} ${x.k} ${x.s}`.toLowerCase().includes(q)).slice(0, 8) : [];
     results.innerHTML = hits.length ? hits.map((x) => '<li><a class="flex min-h-11 items-center gap-2 px-4 text-sm text-heading '
       + `hover:bg-neutral-tertiary-medium" href="${escape(root + x.p)}"><span class="font-medium">${escape(x.t)}</span> `
       + `<span class="text-xs text-body">${escape(x.k)}</span></a></li>`).join('')
@@ -201,6 +203,14 @@
   const loadWaves = () => { waves = waves || loadAsset(root, 'wave.js').then(() => fetch(`${root}assets/waves.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => WebAssembly.instantiate(b, {})).then((m) => m.instance.exports).catch((e) => { waves = null; throw e; }); return waves; };
   const NEEDS = { frame: loadHost, wave: loadWaves };
+  /** The bits fields of these widths take, one after another: [from, to]. */
+  const spansOf = (widths) => widths.map((w, i) => { const from = widths.slice(0, i).reduce((a, b) => a + b, 0); return [from, from + w]; });
+  /** A gap in the `i`th row of a burst, another bit's in each: a row is `row` runs from `start` on, its bits from its run `from` on. */
+  const gapOf = (row, from, start, i) => start + (from | 1) + 2 * (i % Math.floor((row - from) / 2));
+  /** The frequency of bin `k` of `n`, in bins from the middle. */
+  const binOf = (n, k) => ((k + n / 2) % n) - n / 2;
+  /** The widest of a radio's filters that is no wider than `most`, else its narrowest. */
+  const filterOf = (most, filters) => filters.filter((x) => x <= most).pop() || filters[0];
   const FIGURES = {
     // the wave of a modulation or a signal, from its record
     wave(p, s, chart, f, wasm) {
@@ -220,18 +230,14 @@
       const runs = sent.runs.map((x) => x * slow);
       let from = 0; // the run the first bit stands in
       for (let us = 0; us + sent.runs[from] <= at[0]; from += 1) us += sent.runs[from];
-      for (let i = 0; i < Number(s.lost); i++) runs[rows[i] + (from | 1) + 2 * (i % Math.floor((row - from) / 2))] *= 9; // one gap of the row, each time another
+      for (let i = 0; i < Number(s.lost); i++) runs[gapOf(row, from, rows[i], i)] *= 9; // one gap of the row, each time another
       const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
       const c = pal();
       const first = [];
       let t = 0;
       runs.slice(0, row).forEach((x, i) => { first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
-      let bit = 0;
-      const areas = record.fields.map((x, i) => {
-        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: (at[bit] * slow) / 1000, itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: (at[bit + x.bits] * slow) / 1000 }];
-        bit += x.bits;
-        return area;
-      });
+      const spans = spansOf(record.fields.map((x) => x.bits));
+      const areas = record.fields.map((x, i) => [{ name: x.name ? p.names[x.name].label : '', xAxis: (at[spans[i][0]] * slow) / 1000, itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: (at[spans[i][1]] * slow) / 1000 }]);
       chart.setOption({
         grid: { left: 40, right: 16, top: 40, bottom: 64 },
         tooltip: { trigger: 'axis', valueFormatter: (v) => (v ? say('on') : say('off')) },
@@ -275,7 +281,7 @@
       fft(wr, wi);
       const power = wr.map((v, i) => v * v + wi[i] * wi[i]);
       const top = Math.max(...power);
-      const spectrum = power.map((v, k) => [(((k + n / 2) % n) - n / 2) * (p.fs / n) / 1e3, Math.max(-100, 10 * Math.log10(v / top + 1e-12))])
+      const spectrum = power.map((v, k) => [binOf(n, k) * (p.fs / n) / 1e3, Math.max(-100, 10 * Math.log10(v / top + 1e-12))])
         .sort((a, b) => a[0] - b[0]);
       const carson = (2 * (dev + tone)) / 1e3;
       const w = chart.getWidth();
@@ -315,7 +321,7 @@
       const rate = Number(select.value);
       const fftSize = Number(s.fft);
       const amp = s.amp ? p.amp_db : 0;
-      const filter = src.filters ? src.filters.filter((x) => x <= rate * src.bandwidth).pop() || src.filters[0] : rate * src.bandwidth;
+      const filter = src.filters ? filterOf(rate * src.bandwidth, src.filters) : rate * src.bandwidth;
       const mhz = (hz) => Math.round(hz / 1e4) / 100;
       const c = pal();
       chart.setOption({
@@ -395,8 +401,8 @@
 
   // ---- a newer build: the served revision.txt names another commit than this page's
   async function checkRevision() {
-    const served = (await (await fetch(`${root}revision.txt`, { cache: 'no-store' })).text()).trim();
-    const newer = revision !== 'dev' && served !== revision;
+    const answer = await fetch(`${root}revision.txt`, { cache: 'no-store' });
+    const newer = answer.ok && revision !== 'dev' && (await answer.text()).trim() !== revision; // an error page names no build
     $('entity-newer').classList.toggle('hidden', !newer);
     $('entity-newer').classList.toggle('flex', newer);
     return newer;
@@ -412,11 +418,13 @@
     filterTable(input.dataset.tableSearch, input.value);
   }
   const sorted = /^([\w-]+)\.(\d+)\.(asc|desc)$/.exec(start.get('sort') || '');
-  if (sorted && $(sorted[1])) sortTable(sorted[1], Number(sorted[2]), sorted[3] === 'asc' ? 1 : -1);
+  // an address can be older than the page: a column or a frame that is not there is passed over
+  if (sorted && $(sorted[1]) && $(sorted[1]).querySelector(`[data-sort="${sorted[2]}"]`)) sortTable(sorted[1], Number(sorted[2]), sorted[3] === 'asc' ? 1 : -1);
   for (const f of figures) {
     for (const name of new Set(controlsOf(f).map((c) => c.dataset.figControl))) if (start.has(name)) writeControl(f, name, start.get(name));
     nearView.observe(f.frame);
   }
-  if (start.get('max') && $(start.get('max'))) maximize(start.get('max'), true);
-  window.WaveglassEntity = { ready: true, charts, find, checkRevision, sortTable, filterTable, maximize, figures: [...figures, ...graphs], drawFigure, loadEcharts };
+  if ([...document.querySelectorAll('[data-max]')].some((b) => b.dataset.max === start.get('max'))) maximize(start.get('max'), true);
+  window.WaveglassEntity = { ready: true, charts, find, checkRevision, sortTable, filterTable, maximize, figures: [...figures, ...graphs], drawFigure, loadEcharts,
+    models: { fft, spansOf, gapOf, binOf, filterOf } };
 })();
