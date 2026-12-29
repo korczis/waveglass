@@ -28,7 +28,7 @@ struct Door(Arc<Server>, String);
 impl Door {
     fn at(addr: &str, times: Times) -> Self {
         let server = Arc::new(Server::bind(addr).unwrap());
-        let gate = Arc::new(Gate::new(&digest(SECRET), times).unwrap());
+        let gate = Arc::new(Gate::new(&digest(SECRET), "x-caller", times).unwrap());
         let base = format!("http://{}", server.addr());
         let s = server.clone();
         spawn(move || serve(&s, &gate));
@@ -228,7 +228,7 @@ fn the_uplink_carries_out_nothing_but_a_page_s_questions_and_ends_when_it_is_ref
 #[test]
 fn settings_that_cannot_work_are_refused() {
     for bad in ["", "abc", &"G".repeat(64)] {
-        assert!(Gate::new(bad, Times::default()).is_err());
+        assert!(Gate::new(bad, "", Times::default()).is_err());
     }
     let new = |gate: &str, secret: &str| Uplink::new(gate, secret, "http://127.0.0.1:1", Times::default()).err();
     assert!(new("http://gate.example", SECRET).unwrap().contains("https")); // the secret would travel in the clear

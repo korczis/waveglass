@@ -114,6 +114,9 @@ enum What {
         /// The SHA-256 of the uplink's secret
         #[arg(long, env = "WAVEGLASS_GATE_UPLINK", default_value = "")]
         uplink: String,
+        /// Who says where a request comes from, for bounds of one caller: `peer`, where no proxy stands before the gate, or a header its proxy sets itself, whatever a client sent. Not set, there are only the bounds for all together
+        #[arg(long, env = "WAVEGLASS_GATE_CALLERS", default_value = "")]
+        callers: String,
     },
     /// Beside that rendezvous: brings it the gate's questions
     #[command(after_help = "WAVEGLASS_GATE_SECRET  the secret, 32 characters or more")]
@@ -473,8 +476,8 @@ fn meet(at: &str, radios: &str) -> Result<(), String> {
     // untested-end
 }
 
-fn door(port: u16, uplink: &str) -> Result<(), String> {
-    let gate = Arc::new(Gate::new(uplink, gate::Times::default())?);
+fn door(port: u16, uplink: &str, callers: &str) -> Result<(), String> {
+    let gate = Arc::new(Gate::new(uplink, callers, gate::Times::default())?);
     // untested-begin: a gate ends by a signal, which writes no reading; the_two_programs_meet runs these lines
     let server = Server::bind(&format!("0.0.0.0:{port}")).map_err(|e| e.to_string())?;
     waveglass::say!("gate on http://{}", server.addr());
@@ -506,7 +509,7 @@ fn run(what: What) -> Result<(), String> {
         What::Remote(set) => reach(set),
         What::Guest { of, what } => guest(&of, &what),
         What::Rendezvous { addr, port, radios } => meet(&format!("{addr}:{port}"), &radios),
-        What::Gate { port, uplink } => door(port, &uplink),
+        What::Gate { port, uplink, callers } => door(port, &uplink, &callers),
         What::Uplink { gate, home } => Err(Uplink::new(&gate, &env("WAVEGLASS_GATE_SECRET"), &home, gate::Times::default())?.run()),
         What::Ask(words) => ask(&words),
     }

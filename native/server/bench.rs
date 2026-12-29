@@ -146,7 +146,7 @@ fn main() {
     let item = json!({ "after": 0, "say": ["x".repeat(2000)] }).to_string();
     figure("native/server/rooms.rs: a frame said and heard", fastest(200, || {
         for side in [0, 1] {
-            assert_eq!(rooms.exchange("0123456789abcdef0123456789abcdef", side, &item).0, 200);
+            assert_eq!(rooms.exchange("0123456789abcdef0123456789abcdef", side, &item, None).0, 200);
         }
     }), 5.0);
     figure("native/server/http.rs: a request and its answer", fastest(100, || {

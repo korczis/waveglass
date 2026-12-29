@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 
 pub use crate::http::digest;
 use crate::http::{refused, Asked, Held, Said, Server, Unread, ANY_PAGE};
-use crate::rooms::{self, Rooms};
+use crate::rooms::{self, Callers, Rooms};
 
 /// Bytes of a question, and of an answer from home.
 const ASK_MAX: usize = 32 * 1024;
@@ -119,17 +119,19 @@ pub struct Gate {
     desk: Mutex<Desk>,
     turn: Condvar,
     rooms: Rooms,
+    callers: Callers,
     held: Held,
 }
 
 impl Gate {
-    /// `digest` is the SHA-256 of the uplink's secret, in hex.
-    pub fn new(digest: &str, times: Times) -> Result<Self, String> {
+    /// `digest` is the SHA-256 of the uplink's secret, in hex; `callers` who says where a request comes from
+    /// ([`Callers::new`]).
+    pub fn new(digest: &str, callers: &str, times: Times) -> Result<Self, String> {
         if digest.len() != 64 || !digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             return Err("WAVEGLASS_GATE_UPLINK is the SHA-256 of the uplink's secret, 64 hex digits".into());
         }
         let run = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        Ok(Self { digest: digest.into(), times, run, desk: Mutex::default(), turn: Condvar::new(), rooms: Rooms::new(times.hold, times.stays), held: Held::new(HELD_MAX) })
+        Ok(Self { digest: digest.into(), times, run, desk: Mutex::default(), turn: Condvar::new(), rooms: Rooms::new(times.hold, times.stays), callers: Callers::new(callers)?, held: Held::new(HELD_MAX) })
     }
 
     fn desk(&self) -> MutexGuard<'_, Desk> {
@@ -229,7 +231,7 @@ impl Gate {
         };
         let Ok(body) = String::from_utf8(raw) else { return refused(400, "the body is not text") };
         if let Some((id, side)) = room {
-            return self.rooms.exchange(&id, side, &body);
+            return self.rooms.exchange(&id, side, &body, self.callers.of(asked));
         }
         if let Some(kind) = kind {
             return self.pass(kind, &method, &path, if kind == Kind::Call { &body } else { "" });

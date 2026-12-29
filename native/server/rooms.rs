@@ -9,13 +9,20 @@
 //! The name of a room is a digest of its key, so who knows neither finds none. The host opens it by asking; a
 //! guest finds it or is told that nobody is there. A room full of unheard items loses its oldest: what
 //! passes is live.
+//!
+//! Anybody can open rooms and leave requests waiting, so all of it is bounded: for all together, for one room, and
+//! for one caller where the gate knows who calls ([`Callers`]). A host waits in places of its own; who has the link could take
+//! those only by passing for the host, which the gate cannot tell and the other pages can: it signs nothing they believe.
+use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, VecDeque};
+use std::hash::BuildHasher;
+use std::net::IpAddr;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::http::{refused, Said};
+use crate::http::{refused, Asked, Said};
 
 /// Rooms at once.
 pub const ROOMS: usize = 32;
@@ -25,11 +32,58 @@ pub const KEPT: usize = 32;
 pub const SAID: usize = 8;
 /// Bytes of one item.
 pub const ITEM: usize = 4096;
-/// Requests held at once by all rooms, so they leave the radios theirs.
+/// Requests of guests held at once by all rooms, so they leave the radios theirs.
 pub const HELD: usize = 64;
-/// Requests held at once by one room: its host and eight guests, with one to spare for a page that was just loaded
-/// again. Who has one link takes no other link's place.
-pub const HELD_ROOM: usize = 10;
+/// Requests of guests held at once by one room: eight, with one to spare for a page that was just loaded again. Who has
+/// one link takes no other link's place.
+pub const HELD_ROOM: usize = 9;
+/// The same of its host. They are counted apart, so a crowd of guests fills neither the room nor the gate against it.
+pub const HELD_HOST: usize = 2;
+/// Rooms one caller has open at once. A link that is revoked leaves its room behind for a while, so two would refuse an
+/// owner who makes a new link twice in a minute; four of eight callers are what fills the gate.
+pub const ROOMS_CALLER: usize = 4;
+/// Requests one caller has held at once: a room that is full, all of it behind one address.
+pub const HELD_CALLER: usize = HELD_ROOM + HELD_HOST;
+/// A room no guest has come to ends sooner after its host left: by this part of the time.
+const ALONE: u32 = 3;
+
+/// Whose requests are counted together: an address, of IPv6 its network (/64), for one house has many of those. It is
+/// known by a digest under a key made at the start, is kept in memory only, and is told nobody.
+pub struct Callers {
+    from: From,
+    key: RandomState,
+}
+enum From {
+    Nobody,
+    Peer,
+    Header(String),
+}
+impl Callers {
+    /// Who says where a request comes from: `""` nobody does, and there are no bounds for one caller; `"peer"` the
+    /// connection itself, where no proxy stands before the gate; else the header in which the proxy says it. Only one that
+    /// the proxy sets itself, whatever its client sent, is good for that.
+    pub fn new(from: &str) -> Result<Self, String> {
+        let from = match from {
+            "" => From::Nobody,
+            "peer" => From::Peer,
+            h if h.len() <= 64 && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') => From::Header(h.to_ascii_lowercase()),
+            _ => return Err("WAVEGLASS_GATE_CALLERS is peer, or the name of a header".into()),
+        };
+        Ok(Self { from, key: RandomState::new() })
+    }
+    /// The caller of a request, or None where nobody says it.
+    pub fn of(&self, asked: &Asked) -> Option<u64> {
+        let address = match &self.from {
+            From::Nobody => return None,
+            From::Peer => asked.there().ok()?.ip(),
+            From::Header(name) => asked.last_header(name).rsplit(',').next()?.trim().parse().ok()?,
+        };
+        Some(self.key.hash_one(match address {
+            IpAddr::V4(a) => (4, u64::from(a.to_bits())),
+            IpAddr::V6(a) => a.to_ipv4_mapped().map_or_else(|| (6, (a.to_bits() >> 64) as u64), |a| (4, u64::from(a.to_bits()))),
+        }))
+    }
+}
 
 #[derive(Default)]
 struct Side {
@@ -57,13 +111,26 @@ struct Room {
     sides: [Side; 2],
     /// When the host was last here.
     seen: Instant,
-    held: usize,
+    /// Requests that wait, of its host and of its guests.
+    held: [usize; 2],
+    /// Whether a guest has ever come.
+    joined: bool,
+    /// Who opened it.
+    by: Option<u64>,
+}
+impl Room {
+    fn stands(&self, stays: Duration) -> bool {
+        self.held[0] > 0 || self.seen.elapsed() < if self.joined { stays } else { stays / ALONE }
+    }
 }
 
 #[derive(Default)]
 struct All {
     open: HashMap<String, Room>,
+    /// Requests of guests that wait.
     held: usize,
+    /// Requests of each caller that wait.
+    callers: HashMap<u64, usize>,
 }
 
 /// All rooms of a gate, in memory only.
@@ -89,8 +156,8 @@ impl Rooms {
     }
 
     /// One request of one side of the room `id` (0 host, 1 guest): what it says is kept, and it hears what the other
-    /// side said after the item it names.
-    pub fn exchange(&self, id: &str, side: usize, body: &str) -> Said {
+    /// side said after the item it names. `caller` is who asks, where that is known.
+    pub fn exchange(&self, id: &str, side: usize, body: &str, caller: Option<u64>) -> Said {
         let ask: Value = serde_json::from_str(body).unwrap_or_default();
         let Some(say) = ask["say"].as_array().filter(|s| s.len() <= SAID) else {
             return refused(400, "say is a list of a few texts");
@@ -100,7 +167,7 @@ impl Rooms {
         };
         let mut all = self.all.lock().unwrap_or_else(PoisonError::into_inner);
         let stays = self.stays;
-        all.open.retain(|_, r| r.seen.elapsed() < stays);
+        all.open.retain(|_, r| r.stands(stays));
         if !all.open.contains_key(id) {
             if side == 1 {
                 return refused(404, "nobody shares a device here now");
@@ -108,12 +175,16 @@ impl Rooms {
             if all.open.len() >= ROOMS {
                 return refused(429, "too many rooms are open at once");
             }
-            all.open.insert(id.into(), Room { sides: Default::default(), seen: Instant::now(), held: 0 });
+            if caller.is_some() && all.open.values().filter(|r| r.by == caller).count() >= ROOMS_CALLER {
+                return refused(429, "too many rooms are open from one place");
+            }
+            all.open.insert(id.into(), Room { sides: Default::default(), seen: Instant::now(), held: [0; 2], joined: false, by: caller });
         }
         let end = Instant::now() + if ask["hold"] == true { self.hold } else { Duration::ZERO };
         let spoke = !say.is_empty();
         let mut from = ask["after"].as_u64();
         if let Some(room) = all.open.get_mut(id) {
+            room.joined |= side == 1;
             for item in say {
                 room.sides[side].say(item);
             }
@@ -122,7 +193,7 @@ impl Rooms {
             self.turn.notify_all();
         }
         loop {
-            let held = all.held;
+            let (held, mine) = (all.held, caller.and_then(|c| all.callers.get(&c)).copied().unwrap_or(0));
             let Some(room) = all.open.get_mut(id) else { return refused(404, "nobody shares a device here now") };
             if side == 0 {
                 room.seen = Instant::now();
@@ -134,17 +205,27 @@ impl Rooms {
             if other.last != after || left.is_zero() {
                 return (200, Some(json!({ "at": other.last, "heard": other.after(after) }).to_string()));
             }
-            if room.held >= HELD_ROOM || held >= HELD {
+            if room.held[side] >= [HELD_HOST, HELD_ROOM][side] || (side == 1 && held >= HELD) || mine >= HELD_CALLER {
                 return refused(429, "too many requests at once");
             }
-            room.held += 1;
-            all.held += 1;
-            all = self.turn.wait_timeout(all, left).unwrap_or_else(PoisonError::into_inner).0;
-            all.held -= 1;
-            if let Some(room) = all.open.get_mut(id) {
-                room.held = room.held.saturating_sub(1); // it may be a newer room of that name
+            room.held[side] += 1;
+            all.held += side;
+            if let Some(c) = caller {
+                *all.callers.entry(c).or_default() += 1;
             }
-            all.open.retain(|_, r| r.seen.elapsed() < stays);
+            all = self.turn.wait_timeout(all, left).unwrap_or_else(PoisonError::into_inner).0;
+            all.held -= side;
+            if let Some(c) = caller {
+                all.callers.entry(c).and_modify(|n| *n -= 1);
+                all.callers.retain(|_, n| *n > 0);
+            }
+            if let Some(room) = all.open.get_mut(id) {
+                room.held[side] = room.held[side].saturating_sub(1); // it may be a newer room of that name
+                if side == 0 {
+                    room.seen = Instant::now();
+                }
+            }
+            all.open.retain(|_, r| r.stands(stays));
         }
     }
 }

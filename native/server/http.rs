@@ -175,6 +175,16 @@ impl Asked {
         self.headers.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v)
     }
 
+    /// The last one of that name: what a proxy added stands behind what its client sent.
+    pub fn last_header(&self, name: &str) -> &str {
+        self.headers.iter().rfind(|(n, _)| n == name).map_or("", |(_, v)| v)
+    }
+
+    /// The other end of the connection: a proxy, where one stands before this server.
+    pub fn there(&self) -> io::Result<SocketAddr> {
+        self.stream.0.peer_addr()
+    }
+
     /// This server's own address, as the asker reached it.
     pub fn here(&self) -> io::Result<SocketAddr> {
         self.stream.0.local_addr()
