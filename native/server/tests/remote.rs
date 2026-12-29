@@ -17,7 +17,7 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 use waveglass::guests::{now, Guests};
 use waveglass::http::{digest, Server};
-use waveglass::remote::{enough, without_names, ports, proof, public, Reception, Settings, Times, BLOCK, RELAY_TTL_S, unpowered};
+use waveglass::remote::{enough, older, without_names, ports, proof, public, Reception, Settings, Times, BLOCK, RELAY_TTL_S, unpowered};
 use waveglass::rendezvous::{self, Desk};
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::peer_connection::{
@@ -77,7 +77,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
             "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "switches": [{ "id": "amp", "label": "Amplifier", "powers_antenna": false },
                 { "id": "volts", "label": "Bias tee", "powers_antenna": true }, { "id": "mast", "label": "Mast supply", "powers_antenna": true },
-                { "id": "lna", "label": "Mast preamplifier", "powers_antenna": true }], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
+                { "id": "lna", "label": "Mast preamplifier", "powers_antenna": true }], "iq_rate": [1], "modes": { "wfm": {}, "am": {}, "usb": {} } } }),
         "/api/params" => json!({ "freq": 98_000_000 }),
         "/api/plan" => json!({ "configuration": 7 }),
         "/api/readings?limit=100" => json!({ "schema": "waveglass-readings/1", "readings": [] }),
@@ -239,7 +239,7 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     let (radio, at) = (Radio::new(), place());
     remote(&at, &Settings { token: "hush".into(), ..settings(&radio, &at) }, quick());
     let known = at.radios();
-    assert_eq!((&known[0]["name"], &known[0]["covers"], &known[0]["modes"]), (&json!("Simulated radio"), &json!([1.0, 6000.0]), &json!(["wfm", "am"])));
+    assert_eq!((&known[0]["name"], &known[0]["covers"], &known[0]["modes"]), (&json!("Simulated radio"), &json!([1.0, 6000.0]), &json!(["wfm", "am", "usb"])));
 
     let (mut page, said) = Page::at(&at, "");
     let sdp = said["sdp"].as_str().unwrap();
@@ -400,6 +400,32 @@ fn it_waits_for_its_radio_and_for_the_rendezvous_and_ends_when_that_refuses_it()
         to.write_all(said.as_bytes()).unwrap();
     });
     assert_eq!(Reception::new(&away, quick()).unwrap().run(), "the rendezvous refuses this radio: it does not say why");
+}
+
+#[test]
+fn a_rendezvous_older_than_the_sidebands_is_told_of_the_receivers_it_knows() {
+    let radio = Radio::new();
+    let door = TcpListener::bind("127.0.0.1:0").unwrap(); // it refuses the modes it does not know, then anything
+    let s = Settings { rendezvous: format!("http://{}", door.local_addr().unwrap()), radio: radio.at.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(),
+        secret: SECRET.into(), key: KEY.into(), ..Settings::default() };
+    let told = spawn(move || ["the radio.modes[2] must be one of ['wfm', 'nfm', 'am']", "the radio.modes[0] is refused too"].map(|why| {
+        let mut to = BufReader::new(door.accept().unwrap().0);
+        let long = to.by_ref().lines().map_while(Result::ok).take_while(|l| !l.is_empty())
+            .filter_map(|l| l.to_lowercase().strip_prefix("content-length:")?.trim().parse::<usize>().ok()).last().unwrap();
+        let mut body = vec![0; long];
+        to.read_exact(&mut body).unwrap();
+        let said = json!({ "error": why }).to_string();
+        write!(to.get_mut(), "HTTP/1.1 400 X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}", said.len()).unwrap();
+        serde_json::from_slice::<Value>(&body).unwrap()
+    }));
+    assert_eq!(Reception::new(&s, quick()).unwrap().run(), "the rendezvous refuses this radio: the radio.modes[0] is refused too", "it is not asked a third time");
+    let [first, second] = told.join().unwrap();
+    assert_eq!((&first["modes"], &second["modes"]), (&json!(["wfm", "am", "usb"]), &json!(["wfm", "am"])));
+    assert_eq!((&first["covers"], &first["name"]), (&second["covers"], &second["name"]), "nothing else changes");
+
+    let of = |modes: Value| json!({ "modes": modes });
+    assert_eq!(older(&of(json!(["wfm", "usb"])), "the radio.covers must hold at least 2 item(s)"), None, "another fault is no older schema");
+    assert_eq!(older(&of(json!(["usb"])), "the radio.modes[0]"), None, "a radio with none of the three has nothing to say there");
 }
 
 #[test]
