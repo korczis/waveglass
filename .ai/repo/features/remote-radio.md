@@ -15,7 +15,7 @@ tags: [server, remote, webrtc]
 
 ## What it does
 
-It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it, and a radio that is away, restarting or full is called again until it answers. Whoever holds the key can copy a link that carries it, and the one who opens the link can tune too. A guest gets a link with a key of its own (`waveglass guest add`), which tunes or only listens, and revoking it ends the guest's connection too.
+It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it, and a radio that is away, restarting or full is called again until it answers. Whoever holds the key can copy a link that carries it, and the one who opens the link can tune too. A link that names a frequency or a module tunes nothing by being opened: the page says what was asked and offers it with one press. A guest gets a link with a key of its own (`waveglass guest add`), which tunes or only listens, and revoking it ends the guest's connection too.
 
 ## What it does not do
 
@@ -50,6 +50,10 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - ui: btn-remote-forget
 - ui: btn-remote-share
 - test: a frequency asked for before a radio only its key tunes is named, and tuned once the key is there
+- test: a link with the key offers its frequency and its module with one press, and opening it moves nothing
+- test: a link opened where the key is kept offers the same, until somebody tunes the radio otherwise
+- test: a radio at work is taken over for what a link asked only when the reader says so, and the card of who has it stays free
+- ui: offer-yes
 - opens: #run
 
 ## Existence

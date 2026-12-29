@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
@@ -798,6 +799,178 @@ const pages = () => new Promise((resolve) => {
     assert.deepEqual({ freq, rate, mode }, { freq: 125e6, rate: 8e6, mode: 'am' }, 'the radio has the whole module, not the page alone');
     await page.evaluate((p) => window.__sdr.src.tune({ freq: p.freq, rate: p.rate, listen: p.listen, mode: p.mode, width: p.width }), before);
     await page.evaluate(() => localStorage.clear());
+  });
+
+  // what a link asked of a radio others may listen to (src/offer.js): said, and tuned by a press only
+  const MAY = /^connected directly · \d+ ms · you may tune it$/;
+  const CALLED = 70000; // a call that was turned away is made again, a full minute's worth of calls later at the most
+  const link = async (query, key = '', app = APP) => {
+    await page.goto('about:blank'); // else an address that differs after the # only loads nothing
+    await page.goto(`${app}?${query}${key && `#${new URLSearchParams({ key })}`}`);
+  };
+  const offer = (re, p = page) => p.waitForFunction((x) => !document.getElementById('offer').classList.contains('hidden') &&
+    new RegExp(x).test(document.getElementById('offer-text').textContent), re.source, { timeout: 25000 })
+    .catch(async () => { throw new Error(`the card ${await p.isVisible('#offer') ? 'reads' : 'is hidden and read'} "${await p.textContent('#offer-text')}", expected ${re}`); });
+  const noOffer = () => page.waitForFunction(() => document.getElementById('offer').classList.contains('hidden'), null, { timeout: 25000 });
+  const at = async (url = host.url) => { const { freq, listen, mode } = await (await fetch(`${url}/api/params`)).json(); return { freq, listen, mode }; };
+  const comes = async (what, holds, url) => {
+    let now = await at(url);
+    for (const end = Date.now() + 25000; !holds(now) && Date.now() < end; now = await at(url)) await new Promise((ok) => { setTimeout(ok, 100); });
+    assert.ok(holds(now), `${what}: the radio stands at ${JSON.stringify(now)}`);
+  };
+  const HELD = { freq: 98e6, listen: 99.1e6, mode: 'wfm' };
+  const somebody = async (tuning) => {
+    const res = await fetch(`${host.url}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tuning) });
+    assert.equal(res.status, 200, await res.text());
+  };
+  const inAirband = ({ freq, mode }) => mode === 'am' && freq > 118e6 && freq < 137e6;
+
+  await step('a link with the key offers its frequency and its module with one press, and opening it moves nothing', async () => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.evaluate(() => localStorage.clear());
+    await somebody({ ...HELD, rate: 8e6 });
+    await link('remote=attic&f=100.500&m=nfm', KEY);
+    await state(MAY, CALLED);
+    await offer(/^The link asked for 100\.500 MHz, NFM\. This radio stays at 99\.100 MHz until you press: others may be listening to it\.$/);
+    assert.equal(await page.textContent('#offer-yes'), 'Tune to 100.500 MHz, NFM');
+    assert.deepEqual(await at(), HELD, 'opening the link tuned nothing');
+    await page.click('#offer-yes');
+    await noOffer();
+    await comes('the frequency and the receiver of the link', ({ listen, mode }) => listen === 100.5e6 && mode === 'nfm');
+    await page.waitForFunction(() => window.__sdr.params.listen === 100.5e6 && window.__sdr.params.mode === 'nfm');
+
+    await somebody(HELD);
+    await page.evaluate(() => localStorage.clear());
+    await link('remote=attic&module=airband', KEY);
+    await state(MAY, CALLED);
+    await offer(/^The link asked for Airband\. This radio stays at 99\.100 MHz /);
+    await page.click('#offer-no');
+    await noOffer();
+    assert.deepEqual(await at(), HELD, 'left alone, the radio stays');
+    await link('remote=attic&module=airband', KEY);
+    await state(MAY, CALLED);
+    await offer(/^The link asked for Airband\./);
+    assert.deepEqual(await at(), HELD);
+    await page.click('#offer-yes');
+    await noOffer();
+    await comes('the module of the link', inAirband);
+  });
+
+  await step('a link opened where the key is kept offers the same, until somebody tunes the radio otherwise', async () => {
+    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.remote-key.attic')), KEY, 'kept by the step before');
+    await somebody(HELD);
+    await link('remote=attic&f=100.500&listen=100.5&sr=8&m=wfm');
+    await state(MAY, CALLED);
+    await offer(/^The link asked for 100\.500 MHz, WFM\. This radio stays at 99\.100 MHz /);
+    assert.deepEqual(await at(), HELD);
+    await somebody({ freq: 98e6, listen: 99.5e6 });
+    await noOffer();
+    assert.equal((await at()).listen, 99.5e6, 'theirs stays');
+    await link('remote=attic&f=100.500&listen=100.5&sr=8&m=wfm');
+    await state(MAY, CALLED);
+    await offer(/ 100\.500 MHz, WFM\. This radio stays at 99\.500 MHz /);
+    await page.click('#offer-yes');
+    await comes('the frequency of the link', ({ listen, mode }) => listen === 100.5e6 && mode === 'wfm');
+    await noOffer();
+    // the radio is there already: nothing is left to ask
+    await link('remote=attic&f=100.500&listen=100.5&sr=8&m=wfm');
+    await state(MAY, CALLED);
+    assert.equal(await page.isVisible('#offer'), false);
+    // the module, on a phone and in Czech
+    await somebody(HELD);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await link('remote=attic&module=airband', '', `${site.url}cs/app/`);
+    await state(/^připojeno přímo · \d+ ms · smíte ho ladit$/, CALLED);
+    await offer(/^Odkaz žádá: .+\. Toto rádio zůstává na 99\.100 MHz, /);
+    for (const b of await page.$$('#offer button')) {
+      const { x, y, width, height } = await b.boundingBox();
+      assert.ok(width >= 44 && height >= 44 && x >= 0 && x + width <= 390 && y >= 0 && y + height <= 844, JSON.stringify([x, y, width, height]));
+    }
+    await page.screenshot({ path: path.join(OUT, 'offer-390.png') });
+    assert.deepEqual(await at(), HELD);
+    await page.click('#offer-yes');
+    await noOffer();
+    await comes('the module of the link', inAirband);
+  });
+
+  await step('a link to a band that is looked at, to a place out of reach, and one whose key comes later', async () => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await somebody(HELD);
+    await link('remote=attic&f=433.920');
+    await state(MAY, CALLED);
+    await offer(/^The link asked for 433\.920 MHz\. This radio stays at 99\.100 MHz /);
+    await page.click('#offer-yes');
+    await comes('the devices are looked at, and nothing is listened to', ({ freq, listen }) => listen === 0 && Math.abs(freq - 433.92e6) < 1e6);
+    await somebody({ ...HELD, rate: 8e6 });
+    await link('remote=attic&f=7000');
+    await state(MAY, CALLED);
+    await page.waitForFunction(() => /^The link asked for 7000\.000 MHz\. This radio receives [\d.]+ to [\d.]+ MHz\.$/.test(document.getElementById('tune-error').textContent));
+    assert.equal(await page.isVisible('#offer'), false);
+    await page.evaluate(() => localStorage.clear());
+    await link('remote=attic&f=100.500&m=wfm');
+    await state(/listening only: tuning needs its key$/, CALLED);
+    assert.equal(await page.isVisible('#offer'), false, 'the strip says it, beside the way to the key');
+    await useKey(KEY); // in the list of radios, not by the strip's button, which names the frequency and tunes to it
+    await state(MAY, CALLED);
+    await offer(/^The link asked for 100\.500 MHz, WFM\./);
+    assert.deepEqual(await at(), HELD);
+    // loaded again, the address says where the radio stands: no link asks for that
+    await somebody({ freq: 98e6, listen: 99.5e6 });
+    await noOffer();
+    await page.reload();
+    await state(MAY, CALLED);
+    assert.equal(await page.isVisible('#offer'), false);
+  });
+
+  await step('a radio at work is taken over for what a link asked only when the reader says so, and the card of who has it stays free', async () => {
+    const kept = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-work-'));
+    fs.writeFileSync(path.join(kept, 'radios.json'), JSON.stringify({ schema: 'waveglass-radios/1', revision: 1,
+      radios: [{ id: 'shed', name: 'Shed', driver: 'sim', enabled: true, job: { kind: 'watch', tuning: { freq: 433.92e6, rate: 2e6 } } }] }));
+    const server = await run(WAVEGLASS, ['serve'], { WAVEGLASS_STATE: kept, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '127.0.0.1' }, /http:\/\/[\d.]+:\d+/);
+    const job = async () => (await (await fetch(`${server.url}/api/status`)).json()).job || {};
+    const is = async (wanted) => {
+      let now = await job();
+      for (const end = Date.now() + 40000; now.state !== wanted && Date.now() < end; now = await job()) await new Promise((ok) => { setTimeout(ok, 100); });
+      assert.equal(now.state, wanted, JSON.stringify(now));
+      return now;
+    };
+    let shed;
+    let other;
+    try {
+      await is('running');
+      shed = await remote('booth', 'Shed', 'all', { WAVEGLASS_REMOTE_RADIO: server.url });
+      await link('remote=booth&f=98', KEY);
+      await state(MAY, CALLED);
+      await offer(/^The link asked for 98\.000 MHz, WFM\. This radio stays at 433\.920 MHz /);
+      assert.equal(await page.isVisible('#taken'), false, 'nobody has it but its job');
+      await page.click('#offer-yes');
+      await page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      await noOffer();
+      assert.equal((await at(server.url)).freq, 433.92e6, 'the question moves nothing');
+      await page.click('#taken-yes');
+      await comes('the frequency of the link', ({ listen, mode }) => listen === 98e6 && mode === 'wfm', server.url);
+      assert.equal((await is('paused')).held.by, 'remote');
+      // who comes by a link now sees both: what it asked for, and who has the radio
+      other = await context.newPage();
+      await other.goto(`${APP}?remote=booth&module=airband`);
+      await offer(/^The link asked for Airband\./, other);
+      await other.waitForFunction(() => /^Somebody far away has this radio/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      for (const size of [{ width: 1600, height: 1000 }, { width: 390, height: 844 }]) {
+        await other.setViewportSize(size);
+        const [asks, has] = [await other.locator('#offer').boundingBox(), await other.locator('#taken').boundingBox()];
+        assert.ok(asks.y >= 0 && asks.y + asks.height <= has.y && has.y + has.height <= size.height, JSON.stringify([size, asks, has]));
+        for (const id of ['offer-yes', 'offer-no', 'taken-yes', 'taken-no']) await other.click(`#${id}`, { trial: true }); // nothing lies over it
+      }
+    } finally {
+      if (other) await other.close();
+      if (shed) await stop(shed);
+      await stop(server);
+      fs.rmSync(kept, { recursive: true, force: true });
+      await page.goto('about:blank');
+      await page.goto(APP);
+      await page.evaluate(() => localStorage.clear());
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
   });
 
   await step('a listener who leaves makes room at once for the next one who waits', async () => {
