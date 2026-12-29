@@ -203,10 +203,9 @@ export class Radio {
   async hear(hz, receiver, seconds = 4) {
     const began = await this.dial(hz, receiver);
     const skipped = this.settle / 1000;
-    const [pcm, frames] = await Promise.all([
-      this.samples('/api/audio', seconds + skipped, 48_000),
-      this.frames(Math.round(seconds * 8), (f) => f.channel && f.came > began + this.settle),
-    ]);
+    const pcm = await this.samples('/api/audio', seconds + skipped, 48_000);
+    // a frame tells of the channel only while somebody listens to it: these are the ones that came meanwhile
+    const frames = await this.frames(1, (f) => f.channel && f.came > began + this.settle);
     const channel = frames.map((f) => f.channel);
     return { frames, channel, open: shareOf(channel, (c) => c.open === true), sound: likeness(pcm.subarray(skipped * 96_000)) };
   }
@@ -534,12 +533,14 @@ export const code = ({ steps, stopped }) => {
 export async function run({ url, sim = false, steps = Object.keys(STEPS), minutes = 3, say = () => {}, signal, table: all = STEPS, ...how }) {
   const driver = sim ? 'sim' : 'rtlsdr';
   const radio = new Radio(url, { ...how, signal });
-  // whoever just left is counted for a moment more
-  let status = await radio.get('/api/status');
-  if (/uses the radio/.test(unusable(status, driver))) {
+  // whoever just left is counted for a moment more, this suite's own listening too
+  const asked = async (ours) => {
+    const now = await radio.get('/api/status');
+    if (!/uses the radio/.test(unusable(now, driver, ours))) return now;
     await new Promise((r) => { setTimeout(r, how.leaves ?? 6000); });
-    status = await radio.get('/api/status');
-  }
+    return radio.get('/api/status');
+  };
+  const status = await asked(0);
   const no = unusable(status, driver);
   if (no) throw new Refused(no);
   const plan = await radio.ask('/api/plan');
@@ -565,7 +566,7 @@ export async function run({ url, sim = false, steps = Object.keys(STEPS), minute
       }
       done.steps.push({ id, name, ...said });
       say(`${name}: ${said.verdict}. ${said.why}`);
-      const now = await radio.get('/api/status');
+      const now = await asked(1);
       since ??= now.radio.since;
       Object.assign(done, { lost: now.radio.overflows, reopened: (done.reopened ?? 0) + (now.radio.since === since ? 0 : 1) });
       since = now.radio.since;
