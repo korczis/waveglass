@@ -953,6 +953,7 @@ const pages = () => new Promise((resolve) => {
     await link('remote=attic&f=100.500&module=fm-broadcast');
     await state(MAY, CALLED);
     await offer(/^The link asked for 100\.500 MHz, WFM\./);
+    await page.click('#language button'); // it is in a menu
     await page.click('#lang-switch');
     await page.waitForURL(/\/cs\/app\//);
     await state(/^připojeno přímo · \d+ ms · smíte ho ladit$/, CALLED);
@@ -968,6 +969,7 @@ const pages = () => new Promise((resolve) => {
     await stays(HELD, 'Back tunes nothing', false);
     const [was, is] = await page.evaluate(() => { const a = document.getElementById('lang-switch'); const old = a.href; a.href = old.replace(/listen=[\d.]+/, 'listen=101.7'); return [old, a.href]; });
     assert.notEqual(is, was, 'the link to the other language names no station to change');
+    await page.click('#language button'); // it is in a menu
     await page.click('#lang-switch');
     await page.waitForURL(/waveglass\/app\//);
     await state(MAY, CALLED);
@@ -1034,6 +1036,7 @@ const pages = () => new Promise((resolve) => {
       await state(/^could not connect yet: /, CALLED);
       assert.match(page.url(), ASKED);
       assert.deepEqual(await mine(), [null, false], 'the page\'s own radio is not tuned to it');
+      await page.click('#language button'); // it is in a menu
       await page.click('#lang-switch');
       await page.waitForURL(/\/cs\/app\/\?.*remote=attic/);
       await page.waitForFunction(() => window.__sdr?.params && document.getElementById('remote-state').textContent);
