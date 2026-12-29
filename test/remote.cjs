@@ -1157,7 +1157,8 @@ const pages = () => new Promise((resolve) => {
       await asks();
       await page.click('#taken-yes');
       await comes('the frequency of the link', ({ listen, mode }) => listen === 98e6 && mode === 'am', server.url);
-      await page.waitForFunction(() => /module=airband/.test(location.search)); // the module it named came along
+      // the radio's own address, not the link's: it listens there, and the module the link named came along
+      await page.waitForFunction(() => /[?&]listen=98(&|$)/.test(location.search) && /[?&]module=airband(&|$)/.test(location.search), null, { timeout: 25000 });
       assert.equal((await is('paused')).held.by, 'remote');
       // who comes by a link now sees both: what it asked for, and who has the radio
       other = await context.newPage();

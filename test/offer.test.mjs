@@ -22,11 +22,14 @@ let went;
 let takes;
 let ended;
 let others;
+let after;
+let at;
 let offer;
 beforeEach(() => {
   for (const id of ['offer-yes', 'offer-no']) $(id).replaceWith($(id).cloneNode(true));
   [went, takes, ended, others] = [[], async () => true, 0, []];
-  offer = window.WaveglassOffer({ $, say, shown, go: (ask) => { went.push(ask); return takes(); }, ended: (passed) => { ended += 1; others.push(passed); } });
+  [after, at] = [[], true];
+  offer = window.WaveglassOffer({ $, say, shown, there: () => at, arrived: (ask) => after.push(['arrived', ask]), again: (ask) => after.push(['again', ask]), go: (ask) => { went.push(ask); return takes(); }, ended: (passed) => { ended += 1; others.push(passed); } });
   offer.hide();
 });
 const press = async () => { $('offer-yes').click(); await new Promise(setImmediate); };
@@ -132,6 +135,31 @@ test('while another card asks about it, it waits: refused there it comes back, a
   offer.pass(HERE); // asked for with the key, before any card
   offer.moved(THERE, null);
   assert.deepEqual([offer.open(), ended], [null, 2]);
+});
+
+test('a take-over that goes through brings what the link asked with it, though its own tuning ends the question', async () => {
+  const ask = () => { offer.asks(ASK); offer.show('it', HERE, SCAN); offer.pass(); };
+  const tunes = async () => { offer.moved(THERE, null); return true; }; // as src/app.js tells it, before the answer is here
+  ask();
+  assert.equal(await offer.through(tunes), true);
+  assert.deepEqual([after, offer.open(), ended], [[['arrived', ASK]], null, 1]);
+  ask();
+  await offer.through(async () => true); // it stood there already
+  assert.deepEqual([after.length, offer.open()], [2, null]);
+  [after, at] = [[], false];
+  ask();
+  await offer.through(tunes);
+  assert.deepEqual(after, [], 'the reader dialled elsewhere meanwhile: the module is not for that place');
+  ask();
+  assert.equal(await offer.through(async () => false), false);
+  assert.deepEqual([after, offer.passed()], [[['again', ASK]], ASK]);
+  after = [];
+  await offer.through(async () => { offer.moved(THERE, null); return false; });
+  assert.deepEqual([after, offer.open()], [[], null], 'somebody else tuned while it failed');
+  offer.asks(ASK);
+  offer.show('it', HERE, SCAN);
+  await offer.through(async () => true);
+  assert.deepEqual([after, offer.open()], [[], ASK], 'the other card asked about something else');
 });
 
 test('what is read aloud is written once, however often a scan moves on', async () => {

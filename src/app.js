@@ -128,15 +128,13 @@
   // a radio at work for its job, and who took it over (src/taken.js)
   // what a link asked of a radio far away (src/offer.js)
   const offer = window.WaveglassOffer({ $, say, shown: (hz) => `${typed.shown(hz)} MHz`, ended(passed) { if (passed) taken.drop(); writeUrl(); },
+    there: (ask) => cameTo(placeOf(ask)), arrived: (ask) => arrived(ask), again: (ask) => { if (!window.WaveglassTaken.atWork(state.refused)) offerLinked(placeOf(ask)); },
     go: async (ask) => await bringTo(ask) || (window.WaveglassTaken.atWork(state.refused) && 'asks') }); // the take-over card asks then
   /** The job the shown radio works for now, else null. */
   const jobNow = () => (works() ? state.job : null);
   const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), left: () => { if (offer.passed()) offer.end(); },
     async tune(u, hand = state.hand) {
-      const ok = await handed(hand, () => tune(u));
-      const its = offer.passed(); // what a link asked, by way of this card
-      if (its && ok) { offer.end(); arrived(its); } else if (its && !window.WaveglassTaken.atWork(state.refused)) offerLinked(placeOf(its));
-      return ok;
+      return offer.through(() => handed(hand, () => tune(u)));
     },
     async give() {
       if (locked()) { askKey(); return; }
@@ -2978,7 +2976,8 @@
     if (old === src && !again) { writeUrl(); return true; } // a radio that was only called is let go of
     // the same radio over another connection, as after its key: whose receiver it runs is known, and the radio may still
     // count this page's old connection, which is nobody else
-    const kept = src.remote && old.remote === src.remote ? state.hand : null;
+    const kept = src.remote && heededAt === src.remote ? state.hand : null;
+    heededAt = '';
     // Transfer ownership before the first await. Each switch releases exactly
     // its predecessor, even if a third radio answers during shutdown.
     const version = ++sourceVersion;
@@ -3011,6 +3010,7 @@
     if (s) { takeLimits(s.limits); state.params = s.params; }
     state.hand = !!kept; // what was picked for another radio is not for this one
     const theirs = kept === null && heedOthers(s);
+    if (s) heededAt = src.remote || '';
     paintLimits(state.limits);
     paintReceivers();
     paintRxWhere();
@@ -3131,6 +3131,7 @@
     opens: (band) => window.WaveglassBandList.opens(band, state.limits.freq), edges: window.WaveglassBandList.edges, its: (band) => heardAs(band).mode,
     bandAt: (hz, module) => window.WaveglassModules.resolve(VIEWS, { freq: hz, listen: hz, rate: 0 }, { named: module }).band,
     brief: (m) => (kinds.hears(m) ? kinds.get(m).short : '') });
+  let heededAt = ''; // the radio far away whose receiver take() has found to be somebody's or nobody's
   let stood = null; // where the address the page itself wrote says the radio stood, until that radio answers
   /** A page loaded again: where the radio still stands there, the module and the receiver the reader had stay theirs. */
   function comeBack(id) {
@@ -3143,12 +3144,14 @@
     paintOpen();
     writeUrl();
   }
+  const isThere = (its) => window.WaveglassOffer.stands(its, state.params, (a, b) => kinds.get(a).id === kinds.get(b).id);
+  /** Whether a tuning to it brought the radio there: a band that is only looked at has its centre where its devices are read. */
+  const cameTo = (its) => isThere(its.tuning && !its.tuning.listen ? { ...its, ...window.WaveglassBandList.edges(its.band) } : its);
   function offerLinked(its) {
     const job = jobNow();
-    const same = (a, b) => kinds.get(a).id === kinds.get(b).id;
     if (locked()) offer.hide(); // said beside the way to the key
     // a scan that passes by is not there
-    else if (!(job && job.kind === 'scan') && window.WaveglassOffer.stands(its, state.params, same)) offer.end();
+    else if (!(job && job.kind === 'scan') && isThere(its)) offer.end();
     else offer.show(its.name, state.params, job);
   }
   /** Tunes the radio shown to what a link asked of it; whether it took it. */

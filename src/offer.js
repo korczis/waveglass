@@ -6,13 +6,16 @@
 //
 //   const offer = WaveglassOffer({ $, say, go, shown, ended })   go(ask) tunes to it: true once the radio has it, 'asks'
 //                                  while another card asks the reader about it; shown(hz) is a frequency in words, ended(passed)
-//                                  is called when what was asked is answered, `passed` while another card asked about it
+//                                  is called when what was asked is answered, `passed` while another card asked about it;
+//                                  there(ask) says whether the radio stands where it asks, arrived(ask) follows a take-over
+//                                  that brought it there and again(ask) one that failed
 //   offer.asks(ask)                what a link asked (see `asked`); it waits until its radio is shown
 //   offer.open(), offer.of(id)     that, as long as nobody answered it; of(id) is null for another radio
 //   offer.show(name, now, job)     the card: what was asked, over the tuning in force and the job the radio works for
 //   offer.hide()                   no card, but what was asked still waits: only the radio's key may tune it
 //   offer.pass(now)                no card while another one asks the reader about it, over the tuning in force
 //   offer.passed()                 what that other card is about, else null
+//   offer.through(run)             run() is the tuning that other card sends: what comes of it for the link
 //   offer.moved(now, job)          the tuning in force now; `job` null when a person tuned it
 //   offer.end()                    answered
 // No DOM and no state:
@@ -74,7 +77,7 @@
     return q;
   }
 
-  window.WaveglassOffer = ({ $, say, go, shown, ended }) => {
+  window.WaveglassOffer = ({ $, say, go, shown, ended, there, arrived, again }) => {
     let ask = null;
     let under = null; // the tuning under the card
     let name = '';
@@ -97,6 +100,15 @@
         : say('The link asked for {1}. This radio stays at {2} until you press: others may be listening to it.', name, shown(now.listen || now.freq));
       if ($('offer-text').textContent !== text) $('offer-text').textContent = text; // it is read aloud
     }
+    async function through(run) {
+      const its = passed ? ask : null; // read first: the tuning ends the question
+      const ok = await run();
+      if (its && ok) {
+        if (ask === its) end();
+        if (there(its)) arrived(its); // and not where the reader dialled meanwhile
+      } else if (its && ask === its) again(its);
+      return ok;
+    }
     $('offer-yes').addEventListener('click', async () => {
       const its = ask;
       $('offer-yes').disabled = true;
@@ -107,7 +119,7 @@
       } finally { $('offer-yes').disabled = false; }
     });
     $('offer-no').addEventListener('click', end);
-    return { moved, hide, end, pass,
+    return { moved, hide, end, pass, through,
       passed: () => (passed ? ask : null),
       open: () => ask,
       of: (id) => (ask && ask.id === id ? ask : null),
