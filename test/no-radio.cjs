@@ -16,7 +16,7 @@ exports.alone = (own = {}, shell = process.env) => {
   return { ...Object.fromEntries(kept), PATH: [BIN, shell.PATH].filter(Boolean).join(path.delimiter), ...NONE, ...own };
 };
 
-/** The two suites that are for a real device are asked for by name and by this: nobody runs one among the others. */
+/** The suites that are for a real device are asked for by name and by this: nobody runs one among the others. */
 exports.meant = (what, shell = process.env) => {
   if (shell.WAVEGLASS_REAL_RADIO !== 'yes') throw new Error(`${what} opens a real device: say WAVEGLASS_REAL_RADIO=yes to mean it`);
 };
