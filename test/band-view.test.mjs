@@ -57,6 +57,15 @@ test('the panel left open is remembered for each band, and kept while its script
   view.show({ ...AIR, panels: ['density'] });
   assert.equal(view.open(), 'density', 'one that is gone gives way');
 });
+test('the card stays for the next band of the same kind, with what it shows, and gives way to another kind', () => {
+  view.show(AIR);
+  $('now-playing').textContent = 'heard so far';
+  view.show({ ...AIR, id: 'sea', label: 'Sea' });
+  assert.deepEqual([names().filter((n) => n === 'make ~channel').length, $('now-playing').textContent], [1, 'heard so far']);
+  view.show({ ...AIR, id: 'road', card: 'traffic' });
+  view.dialCard({ snr: 3 });
+  assert.deepEqual([names().filter((n) => n === 'make ~traffic').length, $('now-playing').textContent, asked.at(-1)[0], asked.at(-1)[1].band.id], [1, '', 'traffic', 'road']);
+});
 test('only a panel the reader chose is remembered: what was forgotten does not come back with the next band', () => {
   view.show(AIR);
   view.show({ ...AIR, id: 'sea' });

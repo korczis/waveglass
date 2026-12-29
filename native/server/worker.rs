@@ -1,5 +1,6 @@
 //! One radio as a process of its own: native/radio behind the HTTP API, for the server that started it
 //! (the contract is in supervisor.rs). It answers nobody else, and lets its device go before it ends.
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -10,8 +11,9 @@ use serde_json::{json, Map, Value};
 use waveglass_dsp::recording;
 pub use waveglass_dsp::recording::Given;
 use sigmf::About;
-use waveglass_radio::engine::{CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
+use waveglass_radio::engine::{Answers, CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
+use waveglass_rhai::rules::Rules;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
 use waveglass_profile::Registry;
@@ -153,6 +155,12 @@ fn installed(env: &dyn Fn(&str) -> String) -> Registry {
     all
 }
 
+/// The rules of a profile, asked of the interpreter.
+fn ruled(texts: &BTreeMap<String, String>) -> Option<Answers> {
+    let rules = Rules::new(texts.iter().map(|(name, text)| (name.as_str(), text.as_str()))).ok()?;
+    Some(Box::new(move |name, given| rules.has(name).then(|| rules.ask(name, given)).map(|d| (d.value, d.wrong))))
+}
+
 /// The radio of `waveglass worker`: `arguments` are SoapySDR's of the device.
 pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path) -> Result<(Radio, Record), String> {
     let record = serde_json::from_str(&env(RECORD_ENV)).map_err(|e| format!("{RECORD_ENV}: {e}"))?;
@@ -160,7 +168,7 @@ pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Pat
     let (open, find) = device(&record, arguments, &env(soapy::ENV));
     let set = Settings {
         id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), profiles: installed(env), open, find, scout: env("WAVEGLASS_SCOUT") != "0",
-        protocols: protocols(env, root)?, keep: room(&env("WAVEGLASS_KEEP_S")), times: Default::default(),
+        rules: ruled, protocols: protocols(env, root)?, keep: room(&env("WAVEGLASS_KEEP_S")), times: Default::default(),
     };
     Ok((Radio::new(set), record))
 }
@@ -333,7 +341,18 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
 
 #[cfg(test)]
 mod tests {
-    use super::{often, refused, room, No};
+    use super::{often, refused, room, ruled, No};
+    use serde_json::json;
+
+    #[test]
+    fn a_profiles_rules_are_asked_of_the_interpreter() {
+        let texts = |rule: &str| [("squelch".to_owned(), rule.to_owned())].into();
+        let given = |tone: f64| json!({ "open": false, "noise_db": -14, "level_db": -50, "tone_hz": tone, "off_hz": 0, "open_db": 6, "close_db": 4 });
+        let ask = ruled(&texts("tone_hz == 88.5")).unwrap();
+        assert_eq!([88.5, 0.0].map(|t| ask("squelch", &given(t))), [true, false].map(|v| Some((json!(v), None))));
+        assert_eq!(ask("floor", &json!({})), None, "what the profile does not decide is left alone");
+        assert!(ruled(&texts("nobody")).is_none());
+    }
 
     #[test]
     fn the_seconds_kept_have_a_default_and_a_bound() {

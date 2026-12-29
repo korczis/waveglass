@@ -20,10 +20,10 @@
         s.frames += 1;
         for (const p of f.peaks) {
           let one = s.signals.find((x) => Math.abs(x.hz - p.hz) <= (p.name && p.name === x.station ? SWING : WANDER * f.rbw));
-          if (!one) s.signals.push(one = { hz: p.hz, db: p.db, above: p.db - f.floor, frames: 0, last: 0, station: null });
+          if (!one) s.signals.push(one = { hz: p.hz, db: p.db, above: g.WaveglassFloor.above(f, p), frames: 0, last: 0, station: null });
           if (one.last !== s.frames) { one.last = s.frames; one.frames += 1; }
           if (p.db > one.db) [one.hz, one.db] = [p.hz, p.db];
-          one.above = Math.max(one.above, p.db - f.floor);
+          one.above = Math.max(one.above, g.WaveglassFloor.above(f, p));
           if (p.name) one.station = p.name;
         }
       },

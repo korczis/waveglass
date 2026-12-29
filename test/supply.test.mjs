@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import supply from './supply.cjs';
+import '../src/floor.js';
 import '../src/even-row.js';
 import '../src/interference.js';
 import '../src/steady.js';

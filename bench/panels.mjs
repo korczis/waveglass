@@ -3,6 +3,7 @@
 // --check refuses a figure past its bound (exit 1); a bound leaves a loaded CI runner room and still
 // catches a loss of an order. jsdom builds elements far slower than a browser does.
 import { JSDOM } from 'jsdom';
+import '../src/floor.js';
 import '../src/activity.js';
 import '../src/order.js';
 

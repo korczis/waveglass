@@ -21,7 +21,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { ours } = require('./request.cjs');
-const { own, join } = require('./own-page.cjs');
+const { own, shared, join } = require('./own-page.cjs');
 const { chooseBand, showBand, pane, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -99,11 +99,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP', ...APART] });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const gate = []; // what the page asked the rendezvous, and who answered
-  page.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
-  // a page that is left while it asks drops the request (net::ERR_ABORTED): nobody failed to answer
-  page.on('requestfailed', (r) => { if (r.url().startsWith(MEETING) && r.failure().errorText !== 'net::ERR_ABORTED') gate.push(r.failure().errorText); });
+  const consoleErrors = [];
   // what every page of the suite has around it, before its first load
   const furnish = async (p) => {
     await nobodyWaits(p.context()); // on production too: an outage of the rendezvous is no fault of the page
@@ -112,15 +109,29 @@ const audioProbe = async (page) => page.evaluate(async () => {
     if (MODE !== 'live') await p.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
     if (MODE !== 'live') await p.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') }); // and a Flipper Zero, over Web Serial
   };
-  await furnish(page);
-  // WG_COVERAGE=<file>: the page's and its Workers' coverage of src/*.js, for scripts/coverage.mjs
-  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
-  const beside = []; // what ran in pages of a step's own
-  const consoleErrors = [];
-  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
-  page.on('pageerror', (e) => consoleErrors.push(e.message));
-  page.on('response', (r) => {
-    if (r.url().includes('api/tune')) r.text().then((t) => tunes.push(`${r.status()} ${t.slice(0, 140)}`), () => {});
+  // WG_COVERAGE=<file>: what the pages and their Workers ran of src/*.js, for scripts/coverage.mjs
+  const readings = process.env.WG_COVERAGE ? [] : null;
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  // The page of the steps, opened afresh at fixed points: one page for all of them had no memory left after some 45
+  // loads. None comes near half of that, and where steps bring more loads the suite asks for one more point.
+  const suite = shared(context, { most: 20, readings, prepare: async (p) => { await furnish(p); listen(p); } });
+  const listen = (p) => {
+    p.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
+    // a page that is left while it asks drops the request (net::ERR_ABORTED): nobody failed to answer
+    p.on('requestfailed', (r) => { if (r.url().startsWith(MEETING) && r.failure().errorText !== 'net::ERR_ABORTED') gate.push(r.failure().errorText); });
+    p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+    p.on('pageerror', (e) => consoleErrors.push(e.message));
+    p.on('response', (r) => {
+      if (r.url().includes('api/tune')) r.text().then((t) => tunes.push(`${r.status()} ${t.slice(0, 140)}`), () => {});
+    });
+  };
+  let page = await suite.open();
+  /** Between two steps, where the one before leaves the page as a load of its address does. */
+  const afresh = (where) => step(`a new page goes on ${where}`, async () => {
+    const next = await suite.afresh();
+    page = next.page;
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });
+    if (next.fault) throw next.fault;
   });
   const simulated = MODE !== 'live';
   // with a server: the WebMCP agent's two bad tunes (a frequency, a width), the form's, and the
@@ -441,6 +452,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }));
     for (const w of widths) assert.ok(w > 600, `chart width ${w}`);
     assert.ok(await page.evaluate(() => window.__sdr.wfRows) >= 10, 'waterfall rows');
+  });
+
+  await step('the spectrum draws where the noise stands along the band, and the reading at the dial is measured from it', async () => {
+    const drawn = await page.waitForFunction(() => {
+      const frame = window.__sdr.last;
+      const chart = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+      const line = chart && chart.getOption().series.find((s) => s.id === 'floor');
+      if (!frame || !line || line.data.length !== frame.bins) return null;
+      return { floors: (frame.floors || []).length, levels: line.data.map((d) => d[1]), median: Array.from(frame.db).sort((x, y) => x - y)[frame.bins >> 1],
+        said: document.getElementById('rf-floor').textContent };
+    }).then((h) => h.jsonValue());
+    assert.equal(drawn.floors, MODE === 'demo' ? 0 : 33, 'a curve of the radio; the noise the page makes itself is flat');
+    assert.ok(drawn.levels.every(Number.isFinite));
+    if (simulated) for (const v of drawn.levels) assert.ok(Math.abs(v - drawn.median) < 6, `a level noise: ${v} at ${drawn.median}`);
+    assert.match(drawn.said, /dBFS$/);
   });
 
   await step('the radio fits one screen: no page scroll, the charts take most of it', async () => {
@@ -1450,7 +1476,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
             .then((module) => w.postMessage({ module }));
         }));
         assert.match(why, /ag_dsp_abi/);
-        if (coverage) await coverage.keep();
+        await suite.keep();
         await thread.evaluate(() => importScripts(location.href));
         const frames = await radio.evaluate((w) => new Promise((resolve, reject) => {
           const timer = setTimeout(() => reject(Error('no buffered IQ')), 10000);
@@ -1466,7 +1492,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
           window.WaveglassDsp.module().then((module) => w.postMessage({ plan, module }));
         }));
         assert.ok(frames > 0);
-        if (coverage) await coverage.keep();
+        await suite.keep();
       } finally {
         await radio.evaluate((w) => w.terminate());
         await radio.dispose();
@@ -1878,6 +1904,37 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr.last.freq === window.__sdr.params.freq, null, { timeout: 10000 });
       await listenAndHear(1000, 'NFM');
     });
+    await step('an empty voice channel is silent, says why, and is opened by hand', async () => {
+      const loudest = () => page.evaluate(() => { const a = window.__sdr.player.analyser; const v = new Float32Array(a.fftSize); a.getFloatTimeDomainData(v); return Math.max(...v.map(Math.abs)); });
+      await page.fill('#goto', '446.40625');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.params.listen === 446406250);
+      await page.waitForFunction(() => window.__sdr.player && window.__sdr.last.channel && window.__sdr.last.channel.open === false, null, { timeout: 20000 });
+      await page.waitForSelector('#squelch-why', { state: 'visible' });
+      assert.match(await page.textContent('#squelch-why'), /the squelch is shut/);
+      assert.match(await page.getAttribute('#squelch-why', 'title'), /weak station can still be there/);
+      assert.equal(await page.textContent('#squelch-state'), 'closed');
+      await page.waitForTimeout(700);
+      assert.ok(await loudest() < 1e-3, 'silence');
+      await page.click('#btn-unsquelch');
+      await page.waitForFunction(() => window.__sdr.params.parameters.squelch === 0 && !window.__sdr.last.channel?.open);
+      await page.waitForSelector('#squelch-why', { state: 'hidden' });
+      await page.waitForFunction(() => { const a = window.__sdr.player.analyser; const v = new Float32Array(a.fftSize); a.getFloatTimeDomainData(v); return Math.max(...v.map(Math.abs)) > 0.01; }, null, { timeout: 10000 });
+      assert.equal(await page.textContent('#out-squelch'), 'off');
+      await page.locator('#in-squelch').fill('4');
+      await page.waitForSelector('#squelch-why', { state: 'visible' });
+      assert.equal(await page.isVisible('#squelch-said'), false, 'one line says the state');
+      const [why, button, scope] = await page.evaluate(() => ['squelch-why', 'btn-unsquelch', 'scope'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return { width: b.width, height: b.height }; }));
+      assert.ok(why.height <= 24, `one line: ${why.height}`);
+      // a radio that does not take the setting keeps its own, and the slider says so
+      await page.evaluate(() => { const { src } = window.__sdr; const { tune } = src; src.tune = async () => { src.tune = tune; throw new Error('not now'); }; });
+      await page.locator('#in-squelch').fill('9');
+      await page.waitForFunction(() => /not now/.test(document.getElementById('tune-error').textContent));
+      await page.waitForFunction(() => document.getElementById('in-squelch').value === '4' && document.getElementById('out-squelch').textContent === '4 dB', null, { timeout: 5000 })
+        .catch(async () => { throw new Error(`the slider stands at ${await page.inputValue('#in-squelch')}, ${await page.textContent('#out-squelch')}`); });
+      assert.ok(button.width <= scope.width, `the button stands on the scope: ${button.width} in ${scope.width}`);
+      if (page.viewportSize().width >= 1024) assert.ok(await page.evaluate(() => document.getElementById('in-squelch').getBoundingClientRect().width) >= 90, 'the slider keeps its room');
+    });
     await step('AM: the airband station plays its 700 Hz tone', async () => {
       await page.fill('#goto', '124.45');
       await page.press('#goto', 'Enter');
@@ -2025,18 +2082,24 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForSelector('#clip-toast', { state: 'hidden' });
   });
 
-  await step('squelch opens and closes on the channel level', async () => {
+  await step('squelch opens and closes on the channel level, where the receiver has none of its own', async () => {
+    const mode = await page.evaluate(() => window.__sdr.params.mode);
+    await page.click('#mode-group button[data-mode="wfm"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm' && window.__sdr.last.mode === 'wfm');
     await page.locator('#in-squelch').fill('40');
     await page.waitForTimeout(400);
     const { snr, open, text } = await page.evaluate(() => ({ snr: window.__sdr.snr, open: window.__sdr.sqOpen,
       text: document.getElementById('squelch-state').textContent }));
     assert.equal(open, snr >= 40, `squelch at 40 dB with the channel ${snr.toFixed(1)} dB above noise`);
     assert.equal(text, open ? 'open' : 'closed');
+    assert.equal(await page.isVisible('#squelch-why'), false, 'this page is silent, not the receiver');
     assert.match(page.url(), /[?&]sq=40/);
     await page.locator('#in-squelch').fill('1');
     await page.waitForFunction(() => window.__sdr.sqOpen === (window.__sdr.snr >= 1));
     await page.locator('#in-squelch').fill('0');
     assert.equal(await page.textContent('#out-squelch'), 'off');
+    await page.click(`#mode-group button[data-mode="${mode}"]`);
+    await page.waitForFunction((m) => window.__sdr.params.mode === m, mode);
     await page.locator('#spectrum-title').click();
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !window.__sdr.player);
@@ -2045,18 +2108,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   await step('a link with a squelch opens the radio with it', async () => {
     const back = page.url();
+    const before = await page.inputValue('#in-squelch');
     await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1&sq=25' + (/[?&]demo=1/.test(back) ? '&demo=1' : ''));
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '25');
     await page.goto(back);
-    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
+    await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === v, before);
   });
 
+  await step('a receiver with a squelch of its own takes it from p.squelch, and sq of an older link leaves it as shipped', async () => {
+    const back = page.url();
+    for (const [said, value] of [['sq=12', '4'], ['sq=0', '4'], ['p.squelch=0', '0'], ['p.squelch=7&sq=12', '7']]) {
+      await page.goto(`${URL}?f=446.1&m=nfm&${said}${/[?&]demo=1/.test(back) ? '&demo=1' : ''}`);
+      await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && window.__sdr.params.mode === 'nfm' && document.getElementById('in-squelch').value === v, value)
+        .catch(async () => { throw new Error(`${said}: the squelch stands at ${await page.inputValue('#in-squelch')} and not at ${value}`); });
+      const q = new URLSearchParams(page.url().split('?')[1]);
+      assert.deepEqual([q.get('sq'), q.get('p.squelch')], [null, value === '4' ? null : value], `${said}: the link of this page`);
+    }
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
+  });
+
+  await afresh('with the links of a squelch');
   await step('a link without a squelch keeps the reader\'s own, and one that says it is off opens with it off', async () => {
     const back = page.url();
     const opened = async (q, value) => {
       await page.goto(`${URL}?f=98.000&sr=8&m=wfm&listen=99.1${q}${/[?&]demo=1/.test(back) ? '&demo=1' : ''}`);
       await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === v, value);
     };
+    await opened('&sq=0', '0'); // on a receiver that goes by the level: the step before may leave one with a squelch of its own
     await page.locator('#in-squelch').fill('17'); // the reader's own, kept in this browser
     await opened('', '17');
     assert.match(page.url(), /[?&]sq=17(&|$)/, 'the link of this page says it');
@@ -2067,7 +2146,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.locator('#in-squelch').fill('0');
     await opened('', '0');
     await page.goto(back);
-    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
   });
 
   await step('a link with a step that goes down opens with the receiver\'s own: up goes up', async () => {
@@ -2167,6 +2246,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await afresh('with the zoom');
   if (simulated) await step('another span of the same centre begins its peaks anew: none stands where nothing sends', async () => {
     const was = await page.evaluate(() => window.__sdr.params.rate);
     const other = was === 10000000 ? 8000000 : 10000000;
@@ -2750,6 +2830,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
   });
 
+  await afresh('with the choice of a receiver');
   await step('the receiver follows the dial until one is picked by hand, and what cannot be heard plays no noise', async () => {
     const origin = await page.evaluate(() => location.href);
     const keep = ['demo', 'lang'].filter((k) => new URLSearchParams(new (require('node:url').URL)(origin).search).has(k)).map((k) => `&${k}=${new (require('node:url').URL)(origin).searchParams.get(k)}`).join('');
@@ -2772,6 +2853,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(await page.$eval('#in-step', (s) => s.selectedOptions[0].textContent), /1\.712 MHz/, 'a step the menu lacks is added to it');
     await goto(121.5);
     assert.equal((await now()).mode, 'am');
+    // the receiver the page took by itself brings its own squelch: the voice's noise decides, not this page's level
+    await goto(446.05625);
+    const { default: shuts } = await page.evaluate(() => window.WaveglassApp.AGENT.receiver_profile({ profile: 'nfm' }).parameters.squelch);
+    assert.deepEqual([(await now()).mode, await page.textContent('#squelch-rule'), Number(await page.inputValue('#in-squelch')), /[?&]sq=/.test(page.url())], ['nfm', 'by noise', shuts, false]);
+    await goto(121.5);
     assert.ok((await usedHere()).some(([id, on]) => id === 'am-dsb' && on));
     await page.click('#mode-group [data-mode="nfm"]');
     await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && /hand=1/.test(location.search));
@@ -3969,6 +4055,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.keyboard.press('Escape');
   });
 
+  await afresh('with deep links');
   await step('a deep link opens maximized', async () => {
     await page.goto(URL + '?f=1090.000&sr=8&m=am&max=1');
     await page.waitForFunction(() => document.getElementById('frame-spectrum').classList.contains('viz-max'));
@@ -4135,6 +4222,133 @@ const audioProbe = async (page) => page.evaluate(async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play'); // stop listening
     });
 
+    await step('a handheld off its frequency is followed and heard, and the tone under its voice is named', async () => {
+      await page.evaluate(() => { window.__fakeHackrf.set({ voice: { hz: 145.5015e6, tone: 88.5 } }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 145.3, span_mhz: 2, listen_mhz: 145.5, mode: 'nfm' }); });
+      await page.waitForFunction(() => window.__sdr.last.freq === 145.3e6 && window.__sdr.params.mode === 'nfm' && window.__sdr.params.listen === 145.5e6);
+      await pane(page, 'sound');
+      const said = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('smeter-text').textContent), re, { timeout: 20000 })
+        .catch(async () => { throw new Error(`the signal reads "${await page.textContent('#smeter-text')}", not ${re}: ${JSON.stringify(await page.evaluate(() => window.__sdr.last.channel))}`); });
+      const set = async (name, v) => { await page.fill(`#in-${name}`, String(v)); await page.press(`#in-${name}`, 'Tab'); await page.waitForFunction(([k, x]) => window.__sdr.params.parameters[k] === x, [name, v]); };
+      const follow = (hz) => set('afc', hz);
+      const usual = await page.inputValue('#in-afc');
+      await follow(2500);
+      await listenAndHear(1000, 'followed');
+      await said('follows \\+1[.,\\s]?[45]\\d\\d Hz.*tone 88\\.5 Hz');
+      assert.ok(await page.evaluate(() => window.__sdr.last.channel.open), 'its voice opened the squelch');
+      // not followed, it is only said how far off it is
+      await follow(0);
+      await said('carrier \\+1[.,\\s]?[45]\\d\\d Hz.*tone 88\\.5 Hz');
+      await follow(Number(usual));
+      // the tone is named only while the reader wants it
+      for (const named of [false, true]) {
+        await page.click('label:has(#in-ctcss)');
+        await page.waitForFunction((on) => { const { params, last } = window.__sdr; return params.parameters.ctcss === on && last.channel && last.channel.off !== null && last.channel.tone === (on ? 88.5 : null); }, named, { timeout: 20000 });
+        await page.waitForFunction((on) => { const t = document.getElementById('smeter-text').textContent; return /follows/.test(t) && /tone 88\.5 Hz/.test(t) === on; }, named, { timeout: 10000 });
+      }
+      // the voice ends, and the squelch stays open as long as it was told to
+      const hang = Number(await page.inputValue('#in-hang'));
+      await page.evaluate(() => { // what the receiver in its Worker is told last
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (data, ...rest) {
+          if (data.plan) window.__told = data.plan.how.values;
+          return post.call(this, data, ...rest);
+        };
+        window.__untold = () => { Worker.prototype.postMessage = post; };
+      });
+      const closes = async (ms) => {
+        await set('hang', ms);
+        await page.evaluate(() => { window.__fakeHackrf.set({ voice: { hz: 145.5015e6, tone: 88.5 } }); });
+        // another hang is another squelch, and only one that heard the voice holds it: it is told, then the readings of
+        // ten frames in a row say that it is open, more than blocks of the squelch before can wait on their way
+        await page.waitForFunction((x) => window.__told && window.__told.hang === x, ms, { timeout: 20000 });
+        await page.evaluate(() => { window.__heard = { seq: window.__sdr.last.seq, open: 0 }; });
+        await page.waitForFunction(() => {
+          const { last } = window.__sdr;
+          const { seq, open } = window.__heard;
+          if (last.seq !== seq) window.__heard = { seq: last.seq, open: last.channel && last.channel.open && last.channel.tone === 88.5 ? open + 1 : 0 };
+          return window.__heard.open >= 10;
+        }, null, { timeout: 20000 });
+        return page.evaluate(() => new Promise((done, late) => {
+          const from = performance.now();
+          window.__fakeHackrf.set({ voice: null });
+          const poll = setInterval(() => {
+            const { channel } = window.__sdr.last;
+            const took = performance.now() - from;
+            if (channel && channel.open === false) { clearInterval(poll); done(took); } else if (took > 20000) { clearInterval(poll); late(new Error('the squelch never closed')); }
+          }, 20);
+        }));
+      };
+      const [long, short] = [await closes(3000), await closes(0)];
+      assert.ok(long >= 2900 && long - short > 1000, `closed after ${long.toFixed(0)} ms with 3000, after ${short.toFixed(0)} with 0`);
+      await page.evaluate(() => window.__untold());
+      await set('hang', hang);
+      await page.waitForSelector('#squelch-why', { state: 'visible', timeout: 10000 });
+      await page.click('#btn-play');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 2, listen_mhz: 0, mode: 'wfm' }));
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
+    });
+
+    await step('packages with expressions decide in this page: who is heard, also after their interpreter did not come, and where the floor lies', async () => {
+      const own = async (file) => { // read first, then taken; kept in this browser
+        await page.click('#btn-profiles');
+        await page.fill('#profile-source', fs.readFileSync(path.join(__dirname, '../docs/examples/profiles', file), 'utf8'));
+        await page.click('#profile-put');
+        await page.waitForFunction(() => /They only compute/.test(document.getElementById('profile-errors').textContent), null, { timeout: 20000 });
+        await page.click('#profile-put');
+        await page.waitForFunction(() => /is in/.test(document.getElementById('profile-errors').textContent), null, { timeout: 20000 });
+        await page.click('#profile-close');
+      };
+      const speaks = (tone) => page.evaluate((hz) => { window.__fakeHackrf.set({ voice: { hz: 145.5e6, tone: hz } }); }, tone);
+      const reads = (open, tone) => page.waitForFunction(([o, t]) => { const { channel } = window.__sdr.last; return channel && channel.open === o && channel.tone === t; }, [open, tone], { timeout: 20000 })
+        .catch(async () => { throw new Error(`not ${open} at ${tone} Hz: ${JSON.stringify(await page.evaluate(() => window.__sdr.last.channel))}`); });
+      const [group, flat] = ['local.profile.analog.fm.our-group', 'local.profile.analysis.flat-floor'];
+      await pane(page, 'sound');
+      await own('only-our-group.rhai');
+      await own('one-flat-floor.rhai');
+      await speaks(123);
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 145.3, span_mhz: 2, listen_mhz: 145.5, mode: 'nfm' }));
+      await page.waitForFunction(() => window.__sdr.last.freq === 145.3e6 && window.__sdr.params.mode === 'nfm' && window.__sdr.params.listen === 145.5e6);
+      await listenAndHear(1000, 'another group');
+      // its interpreter does not come: the usual decision stands, and another group is still heard
+      let asked = 0;
+      const gone = (route) => { asked += 1; return route.fulfill({ status: 503, body: '' }); };
+      await page.route('**/rhai.wasm', gone);
+      await page.selectOption('#in-profile', group);
+      await page.waitForFunction((id) => window.__sdr.params.profile === id, group);
+      assert.match(await page.evaluate(() => window.WaveglassDsp.rules().then(() => 'it came', (e) => e.message)), /did not load \(rhai\.wasm: 503\)/);
+      assert.ok(asked >= 3, `asked ${asked} times`);
+      await reads(true, 123);
+      assert.equal(await page.textContent('#squelch-rule'), 'by a rule');
+      // and the page says which decision stands, and why
+      await page.waitForFunction(() => /^The rule is not followed: a part of this page did not load \(rhai\.wasm: 503\).*The usual decision stands\.$/.test(document.getElementById('rules-wrong').textContent), null, { timeout: 20000 });
+      // the next setting asks for it again: now only this group opens the squelch
+      await page.unroute('**/rhai.wasm', gone);
+      for (const m of consoleErrors.filter((e) => /status of 503/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
+      await page.fill('#in-hang', '300');
+      await page.press('#in-hang', 'Tab');
+      await reads(false, 123);
+      await speaks(88.5);
+      await reads(true, 88.5);
+      await listenAndHear(1000, 'our group');
+      await page.waitForFunction(() => document.getElementById('rules-wrong').textContent === '');
+      await page.click('#btn-play');
+      // a floor of its own: one number where the radio's own is a curve
+      const floors = () => page.evaluate(() => new Set(window.__sdr.last.floors).size);
+      assert.ok(await floors() > 1, 'a curve until then');
+      await page.selectOption('#in-profile', flat);
+      await page.waitForFunction((id) => { const { params, last } = window.__sdr; return params.profile === id && last.rules && last.rules.for.join() === 'floor' && !last.rules.wrong && new Set(last.floors).size === 1; }, flat, { timeout: 20000 });
+      await page.click('#mode-group [data-mode="nfm"]');
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && !window.__sdr.last.rules && new Set(window.__sdr.last.floors).size > 1);
+      await page.click('#btn-profiles');
+      for (const id of [group, flat]) {
+        await page.click(`[data-remove="${id}"]`);
+        await page.waitForSelector(`[data-remove="${id}"]`, { state: 'detached' });
+      }
+      await page.click('#profile-close');
+      await page.evaluate(() => { window.__fakeHackrf.set({ voice: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 2, listen_mhz: 0, mode: 'wfm' }); });
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
+    });
+
     await step('a receiver that cannot be loaded is said, and the next press brings the sound', async () => {
       await tuneForm({ 'in-freq': '99.000' });
       await page.fill('#goto', '99.5');
@@ -4204,7 +4418,6 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const { gaps, devices: [{ readings }] } = await page.evaluate(() => window.__sdr.last.devices);
       assert.equal(gaps, 0, 'a retune is no loss');
       await page.click('#tab-devices');
-      const sum = page.locator('#panel-devices > p').last();
       await page.waitForFunction(() => /^Bursts heard: \d+, read: \d+$/.test(document.querySelector('#panel-devices > p:last-of-type').textContent));
       await page.evaluate(() => { // the next block for the devices' Worker never arrives there
         const post = Worker.prototype.postMessage;
@@ -4218,7 +4431,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // the panel is painted after the frame that says it: on a slow computer the text of the frame before still stood
       const lost = /samples lost 1 times: a transmission cut there counts as two$/;
       await page.waitForFunction((re) => new RegExp(re).test(document.querySelector('#panel-devices > p:last-of-type').textContent), lost.source, { timeout: 10000 }).catch(() => {});
-      assert.match(await sum.textContent(), lost);
+      assert.match(await page.textContent('#panel-devices > p:last-of-type'), lost);
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
@@ -4654,10 +4867,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await afresh('with two listeners');
   if (MODE === 'sim') await step('one radio for two listeners: the receiver one of them picks stays when the other plays, until Auto is pressed', async () => {
     const other = await browser.newPage();
     try {
-      await page.goto(URL + '?f=98.000&sr=8&listen=99.1');
+      // 2 MS/s: two pages that draw 8 MS/s left a slow runner no time for a click
+      await page.goto(URL + '?f=99.300&sr=2&listen=99.1');
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.mode === 'wfm');
       await other.goto(URL);
       await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
@@ -4691,6 +4906,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await other.click('#btn-auto-receiver');
       await other.waitForFunction(() => window.__sdr.params.mode === 'wfm');
     } finally {
+      await page.goto(URL + '?f=98.000&sr=8&listen=99.1'); // the radio as the steps after this one find it
+      await page.waitForFunction(() => window.__sdr?.params?.rate === 8e6);
       await other.close();
     }
   });
@@ -4763,6 +4980,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await afresh('with a protocol of its own');
   if (MODE === 'sim') await step('a device of a protocol the page was not built with is drawn by the panel its server gives', async () => {
     await page.goto(URL + '?f=433.920&sr=2&m=nfm');
     await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.last.devices && window.__sdr.last.freq > 433e6 && window.__sdr.last.freq < 435e6);
@@ -4906,6 +5124,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await afresh('with a missing radio');
   if (MODE === 'sim') await step('a missing radio: the page says so, with the cause and what to check, and shows the spectrum by itself when the radio is back', async () => {
     try {
       // the server's own words without a device (native/server/tests/worker.rs)
@@ -5006,7 +5225,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await pane(page, 'tune'); // the list and its note stand there
     };
     // a few loads each: this many in the suite's one page left it without memory
-    const inPage = (run) => own(browser, { viewport: { width: 1280, height: 800 }, errors: consoleErrors, readings: coverage && beside,
+    const inPage = (run) => own(browser, { viewport: { width: 1280, height: 800 }, errors: consoleErrors, readings,
       prepare: async (p) => { await furnish(p); await answerSite(p.context()); await answerBasemap(p.context()); await withLines(p); },
       // a wait that ran out says only that nothing matched: what stood there, and how long the page had looked
       there: () => ({ '#signals-lines': document.getElementById('signals-lines')?.textContent, looks: window.__sdr?.looks, link: location.search }) }, run);
@@ -5206,6 +5425,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('no page had more loads than it has memory for', async () => suite.bounded());
+
   await step('no console errors', async () => {
     // The static demo site answers api/status with a file that is no JSON: no 404, and the page
     // runs its own simulator.
@@ -5225,8 +5446,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE !== 'demo') {
     await page.evaluate(() => fetch('api/tune', { method: 'POST', body: JSON.stringify({ freq: 98e6, rate: 8e6, listen: 0, mode: 'wfm' }) }));
   }
-  if (coverage) {
-    const reading = join([await coverage.stop(), ...beside]);
+  console.log(`loads of each page of the suite: ${suite.loads.join(', ')}`);
+  if (readings) {
+    await suite.read();
+    const reading = join(readings);
     fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(reading));
     console.log(`coverage: ${Object.keys(reading).join(', ')} -> ${process.env.WG_COVERAGE}`);
   }

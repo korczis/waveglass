@@ -183,7 +183,7 @@ fn main() {
     }), 20.0);
     let with_own = waveglass_profile::Registry::shipped().profiles().count() + 1;
     figure("native/server/profiles.rs: a package checked, kept and read again", fastest(50, || {
-        let (own, file) = profiles.with(package).expect("it holds");
+        let (own, file) = profiles.with(package, true).expect("it holds");
         profiles.keep(&own, &file).expect("a disk");
         assert_eq!(profiles.read().0.profiles().count(), with_own);
     }), 300.0);

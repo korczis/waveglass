@@ -87,14 +87,14 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
   assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
   assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
-  // five lines are a row among six and none among seven, where chance makes one
-  page.evenRow = globalThis.WaveglassEvenRow;
-  assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
-  assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
   // a receiver the job names is not the saved one's: 8000 is what the radio is saved with
   page.jobs = globalThis.WaveglassJobModel;
   assert.equal(await differs(['["setting",true,null,8000,12000,12000]', '["setting",true,6000,8000,12000,6000]', '["setting",false,null,8000,12000,8000]', '["setting",false,null,null,12000,12000]'], page), '');
   assert.match(await differs(['["setting",true,null,8000,12000,8000]'], page), /the page says 12000/);
+  // five lines are a row among six and none among seven, where chance makes one
+  page.evenRow = globalThis.WaveglassEvenRow;
+  assert.equal(await differs(['["even",960,30,125,[0,960,1920,2880,3840],6,true]', '["even",960,30,125,[0,960,1920,2880,3840],7,false]'], page), '');
+  assert.match(await differs(['["even",960,30,125,[0,960,1920,2880,3840],7,true]'], page), /the page says false/);
 });
 {
   const report = (row) => `# src/address.js passes\n# start of coverage report\n# file | line %\n# src  |  |\n${row}# all files | 100.00 |\n# end of coverage report\n`;

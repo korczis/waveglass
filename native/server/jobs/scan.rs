@@ -161,7 +161,7 @@ impl Keep for Scan {
             self.stood = Some(self.stood.map_or(0.0, |s| s + passed));
         }
         let Some(floor) = f.floor else { return };
-        let peaks = f.peaks.into_iter().map(|p| (p.hz, p.db, p.name)).collect();
+        let peaks = f.peaks.into_iter().map(|p| waveglass_survey::Peak { hz: p.hz, db: p.db, above: p.above, name: p.name }).collect();
         self.survey.look(Seen { t: f.t, freq: f.freq, rate: f.rate, floor, between: f.between, db: f.db.iter().map(|d| *d as f32).collect(), peaks }, f.t);
     }
 

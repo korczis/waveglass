@@ -47,8 +47,8 @@ pub struct Sight<'a> {
     pub fft: usize,
     /// The levels of the display, dBFS, lowest frequency first.
     pub db: &'a [f32],
-    /// The noise floor, dBFS.
-    pub floor: f32,
+    /// The floor under each level of `db`: the noise does not stand equally high all along a band.
+    pub floor: &'a [f32],
     /// The bands there are.
     pub bands: &'a [Band],
     /// The receiver's own step, Hz.

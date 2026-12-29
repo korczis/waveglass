@@ -300,9 +300,14 @@ fn levels(db: &Value, points: usize) -> Vec<f64> {
     }).collect()
 }
 
+/// How far a peak stands above the noise where it is; above the frame's one floor when the radio is older than that.
+pub(crate) fn above(peak: &Value, frame: &Value) -> f64 {
+    peak["above"].as_f64().unwrap_or_else(|| num(&peak["db"]) - num(&frame["floor"]))
+}
+
 fn spectrum(f: &Value, name: &str, args: &Value) -> Value {
     let peaks: Value = list(&f["peaks"]).map(|p| json!({ "mhz": round(num(&p["hz"]) / 1e6, 4), "dbfs": p["db"],
-        "above_floor_db": round(num(&p["db"]) - num(&f["floor"]), 1), "station": p["name"], "interference": p["interference"] })).collect();
+        "above_floor_db": round(above(p, f), 1), "station": p["name"], "interference": p["interference"] })).collect();
     let centre = num(&f["freq"]) / 1e6;
     if name == "peaks" {
         return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "interference": f["interference"], "simulated": f["simulated"] });

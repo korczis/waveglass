@@ -453,7 +453,7 @@ impl Front {
                     return Err((415, "a package is sent as application/json".into()));
                 }
                 let sent: Value = serde_json::from_slice(&body(asked, PACKAGE_MAX)?).map_err(|e| (400, e.to_string()))?;
-                all.with(sent["source"].as_str().ok_or((400, "source: the package's script".to_owned()))?)
+                all.with(sent["source"].as_str().ok_or((400, "source: the package's script".to_owned()))?, sent["accept_rules"] == true)
             }
             ("DELETE", id) if !id.is_empty() => {
                 // a radio that starts with it would never start again

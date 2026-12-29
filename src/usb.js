@@ -166,8 +166,9 @@
     const subs = new Set();
     // the spectrum: algoglyph's analyser, the one the server runs (native/spectrum.rs)
     const wasm = await window.WaveglassDsp.load();
-    let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
+    let look = window.WaveglassDsp.spectrum(wasm, params.fft, limits.dc_spike);
     const ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), records);
+    const asks = window.WaveglassRules.late(() => window.WaveglassDsp.rules());
     let count = 0;
     let seq = 0;
     let worker = null;
@@ -191,15 +192,19 @@
       if (!count) return null;
       seq += 1;
       count = 0;
-      const { db, averages, floor, peaks } = look.take(params.freq, params.rate);
+      const seen = look.take(params.freq, params.rate);
+      const { rules } = pick.how;
+      const ask = asks(rules);
+      const by = window.WaveglassRules.floors(ask, seen);
+      const { db, averages, floor, floors, noise, peaks } = (by && look.stand(params.freq, params.rate, by.value)) || seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: BINS, rbw: params.rate / params.fft, averages, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: false, source: 'usb', floor, peaks, db,
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: false, source: 'usb', floor, floors, noise, peaks, db, rules: window.WaveglassRules.said(rules, by, ask),
         devices: ear.heard(params.rate, params.freq), devices_need: ear.needs(params.rate, params.freq),
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
     };
     const use = (p, next) => {
-      if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); count = 0; }
+      if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, limits.dc_spike); count = 0; }
       pick.set(next);
       params = { ...p, ...pick.told };
     };

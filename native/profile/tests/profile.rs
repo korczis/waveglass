@@ -25,10 +25,19 @@ fn a_sound_package_is_installed_and_shown() {
     let r = one(manifest("local.profile.voice")).unwrap();
     let p = r.profile("local.profile.voice").unwrap();
     assert_eq!((p.origin.as_str(), &p.order[..], &p.gives[..]), ("here", &["receiver".to_owned(), "listener".into()][..], &["audio".to_owned(), "level".into()][..]));
-    assert_eq!(p.parameters.keys().collect::<Vec<_>>(), ["audio_cut", "deviation", "width"]);
+    assert_eq!(p.parameters.keys().collect::<Vec<_>>(), ["afc", "audio_cut", "ctcss", "deviation", "hang", "squelch", "width"]);
     let shown = r.shown();
     assert_eq!((shown["authority"].as_str(), shown["profiles"][0]["id"].as_str(), shown["blocks"].as_array().unwrap().len()), (Some("here"), Some("local.profile.voice"), blocks().len()));
     assert_eq!((r.authority(), r.revision().len(), r.profiles().count()), ("here", 16, 1));
+}
+#[test]
+fn the_rules_of_a_package_are_shown_and_go_with_its_plan() {
+    let ruled = json!({ "squelch": "usual && tone_hz == 88.5" });
+    let r = one(with(json!({ "rules": ruled }))).unwrap();
+    assert_eq!(r.shown()["profiles"][0]["rules"], ruled);
+    assert_eq!(json!(r.resolve(&ask("local.profile.voice", json!({}))).unwrap())["rules"], ruled);
+    let plain = one(manifest("local.profile.voice")).unwrap();
+    assert!(plain.shown()["profiles"][0].get("rules").is_none() && plain.revision() != r.revision());
 }
 #[test]
 fn the_revision_follows_the_content_and_not_the_order() {

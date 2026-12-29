@@ -40,8 +40,8 @@
       at('rds-pty').classList.toggle('hidden', !pty);
       set(at('rds-pi'), pi ? `PI ${pi}` : '');
       set(at('rds-rt'), rds.rt || (station && station.rt) || (line ? lineWhy(line) : ''));
-    at('rds-rt').title = rds.rt || !line ? say('RadioText') : lineWhy(line);
-        at('rds-rt').classList.toggle('lg:line-clamp-1', !line); // the evidence is read whole
+      at('rds-rt').title = rds.rt || !line ? say('RadioText') : lineWhy(line);
+      at('rds-rt').classList.toggle('lg:line-clamp-1', !line); // the evidence is read whole
       badge.classList.toggle('hidden', !q);
       if (!q) return;
       set(badge, q.stereo);

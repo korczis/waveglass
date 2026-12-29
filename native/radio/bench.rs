@@ -74,6 +74,7 @@ fn main() {
     let (sent, came) = std::sync::mpsc::channel();
     let samples = std::sync::Mutex::new(Some((iq, sent)));
     let radio = Radio::new(Settings { id: "b".into(), name: String::new(), record, profiles: waveglass_profile::Registry::shipped(), find: Box::new(|| Ok(json!([]))), scout: true, keep: 48_000_000, times: Times::default(),
+        rules: |_| None,
         protocols: read(include_str!("../../server/protocols.json"))["protocols"].as_array().cloned().unwrap_or_default(),
         open: Box::new(move || { let (iq, sent) = samples.lock().ok().and_then(|mut s| s.take()).ok_or("once")?; Ok(Box::new(Kept(iq, 0, sent)) as Box<dyn Source>) }) });
     radio.tune(&ask).expect("it is taken");

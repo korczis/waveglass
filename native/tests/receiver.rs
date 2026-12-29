@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 
 use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
-use waveglass_dsp::receiver::{live_blocks, pcm, reach, Channel, How, Receiver, AUDIO_RATE, WIDEST};
+use waveglass_dsp::receiver::{live_blocks, pcm, reach, Channel, How, Receiver, Voice, AUDIO_RATE, WIDEST};
 use waveglass_dsp::sim::Sim;
 use waveglass_profile::{blocks, Registry, Request};
 
@@ -169,12 +169,17 @@ fn every_block_builds_at_the_ends_of_its_contract() {
     let voice = blocks().into_iter().find(|b| b.id.ends_with("fm-voice")).unwrap();
     let range = |name: &str| voice.parameters[name].range().unwrap();
     for (deviation, audio_cut) in [(range("deviation").0, range("audio_cut").0), (range("deviation").1, range("audio_cut").1)] {
-        assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32 }).is_ok());
+        assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32, voice: Voice::default() }).is_ok());
     }
+    let most = |name: &str| range(name).1 as u32;
+    let voices = Voice { squelch: most("squelch"), hang: most("hang"), afc: most("afc"), ctcss: true };
+    assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice: voices }).is_ok());
+    assert!(Receiver::new(2_000_000, 0.0, How::AmVoice { width: 10_000, voice: voices }).is_ok());
     let look: Request = serde_json::from_value(serde_json::json!({ "profile": "waveglass.profile.analysis.spectrum", "rate": 2_000_000, "target": "native" })).unwrap();
     assert_eq!(How::of(&Registry::shipped().resolve(&look).unwrap()), None, "what is only looked at has no receiver");
 }
-/// The three receivers are what they were before profiles: the kernels built by hand with the old numbers.
+/// The three receivers are what they were before profiles: the kernels built by hand with the old numbers. The
+/// voices with their squelch off; it is on in what is shipped, and keeps the sound back for 30 ms.
 #[test]
 fn the_shipped_profiles_sound_as_the_modes_did() {
     use algoglyph_kernels::dsp::{fm::WfmReceiver, narrow::{AmReceiver, NfmReceiver}};
@@ -187,8 +192,31 @@ fn the_shipped_profiles_sound_as_the_modes_did() {
             "nfm" => NfmReceiver::new(2_000_000, 300e3, 6e3, 5e3, 3.5e3).map(|mut r| r.process(&iq, &mut old)),
             _ => AmReceiver::new(2_000_000, 300e3, 10e3).map(|mut r| r.process(&iq, &mut old)),
         }.unwrap();
-        Receiver::new(2_000_000, 300e3, how(&Registry::shipped(), mode)).unwrap().process(&iq, &mut new);
+        let mut how = how(&Registry::shipped(), mode);
+        // the modes had neither a squelch nor an AFC: what is left without them is their sound
+        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { (voice.squelch, voice.afc) = (0, 0); }
+        Receiver::new(2_000_000, 300e3, how).unwrap().process(&iq, &mut new);
         assert!(!old.is_empty() && old == new, "{mode}: not one sample differs");
+    }
+}
+/// The shipped voices are silent on an empty channel and let the simulator's stations through. How the two
+/// numbers were chosen: profiles/README.md.
+#[test]
+fn a_shipped_voice_is_silent_in_noise_and_opens_for_a_station() {
+    use algoglyph_kernels::dsp::synth::add_noise;
+    for (mode, hz, squelch) in [("nfm", 446_056_250, 4), ("am", 124_450_000, 2)] {
+        let how = how(&Registry::shipped(), mode);
+        assert_eq!(how.voice().unwrap().squelch, squelch);
+        let loudest = |iq: &[C32]| {
+            let mut out = Vec::new();
+            Receiver::new(2_000_000, 300e3, how).unwrap().process(iq, &mut out);
+            out[out.len() / 2..].iter().fold(0.0_f32, |m, v| m.max(v.abs()))
+        };
+        let mut iq = vec![C32::new(0.0, 0.0); 4_000_000];
+        add_noise(&mut iq, -40.0, 5);
+        assert!(loudest(&iq) < 1e-3, "{mode}: noise alone, {}", loudest(&iq));
+        air(hz - 300_000, 2_000_000).read(&mut iq);
+        assert!(loudest(&iq) > 0.05, "{mode}: a station, {}", loudest(&iq));
     }
 }
 /// A fourth profile, from a package alone: half the deviation, so the same station is twice as loud, and
@@ -200,7 +228,7 @@ fn a_profile_that_no_build_knew_is_received() {
         "parameters": { "width": { "min": 4000, "max": 10000, "default": 6000 }, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 30000 } });
     let all = Registry::new("test", vec![waveglass_profile::Package { origin: "test".into(), file: "narrow".into(), record: Ok(package) }]).unwrap();
     let narrow = how(&all, "local.profile.analog.fm.voice-narrow");
-    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500 });
+    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { hang: 250, ctcss: true, ..Voice::default() } });
     // 1 kHz at 1.25 kHz of deviation is half of the narrow profile's scale and a quarter of the shipped one's
     let sent: Vec<C32> = (0..1_000_000).map(|n| {
         let t = f64::from(n) / 2e6;

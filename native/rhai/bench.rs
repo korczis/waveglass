@@ -6,6 +6,7 @@
 use std::time::Instant;
 
 use serde_json::{json, Value};
+use waveglass_rhai::rules::Rules;
 use waveglass_rhai::{call, raster};
 
 const ITERATIONS: usize = 2_000;
@@ -51,6 +52,20 @@ fn main() {
     }
     let encode_us = t.elapsed().as_secs_f64() * 1e6 / ITERATIONS as f64;
     figure("encode one 8-bit frame, 4 rows", encode_us, "us", encode_us < 500.0);
+
+    // a profile's rules (rules.rs): once a look and once a block, ten times a second each
+    let rules = Rules::new([("squelch", "usual && tone_hz == 88.5"), ("floor", "higher(raise(usual, 2), median)")]).unwrap();
+    let block = json!({ "open": true, "noise_db": -14.0, "level_db": -50.0, "tone_hz": 88.5, "off_hz": 0.0, "open_db": 6.0, "close_db": 4.0 });
+    let look = json!({ "usual": vec![-80.0; 33], "median": -80.0 });
+    for (name, given) in [("squelch", &block), ("floor", &look)] {
+        assert_eq!(rules.ask(name, given).wrong, None);
+        let t = Instant::now();
+        for _ in 0..ITERATIONS {
+            let _ = rules.ask(name, given);
+        }
+        let us = t.elapsed().as_secs_f64() * 1e6 / ITERATIONS as f64;
+        figure(&format!("native/rhai/rules.rs: the {name} rule asked"), us, "us", us < 500.0);
+    }
 
     // native/rhai/raster.rs, once for each raster of a script
     let t = Instant::now();

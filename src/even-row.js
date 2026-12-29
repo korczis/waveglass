@@ -5,7 +5,7 @@
 //                                             one may stand from its place; rasters: spacings whose places make no
 //                                             row → { spacing, at } or null
 //   const lines = WaveglassEvenRow.lines()    follows the lines of one tuning
-//   lines.look(frame)     one look: { freq, rate, fft, bins, db, floor }. It finds the lines in `db` itself: a frame's
+//   lines.look(frame)     one look: { freq, rate, fft, bins, db, floor or floors }, as src/floor.js reads them. It finds the lines in `db` itself: a frame's
 //                         list of peaks has the sixteen strongest only
 //   lines.rows(frame, { rasters, anyWidth, skip })   every row of its steady lines. anyWidth: wide ones too;
 //                         skip(hz): a line to leave out. `fine`: the rasters too fine for this display to
@@ -108,11 +108,11 @@
     let tracks = [];
     let looks = 0;
 
-    function measure(frame, t) {
+    function measure(frame, under, t) {
       const c = Math.round(t.bin);
       let top = Math.max(0, c - 2);
       for (let i = top; i <= Math.min(frame.bins - 1, c + 2); i++) if (frame.db[i] > frame.db[top]) top = i;
-      const up = frame.db[top] - frame.floor;
+      const up = frame.db[top] - under[top];
       const there = up >= KEEP_DB;
       t.n += 1;
       const share = 1 / Math.min(t.n, MEMORY);
@@ -134,11 +134,12 @@
       return true;
     }
     function look(frame) {
+      const under = g.WaveglassFloor.bins(frame); // the noise does not stand equally high all along a band
       for (let b = 0; b < frame.bins; b++) {
-        if (frame.db[b] - frame.floor < ENTER_DB || Math.abs(b - frame.bins / 2) <= 1) continue; // the radio's own spike is in the middle
+        if (frame.db[b] - under[b] < ENTER_DB || Math.abs(b - frame.bins / 2) <= 1) continue; // the radio's own spike is in the middle
         if (tops(frame, b) && !tracks.some((t) => Math.abs(t.bin - b) <= 3)) tracks.push({ bin: b, n: 0, present: 0, wide: 0, scatter: 0 });
       }
-      for (const t of tracks) measure(frame, t);
+      for (const t of tracks) measure(frame, under, t);
       tracks = tracks.filter((t) => t.n < READINGS || t.present >= 0.5); // it came and went: no line
       looks += 1;
     }

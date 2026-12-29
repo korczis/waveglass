@@ -76,9 +76,10 @@ fn main() {
     figure("native/core/watch.rs, native/core/signals.rs: a frame of 32 peaks", t.elapsed().as_secs_f64() * 1e6 / 2e3, 2_000.0);
     // a whole frame of 1024 bins with a row of sixteen lines and eight more beside it; every fifth look searches
     let bins: Vec<usize> = (0..16).map(|k| 20 + k * 41).chain([31, 77, 183, 290, 411, 777, 852, 940]).collect();
-    let mut db = vec![-60.0f32; 1024];
+    let floor = vec![-60.0f32; 1024];
+    let mut db = floor.clone();
     for i in &bins { db[*i] = -45.0; }
-    let sight = Air { freq: 151_000_000, rate: 2_400_000, fft: 16_384, db: &db, floor: -60.0, bands: &[], step: 12_500, occupied: 12_500 };
+    let sight = Air { freq: 151_000_000, rate: 2_400_000, fft: 16_384, db: &db, floor: &floor, bands: &[], step: 12_500, occupied: 12_500 };
     let mut lines = Interference::default();
     for _ in 0..100 { lines.see(&sight, |_| false); }
     let t = Instant::now();

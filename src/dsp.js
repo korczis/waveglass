@@ -91,34 +91,33 @@ function factory(root) {
     }
   }
 
-  // Averaged power spectra of `size` samples each, shown as `bins` levels in dBFS, from a radio's
-  // 8-bit IQ. The rules of the peaks are the server's (native/spectrum.rs).
-  class Spectrum extends Block {
-    // Whole blocks only, so nothing of one moment is joined to the next; returns how many there were.
-    feed(i8) {
-      const n = Math.floor(i8.length / 2 / this.size) * this.size;
-      if (!n) return 0;
-      const at = this.x.ag_dsp_input_i8(this.h, n);
-      new Int8Array(this.x.memory.buffer, at, 2 * n).set(i8.subarray(0, 2 * n));
-      this.x.ag_dsp_run_i8(this.h, n);
-      return n / this.size;
-    }
-    // What was fed since the last take, as a frame says it.
-    take(freq, rate) {
-      const tenth = (v) => Math.round(v * 10) / 10;
-      const n = this.x.ag_dsp_spectrum_take(this.h);
-      const db = Array.from(this.view(this.x.ag_dsp_output(this.h), n), tenth);
-      const k = this.x.ag_dsp_spectrum_peaks(this.h, 16, 8, 6);
-      const rows = new Float64Array(this.x.memory.buffer, this.x.ag_dsp_spectrum_peaks_data(this.h), 4 * k);
-      // the top between the bins; NaN at the band's edge, where the middle of the bin stands in
-      const peaks = Array.from({ length: k }, (_, i) => ({ hz: freq + rate * (rows[4 * i + 3] || rows[4 * i + 1]), db: tenth(rows[4 * i + 2]), bin: rows[4 * i] }));
-      return { db, averages: this.x.ag_dsp_spectrum_averages(this.h), floor: tenth(this.x.ag_dsp_spectrum_floor(this.h)), peaks };
-    }
-  }
-  function spectrum(x, size, bins) {
-    const s = new Spectrum(x, x.ag_dsp_spectrum_new(size, bins), `a spectrum of ${size} samples`);
-    s.size = size;
-    return s;
+  // Averaged power spectra of `size` samples each from a radio's 8-bit IQ, with their noise floor and
+  // peaks, by the server's own code (native/look.rs). `spike`: the radio has a carrier of its own at the centre.
+  function spectrum(x, size, spike = true) {
+    const h = x.wg_look_new(size, spike ? 1 : 0);
+    if (!h) throw new Error(`a spectrum of ${size} samples refused`);
+    return {
+      // Whole blocks only, so nothing of one moment is joined to the next; returns how many there were.
+      feed(i8) {
+        const n = i8.length >> 1;
+        const at = x.wg_look_input_i8(h, n); // may grow the memory: its buffer after
+        new Int8Array(x.memory.buffer, at, 2 * n).set(i8.subarray(0, 2 * n));
+        return x.wg_look_run(h);
+      },
+      // What was fed since the last take, as a frame says it; null when that was no whole block.
+      take(freq, rate) {
+        const n = x.wg_look_take(h, freq, rate);
+        return n ? JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_look_answer(h), n))) : null;
+      },
+      // The same look held against other floors, as a profile's rule gives them.
+      stand(freq, rate, floors) {
+        const at = x.wg_look_floors(h, floors.length); // may grow the memory: its buffer after
+        new Float32Array(x.memory.buffer, at, floors.length).set(floors);
+        const n = x.wg_look_stand(h, freq, rate);
+        return n ? JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_look_answer(h), n))) : null;
+      },
+      free() { x.wg_look_free(h); },
+    };
   }
 
   class Transmitter extends Block {
@@ -145,6 +144,64 @@ function factory(root) {
     'waveglass.block.receiver.fm-voice': (x, rate, offset, v) => x.ag_dsp_nfm_new(rate, offset, v.width / 2, v.deviation, v.audio_cut),
     'waveglass.block.receiver.am-voice': (x, rate, offset, v) => x.ag_dsp_am_new(rate, offset, v.width),
   };
+  // A voice receiver's squelch, the following of a carrier and the reading of tones: as native/voice.rs
+  // sets and asks them, a profile's rules included (`ask(name, given)` is src/rules.js's).
+  const VOICE = new Set(['waveglass.block.receiver.fm-voice', 'waveglass.block.receiver.am-voice']);
+  const OPENS = 6; // dB, algoglyph's usual rule: what reads the noise where the squelch itself is off
+  const CLOSES = 0.7;
+  const FOLLOWS_S = 0.2;
+  const NEIGHBOUR_HZ = 4500; // a carrier read farther off is a neighbour's, not one that is off its frequency
+  class Voice extends Receiver {
+    setVoice({ squelch = 0, hang = 0, afc = 0, ctcss = false }) {
+      const now = JSON.stringify([squelch, hang, afc, !!ctcss]);
+      if (now === this.voice) return;
+      const x = this.x;
+      this.open = squelch || OPENS;
+      const reads = squelch || afc;
+      const gate = reads ? [this.open, CLOSES * this.open, hang / 1000] : [0, 0, 0];
+      // a squelch and a reader of tones made anew start from nothing, a hole in the voice: only where theirs changed
+      const fits = (String(gate) === this.gate || x.ag_dsp_squelch(this.h, ...gate)) && this.reach(afc);
+      if (!fits) throw new Error(`the receiver refused a squelch of ${squelch} dB or a reach of ${afc} Hz`);
+      if (!afc) x.ag_dsp_correct(this.h, 0);
+      x.ag_dsp_squelch_force(this.h, squelch ? 0 : 2);
+      if (!!ctcss !== this.ctcss) x.ag_dsp_ctcss(this.h, ctcss ? 1 : 0);
+      Object.assign(this, { voice: now, gate: String(gate), ctcss: !!ctcss, squelch, afc, moved: x.ag_dsp_correction(this.h) });
+    }
+    /** Follow a carrier so far, Hz; 0: stay. */
+    reach(hz) { return this.x.ag_dsp_afc(this.h, hz, hz ? FOLLOWS_S : 0); }
+    /** After a block: what was heard, and what the profile's rules make of it for the next one. */
+    said(ask) {
+      const x = this.x;
+      const before = this.moved;
+      const offset = x.ag_dsp_offset(this.h);
+      if (this.afc) {
+        const ours = Math.abs(offset) <= NEIGHBOUR_HZ;
+        this.reach(ours ? this.afc : 0);
+        if (!ours) x.ag_dsp_correct(this.h, 0);
+      }
+      const moved = x.ag_dsp_correction(this.h);
+      const tone = x.ag_dsp_ctcss_hz(this.h);
+      const noise = num(x.ag_dsp_squelch_noise(this.h));
+      const tenth = (v) => Math.round(v * 10) / 10;
+      const said = { open: null, noise: noise === null ? null : tenth(noise), off: null, moved: Math.round(moved), tone: tone ? tenth(tone) : null, wrong: null };
+      this.moved = moved;
+      if (noise === null) return said;
+      const there = -noise >= CLOSES * this.open;
+      if (there) said.off = Math.round(offset);
+      if (this.squelch) {
+        said.open = !!x.ag_dsp_squelch_open(this.h);
+        const by = ask && ask('squelch', { open: said.open, noise_db: noise, level_db: this.level, tone_hz: tone, off_hz: offset - moved, open_db: this.open, close_db: CLOSES * this.open });
+        // without a rule it decides by itself again, also where a rule did before
+        x.ag_dsp_squelch_force(this.h, by && typeof by.value === 'boolean' ? (by.value ? 2 : 1) : 0);
+        said.wrong = (by && by.wrong) || null;
+      }
+      if (this.afc) {
+        const by = ask && ask('afc', { usual: moved, before, off_hz: offset - moved, tone_hz: tone, heard: there });
+        if (by) { x.ag_dsp_correct(this.h, by.value); this.moved = by.value; said.moved = Math.round(by.value); said.wrong = said.wrong || by.wrong || null; }
+      }
+      return said;
+    }
+  }
   // Every other receiver is a modulation of algoglyph's by its name (native/profile/live.json).
   const LIVE = 'waveglass.block.algoglyph.';
   class Live extends Receiver {
@@ -173,7 +230,9 @@ function factory(root) {
       } catch (e) { r.free(); throw e; } // a receiver that is not handed on is nobody's to free
     }
     if (!RECEIVER[block]) throw new Error('this receiver gives nothing to hear');
-    return new Receiver(x, RECEIVER[block](x, rate, offset, values), block);
+    const made = new (VOICE.has(block) ? Voice : Receiver)(x, RECEIVER[block](x, rate, offset, values), block);
+    if (made.setVoice) made.setVoice(values);
+    return made;
   }
   function transmitter(x, mode, rate, offset, levelDb, toneHz, deviation) {
     return new Transmitter(x, x.ag_dsp_tx_new(rate, MODULATION[mode], offset, levelDb, toneHz, deviation), 'transmitter');
@@ -193,6 +252,7 @@ function factory(root) {
 function air(self) {
   const dsp = self.WaveglassDsp;
   let x = null;
+  let asks = null; // the interpreter of a profile's rules, once the page has sent it
   let plan = null;
   let txKey = null;
   let rxKey = null;
@@ -215,7 +275,7 @@ function air(self) {
   const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.how, p.rate, p.offset || 0); rx.width = p.how.values.width; };
   // a retune, another centre or another receiver builds it anew: no state, no RDS carried over; what
   // it can change as it runs does not
-  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
+  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, squelch, hang, afc, ctcss, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {
@@ -234,12 +294,14 @@ function air(self) {
     else if (width !== rx.width) { rx.setWidth(width); rx.width = width; }
     rx.setStereo(stereo !== false);
     rx.setBlend(blend !== false);
+    if (rx.setVoice) rx.setVoice(plan.how.values);
     const frames = rx.frames(iq);
+    const voice = rx.said ? rx.said(plan.how.rules && asks ? asks(plan.how.rules) : null) : {};
     const rds = plan.how.station ? rx.rds() : null;
     // mono out mixes no L-R in, whatever the stereo decoder would allow
     // `listen`: whose readings these are; after a retune the page still holds the last station's
     const quality = { listen: plan.listen, db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
-      separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
+      separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null, ...voice };
     const now = performance.now();
     const k = Math.min(1, iq.length / 2 / plan.rate); // a block's share of a second
     perf.load += k * ((now - t0) / 1000 / (iq.length / 2 / plan.rate) - perf.load);
@@ -314,6 +376,7 @@ function air(self) {
   };
   self.onmessage = async (e) => {
     if (e.data.iq) { if (x) feed(e.data.iq); else waiting.push(e.data.iq); return; }
+    if (e.data.rules) { asks = self.WaveglassRules.of(e.data.rules, self.WaveglassAsker); return; }
     if (e.data.plan) plan = e.data.plan;
     if (!e.data.module) return;
     try {
@@ -330,9 +393,10 @@ function air(self) {
 }
 
   factory(window);
+  const rulesCode = () => (window.WaveglassRules ? `self.WaveglassAsker=${window.WaveglassBands.asker};(${window.WaveglassRules.factory})(self);` : '');
   // A Worker running this file's factory and its air, from source: the page is one file.
   window.WaveglassDsp.air = () => new Worker(URL.createObjectURL(new Blob(
-    [`'use strict';(${factory})(self);(${air})(self);`], { type: 'text/javascript' })));
+    [`'use strict';(${factory})(self);${rulesCode()}(${air})(self);`], { type: 'text/javascript' })));
   // An audio source for the player (audio.js): a Worker given the page's compiled module and
   // `plan()`, sent again whenever it changes, pushing the audio it makes; `onBlock` sees each
   // block's readings. It ends when the player stops (`signal`) or the Worker fails. `onWorker` is
@@ -354,10 +418,18 @@ function air(self) {
           push(e.data.frames);
         };
         let sent = JSON.stringify(plan());
-        dsp.module().then((module) => worker.postMessage({ module, plan: JSON.parse(sent) }), reject);
+        // the interpreter comes with the first profile that has rules; until it is there the usual decisions stand
+        let ruled = false;
+        const rule = () => {
+          const { how } = plan();
+          if (ruled || !how || !how.rules || !dsp.rules) return;
+          ruled = true;
+          dsp.rules().then((rules) => worker.postMessage({ rules }), (e) => { ruled = false; if (onNote) onNote(e.message); });
+        };
+        dsp.module().then((module) => { worker.postMessage({ module, plan: JSON.parse(sent) }); rule(); }, reject);
         poll = setInterval(() => {
           const now = JSON.stringify(plan());
-          if (now !== sent) { sent = now; worker.postMessage({ plan: JSON.parse(now) }); }
+          if (now !== sent) { sent = now; worker.postMessage({ plan: JSON.parse(now) }); rule(); }
         }, 50);
       });
     } finally {
