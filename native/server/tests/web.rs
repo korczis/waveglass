@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::drivers::Drivers;
+use waveglass::drivers::{judged_on, Drivers};
 use waveglass::http::{Answer, Asked};
 use waveglass::web::{announce, elsewhere, listen, origins, run, Beacons, Own, Radios, Web};
 
@@ -302,6 +302,14 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
     for (hz, body) in [(121_500_000, json!({ "freq": 121_500_000, "mode": "auto" })), (98_000_000, json!({ "freq": 98_000_000, "mode": "auto", "amp": false }))] {
         let (status, now) = ask(&at[0], body);
         assert_eq!((status, &now["freq"], &now["mode"]), (200, &json!(hz), &json!(if hz == 98_000_000 { "wfm" } else { "am" })), "{now}");
+    }
+    // a tuning that was judged for another radio is refused here too, and one judged for this radio is taken
+    let judged = judged_on(&get(&at[1], "/api/status").1);
+    let other = json!({ "error": "another radio answers here than the one this tuning was judged for: read its state again" });
+    for (word, on, status) in [("another", true, 409), (&*judged, true, 200), ("another", false, 409), (&*judged, false, 200)] {
+        let (code, why) = ask(&at[1], json!({ "switches": { "amp": on }, "judged": word }));
+        assert_eq!((code, now(&at[1]).0), (status, json!((status == 200) == on)), "{why}");
+        assert!(code == 200 || why == other, "{why}");
     }
     // started to allow it: who may tune turns it on and off, and nobody else
     assert_eq!((tune(&at[1], "/api/tune", r#"{"amp":true}"#, &[]).0, now(&at[1]).0), (401, json!(false)));

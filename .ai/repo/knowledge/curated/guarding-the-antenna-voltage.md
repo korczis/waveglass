@@ -42,3 +42,17 @@ rest, which the next driver could know. It now keeps a tuning's own words and wh
 
 **A test that sends hundreds of tunings meets the bound on tunings a second.** On a loaded machine the next request is
 answered 429, which is no verdict: the test waits and asks again, and the program's bound stays.
+
+**A stored start counts from the next start, so a test starts the radio again.** An import leaves a radio that the server
+had switched on, and its process starts at once. A `PATCH` of `start` alone sends a running radio no order
+(`Supervisor::apply`), as the setup page says. A test that changed the start right after such an import passed when the
+change came before the radio had read its start, and failed when it came after: 8 of 30 runs, ten side by side. It now
+waits until the radio is up, switches it off with the new start and on again. A longer wait would never have helped.
+
+**A radio that does not answer is another case than one that answers without its switches.** Only the first leaves the
+judging without a word, and the tuning counts as a voltage then. `deaf_to_switches` in `native/server/tests/front.rs`
+passes everything on to a real radio but that one question, so the case happens on every run.
+
+**A line that only a killed program ran has no reading.** `Program` in `native/server/tests/` kills its bridge, and a killed
+process writes no coverage: the refusal of a tuning judged for another radio was tested through the relay and still
+counted as never run in `web.rs`. A line of a bridge needs one test that runs `Own` in its own process as well.
