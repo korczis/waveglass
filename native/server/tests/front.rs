@@ -1354,11 +1354,17 @@ fn no_words_of_a_tuning_power_the_antenna_without_the_admin_key() {
         assert_eq!((code, &why["error"], volts::on(&params())), (409, &json!("another radio answers here than the one this tuning was judged for: read its state again"), vec![]));
     }
     let own = waveglass::drivers::judged_on(&get(&format!("{}/api/status", s.base)).1);
-    assert_eq!(post(&url, &[("Authorization", &token)], json!({ "freq": 99_000_000, "judged": own })).0, 200, "the status and the radio itself say the same");
-    assert_eq!((post(&url, &[("Authorization", &key)], json!({ "switches": { "volts": true } })).0, volts::on(&params())), (200, vec!["volts".to_owned()]), "that switch works");
+    // a radio takes so many tunings a second, and the ones before were many
+    let settled = |key: &str, body: Value| loop {
+        let (code, _) = post(&url, &[("Authorization", key)], body.clone());
+        if code != 429 { break code }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(settled(&token, json!({ "freq": 99_000_000, "judged": own })), 200, "the status and the radio itself say the same");
+    assert_eq!((settled(&key, json!({ "switches": { "volts": true } })), volts::on(&params())), (200, vec!["volts".to_owned()]), "that switch works");
     // off is for whoever may tune, by the owner's word: it ends the hazard. On again takes the key
     for (volts, answer) in [(false, 200), (true, 401)] {
-        assert_eq!((post(&url, &[("Authorization", &token)], json!({ "switches": { "volts": volts } })).0, volts::on(&params())), (answer, vec![]));
+        assert_eq!((settled(&token, json!({ "switches": { "volts": volts } })), volts::on(&params())), (answer, vec![]));
     }
 }
 
@@ -1422,11 +1428,11 @@ fn another_driver_wakes_no_switch_that_was_stored_for_this_one() {
     let off = || { let _ = manage(&s, "PATCH", "/a", json!({ "revision": revision(), "enabled": false })); until("it stops", || get(&format!("{}/api/params", s.base)).0 != 200); };
     // the RTL-SDR's record has a gain "tuner" and a switch "biastee", so none of these is its own
     let (code, kept) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio("rtlsdr")] }));
-    assert_eq!((code, &kept["radios"][0]["start"]), (200, &json!({ "freq": 99_000_000, "volts": true, "switches": {} })), "{kept}");
+    assert_eq!((code, &kept["radios"][0]["start"]), (200, &json!({ "freq": 99_000_000, "switches": {} })), "{kept}");
     // the simulator's own: a gain "lna" and a switch "amp", which powers nothing
     let (_, kept) = manage(&s, "PUT", "", json!({ "revision": kept["revision"], "radios": [radio("sim")] }));
-    assert_eq!(kept["radios"][0]["start"], json!({ "freq": 99_000_000, "volts": true, "lna": true, "amp": true, "switches": { "amp": true } }), "{kept}");
-    // "volts" by itself is no part of any tuning: such a radio does not start, and says so
+    assert_eq!(kept["radios"][0]["start"], json!({ "freq": 99_000_000, "lna": true, "amp": true, "switches": { "amp": true } }), "{kept}");
+    // "lna" is a gain of this one, and no gain is "true": such a radio does not start, and says so
     let kept = json!({ "freq": 99_000_000, "switches": { "amp": true } });
     assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision(), "start": kept })).0, 200);
     let (code, now) = manage(&s, "PATCH", "/a", json!({ "revision": revision(), "driver": "mast", "enabled": true }));
@@ -1457,7 +1463,17 @@ fn an_import_brings_no_setting_among_what_opens_the_device() {
     assert_eq!((code, &now["radios"][0]["device"]), (200, &json!({ "serial": "7", "bias": "true" })));
     assert_eq!(put(json!({ "serial": "8", "bias": "true" }))["device"], json!({ "serial": "8", "bias": "true" }));
     assert_eq!(put(json!({ "serial": "8", "bias": "1" }))["device"], json!({ "serial": "8" }));
-    // another driver's module reads such a word anew
+    // another driver's module reads such a word anew: in an import, there and back, as in a change
+    let (at, was) = { let now = manage(&s, "GET", "", Value::Null).1; (now["revision"].clone(), now["radios"][0]["revision"].clone()) };
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": was, "device": { "serial": "7", "bias": "true" } })).0, 200, "{at}");
+    let other = |driver: &str| {
+        let at = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+        let mut radio = radio(json!({ "serial": "7", "bias": "true" }));
+        radio["driver"] = json!(driver);
+        manage(&s, "PUT", "", json!({ "revision": at, "radios": [radio] })).1["radios"][0]["device"].clone()
+    };
+    assert_eq!(other("rtlsdr"), json!({ "serial": "7", "bias": "true" }), "the same driver");
+    assert_eq!((other("sim"), other("rtlsdr")), (json!({ "serial": "7" }), json!({ "serial": "7" })), "another one");
     let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
     let (_, now) = manage(&s, "PATCH", "/a", json!({ "revision": at, "device": { "serial": "7", "bias": "true" } }));
     let (_, now) = manage(&s, "PATCH", "/a", json!({ "revision": now["radios"][0]["revision"], "driver": "sim" }));
@@ -1533,14 +1549,30 @@ fn a_shipped_record_without_its_mark_is_known_by_this_program() {
     }
 }
 
-/// A name by itself in an import that the driver's record does not know: no radio starts with it, so nothing comes on.
+/// A tuning's own words stay in an import, also under a driver whose switches that power the antenna are called so, and
+/// what the driver says is a setting goes, by itself too.
 #[test]
-fn an_import_with_a_name_nobody_knows_starts_no_radio() {
+fn an_import_keeps_the_words_of_a_tuning_and_no_described_setting() {
+    let mut mast = volts::of(&["rate", "switches", "volts"]);
+    mast["params"] = json!([{ "key": "taper" }]);
+    let root = volts::root("import-words", &mast);
+    let s = rooted("import-words", json!([]), "", &digest(KEY), root.clone());
+    let start = json!({ "freq": 98_000_000, "rate": 2_000_000, "taper": "on", "volts": true, "lna": 8, "switches": { "rate": true, "switches": true, "volts": true } });
+    let radio = json!({ "id": "a", "name": "Attic", "driver": "sim", "start": start });
+    let (code, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio] }));
+    assert_eq!((code, &now["radios"][0]["start"]), (200, &json!({ "freq": 98_000_000, "rate": 2_000_000, "lna": 8, "switches": {} })), "{now}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// A name by itself that the driver's record does not know: an import loses it, for the next driver may have it, and no
+/// radio starts with one that the admin says, so nothing comes on.
+#[test]
+fn a_name_nobody_knows_is_not_imported_and_starts_no_radio() {
     let s = supplied("stray", "", &["volts"], json!({}));
     let radio = json!({ "id": "a", "name": "Attic", "driver": "mast", "enabled": true, "start": { "feed": true, "settings": { "feed": true } } });
     let (code, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio] }));
-    assert_eq!((code, &now["radios"][0]["start"]), (200, &json!({ "feed": true })));
+    assert_eq!((code, now["radios"][0].get("start").cloned().unwrap_or(json!({}))), (200, json!({})));
     let at = now["radios"][0]["revision"].clone();
-    manage(&s, "PATCH", "/a", json!({ "revision": at, "enabled": true }));
+    manage(&s, "PATCH", "/a", json!({ "revision": at, "enabled": true, "start": { "feed": true } }));
     until("the radio says why it does not start", || manage(&s, "GET", "", Value::Null).1["radios"][0]["state"]["error"].as_str().is_some_and(|e| e.contains("unknown parameter: feed")));
 }

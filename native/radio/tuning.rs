@@ -210,6 +210,10 @@ impl Record {
         if let Some(d) = r.params.iter().find(|d| d["key"].as_str().is_none_or(taken)) {
             return Err(format!("the driver's record: no setting may be called {}, a tuning has a use for that name", d["key"]));
         }
+        // by itself such a name would be both, and "off" for the one would be lost in the other
+        if let Some(s) = r.switches.iter().find(|s| r.params.iter().any(|d| d["key"] == *s.id)) {
+            return Err(format!("the driver's record: {} is a switch and a setting, each needs a name of its own", s.id));
+        }
         match r.gains.iter().find(|g| !g.takes(g.default)) {
             Some(g) => Err(format!("the driver's record: the default of {} is no step of its range", g.id)),
             None => Ok(r),

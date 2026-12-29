@@ -32,7 +32,7 @@ pub const SHORT: [&str; 3] = ["lna", "vga", "amp"];
 /// Whether a name that a tuning says by itself is the tuning's own. It is that at every radio, also at one that has a
 /// switch of that name: such a switch is meant among `switches` alone. No radio of this program describes a setting so
 /// (`Record::read` in native/radio/tuning.rs).
-fn own_word(name: &str) -> bool {
+pub fn own_word(name: &str) -> bool {
     chooses(name) || NO_SWITCH.contains(&name) || ["switches", "settings"].contains(&name)
 }
 
@@ -196,7 +196,12 @@ impl Gate {
                 return Err(Held::Powers(label.to_owned()));
             }
             if let Some(its) = out.as_object_mut().filter(|_| !own_word(id)) {
-                its.remove(id);
+                // of a switch called so as well, "off" is not lost with what the setting stands at. No record of this program
+                // names both alike, but another program's may
+                let off = its.remove(id) == Some(json!(false)) && named("switches", "id", id);
+                if off && its.get("switches").is_none_or(Value::is_object) {
+                    its.entry("switches").or_insert_with(|| json!({}))[id] = json!(false);
+                }
             }
             if let Some(its) = out.get_mut(part).and_then(Value::as_object_mut) {
                 its.remove(id);

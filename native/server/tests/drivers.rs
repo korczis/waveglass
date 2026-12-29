@@ -180,7 +180,10 @@ fn a_tuning_of_many_names_is_held_by_each_of_them() {
         (json!({ "settings": { "volts": "5" } }), powers("Volts")),
         // a name by itself is the switch and the setting: it has to stand at both
         (json!({ "feed": true }), powers("Feed setting")),
-        (json!({ "feed": false }), Ok(json!({}))),
+        // and "off" for the switch is not lost with what the setting stands at
+        (json!({ "feed": false }), Ok(json!({ "switches": { "feed": false } }))),
+        (json!({ "feed": false, "switches": { "amp": true } }), Ok(json!({ "switches": { "amp": true, "feed": false } }))),
+        (json!({ "feed": false, "switches": 5 }), Ok(json!({ "switches": 5 }))), // which no radio takes
         (json!({ "switches": { "feed": false } }), Ok(json!({ "switches": { "feed": false } }))),
         // a short name
         (json!({ "lna": true, "switches": { "lna": false } }), Ok(json!({ "switches": { "lna": false } }))),

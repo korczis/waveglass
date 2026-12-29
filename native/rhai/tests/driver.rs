@@ -110,6 +110,11 @@ fn a_switch_that_keeps_silent_is_refused_when_new_and_powers_the_antenna_when_st
         let said = source.replace("\"false\" } }]", &format!("\"false\" }}, powers_antenna: {word} }}]")).replace("feed\", \"default\": true", "feed\", \"default\": false");
         assert_eq!((ask("x.rhai", &said, json!({}))["ok"].clone(), stored(&said).unwrap()["switches"][1]["powers_antenna"].to_string()), (stored(&said).unwrap(), word.into()));
     }
+    // one that stands on a stored file which keeps silent brings no "no" along: it is silent too, until its own file says it
+    let own = json!({ "old": source });
+    assert!(no("y.rhai", "base(\"old\")", own.clone()).contains("say powers_antenna"));
+    let kept = driver::stored("y.rhai", "let r = base(\"old\"); r.label = \"Y\"; r", &shipped(), own.as_object().unwrap()).unwrap();
+    assert_eq!((&kept["label"], &kept["switches"][1]["default"], &kept["switches"][1]["powers_antenna"]), (&json!("Y"), &json!(false), &json!(true)));
     // what is no "yes" and no "no" is refused either way, and so is all that was before
     assert!(stored(&source.replace("\"false\" } }]", "\"false\" }, powers_antenna: () }]")).unwrap_err().message.contains("powers_antenna"));
     assert!(stored("#{ label: 1 }").is_err());

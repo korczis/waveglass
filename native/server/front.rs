@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::{may_switch, powering, still, Drivers, Gate, JUDGED, SHORT};
+use crate::drivers::{may_switch, own_word, powering, still, Drivers, Gate, JUDGED, SHORT};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
@@ -661,8 +661,9 @@ impl Front {
     }
 
     /// Takes out of what a radio is kept with whatever may put a voltage on the antenna, by this driver of it or by another
-    /// one it is given later: from its start every switch that powers the antenna and every one the driver does not have,
-    /// and from what opens its device all that does not tell it from another. `known` stays: this server was told it before.
+    /// one it is given later: from its start every switch that powers the antenna and every name the driver does not have,
+    /// and from what opens its device all that does not tell it from another. `known` stays: this server was told it before,
+    /// of the same driver.
     fn unpower(&self, radio: &mut Radio, known: &BTreeMap<String, String>) {
         radio.device.retain(|k, v| TELLS.contains(&k.as_str()) || known.get(k) == Some(v));
         let Ok(record) = self.set.drivers.record(&radio.driver) else {
@@ -675,8 +676,9 @@ impl Front {
         if let Some(Value::Object(switches)) = radio.start.get_mut("switches") {
             switches.retain(|id, _| stays(id));
         }
-        // by itself a name is a switch of this driver, or a short name, which is one of the next driver's
-        radio.start.retain(|id, _| if has("switches", id).is_some() { stays(id) } else { !SHORT.contains(&id.as_str()) || has("gains", id).is_some() });
+        // by itself a name is the tuning's own word, also beside a switch called so, or a switch or gain of this driver. Any
+        // other is a setting that a radio describes, or may be one of the next driver's
+        radio.start.retain(|id, _| own_word(id) || stays(id) || (SHORT.contains(&id.as_str()) && has("switches", id).is_none() && has("gains", id).is_some()));
     }
 
     // ---- streams ----------------------------------------------------------------------------------
@@ -781,11 +783,12 @@ impl Front {
                 let mut next: Vec<Radio> = field(&mut sent, "radios")?.ok_or_else(|| Refused::Invalid("radios: the radios to be".into()))?;
                 // a file from elsewhere starts nothing here and puts no voltage on an antenna
                 for r in &mut next {
-                    r.enabled &= all.find(&r.id).is_ok();
-                    self.unpower(r, all.find(&r.id).map_or(&BTreeMap::new(), |was| &was.device));
-                    self.driven(r, all.find(&r.id).ok().map(|was| &*was.driver))?;
-                    self.may(r)?;
                     let was = all.find(&r.id).ok();
+                    r.enabled &= was.is_some();
+                    // what was meant for one hardware is nothing known of another
+                    self.unpower(r, was.filter(|was| was.driver == r.driver).map_or(&BTreeMap::new(), |was| &was.device));
+                    self.driven(r, was.map(|was| &*was.driver))?;
+                    self.may(r)?;
                     if r.job.is_none() {
                         r.lost = was.and_then(|was| was.lost.clone()); // an export does not say it
                     }

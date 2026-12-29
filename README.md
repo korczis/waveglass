@@ -564,8 +564,8 @@ open `/?setup=1`), and give the admin key. Find devices lists what is plugged in
 switch and the tuning it starts with, by controls its driver's record describes. What you type is a draft until
 you save it, and a radio somebody else changed meanwhile is shown both ways. Export writes the set to a file; an
 import says what it would change before it does, starts new radios switched off and never puts a voltage on an
-antenna: a switch that its driver does not have is dropped from what it starts with, and so is anything new among `device` that does not tell
-one device from another, since some modules of SoapySDR set the bias tee by it. A radio that is given another driver loses the same. [Try it on invented radios](https://korczis.github.io/waveglass/app/?setup=1).
+antenna: a switch, a setting or any other name that its driver does not have is dropped from what it starts with, and so is anything new among `device` that does not tell
+one device from another, since some modules of SoapySDR set the bias tee by it. A radio that is given another driver, by an import too, loses the same. [Try it on invented radios](https://korczis.github.io/waveglass/app/?setup=1).
 
 **Give a radio a job.** A radio with a job works with no page open, so two radios can each do something of their
 own. There are four kinds. `listen`: the radio stays on one station with its receiver, and whoever opens it hears it at

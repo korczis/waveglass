@@ -68,16 +68,31 @@ through the relay, with an invented driver on the simulated radio (`native/serve
 | `Radio::switches()` lacks the described settings of the status, so a judgement would never agree (DeepSeek, Gemini) | True once a radio has any. It also lacked what they stand at, so a server of many could not tell what stands | Both are made by one function, `Record::told`, with what everything stands at beside it. A radio with an invented setting takes a harmless switch over the relay, 200 |
 | `Own::open` reads the token twice (GPT-6) | True. Nothing outside the program could use it | It is read once |
 
-The first round held the second of these refuted. That was another request: `{"rate":true}` alone, and `rate` among `switches`
+**The first round refuted the second of these wrongly.** DeepSeek had said it of `rate`, and it was right. What was tried was another request: `{"rate":true}` alone, and `rate` among `switches`
 going **on**. Both were and are refused. Nobody had sent the sample rate beside the switch going off.
 
 What was wanted both ways could be had for a short name: "off" reaches a program older than `judged`, and no radio
 reads it as a setting. For any other name by itself an older program refuses the request with or without that word,
 so nothing is lost; "off" among `switches` never needs it. That an older program is refused harmless switches from the
-internet until it is updated (GPT-6) stands as decided. A start-up tuning may still hold a name that no record knows (Gemini):
+internet until it is updated (GPT-6) stands as decided. A start-up tuning that the admin stores may still hold a name that no record knows (Gemini):
 such a radio does not start, and says which name. Lean proves the rule for a switch (`off_gets_through`,
 `no_on_passes`, `only_what_stands_is_dropped`, `closed_gates_are_alike`, `off_alone_is_no_settings`), and
 `native/server/tests/drivers.rs` holds the program to its 480 cases.
+
+## The third round
+
+The same three read the version of the second round and of the two gaps below (`round3-codex.md`, `round3-gemini.md`,
+`round3-deepseek.md`). Verdicts: no; yes with a condition; yes with a condition. All three name the first of these.
+
+| Claim | What was seen | Now |
+|---|---|---|
+| An import that gives a radio another driver keeps what the admin had stored in `device` for the first (all three) | True: `{"serial":"7","bias":"true"}` went whole from one driver to the next. A change of the driver alone already dropped it | Only what was stored under the same driver counts as known |
+| `{"feed":false}` is dropped where a switch and a setting are both called `feed`, the switch is on and the setting stands at "off" (GPT-6, Gemini) | True at the gate, and a test even expected it. No record has such a pair | The "off" goes on, for the switch. A record that calls both alike is refused as it is read |
+| An import under a driver whose powering switch is called `rate` or `switches` loses the sample rate or all switches (GPT-6) | True | A tuning's own words stay, and such a switch is taken out among `switches` |
+| An import keeps a described setting that its start names by itself (DeepSeek), or any name that is no short one (Gemini) | True. No shipped record describes a setting, and a radio does not start with a name it does not know, but the next driver may know it | An import keeps by itself only a tuning's own words and what this driver's record has |
+| A driver of one's own that stands on a stored one which keeps silent brings an explicit "no" along (Gemini, suspected) | Not so: it is silent too, refused when new and counted as powering when stored. A "no" is there only where its author writes it | A test holds it |
+
+The name without a dot in the Host header (Gemini, again) stays as decided below.
 
 ## Two gaps beside the gates
 

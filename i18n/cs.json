@@ -3125,6 +3125,7 @@
   "refused, with the reason; of a job, field is the place in it that is wrong": "odmítnuto, s důvodem; u úlohy je field místo v ní, které je špatně",
   "{1}: {2} sets something of the device: say powers_antenna, true when it puts a voltage on the antenna and false when it does not": "{1}: {2} na zařízení něco nastavuje: řekněte powers_antenna, true, když pouští napětí na anténu, a false, když ne",
   "the driver's record: {1} does not say whether it powers the antenna (powers_antenna)": "záznam ovladače: {1} neříká, zda napájí anténu (powers_antenna)",
+  "the driver's record: {1} is a switch and a setting, each needs a name of its own": "záznam ovladače: {1} je přepínač i nastavení, každé z nich potřebuje vlastní jméno",
   "the driver's record: no setting may be called {1}, a tuning has a use for that name": "záznam ovladače: žádné nastavení se nesmí jmenovat {1}, ladění to jméno samo používá"
  },
  "same": [

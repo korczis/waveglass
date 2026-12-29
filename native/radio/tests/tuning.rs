@@ -48,6 +48,10 @@ fn a_described_setting_has_a_name_of_its_own() {
     for key in PARTS.iter().chain(&FLAT).chain(&["mode", "profile", "parameters"]).map(|k| json!(k)).chain([Value::Null, json!(5)]) {
         assert!(with(key.clone()).unwrap_err().contains("no setting may be called"), "{key}");
     }
+    // nor may a switch and a setting share one
+    let mut r: Value = serde_json::from_str(include_str!("../../../drivers/rtlsdr.json")).unwrap();
+    r["params"] = json!([{ "key": "taper" }, { "key": "biastee" }]);
+    assert!(Record::read(&r).unwrap_err().contains("biastee is a switch and a setting"));
 }
 
 /// A radio never reads "not said" as "no": whoever hands it the record has asked first.
