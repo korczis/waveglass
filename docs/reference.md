@@ -456,6 +456,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/modules.test.mjs` | build, test | The module of a frequency (src/modules.js), over the bands of the repository and over invented ones. |
 | `node --test test/names.test.mjs` | build | Every name a browser suite uses is defined: a step that calls what nobody defines fails only in a browser, and leaves the page as it was for the steps after it. |
 | `node --test test/no-radio.test.mjs` | build | No test opens a radio (test/no-radio.cjs, native/radio/tests/no_radio/mod.rs): the lock holds what it says, and every file of the tests that can start the server's program, a worker or a driver goes… |
+| `node --test test/offer.test.mjs` | build, test | What a link asked of a radio far away and the card that says it (src/offer.js), every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/og.test.mjs` | test | How the build draws its cards (scripts/og.mjs): a few at a time, each once, a refusal by its page's name, nothing half drawn kept, and only after everything else that can refuse the build has passed. |
 | `node --test test/one-build.test.mjs` | build | One build of a checkout at a time (scripts/one-build.mjs), every line and branch. |
 | `node --test test/order.test.mjs` | test | The orders of a list of stations (src/order.js): by name first, the same every time, and still. |

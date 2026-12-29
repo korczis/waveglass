@@ -9,7 +9,7 @@
   /** Whole minutes from `now` to `until`, both in seconds; one that began counts. */
   const minutes = (until, now) => Math.max(0, Math.ceil((until - now) / 60));
 
-  window.WaveglassTaken = ({ $, say, word, tune, give, ask, harmless }) => {
+  window.WaveglassTaken = ({ $, say, word, tune, give, ask, harmless, left = () => {} }) => { // left(): the tuning was given up
     let wish = null; // the tuning that was refused
     let picked = false; // and whether its receiver was picked by hand
     let kind = ''; // the job somebody took the radio from
@@ -71,8 +71,9 @@
       return tune({ ...update, take: 'page' }, hand);
     });
     $('taken-no').addEventListener('click', () => {
-      const back = kind && !wish;
+      const [back, dropped] = [kind && !wish, !!wish];
       hide();
+      if (dropped) left();
       if (back) give();
     });
     /** Another radio is shown: what was asked or said was of the one before. */
@@ -81,8 +82,12 @@
       kind = '';
       hide();
     }
-    return { refused, show, leave };
+    /** What the question was about is settled otherwise: it goes, and what the radio does stays said. */
+    function drop() { if (wish) hide(); }
+    return { refused, show, leave, drop };
   };
+  /** Whether a radio refused a tuning because it is at work: then the card asks about it. */
+  window.WaveglassTaken.atWork = (message) => REFUSED.test(message);
   window.WaveglassTaken.minutes = minutes;
   /** Whether a radio's job is what it does now: only then does its job keep the band and the gain. */
   window.WaveglassTaken.works = (job) => !!job && ['starting', 'running'].includes(job.state);
