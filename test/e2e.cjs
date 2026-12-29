@@ -1,7 +1,7 @@
 // End-to-end test of waveglass in a real browser (Chrome via playwright-core).
 //
 //   node test/e2e.cjs --mode sim  [--url http://127.0.0.1:8075/]   server with driver=sim
-//   node test/e2e.cjs --mode live [--url http://127.0.0.1:8073/]   server with the real radio
+//   WAVEGLASS_REAL_RADIO=yes node test/e2e.cjs --mode live [--url http://127.0.0.1:8073/]   server with the real radio
 //   node test/e2e.cjs --mode demo [--url http://127.0.0.1:8076/app/] the static page, no server
 //   [--engine worklet|buffered]  the audio engine the page must pick (buffered: a plain-HTTP
 //                                origin that is not localhost, where AudioWorklet is withheld)
@@ -21,6 +21,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { ours } = require('./request.cjs');
+const { meant, simulated: noRadio } = require('./no-radio.cjs');
 const { own, shared, join } = require('./own-page.cjs');
 const { chooseBand, showBand, pane, forget, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
 
@@ -95,6 +96,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
 });
 
 (async () => {
+  if (MODE === 'live') meant('--mode live');
+  if (MODE === 'sim') await noRadio(URL);
   if (MODE !== 'live') await ours(URL); // the real radio may run another build than this tree's
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,

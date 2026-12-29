@@ -1,4 +1,7 @@
 //! One radio behind its server's API: every answer, each refusal, and its end.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

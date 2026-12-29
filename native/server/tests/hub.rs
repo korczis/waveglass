@@ -1,4 +1,7 @@
 //! One source for many readers: started once, shared, ended after the last, and held up by nobody.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};

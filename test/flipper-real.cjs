@@ -3,7 +3,7 @@
 // answer it; the port is allowed beforehand in a profile made for this run and deleted after it, as
 // Chrome itself keeps a choice. It reads, listens, and presses arrows and Back; it transmits nothing.
 //
-//   node scripts/build.mjs && node test/flipper-real.cjs [--headed] [--chrome <path>] [--out test/.out]
+//   node scripts/build.mjs && WAVEGLASS_REAL_RADIO=yes node test/flipper-real.cjs [--headed] [--chrome <path>] [--out test/.out]
 //
 // Exit 0 pass, 1 fail, 12 no Flipper here (so CI, which has none, does not run it).
 'use strict';
@@ -14,6 +14,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { press } = require('./panes.cjs');
+const { meant } = require('./no-radio.cjs');
+
+meant('this suite');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };

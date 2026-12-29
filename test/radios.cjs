@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { alone } = require('./no-radio.cjs');
 const { ours } = require('./request.cjs');
 const { chooseBand, pane, radios, add, kind, press, row, arrives, MEETING, APART } = require('./panes.cjs');
 
@@ -43,7 +44,7 @@ async function step(name, fn) {
 const children = new Set();
 function serve(args, env = {}) {
   const child = spawn(WAVEGLASS, ['bridge', '--device', 'driver=sim', '--port', '0', ...args],
-    { env: { ...process.env, WAVEGLASS_ROOT: ROOT, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+    { env: alone({ WAVEGLASS_ROOT: ROOT, ...env }), stdio: ['ignore', 'pipe', 'inherit'] });
   children.add(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => { children.delete(child); reject(new Error(`the server ended (${code})`)); });

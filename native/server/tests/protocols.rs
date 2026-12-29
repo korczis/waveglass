@@ -1,5 +1,8 @@
 //! Protocols of one's own: read from their folders while the server runs, held to the rules of the shipped ones,
 //! and left out with a reason when they do not hold.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};

@@ -1,5 +1,8 @@
 //! The MCP server as an agent drives it: the program itself over stdio, against the simulated
 //! radio's server, and against a stand-in for the answers a healthy radio never gives.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

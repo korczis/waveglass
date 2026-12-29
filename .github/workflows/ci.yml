@@ -145,6 +145,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/waveform.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
           node test/budget.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/no-radio.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/rust.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/serve.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/radio-key.test.mjs

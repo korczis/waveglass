@@ -14,6 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
+const { alone } = require('./no-radio.cjs');
 const { APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -35,7 +36,7 @@ async function step(name, fn) {
 }
 const children = [];
 function run(program, args, env, ready) {
-  const child = spawn(program, args, { env: { ...process.env, WAVEGLASS_ROOT: ROOT, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(program, args, { env: alone({ WAVEGLASS_ROOT: ROOT, ...env }), stdio: ['ignore', 'pipe', 'inherit'] });
   children.push(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => reject(new Error(`${path.basename(program)} ${args.join(' ')} ended (${code})`)));
@@ -61,7 +62,7 @@ const site = () => new Promise((resolve) => {
   await run(PROGRAM, ['remote'], { ...LIST, WAVEGLASS_REMOTE_RADIO: radio, WAVEGLASS_RENDEZVOUS: desk, WAVEGLASS_STUN: '', WAVEGLASS_REMOTE_ID: 'attic', WAVEGLASS_REMOTE_NAME: 'Attic',
     WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: 'key' }, /waits for callers/);
   /** The owner's command, as typed. */
-  const guest = (...args) => execFileSync(PROGRAM, ['guest', ...args], { encoding: 'utf8', env: { ...process.env, ...LIST, WAVEGLASS_PAGE: page, WAVEGLASS_REMOTE_ID: 'attic' } });
+  const guest = (...args) => execFileSync(PROGRAM, ['guest', ...args], { encoding: 'utf8', env: alone({ ...LIST, WAVEGLASS_PAGE: page, WAVEGLASS_REMOTE_ID: 'attic' }) });
   const linkOf = (said) => /http:\S+/.exec(said)[0];
 
   const browser = await chromium.launch({ executablePath: CHROME, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
