@@ -120,7 +120,8 @@ export function within(root, commit, judge) {
 /** What is staged, as a commit no branch has. */
 export function staged(root) {
   const parents = ['HEAD', 'MERGE_HEAD'].filter((r) => spawnSync('git', ['rev-parse', '--verify', '--quiet', r], { cwd: root }).status === 0);
-  return git(root, ['commit-tree', '-m', 'what is staged', ...parents.flatMap((p) => ['-p', p]), git(root, ['write-tree'])[0]])[0];
+  // it is nobody's work and no branch gets it, so it needs no name: a machine without one, as CI's, can make it too
+  return git(root, ['-c', 'user.name=what is staged', '-c', 'user.email=staged@localhost', 'commit-tree', '-m', 'what is staged', ...parents.flatMap((p) => ['-p', p]), git(root, ['write-tree'])[0]])[0];
 }
 
 /** The gates that the paths select, run in `at`: how many refused. */

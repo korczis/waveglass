@@ -872,6 +872,13 @@ await check('the hooks judge what is staged or pushed, not what the work tree ho
   git(dir, 'checkout', '-q', '-f', 'main');
   git(dir, 'merge', '-q', '--no-commit', '--no-ff', '-s', 'ours', git(dir, 'commit-tree', '-m', 'other', 'HEAD^{tree}'), '--allow-unrelated-histories');
   assert.equal(git(dir, 'rev-list', '--parents', '-1', hook.staged(dir)).split(' ').length, 3, 'a merge in work has both parents');
+  // a machine where git knows nobody, as CI's, makes that commit too
+  git(dir, 'config', 'user.useConfigOnly', 'true');
+  const nobody = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: '', GIT_AUTHOR_EMAIL: '', GIT_COMMITTER_NAME: '', GIT_COMMITTER_EMAIL: '', EMAIL: '' };
+  const before = Object.keys(nobody).map((k) => [k, process.env[k]]);
+  const set = (all) => { for (const [k, v] of all) if (v) process.env[k] = v; else delete process.env[k]; };
+  set(Object.entries(nobody));
+  try { assert.match(hook.staged(dir), /^[0-9a-f]{40}$/); } finally { set(before); }
 });
 
 await check('a clone whose git does not run .githooks/ is told so, and how to mend it', async () => {
