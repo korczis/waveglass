@@ -218,11 +218,12 @@
       link = await reach();
       try {
         air = g.WaveglassFlipperAir(link);
+        const its = link; // a press that comes when it is gone is told so by its own connection
         const info = await link.info();
         const power = await link.power();
         units.set(id, unit);
         own = face.put(id, { width: W.WIDTH, height: W.HEIGHT, keys: KEYS,
-          reach: say('Whoever has this link can press everything on the Flipper. That includes sending on the air and typing into the computer it hangs on.'), press: (key, long) => link.press(key, long), shown: paint });
+          reach: say('Whoever has this link can press everything on the Flipper. That includes sending on the air and typing into the computer it hangs on.'), press: (...how) => its.press(...how), shown: paint });
         await link.watch();
         // the screen and the buttons work without a card, or without its Sub-GHz folder
         await folder(HOME).catch((e) => {
@@ -230,7 +231,7 @@
           set({ files: [], path: [heard(e.message), true] });
         });
         hooks = told;
-        return { note: say('{1} · firmware {2} · battery {3} %', info.hardware_name, info.firmware_version, power.charge_level), identity: info.hardware_uid || info.hardware_name, close };
+        return { note: say('{1} · firmware {2} · battery {3} %', info.hardware_name, info.firmware_version, power.charge_level), identity: info.hardware_uid || null, close };
       } catch (e) {
         if (link) await link.close();
         await gone(e);

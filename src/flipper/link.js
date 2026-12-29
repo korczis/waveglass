@@ -4,7 +4,8 @@
 //
 //   link = await WaveglassFlipperLink(port, { onFrame, onGone })
 //     link.info(), link.power()       { key: value }
-//     link.press('ok', long)          a button of the device
+//     link.press('ok', long, still)   a button of the device, down and up as one: nothing else is asked between them. `still()` is asked
+//                                     when the device is free for it; false, and it is not made and press() gives false
 //     link.list(path), link.read(path)
 //     link.listen(hz, onText)         its receiver, as the command line prints it; nothing else is asked meanwhile
 //     link.session()                  back from listening to requests
@@ -34,7 +35,6 @@
     let interrupted = null; // stop waiting for the prompt as soon as the port goes away
     let asked = null; // the request under way: { id, bodies, done, fail }
     let last = Promise.resolve();
-    let pressing = Promise.resolve();
     let id = 0;
     let closing = false;
 
@@ -88,19 +88,25 @@
         interrupted = null;
       }
     }
-    function ask(kind, body) {
-      const turn = last.then(() => {
-        if (ended) throw ended;
-        if (talk !== null) throw new Error(say('the Flipper is listening: stop that first')); // the command line would take it as typing
-        id += 1;
-        const answer = new Promise((done, fail) => { asked = { id, bodies: [], done, fail }; });
-        const wrote = writer.write(W.main(id, kind, body));
-        return within(Promise.all([wrote, answer]), say('the Flipper does not answer'))
-          .then(([, bodies]) => bodies);
-      }).finally(() => { asked = null; });
+    /** One request; only for `work` whose turn it is. */
+    async function request(kind, body) {
+      if (ended) throw ended;
+      if (talk !== null) throw new Error(say('the Flipper is listening: stop that first')); // the command line would take it as typing
+      id += 1;
+      const answer = new Promise((done, fail) => { asked = { id, bodies: [], done, fail }; });
+      try {
+        const [, bodies] = await within(Promise.all([writer.write(W.main(id, kind, body)), answer]), say('the Flipper does not answer'));
+        return bodies;
+      } finally { asked = null; }
+    }
+    /** The device has one line for all that is asked of it. `work` is done when its turn comes, and whole: what comes
+     *  after it waits, so a button that went down is up again before anything else is asked. */
+    function alone(work) {
+      const turn = last.then(work);
       last = turn.catch(() => {});
       return turn;
     }
+    const ask = (kind, body) => alone(() => request(kind, body));
     async function free() {
       closing = true;
       await reader.cancel().catch(() => {});
@@ -117,11 +123,11 @@
       const rest = talk.slice(talk.indexOf(echo) + echo.length);
       talk = null;
       take(Uint8Array.from(rest, (c) => c.charCodeAt(0)));
-      await ask(W.KIND.ping);
+      await request(W.KIND.ping);
     }
     async function leave() {
-      await ask(W.KIND.streamOff);
-      await ask(W.KIND.stop);
+      await request(W.KIND.streamOff);
+      await request(W.KIND.stop);
       await line('\r\r', '>: '); // the first may be swallowed
     }
     try { await session(); } catch (e) { await free(); throw e; }
@@ -131,16 +137,19 @@
       info: () => pairs(W.KIND.info),
       power: () => pairs(W.KIND.power),
       watch: () => ask(W.KIND.stream),
-      /** One press at a time, whoever makes it, and the button is let go also when the rest failed. */
-      press(key, long = false) {
-        const send = (type) => ask(W.KIND.key, [...W.number(1, KEYS[key]), ...W.number(2, type)]);
-        const turn = pressing.then(async () => {
-          try { await send(DOWN); await send(long ? LONG : SHORT); } catch (e) { await send(UP).catch(() => {}); throw e; }
-          await send(UP);
-        });
-        pressing = turn.catch(() => {});
-        return turn;
-      },
+      /** The button is let go also when the rest failed, and that is tried twice: one that stays down may transmit. */
+      press: (key, long = false, still = () => true) => alone(async () => {
+        if (!still()) return false;
+        const send = (type) => request(W.KIND.key, [...W.number(1, KEYS[key]), ...W.number(2, type)]);
+        let broke = null;
+        try { await send(DOWN); } catch (e) { if (e.status) throw e; broke = e; } // refused, it is not down; not answered, it may be
+        try { if (!broke) await send(long ? LONG : SHORT); } catch (e) { broke = e; }
+        try { await send(UP).catch(() => send(UP)); } catch (_) {
+          throw ended || new Error(say('the Flipper did not say that it let the button go: press the same button on the Flipper itself'));
+        }
+        if (broke) throw broke;
+        return true;
+      }),
       async list(path) {
         const files = (await ask(W.KIND.list, W.block(1, path))).flatMap((b) => b.map(([, f]) => W.fields(f)));
         return files.map((f) => ({ name: W.text(f, 2), folder: W.value(f, 1, 0) === 1, size: W.value(f, 3, 0) }))
@@ -155,7 +164,7 @@
       },
       /** The receiver of the command line: it decodes and sends nothing. A frequency the radio cannot
        *  take is refused, and the session is back. */
-      async listen(hz, onText) {
+      listen: (hz, onText) => alone(async () => {
         await leave();
         const start = 'to stop\r\n';
         await line(`subghz rx ${hz} 0\r`, start, 'must be in');
@@ -163,15 +172,15 @@
         talk = talk.slice(talk.indexOf(start) + start.length); // a packet may have come with it
         hear = () => { const text = talk; talk = ''; if (text) onText(text); };
         hear();
-      },
-      session,
+      }),
+      session: () => alone(session),
       /** Back to the command line before the port is let go: one left inside a session can stay deaf. */
-      async close() {
+      close: () => alone(async () => {
         try {
           if (talk === null) await leave(); else await line('\x03', '>: ');
         } catch (_) { /* unplugged, or silent: there is nothing left to end */ }
         await free();
-      },
+      }),
     };
   };
   g.WaveglassFlipperLink.route = route;

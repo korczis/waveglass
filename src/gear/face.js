@@ -3,7 +3,8 @@
 // theirs here alike, and the pane shows that of the device which is open.
 //
 //   const face = WaveglassFace({ $, say, open, failed })    `open()` is the id of the device whose pane it is
-//   const own = face.put(id, { width, height, keys, press(key, long), shown() })    `shown()`: its pane is painted now
+//   const own = face.put(id, { width, height, keys, press(key, long, still), shown() })    `shown()`: its pane is painted now;
+//            `still()` is asked right before a button goes down: false, and it does not, and press() gives false
 //     keys   its buttons, plain data: [{ key, label, on, at }]
 //            key    what press() is given       label   English words of ours, said in the reader's language
 //            on     the key of a keyboard that is it, by its KeyboardEvent.key: 'ArrowUp', 'Enter', 'a'
@@ -13,7 +14,7 @@
 //     own.rest(on)        it shows nothing now        own.lets(on)   may its buttons be pressed
 //     own.end()           the device is gone
 //   face.open()           whose pane it is          face.follow()     repaints when that changed
-//   face.has(id)          face.keys(id)          face.reach(id)          face.size(id)          face.press(id, key, long)   face.rests(id)
+//   face.has(id)          face.keys(id)          face.reach(id)          face.size(id)          face.press(id, key, long, still)   face.rests(id)
 //   WaveglassFace.picture(canvas, { last, width, height })      one frame on any canvas
 //   face.watch(id, fn, rests) → stop: each frame, the last one first, and `rests()` when it starts or ends to rest
 (function (g) {
@@ -40,6 +41,7 @@
 
   g.WaveglassFace = ({ $, say, open, failed }) => {
     const faces = new Map();
+    const NONE = { keys: [], reach: '', width: 0, height: 0, rests: true, press() { throw new Error(say('the device is not connected any more')); } };
     const canvas = $('unit-screen');
     let buttons = [];
     let drawn = []; // from which keys
@@ -105,11 +107,12 @@
         };
       },
       has: (id) => faces.has(id),
-      keys: (id) => faces.get(id).keys,
-      reach: (id) => (faces.get(id) || { reach: '' }).reach,
-      size: (id) => { const { width, height } = faces.get(id); return { width, height }; },
-      rests: (id) => faces.get(id).rests,
-      press: (id, key, long) => faces.get(id).press(key, long),
+      // a device may go while somebody still speaks of it: it has no buttons then, and takes no press
+      keys: (id) => (faces.get(id) || NONE).keys,
+      reach: (id) => (faces.get(id) || NONE).reach,
+      size: (id) => { const { width, height } = faces.get(id) || NONE; return { width, height }; },
+      rests: (id) => (faces.get(id) || NONE).rests,
+      press: async (id, ...how) => (faces.get(id) || NONE).press(...how),
       watch(id, fn, rests) { const f = faces.get(id); f.eyes.add(fn); f.ears.add(rests); if (f.last) fn(f.last); return () => { f.eyes.delete(fn); f.ears.delete(rests); }; } };
   };
   Object.assign(g.WaveglassFace, { lit, picture });

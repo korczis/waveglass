@@ -104,6 +104,8 @@ test('a press that is held is a long one, by the pointer or with Shift; other ke
   await later();
   assert.deepEqual(got, [['ok', true], ['ok', false], ['ok', true]]);
   await p.face.press('a', 'up', false);
+  assert.deepEqual([p.face.keys('gone'), p.face.size('gone'), p.face.rests('gone'), p.face.reach('gone')], [[], { width: 0, height: 0 }, true, '']);
+  await assert.rejects(p.face.press('gone', 'up', false), /not connected any more/);
   assert.equal(got.length, 4);
   p.$('unit-large').fire('click');
   assert.equal(p.$('unit-stage').full, true);

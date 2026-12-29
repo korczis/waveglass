@@ -65,6 +65,53 @@ test('a button is let go also when the press failed half way, and presses do not
   await assert.rejects(link.press('ok'), /refused/);
   await link.close();
 });
+test('a press is one unit in the line of the device: nothing of its owner\'s comes between down and up', async () => {
+  for (const [what, act] of [['a file', (link) => link.read('/ext/subghz/gate.sub')], ['the receiver', (link) => link.listen(433920000, () => {})], ['goodbye', (link) => link.close()]]) {
+    const { device, link } = await linked();
+    device.log.length = 0;
+    const first = link.press('ok').then(() => device.log.push('up again'));
+    const second = act(link).then(() => device.log.push('the owner\'s'));
+    await Promise.all([first, second]);
+    assert.deepEqual(device.log.filter((l) => !l.startsWith('listen')), ['key 4 0', 'key 4 2', 'key 4 1', 'up again', 'the owner\'s'], what);
+    if (what !== 'goodbye') await link.close();
+  }
+});
+test('whether a press is still to be made is asked when the device is free for it, and one that is not leaves no trace', async () => {
+  const { device, link } = await linked();
+  device.log.length = 0;
+  let good = true;
+  const file = link.read('/ext/subghz/gate.sub');
+  const asked = [];
+  const press = link.press('ok', false, () => { asked.push(good); return good; });
+  good = false;
+  await file;
+  assert.deepEqual([await press, asked, device.log], [false, [false], []]);
+  assert.equal(await link.press('ok', false, () => true), true);
+  assert.equal(await link.press('ok'), true);
+  await link.close();
+});
+test('letting a button go is tried once more, and when that fails too it is said', async () => {
+  const { device, link } = await linked();
+  const types = () => device.log.splice(0).filter((l) => l.startsWith('key')).map((l) => l.slice(4));
+  types();
+  device.set({ keyFails: 3 }); // down, short, and then the up is refused
+  await link.press('ok');
+  assert.deepEqual(types(), ['4 0', '4 2', '4 1']);
+  device.set({ keyFails: 1 });
+  await assert.rejects(link.press('ok'), { status: 22 });
+  assert.deepEqual(types(), [], 'a button whose down was refused is not down, and nothing more is asked of it');
+  device.set({ keysTaken: 2 });
+  await assert.rejects(link.press('ok'), /did not say that it let the button go/);
+  device.set({ keysTaken: null });
+  await link.press('back');
+  assert.deepEqual(types(), ['4 0', '4 2', '5 0', '5 2', '5 1']);
+  device.set({ silent: true });
+  const silence = link.press('ok');
+  setTimeout(() => device.set({ silent: false }), 30); // it says nothing to the down, which it may have taken all the same
+  await assert.rejects(silence, /does not answer/);
+  assert.deepEqual(types(), ['4 0', '4 1'], 'so the button is let go, and not pressed');
+  await link.close();
+});
 test('a refusal and a silence are told apart, and the next request is answered', async () => {
   const { device, link } = await linked();
   device.set({ refuse: { [W.KIND.list]: 7 } });
@@ -230,7 +277,7 @@ test('two at once: each has its own connection, card, packets and words, and the
     links.push(await p.driver.open(d.port, { id: `f${i}`, note() {}, gone: (why) => lost.push([i, why]) }));
   }
   delete globalThis.flipperUid;
-  assert.deepEqual(links.map((l) => l.identity), ['number 1', 'Testing'], 'each says which one it is');
+  assert.deepEqual(links.map((l) => l.identity), ['number 1', null], 'each says which one it is, and a name that many of them have is none');
   const log = (i, what) => two[i].log.filter((l) => l.startsWith(what)).length;
   const said = () => p.$('unit-state').textContent;
   p.look('f0');
