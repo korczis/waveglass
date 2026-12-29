@@ -14,7 +14,9 @@ pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 pub const TUNES_PER_SECOND: usize = 20;
 /// The request fields older than `gains` and `switches`: a radio with a stage or a switch of that name
 /// takes and answers both forms.
-const FLAT: [&str; 3] = ["lna", "vga", "amp"];
+pub const FLAT: [&str; 3] = ["lna", "vga", "amp"];
+/// The other names a tuning says by itself, here and at the gates before a radio.
+pub const PARTS: [&str; 11] = ["freq", "rate", "fft", "listen", "gains", "switches", "settings", "expect", "take", "give", "judged"];
 pub use waveglass_profile::choice::Wrong;
 
 /// What a radio can do, as its driver's file says. The fields are server/driver.schema.json's.
@@ -45,6 +47,10 @@ pub struct Record {
     pub switches: Vec<Switch>,
     /// The vendor's library whose version the station card shows; None when there is none to ask.
     pub library: Option<Library>,
+    /// The settings the radio describes itself (issue #127), each by its `key`; the status says them as they are. No
+    /// record has any yet and the schema knows none, so a driver of one's own cannot name one either.
+    #[serde(default)]
+    pub params: Vec<Value>,
 }
 /// A range of frequencies, both ends in it.
 #[derive(Clone, Debug, Deserialize)]
@@ -89,7 +95,7 @@ pub struct Switch {
     /// Whether it is on at the start.
     pub default: bool,
     /// It puts a voltage on the antenna. Told of every switch, so that a page and the relay can tell "no" from
-    /// a program that does not know the word.
+    /// a program that does not know the word. A record may leave it out of an amplifier alone.
     #[serde(default)]
     pub powers_antenna: bool,
     /// Set when it is an amplifier. A record has either this or `setting`.
@@ -199,6 +205,20 @@ impl Record {
         if r.freq.min > r.freq.max {
             return Err("the driver's record: freq.min is above freq.max".into());
         }
+        // "not said" is no "no": the server has asked the file, or marked a stored one, before a radio reads it
+        let silent = |s: &&Value| s["setting"].is_object() && s.get("powers_antenna").is_none();
+        if let Some(s) = record["switches"].as_array().into_iter().flatten().find(silent) {
+            return Err(format!("the driver's record: {} does not say whether it powers the antenna (powers_antenna)", s["id"]));
+        }
+        // said by itself, such a name would be one radio's setting and another's gain, or a part of the tuning
+        let taken = |key: &str| chooses(key) || FLAT.contains(&key) || PARTS.contains(&key);
+        if let Some(d) = r.params.iter().find(|d| d["key"].as_str().is_none_or(taken)) {
+            return Err(format!("the driver's record: no setting may be called {}, a tuning has a use for that name", d["key"]));
+        }
+        // by itself such a name would be both, and "off" for the one would be lost in the other
+        if let Some(s) = r.switches.iter().find(|s| r.params.iter().any(|d| d["key"] == *s.id)) {
+            return Err(format!("the driver's record: {} is a switch and a setting, each needs a name of its own", s.id));
+        }
         match r.gains.iter().find(|g| !g.takes(g.default)) {
             Some(g) => Err(format!("the driver's record: the default of {} is no step of its range", g.id)),
             None => Ok(r),
@@ -226,6 +246,7 @@ impl Record {
     pub fn begins(&self, start: &Value, job: &Value, all: &Registry) -> Result<Tuning, Wrong> {
         let plain = self.defaults(all);
         let mut from = self.tune(&plain, start, all).unwrap_or(plain);
+        // a setting the radio describes itself, once it takes any, is cleared here as well unless it says `powers: false` (#127)
         for (switch, on) in self.switches.iter().zip(&mut from.switches) {
             *on &= !switch.powers_antenna;
         }
@@ -316,6 +337,14 @@ impl Record {
         all["switches"] = self.switched(t).collect::<Map<_, _>>().into();
         all
     }
+    /// What the switches do, and the settings the radio describes itself, if any: the part of the limits that a tuning is judged by.
+    pub fn told(&self) -> Value {
+        let mut told = json!({ "switches": self.switches });
+        if !self.params.is_empty() {
+            told["params"] = json!(self.params);
+        }
+        told
+    }
     /// What a page builds its controls from.
     pub fn limits(&self, all: &Registry) -> Value {
         // the form older pages read: the profiles that have an older name
@@ -323,9 +352,11 @@ impl Record {
             let w = p.parameters.get("width").filter(|_| !p.aliases.is_empty())?;
             Some((p.mode().to_owned(), json!({ "bandwidth": w.default, "min": w.min, "max": w.max, "step": w.step, "label": p.label })))
         };
-        json!({ "rates": self.rates, "freq": [self.freq.min, self.freq.max], "dc_spike": self.dc_spike, "gains": self.gains, "switches": self.switches,
+        let mut limits = json!({ "rates": self.rates, "freq": [self.freq.min, self.freq.max], "dc_spike": self.dc_spike, "gains": self.gains,
             "ffts": FFTS, "audio_rate": AUDIO_RATE, "audio_channels": 2, "iq_rate": COMPOSITE_RATE, "tunes_per_second": TUNES_PER_SECOND, "ppm": crystal::limits(),
             "modes": all.offered().iter().filter_map(mode).collect::<Map<_, _>>(),
-            "registry": { "authority": all.authority(), "revision": all.revision() }, "profiles": all.offered() })
+            "registry": { "authority": all.authority(), "revision": all.revision() }, "profiles": all.offered() });
+        limits.as_object_mut().into_iter().for_each(|l| l.extend(self.told().as_object().cloned().unwrap_or_default()));
+        limits
     }
 }

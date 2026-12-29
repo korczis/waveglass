@@ -1,5 +1,5 @@
 {
-  "about": "The DSP stages waveglass shows, in the order a sample meets them, and the algoglyph catalogue entry whose plate explains each (null: no entry yet). The one place this map is written; scripts/plates.mjs derives server/algoglyph-plates.json, the page's DSP chain and the README's table from it and algoglyph's published catalogue.",
+  "about": "The DSP stages waveglass shows, in the order a sample meets them, the modes each runs in (null: every one, so also the one that only looks), and the algoglyph catalogue entry whose plate explains each (null: no entry yet). The one place this map is written; scripts/plates.mjs derives server/algoglyph-plates.json, the page's DSP chain and the README's table from it and algoglyph's published catalogue.",
   "stages": [
     { "id": "window", "name": "Blackman-Harris window", "part": "spectrum", "modes": null,
       "does": "Tapers each block before the FFT, so a strong carrier leaks no sidelobe above -92 dB into its neighbours.",
@@ -10,13 +10,13 @@
     { "id": "waterfall", "name": "Waterfall", "part": "spectrum", "modes": null,
       "does": "Stacks the spectra over time, newest on top: a spectrogram (short-time Fourier transform).",
       "entry": "stft-spectrogram" },
-    { "id": "nco", "name": "NCO", "part": "receiver", "modes": null,
+    { "id": "nco", "name": "NCO", "part": "receiver", "modes": ["wfm", "nfm", "am", "usb", "lsb"],
       "does": "A numerically controlled oscillator mixes the channel you listen to down to 0 Hz.",
       "entry": "direct-digital-synthesis" },
-    { "id": "decimation", "name": "Polyphase decimation", "part": "receiver", "modes": null,
+    { "id": "decimation", "name": "Polyphase decimation", "part": "receiver", "modes": ["wfm", "nfm", "am", "usb", "lsb"],
       "does": "Brings the sample rate down in stages to 400 kS/s, each stage rejecting by 90 dB what would fold into the channel.",
       "entry": "polyphase-resampler" },
-    { "id": "channel-filter", "name": "Channel filter", "part": "receiver", "modes": null,
+    { "id": "channel-filter", "name": "Channel filter", "part": "receiver", "modes": ["wfm", "nfm", "am", "usb", "lsb"],
       "does": "A linear-phase FIR designed by the window method (Kaiser), as wide as the Width you set.",
       "entry": "window-method-fir" },
     { "id": "fm-discriminator", "name": "FM discriminator", "part": "receiver", "modes": ["wfm", "nfm"],
@@ -25,12 +25,6 @@
     { "id": "am-envelope", "name": "AM envelope detector", "part": "receiver", "modes": ["am"],
       "does": "The magnitude of the IQ, normalised by the carrier: the modulation, whatever the signal's level.",
       "entry": "am-envelope-detector" },
-    { "id": "sideband", "name": "Sideband detector", "part": "receiver", "modes": ["usb", "lsb"],
-      "does": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
-      "entry": null },
-    { "id": "symbols", "name": "Symbol receiver", "part": "receiver", "modes": ["apsk-16", "apsk-32", "bpsk", "bpsk-pi2", "d8psk", "dbpsk", "dqpsk", "dqpsk-pi4", "psk-8", "psk-8-3pi8", "qam-16", "qam-32", "qam-4", "qam-64", "qpsk"],
-      "does": "A matched filter, a timing loop and a carrier loop: one point for each symbol, held against the places of its modulation. It makes no sound.",
-      "entry": null },
     { "id": "de-emphasis", "name": "De-emphasis", "part": "receiver", "modes": ["wfm"],
       "does": "A one-pole low-pass (50 or 75 µs) that undoes the broadcaster's treble boost and cuts the hiss with it.",
       "entry": null },
@@ -45,6 +39,12 @@
       "entry": "biquad-filters" },
     { "id": "resampler", "name": "Rational resampler", "part": "receiver", "modes": ["wfm", "nfm", "am", "usb", "lsb"],
       "does": "Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear.",
-      "entry": "polyphase-resampler" }
+      "entry": "polyphase-resampler" },
+    { "id": "sideband", "name": "Sideband detector", "part": "receiver", "modes": ["usb", "lsb"],
+      "does": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
+      "entry": null },
+    { "id": "symbols", "name": "Symbol receiver", "part": "receiver", "modes": ["apsk-16", "apsk-32", "bpsk", "bpsk-pi2", "d8psk", "dbpsk", "dqpsk", "dqpsk-pi4", "psk-8", "psk-8-3pi8", "qam-16", "qam-32", "qam-4", "qam-64", "qpsk"],
+      "does": "A matched filter, a timing loop and a carrier loop: one point for each symbol, held against the places of its modulation. It makes no sound.",
+      "entry": null }
   ]
 }

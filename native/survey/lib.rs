@@ -363,6 +363,20 @@ pub fn usage() -> String {
         out
     })
 }
+/// One question as the command line's help: what it answers and what each argument takes; None is no question.
+pub fn help(name: &str) -> Option<String> {
+    let q = question(name).ok()?;
+    let mut out = format!("{}\n\nUsage: waveglass {} [--<name> <value>]...\n\n", q.about, q.name);
+    for a in takes(q) {
+        let of = match a.takes {
+            Takes::Number { least, most, without } if !needed(&a) => format!("{least} to {most}, {without} without it"),
+            Takes::Number { least, most, .. } => format!("{least} to {most}, required"),
+            Takes::Word(words) => format!("{}; {} without it", words.join(", "), words[0]),
+        };
+        let _ = writeln!(out, "  --{:<9} {} ({of})", a.name, a.about);
+    }
+    Some(out)
+}
 /// `--name value` pairs of a command line.
 pub fn command(args: &[String]) -> Result<Map<String, Value>, String> {
     args.chunks(2).map(|pair| {

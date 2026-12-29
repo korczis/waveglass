@@ -135,7 +135,7 @@ export async function main(argv, env = process.env) {
   const { findings, judged, known } = measured(audit);
   const { entries, errors } = readBaseline(root, file);
   const base = atBase(root, file, AUDIT, env);
-  const verdict = judge({ findings, judged, known, entries, errors, before: base.entries, sourceAtBase: base.source,
+  const verdict = judge({ findings, judged, known, entries, errors: [...errors, ...base.errors], before: base.entries, sourceAtBase: base.source,
     file });
   return report('site-audit', verdict, base.note);
 }

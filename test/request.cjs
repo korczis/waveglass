@@ -1,10 +1,10 @@
+// The browser suites' own requests (page.request) also run against production: a connection the
+// host resets is opened again, up to three times. An HTTP answer, whatever its status, is never
+// asked for twice, so a missing page still fails.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
-// The browser suites' own requests (page.request) also run against production: a connection the
-// host resets is opened again, up to three times. An HTTP answer, whatever its status, is never
-// asked for twice, so a missing page still fails.
 exports.patient = (page) => {
   const { request } = page;
   const get = request.get.bind(request);

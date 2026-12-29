@@ -76,7 +76,7 @@ function fixture(change = {}) {
   return root;
 }
 const gate = (root, ...args) => spawnSync(process.execPath, [GATE, '--root', root, ...args],
-  { encoding: 'utf8', env: { ...process.env, EXISTENCE_BASE: 'no-such-commit' } });
+  { encoding: 'utf8', env: { ...process.env, EXISTENCE_BASE: 'no-such-commit', CI: '' } });
 const findings = (root) => judge(matrix(root), readBaseline(root), null);
 
 check('the fixture holds, and the gate passes it', () => {
@@ -139,6 +139,10 @@ check('the baseline at the base commit is read from git, and a base that is no c
   assert.deepEqual(baseBaseline(root, { COVERAGE_BASE: 'HEAD' }), { beta: ['ui'] });
   assert.equal(baseBaseline(root, { EXISTENCE_BASE: 'no-such-commit' }), null);
   assert.equal(baseBaseline(root, {}), null, 'no origin/main: no base');
+  // CI refuses a base it was given and cannot read: whether the baseline grew is then unknown
+  const run = (base, CI) => spawnSync(process.execPath, [GATE, '--root', root], { encoding: 'utf8', env: { ...process.env, COVERAGE_BASE: '', EXISTENCE_BASE: base, CI } }).stderr;
+  assert.match(run('no-such-commit', 'true'), /refused the base no-such-commit is not in this checkout, so nothing can be compared .*EXISTENCE_BASE=<commit>/);
+  for (const [base, ci] of [['no-such-commit', ''], ['HEAD', 'true'], ['', 'true']]) assert.ok(!run(base, ci).includes('is not in this checkout'), base + ci);
 });
 
 check('an anchor that resolves nowhere is refused, whatever the baseline says', () => {

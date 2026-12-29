@@ -73,9 +73,17 @@ check('a repository with no base to diff against is refused, never judged agains
   execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'one']);
   // a base that is no commit, no origin/main, no parent
   const r = spawnSync(process.execPath, [GATE], { cwd: repo, encoding: 'utf8',
-    env: { ...process.env, COVERAGE_ROOT: repo, COVERAGE_BASE: 'deadbeef' } });
+    env: { ...process.env, COVERAGE_ROOT: repo, COVERAGE_BASE: 'deadbeef', CI: '' } });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /no base to measure the change from/);
+  // where there is a parent to fall back to, CI refuses all the same: it was told another base
+  writeFileSync(join(repo, 'a.txt'), 'b\n');
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'two']);
+  const ran = (env) => spawnSync(process.execPath, [GATE], { cwd: repo, encoding: 'utf8', env: { ...process.env, COVERAGE_ROOT: repo, ...env } });
+  const ci = ran({ CI: 'true', COVERAGE_BASE: 'deadbeef' });
+  assert.equal(ci.status, 1, ci.stdout + ci.stderr);
+  assert.match(ci.stderr, /^coverage: the base deadbeef is not in this checkout, so nothing can be compared .*COVERAGE_BASE=<commit>/);
+  for (const env of [{ CI: '', COVERAGE_BASE: 'deadbeef' }, { CI: 'true', COVERAGE_BASE: 'HEAD^1' }, { CI: 'true', COVERAGE_BASE: '' }]) assert.equal(ran(env).status, 0, JSON.stringify(env));
 });
 
 check('every line reaches a reader that takes its time: the gate drains its output before it exits', () => {

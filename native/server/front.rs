@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::{may_switch, powering, Drivers};
+use crate::drivers::{may_switch, own_word, powering, still, Drivers, Gate, JUDGED, SHORT};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
 use crate::gateway::{back, passed};
@@ -52,6 +52,9 @@ const LOOK: Duration = Duration::from_secs(20);
 const TUNED: Duration = Duration::from_secs(5);
 /// A stream with nothing to send says so this often, so that a reader that left is noticed.
 const QUIET: Duration = Duration::from_secs(5);
+/// The arguments of SoapySDR that tell one device from another. Any other may set something: SoapyAirspy and SoapySDRPlay
+/// write what they are opened with as settings, their bias tee among them (Settings.cpp of either, read 2026-12-29).
+const TELLS: [&str; 5] = ["serial", "label", "index", "tuner", "mode"];
 /// Left and right, or I and Q: a stream is cut between these only.
 const SAMPLE: usize = 4;
 
@@ -596,7 +599,7 @@ impl Front {
         }
         let mut update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
         let mut word = |name: &str| update.as_object_mut().and_then(|u| u.remove(name)).filter(|v| *v != json!(false));
-        let (take, give) = (word("take"), word("give"));
+        let (take, give, judged) = (word("take"), word("give"), word(JUDGED));
         if give.is_some() {
             if give != Some(json!(true)) || take.is_some() || update != json!({}) {
                 return Err((400, "give takes true, and nothing beside it".into()));
@@ -612,11 +615,14 @@ impl Front {
         };
         let way = self.way(radio)?; // one run of the radio: another one may have other switches, and does not answer here
         // who may power the antenna needs no answer, unless the radio has a job
-        let powers = may_switch(&update) && (!admin || radio.job.is_some()) && match self.powered(&way, radio, &update) {
-            Ok(None) => false,
-            Ok(Some(label)) if !admin => return Err((401, format!("{label}: only with the admin key, it can damage what is connected"))),
-            Err(no) if !admin => return Err(no),
-            _ => true, // and what nobody can tell is taken for a voltage
+        let powers = (judged.is_some() || (may_switch(&update) && (!admin || radio.job.is_some()))) && match self.switches(&way, radio) {
+            Ok(said) => {
+                judged.map_or(Ok(()), |on| still(&on, &said)).map_err(|why| (409, why))?;
+                update = Gate::Many { admin }.judge(&said, &update).map_err(|held| held.answer(401, |label| format!("{label}: only with the admin key, it can damage what is connected")))?;
+                powering(&said, &update).map_or(true, |its| !its.is_empty()) // and what nobody can tell is taken for a voltage
+            }
+            Err(no) if !admin || judged.is_some() => return Err(no),
+            Err(_) => true,
         };
         let body = update.to_string();
         let sent = self.jobs.tuned(&radio.id, &update, powers, by, || {
@@ -629,12 +635,11 @@ impl Front {
         };
         Ok(Answer::new(status, JSON, said))
     }
-    /// The switch, by its label, that a tuning turns on and that puts a voltage on the antenna of the radio that runs.
-    fn powered(&self, way: &Way, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
+    /// What the switches and settings of the radio that runs do, as it says itself.
+    fn switches(&self, way: &Way, radio: &Radio) -> Result<Value, No> {
         let (_, raw) = self.ask_at(way, radio, "/api/switches", None, SWITCHES)
             .map_err(|_| (503, format!("the radio {} did not say what its switches do, so nothing was changed", radio.name)))?;
-        let on = powering(&serde_json::from_slice(&raw).unwrap_or_default(), update).map_err(|why| (403, why))?.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned());
-        Ok(on)
+        Ok(serde_json::from_slice(&raw).unwrap_or_default())
     }
     /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
     fn may(&self, radio: &Radio) -> Result<(), Refused> {
@@ -655,19 +660,25 @@ impl Front {
         self.set.drivers.drives(&radio.driver).map_err(|why| Refused::Invalid(format!("radio {}: {why}", radio.id)))
     }
 
-    /// Takes out of a radio's start-up tuning every switch that powers the antenna.
-    fn unpower(&self, radio: &mut Radio) {
+    /// Takes out of what a radio is kept with whatever may put a voltage on the antenna, by this driver of it or by another
+    /// one it is given later: from its start every switch that powers the antenna and every name the driver does not have,
+    /// and from what opens its device all that does not tell it from another. `known` stays: this server was told it before,
+    /// of the same driver.
+    fn unpower(&self, radio: &mut Radio, known: &BTreeMap<String, String>) {
+        radio.device.retain(|k, v| TELLS.contains(&k.as_str()) || known.get(k) == Some(v));
         let Ok(record) = self.set.drivers.record(&radio.driver) else {
             radio.start.clear(); // which of it is such a switch, nobody can say
             return;
         };
-        for s in record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true) {
-            let id = s["id"].as_str().unwrap_or_default();
-            radio.start.remove(id);
-            if let Some(Value::Object(switches)) = radio.start.get_mut("switches") {
-                switches.remove(id);
-            }
+        radio.start.remove("settings"); // what a radio describes itself stands in no record
+        let has = |list: &str, id: &str| record[list].as_array().into_iter().flatten().find(|x| x["id"] == *id);
+        let stays = |id: &str| has("switches", id).is_some_and(|s| s["powers_antenna"] != true);
+        if let Some(Value::Object(switches)) = radio.start.get_mut("switches") {
+            switches.retain(|id, _| stays(id));
         }
+        // by itself a name is the tuning's own word, also beside a switch called so, or a switch or gain of this driver. Any
+        // other is a setting that a radio describes, or may be one of the next driver's
+        radio.start.retain(|id, _| own_word(id) || stays(id) || (SHORT.contains(&id.as_str()) && has("switches", id).is_none() && has("gains", id).is_some()));
     }
 
     // ---- streams ----------------------------------------------------------------------------------
@@ -772,11 +783,12 @@ impl Front {
                 let mut next: Vec<Radio> = field(&mut sent, "radios")?.ok_or_else(|| Refused::Invalid("radios: the radios to be".into()))?;
                 // a file from elsewhere starts nothing here and puts no voltage on an antenna
                 for r in &mut next {
-                    r.enabled &= all.find(&r.id).is_ok();
-                    self.unpower(r);
-                    self.driven(r, all.find(&r.id).ok().map(|was| &*was.driver))?;
-                    self.may(r)?;
                     let was = all.find(&r.id).ok();
+                    r.enabled &= was.is_some();
+                    // what was meant for one hardware is nothing known of another
+                    self.unpower(r, was.filter(|was| was.driver == r.driver).map_or(&BTreeMap::new(), |was| &was.device));
+                    self.driven(r, was.map(|was| &*was.driver))?;
+                    self.may(r)?;
                     if r.job.is_none() {
                         r.lost = was.and_then(|was| was.lost.clone()); // an export does not say it
                     }
@@ -793,6 +805,9 @@ impl Front {
                 let was = (r.driver.clone(), r.job.clone());
                 if let Some(v) = field(&mut sent, "name")? { r.name = v }
                 if let Some(v) = field(&mut sent, "driver")? { r.driver = v }
+                if r.driver != was.0 { // what was meant for the other hardware; what this change says itself comes after
+                    self.unpower(r, &BTreeMap::new());
+                }
                 if let Some(v) = field(&mut sent, "device")? { r.device = v }
                 if let Some(v) = field(&mut sent, "enabled")? { r.enabled = v }
                 if let Some(v) = field(&mut sent, "start")? { r.start = v }

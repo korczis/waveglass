@@ -444,10 +444,12 @@ impl Radio {
             "radio": self.state(), "params": self.tuning(), "limits": r.limits(&self.profiles()), "tune_needs_token": false })
     }
 
-    /// What the switches of this run do, in the words of the status and without what the status looks up.
+    /// What the switches and described settings of this run do and what they stand at, in the words of the status and
+    /// without what the status looks up: the gates before the radio judge by this alone and refuse what it does not say
+    /// (issue #127). Both take it from [`Record::told`], so a judgement on the status holds here too.
     pub fn switches(&self) -> Value {
         let r = &self.0.set.record;
-        json!({ "driver": { "id": r.driver() }, "limits": { "switches": r.switches } })
+        json!({ "driver": { "id": r.driver() }, "limits": r.told(), "params": self.tuning() })
     }
 
     /// Lets the device go for good, and waits for it `most`; whether it was let go of.

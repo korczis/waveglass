@@ -5,8 +5,8 @@
 // is the file whose text it is. A Worker is built from functions of a file by their own source text
 // (Function.prototype.toString; src/dsp.js, src/devices.js), so its script maps into that file where
 // the text stands. Workers are reached over CDP: auto-attached paused, coverage started, then let run, and
-// read every 200 ms until they end (a Worker's last 200 ms may be lost; any other run of the same
-// line counts). A document's coverage is read before each page.goto and page.reload, since a
+// read every 200 ms. One that the page ends is read a last time before it ends: its counts go with it, and a line
+// that only its last moment ran would be said never to have run. A document's coverage is read before each page.goto and page.reload, since a
 // navigation takes the old document's with it.
 'use strict';
 const fs = require('node:fs');
@@ -54,6 +54,39 @@ function absorb(paintings, source, functions) {
   }
 }
 
+/** How long a Worker that the page ends is kept for its last reading, at most. */
+const LAST = 1000;
+/** In the page: a Worker is ended once `last()` has answered, or after `most` ms. To the page it ended at once: it hears
+ *  nothing more of it and tells it nothing more. */
+function heldToTheEnd([last, most]) {
+  window.Worker = class Worker extends window.Worker {
+    #ended = false;
+    constructor(...a) {
+      super(...a);
+      // before any listener of the page's own
+      for (const kind of ['message', 'messageerror', 'error']) this.addEventListener(kind, (e) => { if (this.#ended) e.stopImmediatePropagation(); });
+    }
+    postMessage(...a) { if (!this.#ended) super.postMessage(...a); }
+    terminate() {
+      if (this.#ended) return;
+      this.#ended = true;
+      const end = () => super.terminate();
+      Promise.race([window[last](), new Promise((r) => { setTimeout(r, most); })]).then(end, end);
+    }
+  };
+}
+const lastOf = new WeakMap(); // page -> what reads its Workers now, one for each that records it
+async function beforeTheEnd(page, read) {
+  if (!lastOf.has(page)) {
+    const all = new Set();
+    lastOf.set(page, all);
+    await page.exposeBinding('__wgLast', () => Promise.all([...all].map((r) => r())).then(() => {}));
+    await page.addInitScript(heldToTheEnd, ['__wgLast', LAST]);
+  }
+  lastOf.get(page).add(read);
+  return () => lastOf.get(page).delete(read);
+}
+
 /** Start recording `page` and its Workers; `stop()` returns { 'src/x.js': {covered, uncovered} }. */
 async function record(page) {
   await require('./ui-record.cjs').watch(page); // the controls beside the lines
@@ -97,14 +130,14 @@ async function record(page) {
     for (const [n, p] of pending) if (p.sessionId === e.sessionId) { pending.delete(n); p.resolve(null); }
   });
   await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false });
-  const reading = new Set(); // one that has not answered yet is not asked again
+  const reading = new Map(); // one that has not answered yet is not asked again
   const poll = setInterval(() => {
     for (const s of workers.keys()) {
-      if (reading.has(s)) continue;
-      reading.add(s);
-      take(s).finally(() => reading.delete(s));
+      if (!reading.has(s)) reading.set(s, take(s).finally(() => reading.delete(s)));
     }
   }, 200);
+  // a reading under way may hold counts and still ask whose they are: it comes first
+  const forget = await beforeTheEnd(page, () => Promise.all([...workers.keys()].map(async (s) => { await reading.get(s); await take(s); })));
   // A document left behind takes its coverage with it: read it before every navigation.
   const flush = async () => {
     await Promise.all([...workers.keys()].map(take));
@@ -124,6 +157,7 @@ async function record(page) {
     async stop() {
       clearInterval(poll);
       await flush();
+      forget();
       const out = {};
       for (const s of SRC) {
         if (paintings.has(s.file)) out[s.file] = v8lines.lines(s.text, paintings.get(s.file));

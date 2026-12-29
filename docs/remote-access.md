@@ -28,6 +28,8 @@ the destination radio's password field. The page parses it locally without openi
 | `?remote=attic` | Read the saved key for this radio, if any. |
 | `?remote=attic#key=EXAMPLE` | Try a provisional key. Keep other fragment parameters. |
 | `?remote=attic&key=EXAMPLE` | Legacy input. The first HTTP request can expose this value. |
+| `?remote=attic&f=100.5&m=wfm` or `&module=airband` | Say what was asked. With a key, offer it with one press; without one, name it beside *Enter key*. Opening it tunes nothing. |
+| An address copied from the page | A link like the one above: it asks for the place where the radio stood when it was copied. Loaded again, or reached by Back, the same address asks nothing. |
 | A key or link in the form | Verify against the selected ID. Reject a link for a different ID. |
 
 The examples contain placeholders. Use URL encoding for literal plus signs (`%2B`), slashes
@@ -91,6 +93,7 @@ level. A browser key is neither an API token nor a management credential.
 
 | Experiment | Observable acceptance criterion |
 | --- | --- |
+| A link with a frequency or a module, key kept or in the link | The card names it, `/api/params` stays the same, and one press changes it. |
 | Anonymous receiver | No frequency, zoom or URL jump while the key form awaits input. |
 | Correct, incorrect, then reload | The last verified key is reused after reload. |
 | Listen-only guest | A reload connects. A tune fails and sharing stays unavailable. |

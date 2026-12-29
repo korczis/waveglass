@@ -9,10 +9,11 @@
 //   node scripts/profiles.mjs [--root <dir>]            write server/profiles.json
 //   node scripts/profiles.mjs --check [--root <dir>]    1: it is not what the packages say
 // Exit 2: a package does not hold; each finding is one line.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import { listed } from './listed.mjs';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const FILE = 'server/profiles.json';
@@ -38,7 +39,7 @@ export async function evaluate(root) {
   const rhai = await globalThis.WaveglassBands.interpreter(readFileSync(join(here, 'src/wasm/rhai.wasm')));
   const records = {};
   const findings = [];
-  const files = readdirSync(join(root, 'profiles'), { recursive: true }).filter((n) => n.endsWith('manifest.rhai')).sort();
+  const files = listed(root, 'profiles').filter((n) => n.endsWith('manifest.rhai')).sort();
   for (const name of files) {
     const file = `profiles/${name}`;
     const { ok, error } = rhai(readFileSync(join(root, file), 'utf8'));

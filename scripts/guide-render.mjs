@@ -5,10 +5,13 @@
 // the repository: its figure (a model the reader drives, drawn by src/entity.js with ECharts loaded
 // on use), the DSP stages, the topology's connections, the modules, the ADRs, the README's settings
 // and commands. scripts/pages.mjs calls guideSpecs() for each guide.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CELL_LINK, LINK, repoUrl } from './components.mjs';
+import { labSpec } from './labs.mjs';
+import { REFERENCES, equation, math, parts, referencesSpec, within, works } from './papers.mjs';
 import { bandList, facts, fill, jobSteps, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
+import { beside } from './listed.mjs';
 import { modeOf, esc, href, link, slug } from './routes.mjs';
 
 /** Text put together from several messages, each already in the page's language. */
@@ -19,11 +22,12 @@ const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>
 const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 export const PRE = 'not-prose p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
 
+const FOCUS = 'rounded-base focus:outline-none focus:ring-4 focus:ring-brand-medium';
 /** The facts of this build, read once. */
 const ADRS = '.ai/repo/adrs';
 /** The recorded decisions, in their order, from the front matter Majordomus validates. */
 export function decisions(root) {
-  return readdirSync(join(root, ADRS)).filter((n) => /^\d{4}-.+\.md$/.test(n)).sort().map((n) => {
+  return beside(root, ADRS).filter((n) => /^\d{4}-.+\.md$/.test(n)).sort().map((n) => {
     const path = `${ADRS}/${n}`;
     const text = readFileSync(join(root, path), 'utf8');
     const get = (k) => {
@@ -43,9 +47,10 @@ export function figureSize(root, file) {
 
 const valuesOf = (ctx) => ctx.values || Object.assign(ctx, { values: facts(ctx.root) }).values;
 
-/** Markdown's inline links, code and bold, as HTML; `res` resolves a link. */
-export function inline(md, res) {
-  return md.split(/(\[[^\]]*\]\([^)\s]+\))/).map((part) => {
+/** Markdown's inline links, code, bold and mathematics, as HTML; `res` resolves a link. */
+export function inline(md, res, where = 'docs/guides') {
+  return md.split(/(\$[^$\s](?:[^$]*[^$\s])?\$(?!\w)|\[[^\]]*\]\([^)\s]+\))/).map((part) => {
+    if (/^\$.+\$$/.test(part)) return math(part.slice(1, -1), where);
     const m = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part);
     if (m) return res(m[2], m[1]);
     return part.split(/(`[^`]+`)/).map((t) => (/^`[^`]+`$/.test(t) ? `<code>${esc(t.slice(1, -1))}</code>` : strong(esc(t)))).join('');
@@ -66,7 +71,7 @@ function mdTable(head, rows, res) {
 /** The blocks of a section's Markdown: paragraphs, ### headings, lists, tables, code, figures. */
 export function blocks(lines, res, where, from, ctx) {
   const out = [];
-  const starts = (l) => /^(```|### |!\[|\||- |\d+\. )/.test(l);
+  const starts = (l) => /^(```|\$\$|### |!\[|\||- |\d+\. )/.test(l);
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
@@ -77,6 +82,12 @@ export function blocks(lines, res, where, from, ctx) {
       if (end < 0) throw new Error(`${where}: a code block that never ends`);
       out.push(`<pre class="${PRE}" tabindex="0" aria-label="${l.slice(3).trim() === 'sh' ? 'Commands' : 'Code'}"><code>${esc(lines.slice(i + 1, end).join('\n'))}</code></pre>`);
       i = end + 1;
+    } else if (l === '$$') {
+      const end = lines.indexOf('$$', i + 1);
+      if (end < 0) throw new Error(`${where}: an equation that never ends`);
+      const [, id] = /^<a id="eq-([a-z]+)"><\/a>$/.exec(lines[end + 1] || '') || [];
+      out.push(equation(lines.slice(i + 1, end).join(' '), id, id && ctx.equations.indexOf(id) + 1, where, FOCUS));
+      i = end + (id ? 2 : 1);
     } else if (l.startsWith('### ')) {
       out.push(`<h3>${inline(l.slice(4), res)}</h3>`);
       i += 1;
@@ -98,6 +109,8 @@ export function blocks(lines, res, where, from, ctx) {
         else items.push(lines[i].replace(/^(- |\d+\. )/, ''));
       }
       out.push(`<${tag}>${items.map((x) => `<li>${inline(x, res)}</li>`).join('')}</${tag}>`);
+    } else if (starts(l)) {
+      throw new Error(`${where}: a line that opens a block and is none, such as $$ with its equation beside it: ${l}`);
     } else {
       const para = [];
       while (i < lines.length && lines[i].trim() && !starts(lines[i])) para.push(lines[i++].trim());
@@ -336,24 +349,33 @@ const DERIVED = {
     html: `<pre class="${PRE}" tabindex="0" aria-label="Commands to run waveglass"><code>${esc(readmeCode(ctx.root, 'Run it next to your radio'))}</code></pre>` }),
 };
 
-/** A guide's page as component specs: its sections and the derived components it places. */
-export function guideSpecs(e, ctx) {
-  const g = e.data;
+/** An article as component specs: its sections, its labs, its literature and the derived components it places. */
+export function articleSpecs(e, g, ctx) {
   const values = valuesOf(ctx);
-  const res = (target, label) => resolveTarget(target, label, { r: ctx.r, link, href, esc, cls: LINK,
-    repoUrl: (f) => repoUrl(ctx, f), root: ctx.root }, e.path, g.path);
+  const own = parts(g.body);
+  const known = own.cites.length ? works(ctx.root) : {};
+  const res = (target, label) => (target.startsWith('#')
+    ? `<a class="${LINK}" href="${within(target, label, own, known, g.path)}">${esc(label)}</a>` : resolveTarget(target, label, { r: ctx.r, link, href, esc, cls: LINK,
+    repoUrl: (f) => repoUrl(ctx, f), root: ctx.root }, e.path, g.path));
   const specs = [];
   let cur = null;
   const flush = () => {
-    if (cur) specs.push({ type: 'prose', id: slug(cur.title), anchor: true, wide: true, title: cur.title, html: blocks(cur.lines, res, g.path, e.path, ctx) });
+    if (cur) specs.push({ type: 'prose', id: slug(cur.title), anchor: true, wide: true, title: cur.title, html: blocks(cur.lines, res, g.path, e.path, { ...ctx, ...own }) });
     cur = null;
   };
-  for (const line of fill(g.body, values, g.path).split('\n')) {
+  for (const line of fill(g.body, values, g.path).replace(/^## References\n\n/m, '').replace(REFERENCES, '<!-- spec:references -->').split('\n')) {
     const h = /^## (.+)$/.exec(line);
     const spec = /^<!-- spec:([a-z-]+) -->$/.exec(line);
+    const lab = /^<!-- lab:([a-z]+) -->$/.exec(line);
     if (h) {
       flush();
       cur = { title: h[1].trim(), lines: [] };
+    } else if (lab) {
+      flush();
+      specs.push(labSpec(lab[1], g.path));
+    } else if (spec && spec[1] === 'references') {
+      flush();
+      specs.push(referencesSpec(own.cites, known, LINK));
     } else if (spec) {
       flush();
       if (!DERIVED[spec[1]]) throw new Error(`${g.path}: no derived component ${spec[1]} (one of ${Object.keys(DERIVED).join(', ')})`);
@@ -365,7 +387,14 @@ export function guideSpecs(e, ctx) {
     }
   }
   flush();
-  if (specs.filter((s) => s.type === 'figure').length !== 1) throw new Error(`${g.path}: a guide places its figure once (<!-- spec:figure -->)`);
+  return specs;
+}
+
+/** A guide's page: its article, with one figure in it. */
+export function guideSpecs(e, ctx) {
+  const g = e.data;
+  const specs = articleSpecs(e, g, ctx);
+  if (specs.filter((s) => s.type === 'figure' && s.kind !== 'lab').length !== 1) throw new Error(`${g.path}: a guide places its figure once (<!-- spec:figure -->)`);
   return specs;
 }
 

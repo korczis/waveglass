@@ -1,6 +1,7 @@
 //! The server of many radios over real sockets, each radio a real process of the simulated one.
 #[path = "../../radio/tests/no_radio/mod.rs"]
 mod no_radio;
+mod volts;
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -36,7 +37,13 @@ impl Drop for Site {
 
 /// A server with the radios of `radios`; `only` is its address that is the radio "b" alone.
 fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    rooted(name, radios, token, admin, Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap())
+}
+fn rooted(name: &str, radios: Value, token: &str, admin: &str, root: PathBuf) -> Site {
+    run_by(env!("CARGO_BIN_EXE_waveglass").into(), name, radios, token, admin, root)
+}
+/// The same, where `program` is started for each radio.
+fn run_by(program: PathBuf, name: &str, radios: Value, token: &str, admin: &str, root: PathBuf) -> Site {
     let dir = Dir(std::env::temp_dir().join(format!("waveglass-front-{name}-{}", std::process::id())));
     for (path, text) in [("app/index.html", "the page"), ("cs/app/index.html", "stránka"), ("app/rhai.wasm", "\0asm"),
                          ("assets/maplibre-gl.js", "script"), ("assets/maplibre-gl.css", "styles"),
@@ -52,7 +59,7 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     let profiles = Arc::new(Profiles::open(dir.0.join("profiles")).unwrap());
     let protocols = Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.0.join("protocols")));
     let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
-    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers, profiles, protocols));
+    let front = Front::new(set, Registry::open(file), supervised(times, root, program, drivers, profiles, protocols));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
         let s = server.clone();
@@ -371,7 +378,7 @@ fn a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one() 
 #[test]
 fn an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna() {
     let s = site("import", json!([]), "", &digest(KEY));
-    let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true } });
+    let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true }, "settings": { "feed": true } });
     let (status, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [{ "id": "n", "name": "New", "driver": "rtlsdr", "enabled": true, "start": start }] }));
     assert_eq!((status, &now["radios"][0]["enabled"], &now["radios"][0]["start"]), (200, &json!(false), &json!({ "freq": 98_000_000, "switches": {} })));
 }
@@ -898,6 +905,11 @@ fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {
     }
     // the name in the file is none of this run's: refused among the switches, unknown to the radio by itself
     assert_eq!(post(&url, &[], json!({ "switches": { "supply": true } })).0, 403);
+    for v in [json!(5), json!(false)] {
+        assert_eq!(post(&url, &[], json!({ "settings": { "feed": v } })), (403, json!({ "error": "this radio has no setting feed" })));
+    }
+    let (code, why) = post(&url, &[("Authorization", &key)], json!({ "settings": { "feed": 5 } }));
+    assert_eq!((code, why["error"].as_str().unwrap().contains("unknown parameter: settings")), (400, true), "{why}");
     let (code, why) = post(&url, &[], json!({ "supply": true }));
     assert_eq!((code, volts()), (400, json!(false)), "{why}");
     assert!(why["error"].as_str().unwrap().contains("unknown parameter: supply"), "{why}");
@@ -950,6 +962,71 @@ fn a_radio_that_stopped_answering_is_not_switched() {
     assert!(tell("-CONT"));
     assert_eq!((code, &why["error"]), (503, &json!("the radio Attic did not say what its switches do, so nothing was changed")));
     assert!(waited < Duration::from_secs(8), "{waited:?}");
+}
+
+/// Passes what comes to its port on to the radio whose first line is in `first`, and closes on whoever asks what the
+/// switches do. A client may ask more than once on one connection, so all that comes is looked at.
+fn deaf_to_switches(first: PathBuf) -> u16 {
+    use std::io::Write;
+    use std::net::{Shutdown, TcpListener, TcpStream};
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = door.local_addr().unwrap().port();
+    std::thread::spawn(move || for client in door.incoming().map_while(Result::ok) {
+        let radio: Value = serde_json::from_str(&std::fs::read_to_string(&first).unwrap()).unwrap();
+        let Ok(radio) = TcpStream::connect(("127.0.0.1", radio["port"].as_u64().unwrap() as u16)) else { continue };
+        let (mut asks, mut to) = (client.try_clone().unwrap(), radio.try_clone().unwrap());
+        std::thread::spawn(move || {
+            let (mut heard, mut part) = (Vec::new(), [0; 4096]);
+            while let Ok(n @ 1..) = asks.read(&mut part) {
+                heard.extend_from_slice(&part[..n]);
+                if String::from_utf8_lossy(&heard).contains("GET /api/switches ") || to.write_all(&part[..n]).is_err() {
+                    break;
+                }
+            }
+            let _ = (asks.shutdown(Shutdown::Both), to.shutdown(Shutdown::Both));
+        });
+        let (mut answers, mut back) = (radio, client);
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut answers, &mut back);
+            let _ = back.shutdown(Shutdown::Both);
+        });
+    });
+    port
+}
+
+/// A radio that takes a tuning and does not say what its switches do: then the admin's tuning may be one that powers the
+/// antenna, "off" too, so it goes to the radio only when the job has let go of it.
+#[test]
+fn a_tuning_nobody_can_judge_waits_for_the_job_to_be_taken_over() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("waveglass-front-unjudged-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("drivers")).unwrap();
+    std::fs::write(dir.join("drivers/mast.json"), volts::of(&["volts"]).to_string()).unwrap();
+    // the radio itself, whose port is kept in a file and told as the one above
+    let (program, first) = (dir.join("radio"), dir.join("first"));
+    let port = deaf_to_switches(first.clone());
+    std::fs::write(&program, format!("#!/bin/sh\n'{}' \"$@\" | {{ read -r line; echo \"$line\" > '{}'; echo '{}'; cat > /dev/null; }}\n",
+        env!("CARGO_BIN_EXE_waveglass"), first.display(), json!({ "waveglass": "worker/1", "port": port }))).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let radio = json!([{ "id": "a", "name": "Attic", "driver": "mast", "enabled": true, "job": watch }]);
+    let s = run_by(program, "unjudged", radio, "", &digest(KEY), Path::new(volts::ROOT).canonicalize().unwrap());
+    job_is(&s.base, "a", "running");
+    let (url, key) = (format!("{}/api/tune", s.base), format!("Bearer {KEY}"));
+    let tune = |body: Value| post(&url, &[("Authorization", &key)], body);
+    let volts = || get(&format!("{}/api/params", s.base)).1["switches"]["volts"].clone();
+    let silent = json!("the radio Attic did not say what its switches do, so nothing was changed");
+    assert_eq!(post(&url, &[], json!({ "switches": { "volts": false } })), (503, json!({ "error": silent })), "without the key it goes nowhere");
+    for on in [false, true] {
+        let (code, why) = tune(json!({ "switches": { "volts": on } }));
+        assert_eq!((code, &why["job"], volts()), (409, &json!("watch"), json!(false)), "{on}: {why}");
+        assert_eq!(job_of(&s.base, "a")["state"], "running", "{on}");
+    }
+    let (code, now) = tune(json!({ "switches": { "volts": true }, "take": true }));
+    assert_eq!((code, volts()), (200, json!(true)), "{now}");
+    job_is(&s.base, "a", "paused");
+    assert_eq!(tune(json!({ "switches": { "volts": false } })).0, 200, "it is theirs now");
+    assert_eq!(volts(), json!(false));
 }
 
 /// Two drivers for one device: the second radio is refused it, and what is found names a driver.
@@ -1309,4 +1386,281 @@ fn a_radio_that_scans_stands_still_for_a_listener_and_answers_for_its_whole_rang
     assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision, "job": null })).0, 200);
     let (code, why) = ask("survey?bridge=a");
     assert_eq!((code, why["error"].as_str()), (404, Some("the radio Attic has no job that scans")));
+}
+
+/// A server whose radio "a" has these switches, each of which powers the antenna; its file holds `more` of it.
+fn supplied(name: &str, token: &str, switches: &[&str], more: Value) -> Site {
+    let drivers = std::env::temp_dir().join(format!("waveglass-front-{name}-{}/drivers", std::process::id()));
+    std::fs::create_dir_all(&drivers).unwrap();
+    std::fs::write(drivers.join("mast.json"), volts::of(switches).to_string()).unwrap();
+    let mut a = json!({ "id": "a", "name": "Attic", "driver": "mast" });
+    a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    site(name, json!([a]), token, &digest(KEY))
+}
+fn agent(s: &Site, token: &str, name: &str, arguments: &Value) -> Value {
+    let key = format!("Bearer {token}");
+    post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json"), ("Authorization", &key)], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } })).1
+}
+
+/// Whatever a tuning calls the switch and however it says "on", the tuning token turns none on, nor does an agent with it.
+#[test]
+fn no_words_of_a_tuning_power_the_antenna_without_the_admin_key() {
+    let s = supplied("words", TOKEN, &volts::NAMES, json!({}));
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true })).0, 200);
+    up(&s, &["a"]);
+    let (url, token) = (format!("{}/api/tune", s.base), format!("Bearer {TOKEN}"));
+    let params = || get(&format!("{}/api/params", s.base)).1;
+    volts::none_gets_through(|body| said(send("POST", &url, &[("Authorization", &token)], body)), params);
+    for body in [json!({ "switches": { "volts": true } }), json!({ "amp": true })] {
+        assert_eq!(post(&format!("{}/api/plan", s.base), &[], body.clone()).0, 200, "a plan is looked at");
+        for tool in ["tune", "receiver_apply"] {
+            let told = agent(&s, TOKEN, tool, &body);
+            assert!(told["result"]["isError"] == true, "{told}");
+        }
+        assert_eq!(volts::on(&params()), Vec::<String>::new(), "{body}");
+    }
+    // a receiver's package names no switch, and a tuning judged for another radio is refused to the key too
+    let key = format!("Bearer {KEY}");
+    let package = r#"compose([base("waveglass.profile.analog.fm.voice"), #{ id: "local.profile.volts", version: "1.0.0", label: "V", short: "V", about: "V", switches: #{ volts: true } }])"#;
+    let (code, why) = post(&format!("{}/api/profiles", s.base), &[("Authorization", &key), ("Content-Type", "application/json")], json!({ "source": package }));
+    assert!(code == 400 && why.to_string().contains("switches"), "{code} {why}");
+    for judged in [json!("another"), json!(true), Value::Null] {
+        let (code, why) = post(&url, &[("Authorization", &key)], json!({ "switches": { "volts": true }, "judged": judged }));
+        assert_eq!((code, &why["error"], volts::on(&params())), (409, &json!("another radio answers here than the one this tuning was judged for: read its state again"), vec![]));
+    }
+    let own = waveglass::drivers::judged_on(&get(&format!("{}/api/status", s.base)).1);
+    // a radio takes so many tunings a second, and the ones before were many
+    let settled = |key: &str, body: Value| loop {
+        let (code, _) = post(&url, &[("Authorization", key)], body.clone());
+        if code != 429 { break code }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(settled(&token, json!({ "freq": 99_000_000, "judged": own })), 200, "the status and the radio itself say the same");
+    assert_eq!((settled(&key, json!({ "switches": { "volts": true } })), volts::on(&params())), (200, vec!["volts".to_owned()]), "that switch works");
+    // off is for whoever may tune, by the owner's word: it ends the hazard. On again takes the key
+    for (volts, answer) in [(false, 200), (true, 401)] {
+        assert_eq!((settled(&token, json!({ "switches": { "volts": volts } })), volts::on(&params())), (answer, vec![]));
+    }
+}
+
+/// What is on already may be sent along with the tuning token, as at the program of one radio, and whatever a tuning
+/// calls it, "off" comes through.
+#[test]
+fn off_gets_through_without_the_admin_key() {
+    let s = supplied("lit", TOKEN, &volts::NAMES, json!({}));
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true })).0, 200);
+    up(&s, &["a"]);
+    let (url, token, key) = (format!("{}/api/tune", s.base), format!("Bearer {TOKEN}"), format!("Bearer {KEY}"));
+    let all: Value = volts::NAMES.iter().map(|id| ((*id).to_owned(), json!(true))).collect::<serde_json::Map<_, _>>().into();
+    assert_eq!(post(&url, &[("Authorization", &key)], json!({ "switches": all })).0, 200);
+    volts::off_gets_through(|body| said(send("POST", &url, &[("Authorization", &token)], body)), || get(&format!("{}/api/params", s.base)).1);
+}
+
+/// A driver of one's own from before a setting's switch had to say whether it powers the antenna: the server and the radio
+/// run on, the switch is off at the start, whatever the file says, and takes the admin key, until the file says it.
+#[test]
+fn a_stored_driver_that_does_not_say_what_its_switch_does_counts_as_powering_the_antenna() {
+    let source = |more: &str| format!("compose([base(\"sim\"), #{{ label: \"Shed\", switches: [#{{ id: \"preamp\", label: \"Preamp feed\", setting: #{{ key: \"bias_tx\", on: \"true\", off: \"false\" }}, {more} }}] }}])");
+    let s = site("silent", json!([{ "id": "a", "name": "Attic", "driver": "shed" }]), "", &digest(KEY));
+    let file = s.dir.0.join("drivers/shed.rhai");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, source("\"default\": true")).unwrap();
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true })).0, 200);
+    up(&s, &["a"]);
+    let url = format!("{}/api/tune", s.base);
+    let status = || get(&format!("{}/api/status", s.base)).1;
+    let preamp = || status()["params"]["switches"]["preamp"].clone();
+    assert_eq!((preamp(), status()["limits"]["switches"][0]["powers_antenna"].clone()), (json!(false), json!(true)));
+    let on = json!({ "switches": { "preamp": true } });
+    assert_eq!((post(&url, &[], on.clone()).0, preamp()), (401, json!(false)));
+    let with = |key: &str| vec![("Authorization".to_owned(), format!("Bearer {key}"))];
+    let key = with(KEY);
+    let key: Vec<(&str, &str)> = key.iter().map(|(k, v)| (&**k, &**v)).collect();
+    assert_eq!((post(&url, &key, on.clone()).0, preamp()), (200, json!(true)));
+    let said = manage(&s, "GET", "", Value::Null).1;
+    assert_eq!((&said["drivers"]["shed"]["switches"][0]["powers_antenna"], &said["broken"]), (&json!(true), &json!({})));
+    // the file says that it is harmless: at the radio's next start it is, and on by default if it says so
+    std::fs::write(&file, source("\"default\": false, powers_antenna: false")).unwrap();
+    for enabled in [false, true] {
+        let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+        assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": at, "enabled": enabled })).0, 200);
+        if !enabled { until("it stops", || get(&format!("{}/api/status", s.base)).0 != 200); }
+    }
+    up(&s, &["a"]);
+    assert_eq!((post(&url, &[], on).0, preamp()), (200, json!(true)));
+}
+
+/// What a file from elsewhere says is on, and what a radio was saved with, does not wake when the radio is given
+/// another driver, which has a switch of that name.
+#[test]
+fn another_driver_wakes_no_switch_that_was_stored_for_this_one() {
+    let s = supplied("another", "", &["volts", "amp", "lna"], json!({}));
+    let stored = json!({ "freq": 99_000_000, "volts": true, "lna": true, "amp": true, "switches": { "volts": true, "amp": true, "odd": false } });
+    let radio = |driver: &str| json!({ "id": "a", "name": "Attic", "driver": driver, "start": stored });
+    let revision = || manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    let params = || get(&format!("{}/api/params", s.base)).1;
+    let quiet = |step: &str| { up(&s, &["a"]); assert_eq!(volts::on(&params()), Vec::<String>::new(), "{step}"); };
+    let off = || { let _ = manage(&s, "PATCH", "/a", json!({ "revision": revision(), "enabled": false })); until("it stops", || get(&format!("{}/api/params", s.base)).0 != 200); };
+    // the RTL-SDR's record has a gain "tuner" and a switch "biastee", so none of these is its own
+    let (code, kept) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio("rtlsdr")] }));
+    assert_eq!((code, &kept["radios"][0]["start"]), (200, &json!({ "freq": 99_000_000, "switches": {} })), "{kept}");
+    // the simulator's own: a gain "lna" and a switch "amp", which powers nothing
+    let (_, kept) = manage(&s, "PUT", "", json!({ "revision": kept["revision"], "radios": [radio("sim")] }));
+    assert_eq!(kept["radios"][0]["start"], json!({ "freq": 99_000_000, "lna": true, "amp": true, "switches": { "amp": true } }), "{kept}");
+    // "lna" is a gain of this one, and no gain is "true": such a radio does not start, and says so
+    let kept = json!({ "freq": 99_000_000, "switches": { "amp": true } });
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision(), "start": kept })).0, 200);
+    let (code, now) = manage(&s, "PATCH", "/a", json!({ "revision": revision(), "driver": "mast", "enabled": true }));
+    assert_eq!((code, &now["radios"][0]["start"]), (200, &json!({ "freq": 99_000_000, "switches": {} })), "{now}");
+    quiet("a driver that powers the antenna by that name");
+    // the admin's own word for the new driver, in the same change, stands
+    off();
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision(), "driver": "sim", "start": kept })).0, 200);
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision(), "driver": "mast", "start": kept, "enabled": true })).0, 200);
+    up(&s, &["a"]);
+    assert_eq!(volts::on(&params()), ["amp"]);
+}
+
+/// SoapySDR hands what opens a device to its module, and some of them set by it what a tuning would have to ask for
+/// (SoapyAirspy its bias tee): a file from elsewhere brings only what tells one device from another.
+#[test]
+fn an_import_brings_no_setting_among_what_opens_the_device() {
+    let s = supplied("argued", "", &["volts"], json!({}));
+    let radio = |device: Value| json!({ "id": "a", "name": "Attic", "driver": "rtlsdr", "device": device });
+    let put = |device: Value| {
+        let at = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+        manage(&s, "PUT", "", json!({ "revision": at, "radios": [radio(device)] })).1["radios"][0].clone()
+    };
+    let now = put(json!({ "serial": "7", "biastee": "true", "biasT_ctrl": "true" }));
+    assert_eq!(now["device"], json!({ "serial": "7" }));
+    // the admin says it of this radio: an export that comes back says the same, and one of another value does not
+    let (code, now) = manage(&s, "PATCH", "/a", json!({ "revision": now["revision"], "device": { "serial": "7", "bias": "true" } }));
+    assert_eq!((code, &now["radios"][0]["device"]), (200, &json!({ "serial": "7", "bias": "true" })));
+    assert_eq!(put(json!({ "serial": "8", "bias": "true" }))["device"], json!({ "serial": "8", "bias": "true" }));
+    assert_eq!(put(json!({ "serial": "8", "bias": "1" }))["device"], json!({ "serial": "8" }));
+    // another driver's module reads such a word anew: in an import, there and back, as in a change
+    let (at, was) = { let now = manage(&s, "GET", "", Value::Null).1; (now["revision"].clone(), now["radios"][0]["revision"].clone()) };
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": was, "device": { "serial": "7", "bias": "true" } })).0, 200, "{at}");
+    let other = |driver: &str| {
+        let at = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+        let mut radio = radio(json!({ "serial": "7", "bias": "true" }));
+        radio["driver"] = json!(driver);
+        manage(&s, "PUT", "", json!({ "revision": at, "radios": [radio] })).1["radios"][0]["device"].clone()
+    };
+    assert_eq!(other("rtlsdr"), json!({ "serial": "7", "bias": "true" }), "the same driver");
+    assert_eq!((other("sim"), other("rtlsdr")), (json!({ "serial": "7" }), json!({ "serial": "7" })), "another one");
+    let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    let (_, now) = manage(&s, "PATCH", "/a", json!({ "revision": at, "device": { "serial": "7", "bias": "true" } }));
+    let (_, now) = manage(&s, "PATCH", "/a", json!({ "revision": now["radios"][0]["revision"], "driver": "sim" }));
+    assert_eq!(now["radios"][0]["device"], json!({ "serial": "7" }));
+}
+
+/// The rule for requests says nothing of what a radio starts with: a file from elsewhere loses every such switch, by
+/// its own name and among the others, and a job loses them over a start that has them.
+#[test]
+fn no_stored_tuning_powers_the_antenna_by_itself() {
+    let s = supplied("stored", "", &["volts", "amp", "lna", "vga"], json!({}));
+    // by itself and among the others; a tuning reads the other names of volts/mod.rs as something else
+    let start = json!({ "volts": true, "amp": true, "lna": true, "vga": true, "switches": { "volts": true, "amp": true, "lna": true, "vga": true } });
+    let radio = json!({ "id": "a", "name": "Attic", "driver": "mast", "enabled": true, "start": start });
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true })).0, 200);
+    let (code, kept) = manage(&s, "PUT", "", json!({ "revision": 2, "radios": [radio] }));
+    assert_eq!((code, kept["radios"][0].get("start")), (200, Some(&json!({ "switches": {} }))), "{kept}");
+    up(&s, &["a"]);
+    let params = || get(&format!("{}/api/params", s.base)).1;
+    assert_eq!(volts::on(&params()), Vec::<String>::new());
+
+    // the admin's own word is kept, over a start again too; the job begins without it
+    let on = json!({ "switches": { "volts": true } });
+    let (_, now) = manage(&s, "GET", "", Value::Null);
+    let at = now["radios"][0]["revision"].clone();
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": at, "start": on, "enabled": false })).0, 200);
+    let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let (code, why) = manage(&s, "PATCH", "/a", json!({ "revision": at, "enabled": true, "job": watch }));
+    assert_eq!(code, 200, "{why}");
+    job_is(&s.base, "a", "running");
+    assert_eq!(volts::on(&params()), Vec::<String>::new());
+    let at = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+    for id in ["volts", "amp", "lna", "vga"] {
+        let mut with = watch.clone();
+        with["tuning"]["switches"] = json!({ id: true });
+        let (code, why) = manage(&s, "PATCH", "/a", json!({ "revision": at, "job": with }));
+        assert_eq!((code, &why["field"]), (400, &json!("tuning.switches")), "{id}: {why}");
+        with["tuning"] = json!({ "freq": 433_920_000, id: true });
+        let (code, why) = manage(&s, "PATCH", "/a", json!({ "revision": at, "job": with }));
+        assert_eq!(code, 400, "{id}: {why}");
+    }
+}
+
+/// A server that starts with a job in its file, over a start that has the voltage on: the job begins without it.
+#[test]
+fn a_job_found_at_the_start_of_the_server_begins_without_the_voltage() {
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let s = supplied("restart", "", &["volts"], json!({ "enabled": true, "start": { "switches": { "volts": true } }, "job": watch }));
+    job_is(&s.base, "a", "running");
+    let now = get(&format!("{}/api/params", s.base)).1;
+    assert_eq!((&now["freq"], volts::on(&now)), (&json!(433_920_000), vec![]));
+}
+
+/// A shipped record whose file leaves the mark out, or says no, powers the antenna all the same: in an import and in a job.
+#[test]
+fn a_shipped_record_without_its_mark_is_known_by_this_program() {
+    for (i, mark) in [None, Some(false)].into_iter().enumerate() {
+        let mut told: Value = serde_json::from_str(include_str!("../../../drivers/rtlsdr.json")).unwrap();
+        let tee = told["switches"][0].as_object_mut().unwrap();
+        tee.remove("powers_antenna");
+        tee.extend(mark.map(|m| ("powers_antenna".to_owned(), json!(m))));
+        let root = volts::root(&format!("mark-{i}"), &volts::record());
+        std::fs::write(root.join("drivers/rtlsdr.json"), told.to_string()).unwrap();
+        let s = rooted(&format!("mark-{i}"), json!([]), "", &digest(KEY), root.clone());
+        let radio = |tuning: Value| json!({ "id": "r", "name": "R", "driver": "rtlsdr", "start": { "freq": 98_000_000, "biastee": true, "switches": { "biastee": true } }, "job": { "kind": "watch", "tuning": tuning } });
+        let put = |radio: Value| manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio] }));
+        let (code, why) = put(radio(json!({ "freq": 433_920_000, "switches": { "biastee": true } })));
+        assert_eq!((code, &why["field"]), (400, &json!("tuning.switches")), "{mark:?}: {why}");
+        let (code, now) = put(radio(json!({ "freq": 433_920_000 })));
+        assert_eq!((code, &now["radios"][0]["start"]), (200, &json!({ "freq": 98_000_000, "switches": {} })), "{mark:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+/// A tuning's own words stay in an import, also under a driver whose switches that power the antenna are called so, and
+/// what the driver says is a setting goes, by itself too.
+#[test]
+fn an_import_keeps_the_words_of_a_tuning_and_no_described_setting() {
+    let mut mast = volts::of(&["rate", "switches", "volts"]);
+    mast["params"] = json!([{ "key": "taper" }]);
+    let root = volts::root("import-words", &mast);
+    let s = rooted("import-words", json!([]), "", &digest(KEY), root.clone());
+    let start = json!({ "freq": 98_000_000, "rate": 2_000_000, "taper": "on", "volts": true, "lna": 8, "switches": { "rate": true, "switches": true, "volts": true } });
+    let radio = json!({ "id": "a", "name": "Attic", "driver": "sim", "start": start });
+    let (code, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio] }));
+    assert_eq!((code, &now["radios"][0]["start"]), (200, &json!({ "freq": 98_000_000, "rate": 2_000_000, "lna": 8, "switches": {} })), "{now}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// A name by itself that the driver's record does not know: an import loses it, for the next driver may have it, and no
+/// radio starts with one that the admin says, so nothing comes on.
+#[test]
+fn a_name_nobody_knows_is_not_imported_and_starts_no_radio() {
+    let s = supplied("stray", "", &["volts"], json!({}));
+    let radio = json!({ "id": "a", "name": "Attic", "driver": "mast", "enabled": true, "start": { "feed": true, "settings": { "feed": true } } });
+    let (code, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [radio] }));
+    assert_eq!((code, now["radios"][0].get("start").cloned().unwrap_or(json!({}))), (200, json!({})));
+    // the server had this radio, so the import has switched it on; one that runs keeps its tuning, and takes a new start
+    // when it starts again
+    up(&s, &["a"]);
+    let change = |mut body: Value| {
+        body["revision"] = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
+        let (code, why) = manage(&s, "PATCH", "/a", body);
+        assert_eq!(code, 200, "{why}");
+    };
+    change(json!({ "enabled": false, "start": { "feed": true } }));
+    change(json!({ "enabled": true }));
+    let mut state = Value::Null;
+    until("the radio says why it does not start", || {
+        state = manage(&s, "GET", "", Value::Null).1["radios"][0]["state"].clone();
+        state["error"].as_str().is_some_and(|e| e.contains("unknown parameter: feed"))
+    });
+    assert_eq!(state["process"], "failed", "{state}");
 }

@@ -68,8 +68,10 @@ misbehave. `node scripts/routes.mjs --check` exits 1 on a stale `server/entities
 `node test/entities.cjs` exits 1 when a route fails to load or to mount a component, a page
 lacks its canonical address, OpenGraph or JSON-LD, an interaction or a link into the radio
 fails, axe finds a WCAG 2.2 AA violation or the page scrolls sideways, or the console reports an
-error. Each runs in the CI job the deploy needs; Verify production runs the browser test on a
-sample of every kind against production.
+error. The browser test runs in parts side by side (`--part <k>/<n>`), divided by a rule over the
+site's own routes and labs (`test/entity-parts.cjs`); `node test/entity-parts.test.mjs` exits 1 when
+a route, lab or step is in no part or in two, or a part is run by no CI job. The deploy needs every
+part; Verify production runs the parts on a sample of every kind against production.
 
 # Verification
 
@@ -77,6 +79,7 @@ sample of every kind against production.
 node scripts/build.mjs
 node scripts/routes.mjs --check
 node test/entities.test.mjs
+node test/entity-parts.test.mjs
 node scripts/serve.mjs dist 8076 &
 WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
 ```

@@ -3,6 +3,7 @@
 // than a browser. --check refuses a figure past its bound (exit 1). A bound is some 25 times what a
 // workstation needs: a loaded CI runner passes, and a loss of two orders does not.
 import { readFileSync } from 'node:fs';
+import '../src/ramp.js';
 import '../src/bands.js';
 import '../src/board.js';
 import '../src/gear/state.js';
@@ -52,6 +53,7 @@ const FIGURES = [
   // each frame, 30 a second: the pixels, without what a canvas needs to draw them
   { module: 'src/waterfall.js', name: 'a frame of 1024 bins, slid and placed', bound: 500000, rounds: 200, make: () => {
     const { window } = player();
+    window.WaveglassRamp = globalThis.WaveglassRamp;
     load('src/floor.js');
     load('src/waterfall.js');
     const ctx = { drawImage() {}, fillRect() {}, putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };
@@ -67,6 +69,7 @@ const FIGURES = [
     const { window } = player();
     load('src/floor.js');
     load('src/signals.js');
+    window.WaveglassRamp = globalThis.WaveglassRamp;
     load('src/waterfall.js');
     const ctx = { putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };
     window.HTMLCanvasElement.prototype.getContext = () => ctx;

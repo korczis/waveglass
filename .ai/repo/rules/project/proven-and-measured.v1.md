@@ -46,6 +46,16 @@ yet, so a registered module is tested, measured and proven, and not by that alon
 The gate names the module and what it lacks. CI's deploy needs the job that runs it, and the hooks
 run it before a commit and a push.
 
+Before a commit it asks for what the commit can break (`scripts/touched.mjs`): the modules whose source, test or
+benchmark changed and those whose test reads what changed, a benchmark when a module of its figures changed, and Lean
+when a proof did. What all share (the gate, a helper of several tests, what pins the tools) and what cannot be told
+select everything. It says how many it left, and names them with `PROVEN_NAMES=1`. Before a push and in CI everything
+runs: no argument and no setting of a workflow gives the short form, which `test/proven.test.mjs` holds.
+
+What a test reads is taken from its text, so a test names the file or its folder in words: a path put together from
+parts alone is seen by nobody, and the modules it covers would wait for the push. On 2026-12-29 each of the 83 tests
+was watched as it ran, and every one of the 704 reads was one the text had told.
+
 # Verification
 
 ```sh

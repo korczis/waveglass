@@ -15,12 +15,18 @@
 //                      noise L-R adds over mono, from the f^2 noise of an FM discriminator
 //   README.md          the existence matrix (scripts/existence.mjs), the guides and every entity page
 //                      (scripts/routes.mjs, through its link function), each between its markers
+//   docs/reference.md  the commands, settings, routes, tools, scripts and suites, and the lists of the
+//                      decisions and the rules in .ai/repo (regions() of scripts/markdown.mjs)
 import { constant, find } from './rust.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
+import { loadArticles } from './guides.mjs';
+import { writeReferences } from './papers.mjs';
+import { listed } from './listed.mjs';
+import { filled, regions } from './markdown.mjs';
 import { markdownGuides, markdownIndex, routes } from './routes.mjs';
 import '../src/bands.js';
 import '../src/profiles.js';
@@ -560,4 +566,14 @@ const fresh = readme.replace(between, (_, a, b) => `${a}${markdownTable(matrix(r
   .replace(guides, (_, a, b) => `${a}${markdownGuides(r)}\n${b}`);
 if (check && fresh !== readme) { console.error('stale: the existence table, the guides or the entity index of README.md (run: node scripts/figures.mjs)'); stale += 1; }
 if (!check) writeFileSync(readmeFile, fresh);
+// The works each article cites, between its markers.
+stale += writeReferences(root, loadArticles(root).filter((a) => a.body).map((a) => a.path), check);
+for (const region of regions(listed(root, '.', /^(?:drivers|scripts|test|native|\.ai|\.github)\//), (f) => readFileSync(join(root, f), 'utf8'))) {
+  const file = join(root, region.file);
+  const now = readFileSync(file, 'utf8');
+  const next = filled(now, region);
+  if (next === null) throw new Error(`${region.file} has no <!-- ${region.mark}:begin --> ... end --> markers`);
+  if (check && next !== now) { console.error(`stale: ${region.mark} of ${region.file} (run: node scripts/figures.mjs)`); stale += 1; }
+  if (!check) writeFileSync(file, next);
+}
 process.exit(stale ? 1 : 0);

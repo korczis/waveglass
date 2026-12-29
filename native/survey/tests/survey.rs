@@ -1,7 +1,7 @@
 //! The four questions over frames made by hand: what they tell, what they refuse, and that the
 //! tools and the command line are the same list.
 use serde_json::{json, Map, Value};
-use waveglass_survey::{command, page, tools, usage, Survey, QUESTIONS};
+use waveglass_survey::{command, help as help_of, page, tools, usage, Survey, QUESTIONS};
 
 fn bands() -> Value {
     json!({ "bands": [{ "label": "FM", "width": 220_000, "step": 100_000, "parts": [{ "from": 87.5, "to": 108, "name": "Radio" }] }, { "label": "Odd", "parts": [{ "from": 1 }] }] })
@@ -109,6 +109,18 @@ fn the_tools_and_the_command_line_are_one_list() {
     }
     assert_eq!((&tools[3]["inputSchema"]["required"], &tools[0]["inputSchema"]["required"]), (&json!(["mhz"]), &json!([])));
     assert_eq!(tools[1]["inputSchema"]["properties"]["state"]["default"], "any");
+    for (q, t) in QUESTIONS.iter().zip(&tools) {
+        let said = help_of(q.name).unwrap();
+        assert!(said.starts_with(q.about) && said.contains(&format!("Usage: waveglass {} ", q.name)), "{said}");
+        for (name, a) in t["inputSchema"]["properties"].as_object().unwrap() {
+            let line = said.lines().find(|l| l.contains(&format!("--{name} "))).unwrap();
+            assert!(line.contains(a["description"].as_str().unwrap()), "{line}");
+        }
+    }
+    assert!(help_of("explain").unwrap().contains("The frequency, MHz (0.001 to 10000, required)"));
+    assert!(help_of("survey").unwrap().contains("(1 to 2000, 50 without it)"));
+    assert!(help_of("emissions").unwrap().contains("(any, active, gone, unknown; any without it)"));
+    assert_eq!(help_of("fly"), None);
     let words = |w: &[&str]| command(&w.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     assert_eq!(words(&["--mhz", "99.1", "--seconds", "2"]), Ok(args(json!({ "mhz": "99.1", "seconds": "2" }))));
     assert_eq!((words(&["mhz", "1"]), words(&["--mhz"])), (Err("mhz is no --name".into()), Err("--mhz needs a value".into())));

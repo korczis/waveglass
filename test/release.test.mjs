@@ -34,7 +34,10 @@ function forge({ tagged = '', exists = false, verdict = 'success', served = SHA,
     if (broken && line.startsWith(broken)) return { status: 1, stdout: '' };
     if (line.startsWith('git ls-remote')) return ok(tagged && `${tagged}\trefs/tags/v1.2.0\n`);
     if (line.startsWith('curl')) return ok(`${served}\n`);
-    if (line.includes('/jobs')) return ok(`${verdict}\n`);
+    if (line.includes('/jobs')) {
+      const jobs = ['success', verdict].map((conclusion, i) => ({ name: `Verify production${i ? ' (part)' : ''}`, status: 'completed', conclusion }));
+      return ok(spawnSync('jq', ['-r', at('--jq')], { input: JSON.stringify({ jobs }), encoding: 'utf8' }).stdout);
+    }
     if (line.startsWith('gh api')) return ok('7\n');
     if (line.startsWith('gh release create')) { f.exists = true; f.notes = readFileSync(at('--notes-file'), 'utf8'); return ok(); }
     if (line.startsWith('gh release upload')) { f.assets[argv[4].split('/').pop()] = readFileSync(argv[4]); return ok(); }

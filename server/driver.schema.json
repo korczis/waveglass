@@ -102,12 +102,12 @@
     "type": "object",
     "required": ["id", "label", "default"],
     "additionalProperties": false,
-    "oneOf": [{ "required": ["gain"] }, { "required": ["setting"] }],
+    "oneOf": [{ "required": ["gain"] }, { "required": ["setting", "powers_antenna"] }],
     "properties": {
      "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
      "label": { "type": "string" },
      "default": { "type": "boolean" },
-     "powers_antenna": { "type": "boolean", "description": "Whether it puts a voltage on the antenna: a server of many radios then asks for the admin key" },
+     "powers_antenna": { "type": "boolean", "description": "Whether it puts a voltage on the antenna: a server of many radios then asks for the admin key. A switch with a setting has to say it, true or false; one that sets a gain is an amplifier and may leave it out. A file stored before this was asked still counts: its switch powers the antenna and is off at the start until the file says otherwise" },
      "gain": {
       "type": "object",
       "required": ["element", "on", "off"],

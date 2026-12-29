@@ -27,6 +27,8 @@ It is no decoder: a cited symbol rate is no evidence that a receiver works. The 
 - test: test/knowledge.test.mjs
 - test: test/wave.test.mjs
 - test: test/quotes.test.mjs
+- test: test/formula.test.mjs
+- test: the API is tried in the page: the navbar leads there, an operation has an address, sends and shows its answer
 - test: the_width_is_what_the_books_say
 - doc: **Knows how radio works, with its sources.**
 - test: the frequency plan names the signals of the knowledge base that are on the air there, and each opens its page
