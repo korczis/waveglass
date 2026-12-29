@@ -1,44 +1,115 @@
 // What a link asked of a radio far away. Others may be listening to it, so opening the link never tunes it: this card
-// says what was asked and tunes to it with one press. It is gone once pressed or dismissed, and once the radio is
-// tuned otherwise, by whoever. A link to the page's own radio tunes it, as the README says; the card is not for it.
+// says what was asked and tunes to it with one press. It is gone once the radio took it or it is dismissed, and once
+// somebody tunes the radio otherwise; what a radio's own job does to its tuning is nobody's wish and leaves it. Until
+// then the address says what the link asked, and afterwards where the radio stands. A link to the page's own radio
+// tunes it, as the README says; the card is not for it.
 //
-//   const offer = WaveglassOffer({ $, say, go })     go(ask) tunes the radio to what was asked
-//   offer.asks(ask)                { id, … }: what a link asked of the radio `id`; it waits until that radio is shown
-//   offer.of(id)                   that, as long as nobody answered it; null for another radio
-//   offer.show({ name, at, tuning })  the card: what was asked, the MHz the radio stays at, and how it is tuned
+//   const offer = WaveglassOffer({ $, say, go, shown, ended })   go(ask) tunes to it: true once the radio has it, or once
+//                                  another card asks the reader about it; shown(hz) is a frequency in words, ended() is
+//                                  called when what was asked is answered
+//   offer.asks(ask)                what a link asked (see `asked`); it waits until its radio is shown
+//   offer.open(), offer.of(id)     that, as long as nobody answered it; of(id) is null for another radio
+//   offer.show(name, now, job)     the card: what was asked, over the tuning in force and the job the radio works for
 //   offer.hide()                   no card, but what was asked still waits: only the radio's key may tune it
-//   offer.moved(tuning)            how the radio is tuned now: another tuning than under the card ends it
+//   offer.moved(now, job)          the tuning in force now; `job` null when a person tuned it
 //   offer.end()                    answered
-//   WaveglassOffer.stands({ hz, mode }, now, same)   whether the radio is where the link would bring it
+// No DOM and no state:
+//   asked(id, link, band, query)   what a link to the radio `id` asks: { id, query, band } or { id, query, module, hand, step, tune };
+//                                  null for one that names neither a frequency nor a module of the page
+//   place(ask, on)                 where that is on the radio shown: { hz, mode, tuning, receiver, band, name }, hz 0 out of its range.
+//                                  What the card says and what the radio is asked for both come from here
+//   stands(its, now, same)         whether the radio is there; `same` says whether two names are one receiver
+//   otherwise(was, now, job)       whether a person tuned the radio between the two
+//   address(query, ask)            the page's address while the question is open: the link's tuning, the page's own views
 (function () {
-  window.WaveglassOffer = ({ $, say, go }) => {
+  const TUNED = ['freq', 'listen', 'mode', 'width', 'parameters'];
+  const PLACE = ['freq', 'rate', 'listen', 'mode'];
+  const VIEWS = ['remote', 'lang', 'max', 'explain', 'setup', 'rx', 'zoom']; // of an address, what is the page's and no radio's
+  const pick = (from, keys) => Object.fromEntries(keys.filter((k) => from[k]).map((k) => [k, from[k]]));
+
+  function asked(id, { module, hand, step, tune }, band, query) {
+    if (!tune.freq && !tune.listen) return band ? { id, query, band } : null;
+    return { id, query, module, hand, step, tune: pick(tune, TUNED) };
+  }
+
+  /** `on` is the radio shown: range, opens(band), edges(band), bandAt(hz, module), its(band) the receiver it hears a band
+   *  with, brief(mode) that receiver's name or '', shown(hz) and word(label). */
+  function place({ band, module, hand, tune }, on) {
+    if (band) {
+      const at = on.opens(band);
+      if (!at) return { hz: 0 };
+      return { hz: at.listen || at.freq, mode: on.its(band), band, name: on.word(band.label), ...on.edges(band) };
+    }
+    const hz = tune.listen || tune.freq;
+    if (hz < on.range[0] || hz > on.range[1]) return { hz: 0 };
+    const there = on.bandAt(hz, module) || null;
+    // a receiver nobody picked goes where the band there has its own; its width and settings go with it
+    const mode = !hand && there ? on.its(there) : tune.mode;
+    // a band whose devices are read is looked at, as its own links say; anything else is listened to
+    const looks = !tune.listen && !!there && !there.audible;
+    return { hz, mode, band: there, name: [on.shown(hz), on.brief(mode)].filter(Boolean).join(', '),
+      tuning: looks ? { freq: hz, listen: 0 } : { listen: hz },
+      receiver: mode === tune.mode ? pick(tune, ['mode', 'width', 'parameters']) : {} };
+  }
+
+  /** A module is where its band is: any place in it. A link that names no receiver is content with any. */
+  function stands({ hz, from = hz, to = hz, mode }, now, same) {
+    const at = now.listen || now.freq;
+    return from <= at && at <= to && (!mode || same(mode, now.mode));
+  }
+
+  /** A scan moves the radio all the time. No job lets anybody else move its centre, so another centre is its own doing
+   *  as well; what is listened to within its band is a person's. */
+  function otherwise(was, now, job) {
+    if (PLACE.every((k) => was[k] === now[k])) return false;
+    return !(job && (job.kind === 'scan' || was.freq !== now.freq || was.rate !== now.rate));
+  }
+
+  function address(query, ask) {
+    const q = new URLSearchParams(ask.query);
+    for (const k of VIEWS) if (query.has(k)) q.set(k, query.get(k)); else q.delete(k);
+    return q;
+  }
+
+  window.WaveglassOffer = ({ $, say, go, shown, ended }) => {
     let ask = null;
-    let under = ''; // how the radio was tuned when the card came
+    let under = null; // the tuning under the card
+    let name = '';
     const hide = () => $('offer').classList.add('hidden');
     function end() {
-      ask = null;
-      under = '';
+      const open = !!ask;
+      ask = under = null;
       hide();
+      if (open) ended();
     }
-    const of = (id) => (ask && ask.id === id ? ask : null);
-    function moved(tuning) { if (under && under !== tuning) end(); }
-    $('offer-yes').addEventListener('click', () => {
+    function moved(now, job) {
+      if (!under) return;
+      if (otherwise(under, now, job)) { end(); return; }
+      under = now;
+      $('offer-text').textContent = job && job.kind === 'scan'
+        ? say('The link asked for {1}. This radio scans for its job, and goes there only when you press.', name)
+        : say('The link asked for {1}. This radio stays at {2} until you press: others may be listening to it.', name, shown(now.listen || now.freq));
+    }
+    $('offer-yes').addEventListener('click', async () => {
       const its = ask;
-      end(); // what comes of it is said by the radio, or by the card that asks to take it over
-      return go(its);
+      $('offer-yes').disabled = true;
+      // a radio that did not take it, as while its connection is renewed, can be asked again
+      try { if (await go(its) && ask === its) end(); } finally { $('offer-yes').disabled = false; }
     });
     $('offer-no').addEventListener('click', end);
-    return { of, moved, hide, end,
+    return { moved, hide, end,
+      open: () => ask,
+      of: (id) => (ask && ask.id === id ? ask : null),
       asks(its) { ask = its; },
-      show({ name, at, tuning }) {
-        moved(tuning); // tuned otherwise while its connection was away
+      show(what, now, job) {
         if (!ask) return;
-        under = tuning;
-        $('offer-text').textContent = say('The link asked for {1}. This radio stays at {2} MHz until you press: others may be listening to it.', name, at);
+        name = what;
+        under = under || now;
+        moved(now, job); // tuned otherwise while its connection was away
+        if (!ask) return;
         $('offer-yes').textContent = say('Tune to {1}', name);
         $('offer').classList.remove('hidden');
       } };
   };
-  /** `same` says whether two names are one receiver. A link that names none is content with any. */
-  window.WaveglassOffer.stands = ({ hz, mode }, now, same) => hz === now.hz && (!mode || same(mode, now.mode));
+  Object.assign(window.WaveglassOffer, { asked, place, stands, otherwise, address });
 })();

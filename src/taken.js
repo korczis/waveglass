@@ -83,6 +83,8 @@
     }
     return { refused, show, leave };
   };
+  /** Whether a radio refused a tuning because it is at work: then the card asks about it. */
+  window.WaveglassTaken.atWork = (message) => REFUSED.test(message);
   window.WaveglassTaken.minutes = minutes;
   /** Whether a radio's job is what it does now: only then does its job keep the band and the gain. */
   window.WaveglassTaken.works = (job) => !!job && ['starting', 'running'].includes(job.state);

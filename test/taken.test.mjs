@@ -110,4 +110,5 @@ test('a job that is gone, a question that stands, and another radio', () => {
   mock.timers.tick(60_000);
   assert.deepEqual(did, [], 'the radio before is not asked any more');
   assert.equal(window.WaveglassTaken.minutes(10, 20), 0);
+  assert.deepEqual(['this radio works for its job scan: take it over', 'the connection ended', ''].map(window.WaveglassTaken.atWork), [true, false, false]);
 });

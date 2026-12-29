@@ -53,6 +53,9 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a link with the key offers its frequency and its module with one press, and opening it moves nothing
 - test: a link opened where the key is kept offers the same, until somebody tunes the radio otherwise
 - test: a radio at work is taken over for what a link asked only when the reader says so, and the card of who has it stays free
+- test: a link with a frequency and its module goes where its card says, and until it is answered it is the page's address
+- test: nothing but the press takes from a link: not Play after it was left, and not a key that comes while the radio plays
+- test: a radio that scans is asked about while it scans, and is taken from its job only when the reader says so
 - ui: offer-yes
 - opens: #run
 

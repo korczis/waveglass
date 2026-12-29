@@ -52,7 +52,7 @@ const select = globalThis.WaveglassRadioChoice();
 await import('../src/taken.js');
 const taken = window.WaveglassTaken({ $: (id) => window.document.getElementById(id), say: String, word: String, tune() {}, give() {}, ask() {}, harmless: (u) => u });
 await import('../src/offer.js');
-const offer = window.WaveglassOffer({ $: (id) => window.document.getElementById(id), say: String, go() {} });
+const offer = window.WaveglassOffer({ $: (id) => window.document.getElementById(id), say: String, go: () => true, shown: String, ended() {} });
 const { paused } = JSON.parse(readFileSync(at('test/job-states.json'), 'utf8')).states;
 for (const f of ['bands', 'panels/kit', 'panels/log', 'cards/traffic', 'band-view']) await import(`../src/${f}.js`);
 await import('../src/activity.js');
@@ -86,7 +86,7 @@ const FIGURES = [
     for (let n = 0; n < 100; n += 1) { taken.refused('this radio works for its job watch: take it over', {}); taken.leave(); taken.show(paused); taken.show(null); }
   }],
   ['src/offer.js: asked, shown and pressed 100 times', 200, 10, () => {
-    for (let n = 0; n < 100; n += 1) { offer.asks({ id: 'attic' }); offer.show({ name: 'Airband', at: '98.000', tuning: 'a' }); window.document.getElementById('offer-yes').click(); }
+    for (let n = 0; n < 100; n += 1) { offer.asks({ id: 'attic' }); offer.show('Airband', { freq: 98e6 }, null); window.document.getElementById('offer-yes').click(); }
   }],
 ];
 let past = 0;

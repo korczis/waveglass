@@ -64,5 +64,8 @@ it, so a radio opened there gets the low-latency path without a TLS proxy.
   tunes it once the key is verified.
 - A link never tunes a radio over the internet by being opened, for others may be on it (2026-12-29). Where the key is
   there already the page used to drop what the link asked for without a word. Now a card says it and offers it with one
-  press (`src/offer.js`). A link to the page's own radio tunes it as before.
+  press (`src/offer.js`). A link to the page's own radio tunes it as before. Nothing of the link reaches the page's
+  state before the press, and what is named and what is tuned are one value. The address stays the link's until it is
+  answered; an address the page wrote afterwards is marked in the entry of the history (and as `stood=1` in the link to
+  the other language), so neither Back nor a reload asks for a place where the radio once stood.
 - A page is no longer held to one radio: several run, one is shown and one is heard (ADR 0028).
