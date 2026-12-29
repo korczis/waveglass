@@ -53,14 +53,20 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node test/devices.test.mjs && node test/add-radio.test.mjs && node test/address.test.mjs && node scripts/devices.mjs
     summary: the page's generic code names no product; a device is drawn from its record or driver (rule project.devices-are-data)
+  - id: voice-bands
+    job: build
+    stage: [pre-commit, pre-push]
+    runs: node test/voice-bands.test.mjs
+    summary: a voice sent as each band is used is heard by the receiver the page takes for it, the judge refuses noise and silence, and a band with sound and no case is refused (rule project.every-voice-band-is-heard)
   - id: proven
     job: test
     stage: [pre-commit, pre-push]
     runs: node test/proven.test.mjs && node scripts/proven.mjs
     summary: every module of src/ and native/ outside scripts/proven-baseline.json is covered whole, holds its benchmark's bounds and is proven in Lean 4 (rule project.proven-and-measured)
+  # No `stage`: the audit starts Chrome, and the owner wants none on the computer they push from (2026-12-29:
+  # "ano, vypni ji a nech jen na GitHubu"), against item 6 of the fleet rule above. The deploy needs its job.
   - id: site-audit
     job: pages
-    stage: [pre-push]
     runs: node scripts/build.mjs && node scripts/site-audit.mjs
     summary: the owner's site-audit (with axe and flowbite-pro verify.mjs on this checkout) passes on dist/ served under /waveglass/, but for the findings scripts/site-audit-baseline.json lists
   - id: surface-gates-lib
@@ -96,6 +102,9 @@ classes:
   - id: modules
     paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/proven-baseline.json']
     gates: [proven]
+  - id: voice
+    paths: ['bands/**', 'profiles/**', 'allocations/**', 'drivers/**', 'server/modules.json', 'server/profiles.json', 'server/allocations/**', 'server/knowledge.json', 'src/dsp.js', 'src/bands.js', 'src/band-list.js', 'src/profiles.js', 'src/pan.js', 'src/allocations.js', 'src/modules.js', 'src/app.js', 'scripts/bands.mjs', 'native/Cargo.*', 'native/profile/**', 'test/voice-*']
+    gates: [voice-bands]
   - id: page-code
     paths: ['src/**', 'drivers/**', 'scripts/devices.mjs', 'test/devices.test.mjs']
     gates: [devices]
