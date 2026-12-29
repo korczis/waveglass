@@ -5164,7 +5164,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.match(await p.textContent('#station-list'), /needs the access token/);
       await p.click('#btn-play');
       await p.locator('#tune-error', { hasText: 'needs the bearer token' }).waitFor();
-      assert.equal(await p.evaluate(() => document.activeElement.id), 'in-token', 'the reader is brought to where the token goes');
+      // waited for: the words may still be those of the tune that opened the page, before this one is answered
+      await p.waitForFunction(() => document.activeElement.id === 'in-token'); // the reader is brought to where the token goes
       assert.deepEqual(await p.evaluate(() => [window.__sdr.dial, !!window.__sdr.player]), [before.dial, false]);
       await radios(p);
       await p.fill('#in-token', 'opensesame');
