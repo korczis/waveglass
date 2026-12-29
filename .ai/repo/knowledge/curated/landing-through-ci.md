@@ -37,6 +37,12 @@ they are provoked. A value the chart paints on its next frame, or a label the Wo
 only with a block, is waited for itself (the source's count first, then the label), never read
 right after the parameter that causes it.
 
+**What comes after the page is waited for, not only the page.** Read in the suites of the articles on 2026-12-29, before
+a run had failed on them. Swagger UI mounts after `load`, so `test/site.cjs` judged the API's targets before they stood
+there. A solved lab scrolls to the top, and a chart that moves away under the pointer shows no tooltip however long one
+waits: `test/entities.cjs` waits until the page stands still. A predicate of `waitForFunction` that throws ends the wait,
+so one that reads an element still to come reads it with `?.`.
+
 **A failure message carries the decisive part.** `assert` cuts the input it shows at 10 000
 characters; the coverage gate's self-test failed once on CI with the file it looked for sorting
 after the cut. It now prints what it asked, the gate's summary line and the tail of its stderr.

@@ -26,6 +26,10 @@ as the model for the rest.
 - A work is cited by the label its entry gives; `node scripts/figures.mjs` writes the list under `## References`. Each entry was found by its DOI; none is written from memory.
 - A lab is one file, `src/labs/<id>.js`: its controls, what it measures, its model, its drawing and its tasks. An
   article places it with `<!-- lab:<id> -->`; its settings stand in the address under its own name.
+- A figure somebody measured (how many presses of a hundred are read) says how it was measured, and the code it was
+  measured on stands in `scripts/markdown-map.json` over the article. The decoder learnt to join splinters of noise on
+  2026-12-28, and until the next day the papers of three remotes still gave the figures of the one before, up to two decibels off.
+- A lab that follows the receiver's steps follows them as they are now: it changes with them, its tasks too.
 - A lab is the page's own computation. Where it stands for the receiver, the article says so in its Limits.
 
 # What it judges
