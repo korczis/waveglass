@@ -113,6 +113,32 @@ test('a radio that did not take it can be asked again', async () => {
   assert.equal(offer.of('cellar').id, 'cellar');
 });
 
+test('while another card asks about it, it waits: refused there it comes back, and is never lost', async () => {
+  offer.asks(ASK);
+  offer.show('it', HERE, null);
+  assert.equal(offer.passed(), null);
+  takes = async () => 'asks';
+  await press();
+  assert.deepEqual([seen(), offer.passed(), offer.open(), ended], [false, ASK, ASK, 0]);
+  offer.show('it', HERE, null); // the take-over failed
+  assert.deepEqual([seen(), offer.passed()], [true, null]);
+  await press();
+  offer.end();
+  assert.deepEqual([offer.passed(), ended], [null, 1]);
+});
+
+test('what is read aloud is written once, however often a scan moves on', async () => {
+  offer.asks(ASK);
+  offer.show('it', HERE, SCAN);
+  let written = 0;
+  const watch = new window.MutationObserver((all) => { written += all.length; });
+  watch.observe($('offer-text'), { childList: true, characterData: true, subtree: true });
+  for (const freq of [90e6, 98e6, 106e6]) offer.moved({ ...HERE, freq }, SCAN);
+  await new Promise(setImmediate);
+  watch.disconnect();
+  assert.equal(written, 0);
+});
+
 test('dismissed, nothing is tuned', () => {
   offer.asks(ASK);
   offer.show('it', HERE, null);
@@ -158,4 +184,6 @@ test('the address says what the link asked until it is answered, with the page\'
   const page = new URLSearchParams('remote=attic&f=98&listen=99.1&m=wfm&sr=8&module=fm&max=1&lang=cs');
   const query = new URLSearchParams('remote=attic&f=100.5&hand=1&m=nfm&explain=1&p.squelch=20');
   assert.equal(String(address(page, { ...ASK, query })), 'remote=attic&f=100.5&hand=1&m=nfm&p.squelch=20&lang=cs&max=1');
+  // while the radio is still called, the page shows its own and names no radio far away: the question is still about that one
+  assert.equal(address(new URLSearchParams('f=98&m=wfm'), { ...ASK, query }).get('remote'), 'attic');
 });

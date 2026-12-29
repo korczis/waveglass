@@ -26,7 +26,7 @@ beforeEach(() => {
   for (const id of ['taken-yes', 'taken-no']) $(id).replaceWith($(id).cloneNode(true));
   did = [];
   picked = [];
-  card = window.WaveglassTaken({ $, say, word: String, tune: (u, hand) => { did.push(['tune', u]); picked.push(hand); }, give: () => did.push(['give']), ask: () => did.push(['ask']),
+  card = window.WaveglassTaken({ $, say, word: String, tune: (u, hand) => { did.push(['tune', u]); picked.push(hand); }, give: () => did.push(['give']), ask: () => did.push(['ask']), left: () => did.push(['left']),
     harmless: ({ volts, ...rest }) => rest });
   card.leave();
 });
@@ -46,7 +46,11 @@ test('a tuning the job stands in the way of is offered again, as a take-over', (
   assert.deepEqual(did.at(-1), ['tune', { freq: 98e6, take: 'page' }], 'an old voltage is not sent again');
   card.refused(REFUSED, { freq: 98e6 });
   $('taken-no').click();
-  assert.deepEqual([did.length, seen()], [2, false], 'left alone, nothing is sent');
+  assert.deepEqual([did.length, did.at(-1), seen()], [3, ['left'], false], 'left alone, nothing is sent');
+  const alone = window.WaveglassTaken({ $, say, word: String, tune() {}, give() {}, ask() {}, harmless: (u) => u });
+  alone.refused(REFUSED, { freq: 98e6 });
+  $('taken-no').click();
+  assert.equal(seen(), false, 'and nobody has to be told');
 });
 
 test('a job keeps the band and the gain only while it is what the radio does', () => {

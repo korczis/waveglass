@@ -128,10 +128,16 @@
   // a radio at work for its job, and who took it over (src/taken.js)
   // what a link asked of a radio far away (src/offer.js)
   const offer = window.WaveglassOffer({ $, say, shown: (hz) => `${typed.shown(hz)} MHz`, ended: () => writeUrl(),
-    go: async (ask) => await bringTo(ask) || window.WaveglassTaken.atWork(state.refused) }); // the take-over card has it then
+    go: async (ask) => await bringTo(ask) || (window.WaveglassTaken.atWork(state.refused) && 'asks') }); // the take-over card asks then
   /** The job the shown radio works for now, else null. */
   const jobNow = () => (works() ? state.job : null);
-  const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u, hand = state.hand) => handed(hand, () => tune(u)),
+  const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), left: () => { if (offer.passed()) offer.end(); },
+    async tune(u, hand = state.hand) {
+      const ok = await handed(hand, () => tune(u));
+      const its = offer.passed(); // what a link asked, by way of this card
+      if (its && ok) offer.end(); else if (its && !window.WaveglassTaken.atWork(state.refused)) offerLinked(placeOf(its));
+      return ok;
+    },
     async give() {
       if (locked()) { askKey(); return; }
       const { src } = state;
@@ -398,7 +404,8 @@
     if (!(p && noiseSquelch()) && (state.squelch || q.has('f'))) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
     if (state.src.remote) q.delete('demo');
-    if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
+    const far = remotes.wanted() || linked; // the one of the link is called a moment after the first address is written
+    if (far) q.set('remote', far); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
     if (setup.isOpen()) q.set('setup', '1'); else q.delete('setup');
@@ -2965,6 +2972,7 @@
   // answered (each way asks it first), and is let go of here, whichever way it came.
   async function take(src, { again = false, status } = {}) {
     const old = state.src;
+    if (!src.remote) linked = '';
     if (!src.remote && (!again || old !== src)) remotes.dropped();
     if (old === src && !again) return true;
     if (!offer.of(src.remote)) offer.end(); // what a link asked was of another radio
@@ -3090,6 +3098,7 @@
       linked = '';
       await take(source);
       if (state.src !== source) return;
+      comeBack(source.remote);
       const ask = offer.of(source.remote);
       const its = ask && placeOf(ask);
       const beyondIt = its && !its.hz;
@@ -3102,7 +3111,7 @@
         cancelRequest();
         const ok = await (choice.band ? tuneTo(choice.band) : its && hz === choice.hz ? bringTo(ask) : setDial(choice.hz, true));
         if (ok) radios.close();
-        if (ok || window.WaveglassTaken.atWork(state.refused)) offer.end(); else if (its) offerLinked(its);
+        if (ok) offer.end(); else if (its) { if (window.WaveglassTaken.atWork(state.refused)) offer.pass(); else offerLinked(its); }
       } else {
         if (choice && choice.id !== source.remote) cancelRequest();
         if (its) offerLinked(its);
@@ -3119,6 +3128,18 @@
     opens: (band) => window.WaveglassBandList.opens(band, state.limits.freq), edges: window.WaveglassBandList.edges, its: (band) => heardAs(band).mode,
     bandAt: (hz, module) => window.WaveglassModules.resolve(VIEWS, { freq: hz, listen: hz, rate: 0 }, { named: module }).band,
     brief: (m) => (kinds.hears(m) ? kinds.get(m).short : '') });
+  let stood = null; // where the address the page itself wrote says the radio stood, until that radio answers
+  /** A page loaded again: where the radio still stands there, the module and the receiver the reader had stay theirs. */
+  function comeBack(id) {
+    const was = stood && stood.id === id && stood.tune ? stood : null;
+    stood = null;
+    if (!was || (was.tune.listen || 0) !== (state.params.listen || 0) || was.tune.freq !== state.params.freq || was.tune.mode !== state.params.mode) return;
+    state.hand = state.hand || !!was.hand;
+    if (VIEWS.some((b) => b.id === was.module)) state.module = was.module;
+    paintModes();
+    paintOpen();
+    writeUrl();
+  }
   function offerLinked(its) {
     const job = jobNow();
     const same = (a, b) => kinds.get(a).id === kinds.get(b).id;
@@ -3286,11 +3307,11 @@
   }
   /** A link to a radio over the internet. */
   async function openRemote(id, key) {
-    if (!/^[a-z0-9-]{1,32}$/.test(id)) { offer.end(); return; }
+    if (!/^[a-z0-9-]{1,32}$/.test(id)) { linked = ''; offer.end(); return; }
     radios.open();
     // who came by a link came for the radio: the list that lies over it goes, unless its key was not taken
     if (await remotes.choose(id, key || undefined) && (!key || state.src.verified)) radios.close();
-    if (!state.src.remote && remotes.wanted() !== id) offer.end(); // it will not answer: nothing waits for it
+    if (!state.src.remote && remotes.wanted() !== id) { linked = ''; offer.end(); } // it will not answer: nothing waits for it
   }
 
   /** Says which switch of this radio the link asked for in vain, after an error its tune may have shown. */
@@ -3409,9 +3430,10 @@
     $('in-squelch').value = String(url.squelch);
     await unlessLeft(ownViews());
     if (url.remote) { // the radio shown until that one answers is not what the link is about, and that one is only offered it
-      if (!url.stood && !linkOnly.aborted) {
-        offer.asks(window.WaveglassOffer.asked(url.remote, url, namedBy(url), link));
-        url.step = null;
+      if (!linkOnly.aborted) {
+        linked = url.remote;
+        const its = window.WaveglassOffer.asked(url.remote, url, namedBy(url), link);
+        if (url.stood) stood = its; else { offer.asks(its); url.step = null; }
       }
       url.tune = {};
     } else if (!linkOnly.aborted) {
@@ -3449,9 +3471,9 @@
     }, 30);
     $('btn-pause').addEventListener('click', pause);
     if (url.remote && !linkOnly.aborted) {
-      linked = url.remote;
       openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
     } else {
+      linked = '';
       offer.end(); // another radio was chosen meanwhile
       if (state.home.simulated) askWaiting();
     }

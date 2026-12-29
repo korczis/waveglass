@@ -817,13 +817,16 @@ const pages = () => new Promise((resolve) => {
   };
   const noOffer = async () => { await has(page); await page.locator('#offer').waitFor({ state: 'hidden', timeout: 25000 }); };
   /** Some frames later the radio is where it was, and the page still asks nothing where `asks` is false. */
-  const stays = async (where, why, asks = true) => {
+  const stays = async (where, why, asks = true, url = host.url) => {
     await frames(await page.evaluate(() => window.__sdr.frames) + 5);
-    assert.deepEqual(await at(), where, why);
+    assert.deepEqual(await at(url), where, why);
     if (!asks) { await has(page); assert.equal(await page.isVisible('#offer'), false, `no link asks here: ${await page.textContent('#offer-text')}`); }
   };
   /** The page in the background of the history, or loaded again, says that the radio stood elsewhere than it does now. */
-  const stale = () => page.evaluate(() => history.replaceState(history.state, '', location.href.replace(/listen=[\d.]+/, 'listen=101.7')));
+  const stale = async () => {
+    const [was, is] = await page.evaluate(() => { const old = location.href; history.replaceState(history.state, '', old.replace(/listen=[\d.]+/, 'listen=101.7')); return [old, location.href]; });
+    assert.notEqual(is, was, 'the address names no station to change');
+  };
   const at = async (url = host.url) => { const { freq, listen, mode } = await (await fetch(`${url}/api/params`)).json(); return { freq, listen, mode }; };
   const comes = async (what, holds, url) => {
     let now = await at(url);
@@ -862,7 +865,7 @@ const pages = () => new Promise((resolve) => {
     await link('remote=attic&module=airband', KEY);
     await state(MAY, CALLED);
     await offer(/^The link asked for Airband\./);
-    assert.deepEqual(await at(), HELD);
+    await stays(HELD, 'opened again, it tunes nothing either');
     await page.click('#offer-yes');
     await noOffer();
     await comes('the module of the link', inAirband);
@@ -874,7 +877,7 @@ const pages = () => new Promise((resolve) => {
     await link('remote=attic&f=100.500&listen=100.5&sr=8&m=wfm');
     await state(MAY, CALLED);
     await offer(/^The link asked for 100\.500 MHz, WFM\. This radio stays at 99\.100 MHz /);
-    assert.deepEqual(await at(), HELD);
+    await stays(HELD, 'a kept key tunes nothing by itself');
     await somebody({ freq: 98e6, listen: 99.5e6 });
     await noOffer();
     assert.equal((await at()).listen, 99.5e6, 'theirs stays');
@@ -899,7 +902,7 @@ const pages = () => new Promise((resolve) => {
       assert.ok(width >= 44 && height >= 44 && x >= 0 && x + width <= 390 && y >= 0 && y + height <= 844, JSON.stringify([x, y, width, height]));
     }
     await page.screenshot({ path: path.join(OUT, 'offer-390.png') });
-    assert.deepEqual(await at(), HELD);
+    await stays(HELD, 'nor on a phone');
     await page.click('#offer-yes');
     await noOffer();
     await comes('the module of the link', inAirband);
@@ -925,7 +928,7 @@ const pages = () => new Promise((resolve) => {
     await useKey(KEY); // in the list of radios, not by the strip's button, which names the frequency and tunes to it
     await state(MAY, CALLED);
     await offer(/^The link asked for 100\.500 MHz, WFM\./);
-    assert.deepEqual(await at(), HELD);
+    await stays(HELD, 'the key alone tunes nothing');
     // loaded again, the address says where the radio stands: no link asks for that
     await somebody({ freq: 98e6, listen: 99.5e6 });
     await noOffer();
@@ -962,11 +965,28 @@ const pages = () => new Promise((resolve) => {
     await page.goBack();
     await state(/^připojeno přímo · \d+ ms · smíte ho ladit$/, CALLED);
     await stays(HELD, 'Back tunes nothing', false);
-    await page.evaluate(() => { const a = document.getElementById('lang-switch'); a.href = a.href.replace(/listen=[\d.]+/, 'listen=101.7'); });
+    const [was, is] = await page.evaluate(() => { const a = document.getElementById('lang-switch'); const old = a.href; a.href = old.replace(/listen=[\d.]+/, 'listen=101.7'); return [old, a.href]; });
+    assert.notEqual(is, was, 'the link to the other language names no station to change');
     await page.click('#lang-switch');
     await page.waitForURL(/waveglass\/app\//);
     await state(MAY, CALLED);
     await stays(HELD, 'nor does the other language', false);
+    // a module taken with a place outside its band stays the page's over a reload, so Play keeps its receiver
+    await link('remote=attic&f=100.500&module=airband');
+    await state(MAY, CALLED);
+    await offer(/^The link asked for 100\.500 MHz, AM\./);
+    await page.click('#offer-yes');
+    await comes('the frequency with the module\'s receiver', ({ listen, mode }) => listen === 100.5e6 && mode === 'am');
+    await page.waitForFunction(() => /module=airband/.test(location.search) && /listen=100\.5(&|$)/.test(location.search) && /m=am/.test(location.search));
+    await page.reload();
+    await state(MAY, CALLED);
+    await page.waitForFunction(() => /module=airband/.test(location.search));
+    const there = await at();
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player, null, { timeout: 25000 });
+    await stays(there, 'Play plays what the radio has', false);
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !window.__sdr.player);
   });
 
   await step('nothing but the press takes from a link: not Play after it was left, and not a key that comes while the radio plays', async () => {
@@ -980,21 +1000,77 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-play');
     await plays();
     await stays(HELD, 'Play plays what the radio has');
-    // the receiver somebody left on it is not the band's own
+    // the receiver somebody left on it is not the band's own. Where the radio still counts the page's connection without
+    // the key, the page takes that one for another listener and keeps the receiver for them, which proves nothing here
     const NARROW = { ...HELD, mode: 'nfm' };
-    await somebody(NARROW);
-    await page.evaluate(() => localStorage.clear());
-    await link('remote=attic');
-    await state(/listening only: tuning needs its key$/, CALLED);
-    await page.click('#btn-play');
-    await page.waitForFunction(() => window.__sdr.player, null, { timeout: 25000 });
-    await useKey(KEY);
-    await state(MAY, CALLED);
-    await page.waitForFunction(() => window.__sdr.src?.mayTune && window.__sdr.player, null, { timeout: 25000 });
-    await stays(NARROW, 'a key is no wish to tune');
+    const HEEDED = 'Another listener chose the receiver';
+    let heeded = true;
+    for (let n = 0; heeded && n < 3; n += 1) {
+      await somebody(NARROW);
+      await page.evaluate(() => localStorage.clear());
+      await link('remote=attic');
+      await state(/listening only: tuning needs its key$/, CALLED);
+      await page.click('#btn-play');
+      await page.waitForFunction(() => window.__sdr.player, null, { timeout: 25000 });
+      await useKey(KEY);
+      await state(MAY, CALLED);
+      await page.waitForFunction(() => window.__sdr.src?.mayTune && window.__sdr.player, null, { timeout: 25000 });
+      await stays(NARROW, 'a key is no wish to tune');
+      heeded = (await page.textContent('#tune-error')).includes(HEEDED);
+    }
+    assert.equal(heeded, false, 'the page never came alone, so nothing was proven');
     await page.keyboard.press('Escape');
     await page.click('#btn-play');
     await page.waitForFunction(() => !window.__sdr.player);
+    await somebody(HELD);
+  });
+
+  await step('while its radio is still called, a link stays a link to that radio, and a press the connection lost can be repeated', async () => {
+    const ASKED = /[?&]remote=attic&f=100\.5(00)?&m=wfm(&|$)/;
+    const mine = () => page.evaluate(() => [window.__sdr.src?.remote || null, window.__sdr.params?.freq === 100.5e6 || window.__sdr.params?.listen === 100.5e6]);
+    await somebody(HELD);
+    away = true; // the meeting place does not answer, so the call stays open
+    try {
+      await link('remote=attic&f=100.500&m=wfm', KEY);
+      await state(/^could not connect yet: /, CALLED);
+      assert.match(page.url(), ASKED);
+      assert.deepEqual(await mine(), [null, false], 'the page\'s own radio is not tuned to it');
+      await page.click('#lang-switch');
+      await page.waitForURL(/\/cs\/app\/\?.*remote=attic/);
+      await page.waitForFunction(() => window.__sdr?.params && document.getElementById('remote-state').textContent);
+      assert.match(page.url(), ASKED);
+      assert.deepEqual(await mine(), [null, false], 'nor in the other language');
+      await page.goBack();
+      await page.waitForURL(/waveglass\/app\/\?.*remote=attic/);
+      await state(/^could not connect yet: /, CALLED);
+      assert.match(page.url(), ASKED);
+      assert.deepEqual(await mine(), [null, false], 'nor after Back');
+    } finally { away = false; }
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await state(MAY, CALLED);
+    await offer(/^The link asked for 100\.500 MHz, WFM\./);
+    // pressed while the connection is away: the radio never heard it, and the card stays to be pressed again
+    away = true;
+    try {
+      await page.evaluate(() => window.__pcs.at(-1).close());
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await state(/^reconnecting$/);
+      await page.click('#offer-yes');
+      await page.waitForFunction(() => /ended/.test(document.getElementById('tune-error').textContent) && !document.getElementById('offer-yes').disabled);
+      await offer(/^The link asked for 100\.500 MHz, WFM\./);
+    } finally { away = false; }
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await state(MAY, CALLED);
+    assert.deepEqual(await at(), HELD);
+    await page.click('#offer-yes');
+    await comes('the frequency of the link', ({ listen }) => listen === 100.5e6);
+    await noOffer();
+    // anywhere in the module's band the radio is there already
+    const AIR = { freq: 124e6, listen: 125.2e6, mode: 'am' };
+    await somebody(AIR);
+    await link('remote=attic&module=airband');
+    await state(MAY, CALLED);
+    await stays(AIR, 'it is in the airband already', false);
     await somebody(HELD);
   });
 

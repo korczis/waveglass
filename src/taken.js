@@ -9,7 +9,7 @@
   /** Whole minutes from `now` to `until`, both in seconds; one that began counts. */
   const minutes = (until, now) => Math.max(0, Math.ceil((until - now) / 60));
 
-  window.WaveglassTaken = ({ $, say, word, tune, give, ask, harmless }) => {
+  window.WaveglassTaken = ({ $, say, word, tune, give, ask, harmless, left = () => {} }) => { // left(): the tuning was given up
     let wish = null; // the tuning that was refused
     let picked = false; // and whether its receiver was picked by hand
     let kind = ''; // the job somebody took the radio from
@@ -71,8 +71,9 @@
       return tune({ ...update, take: 'page' }, hand);
     });
     $('taken-no').addEventListener('click', () => {
-      const back = kind && !wish;
+      const [back, dropped] = [kind && !wish, !!wish];
       hide();
+      if (dropped) left();
       if (back) give();
     });
     /** Another radio is shown: what was asked or said was of the one before. */

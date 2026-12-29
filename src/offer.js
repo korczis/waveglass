@@ -4,13 +4,14 @@
 // then the address says what the link asked, and afterwards where the radio stands. A link to the page's own radio
 // tunes it, as the README says; the card is not for it.
 //
-//   const offer = WaveglassOffer({ $, say, go, shown, ended })   go(ask) tunes to it: true once the radio has it, or once
-//                                  another card asks the reader about it; shown(hz) is a frequency in words, ended() is
+//   const offer = WaveglassOffer({ $, say, go, shown, ended })   go(ask) tunes to it: true once the radio has it, 'asks'
+//                                  while another card asks the reader about it; shown(hz) is a frequency in words, ended() is
 //                                  called when what was asked is answered
 //   offer.asks(ask)                what a link asked (see `asked`); it waits until its radio is shown
 //   offer.open(), offer.of(id)     that, as long as nobody answered it; of(id) is null for another radio
 //   offer.show(name, now, job)     the card: what was asked, over the tuning in force and the job the radio works for
 //   offer.hide()                   no card, but what was asked still waits: only the radio's key may tune it
+//   offer.pass(), offer.passed()   no card while another one asks the reader about it, and what that is about, else null
 //   offer.moved(now, job)          the tuning in force now; `job` null when a person tuned it
 //   offer.end()                    answered
 // No DOM and no state:
@@ -24,7 +25,7 @@
 (function () {
   const TUNED = ['freq', 'listen', 'mode', 'width', 'parameters'];
   const PLACE = ['freq', 'rate', 'listen', 'mode'];
-  const VIEWS = ['remote', 'lang', 'max', 'explain', 'setup', 'rx', 'zoom']; // of an address, what is the page's and no radio's
+  const VIEWS = ['lang', 'max', 'explain', 'setup', 'rx', 'zoom']; // of an address, what is the page's and no radio's
   const pick = (from, keys) => Object.fromEntries(keys.filter((k) => from[k]).map((k) => [k, from[k]]));
 
   function asked(id, { module, hand, step, tune }, band, query) {
@@ -68,6 +69,7 @@
   function address(query, ask) {
     const q = new URLSearchParams(ask.query);
     for (const k of VIEWS) if (query.has(k)) q.set(k, query.get(k)); else q.delete(k);
+    q.set('remote', ask.id); // still called, it is not the radio the page shows
     return q;
   }
 
@@ -75,10 +77,13 @@
     let ask = null;
     let under = null; // the tuning under the card
     let name = '';
+    let passed = false; // another card asks the reader about it
     const hide = () => $('offer').classList.add('hidden');
+    function pass() { passed = true; hide(); }
     function end() {
       const open = !!ask;
       ask = under = null;
+      passed = false;
       hide();
       if (open) ended();
     }
@@ -86,23 +91,29 @@
       if (!under) return;
       if (otherwise(under, now, job)) { end(); return; }
       under = now;
-      $('offer-text').textContent = job && job.kind === 'scan'
+      const text = job && job.kind === 'scan'
         ? say('The link asked for {1}. This radio scans for its job, and goes there only when you press.', name)
         : say('The link asked for {1}. This radio stays at {2} until you press: others may be listening to it.', name, shown(now.listen || now.freq));
+      if ($('offer-text').textContent !== text) $('offer-text').textContent = text; // it is read aloud
     }
     $('offer-yes').addEventListener('click', async () => {
       const its = ask;
       $('offer-yes').disabled = true;
       // a radio that did not take it, as while its connection is renewed, can be asked again
-      try { if (await go(its) && ask === its) end(); } finally { $('offer-yes').disabled = false; }
+      try {
+        const took = await go(its);
+        if (ask === its && took) { if (took === 'asks') pass(); else end(); }
+      } finally { $('offer-yes').disabled = false; }
     });
     $('offer-no').addEventListener('click', end);
-    return { moved, hide, end,
+    return { moved, hide, end, pass,
+      passed: () => (passed ? ask : null),
       open: () => ask,
       of: (id) => (ask && ask.id === id ? ask : null),
       asks(its) { ask = its; },
       show(what, now, job) {
         if (!ask) return;
+        passed = false;
         name = what;
         under = under || now;
         moved(now, job); // tuned otherwise while its connection was away

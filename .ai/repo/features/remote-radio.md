@@ -56,6 +56,7 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a link with a frequency and its module goes where its card says, and until it is answered it is the page's address
 - test: nothing but the press takes from a link: not Play after it was left, and not a key that comes while the radio plays
 - test: a radio that scans is asked about while it scans, and is taken from its job only when the reader says so
+- test: while its radio is still called, a link stays a link to that radio, and a press the connection lost can be repeated
 - ui: offer-yes
 - opens: #run
 
