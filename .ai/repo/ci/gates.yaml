@@ -58,9 +58,10 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node test/proven.test.mjs && node scripts/proven.mjs
     summary: every module of src/ and native/ outside scripts/proven-baseline.json is covered whole, holds its benchmark's bounds and is proven in Lean 4 (rule project.proven-and-measured)
+  # No `stage`: the audit starts Chrome, and the owner wants none on the computer they push from (2026-12-29:
+  # "ano, vypni ji a nech jen na GitHubu"), against item 6 of the fleet rule above. The deploy needs its job.
   - id: site-audit
     job: pages
-    stage: [pre-push]
     runs: node scripts/build.mjs && node scripts/site-audit.mjs
     summary: the owner's site-audit (with axe and flowbite-pro verify.mjs on this checkout) passes on dist/ served under /waveglass/, but for the findings scripts/site-audit-baseline.json lists
   - id: surface-gates-lib
