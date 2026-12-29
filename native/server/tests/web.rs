@@ -218,6 +218,12 @@ fn a_setting_that_cannot_be_is_said_in_one_line() {
     assert!(said(&["nothing"]).1.contains("there is no \"nothing\""));
     let help = String::from_utf8(command(&["--help"]).output().unwrap().stdout).unwrap();
     assert!(["serve", "bridge", "web", "waveglass survey"].iter().all(|w| help.contains(w)), "{help}");
+    for args in [&["emissions", "--help"][..], &["emissions", "--limit", "3", "-h"]] {
+        let out = command(args).output().unwrap();
+        let help = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(0), "{args:?}");
+        assert!(["The signals found", "--from_mhz", "--state", "WAVEGLASS_URL"].iter().all(|w| help.contains(w)), "{help}");
+    }
 }
 
 /// The same in this process, where the coverage reading sees it end.

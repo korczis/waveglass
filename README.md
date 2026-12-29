@@ -1205,10 +1205,11 @@ are on [GitHub](https://github.com/korczis/waveglass/releases).
 
 A list of what there is, is derived: [the reference](docs/reference.md), the tables between marks in this file, and the
 indexes of [the decisions](.ai/repo/adrs/README.md) and [the rules](.ai/repo/rules/project/README.md) are written by
-`node scripts/figures.mjs`, and CI refuses a stale one. For the rest `node scripts/markdown.mjs` refuses (rule
-`project.markdown-in-sync`):
+`node scripts/figures.mjs`, the DSP chain by `node scripts/plates.mjs`, and CI refuses a stale one. They are made
+from the files git tracks or has staged alone, so a private record in a checkout never reaches them. For the rest
+`node scripts/markdown.mjs` refuses (rule `project.markdown-in-sync`):
 
-- a command, setting, route, tool, script or suite that says nothing of itself, and a variable no document names,
+- a command, setting, route, tool, script or suite that says nothing of itself, and a variable the reference has not,
 - a command, setting, route or tool that a document names and the program has not,
 - a change to a source of [`scripts/markdown-map.json`](scripts/markdown-map.json) without a change to the document it
   is described in. Read that text and mend it, or say in the commit message why it still holds:

@@ -23,7 +23,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
-import { filled, regions, tracked } from './markdown.mjs';
+import { listed } from './listed.mjs';
+import { filled, regions } from './markdown.mjs';
 import { markdownGuides, markdownIndex, routes } from './routes.mjs';
 import '../src/bands.js';
 import '../src/profiles.js';
@@ -563,7 +564,7 @@ const fresh = readme.replace(between, (_, a, b) => `${a}${markdownTable(matrix(r
   .replace(guides, (_, a, b) => `${a}${markdownGuides(r)}\n${b}`);
 if (check && fresh !== readme) { console.error('stale: the existence table, the guides or the entity index of README.md (run: node scripts/figures.mjs)'); stale += 1; }
 if (!check) writeFileSync(readmeFile, fresh);
-for (const region of regions(tracked(root), (f) => readFileSync(join(root, f), 'utf8'))) {
+for (const region of regions(listed(root, '.', /^(?:drivers|scripts|test|native|\.ai|\.github)\//), (f) => readFileSync(join(root, f), 'utf8'))) {
   const file = join(root, region.file);
   const now = readFileSync(file, 'utf8');
   const next = filled(now, region);

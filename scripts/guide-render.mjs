@@ -5,10 +5,11 @@
 // the repository: its figure (a model the reader drives, drawn by src/entity.js with ECharts loaded
 // on use), the DSP stages, the topology's connections, the modules, the ADRs, the README's settings
 // and commands. scripts/pages.mjs calls guideSpecs() for each guide.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CELL_LINK, LINK, repoUrl } from './components.mjs';
 import { bandList, facts, fill, jobSteps, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
+import { beside } from './listed.mjs';
 import { modeOf, esc, href, link, slug } from './routes.mjs';
 
 /** Text put together from several messages, each already in the page's language. */
@@ -23,7 +24,7 @@ export const PRE = 'not-prose p-4 overflow-x-auto text-sm text-white bg-dark rou
 const ADRS = '.ai/repo/adrs';
 /** The recorded decisions, in their order, from the front matter Majordomus validates. */
 export function decisions(root) {
-  return readdirSync(join(root, ADRS)).filter((n) => /^\d{4}-.+\.md$/.test(n)).sort().map((n) => {
+  return beside(root, ADRS).filter((n) => /^\d{4}-.+\.md$/.test(n)).sort().map((n) => {
     const path = `${ADRS}/${n}`;
     const text = readFileSync(join(root, path), 'utf8');
     const get = (k) => {

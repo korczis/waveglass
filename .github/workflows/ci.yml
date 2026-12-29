@@ -209,11 +209,13 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV node scripts/figures.mjs --check
       - name: Published Markdown holds, tells what there is and nothing that is gone, and a changed source came with its document (rules fleet.public-surfaces-stay-modern, project.markdown-in-sync)
         env:
-          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          # a pull request's checkout is its merge into today's main: its first parent is what it is measured from,
+          # since the base's sha is that of the last push, and what main got meanwhile would answer for it
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/markdown.mjs
       - name: No Python (rule project.no-new-python)
         env:
-          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/python.mjs
       - name: A device is data, no product is named in the page's generic code (rule project.devices-are-data)
         run: |
@@ -255,7 +257,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/quotes.test.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
-          EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           NODE_V8_COVERAGE=$NODECOV node test/existence.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/existence.mjs
@@ -420,7 +422,7 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/browser-coverage.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/own-page.test.mjs
       - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
         env:
-          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/site-audit.mjs --out test/.out/site-audit
       - name: The surface gates refuse what they must, the vendored audit is the skill's, the hooks select what gates.yaml declares
         run: NODE_V8_COVERAGE=$NODECOV node test/surface-gates.test.mjs
@@ -472,7 +474,7 @@ jobs:
       - name: Every changed line ran under the tests (rule project.new-code-tested)
         if: ${{ !cancelled() && steps.readings.outcome == 'success' }}  # a control nobody used hides no line
         env:
-          COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          COVERAGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
           rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads

@@ -25,7 +25,11 @@ brought them should have filled.
   these rules. `node scripts/figures.mjs` writes them. To change a text there, change it in its source. When two
   branches both changed one, take either side and run the command.
 - A new command, option, variable, route, tool, radio, receiver, script or suite says in its source what it is. A route,
-  a tool and a radio also stand in `README.md`; a variable that is no option stands in a document.
+  a tool and a radio also stand in `README.md`; a variable that is no option stands in `docs/reference.md`. A script and a
+  suite say it in the comment the file begins with; the comment of a function in it does not count.
+- What is written into a committed or published file is made from the files git tracks or has staged, read through
+  `scripts/listed.mjs`: the repository is public, and a private record in a checkout must not reach it. What is left out
+  is named on stderr.
 - What is taken out leaves every document that instructs. A decision and a consensus record tell history and keep it.
 - `scripts/markdown-map.json` names the few sources whose words a person wrote elsewhere, with those documents. A commit
   that changes such a source and needs no text says so, in three words or more:
@@ -34,14 +38,19 @@ brought them should have filled.
   Markdown: far-radio: only the log line changed
   ```
 
-  It answers for the changes up to that commit; a later one is asked again.
+  It answers for the changes up to that commit; a later one is asked again, unless it changed a comment alone. A
+  change made while merging is answered in the merge's own message.
+- A rule of the map that a change takes out or makes narrower still asks about that change.
+- A default stands in one place, the source. The table of `README.md` and the help of a variable are held to it.
 - An entry of the map that is mostly waved through is taken out or made narrower (`lines`).
 
 # Failure behaviour
 
 The gate names the file, what is missing or gone, or the source with its document. CI's deploy needs the job that runs
 it, `majordomus finish` asks it, and the hooks run it: before a push it refuses, before a commit it only reminds of a
-document, since the message is not written yet.
+document, since the message is not written yet. They judge a checkout of what is staged or pushed, so a table
+rewritten and not staged is refused here too. In CI a base that cannot be read refuses; a run by hand says that no
+commit was compared.
 
 What it does not see: whether a sentence is still true. It asks for the reading, and the reviewer judges it.
 

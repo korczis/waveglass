@@ -10,6 +10,7 @@ import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { knowledgeSpecs } from './knowledge.mjs';
 import { prefix } from './i18n.mjs';
+import { beside } from './listed.mjs';
 import { esc, href, inLanguage, link, modeOf, stationMode } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
@@ -380,7 +381,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(root, 'server/knowledge.json'), join(dist, 'api/knowledge.json')); // the knowledge base, whole
   copyFileSync(join(root, 'server/modulations.json'), join(dist, 'api/algoglyph-modulations.json')); // algoglyph's list, whole
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
-  for (const f of readdirSync(join(root, 'server/allocations'))) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
+  for (const f of beside(root, 'server/allocations')) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
   // every page of every language, each naming its twins
   const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   const twins = (p) => alternates(r, p).map((l) => `<xhtml:link rel="alternate" hreflang="${l.hreflang}" href="${esc(l.href)}"/>`).join('');

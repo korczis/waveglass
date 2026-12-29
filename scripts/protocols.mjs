@@ -6,23 +6,22 @@
 //   node scripts/protocols.mjs [--root <dir>]            write server/protocols.json
 //   node scripts/protocols.mjs --check [--root <dir>]    1: it is not what the scripts say
 // Exit 2: a script does not run or breaks a rule; each finding is one line.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import { beside, listed } from './listed.mjs';
 import { OWNS, complete, proven, runs, usual, wrong } from './protocol-contract.mjs';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check } = globalThis.WaveglassBands;
 const FILE = 'server/protocols.json';
 const about = 'The device protocols, evaluated from protocols/*.rhai by node scripts/protocols.mjs; do not edit.';
-const scripts = (dir) => (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.rhai')).sort() : []);
 
 /** The levels a protocol may stand on: { 'coding/pairs': source }. */
 export function levels(root) {
-  const dir = join(root, 'protocols/base');
-  return Object.fromEntries(readdirSync(dir).sort().flatMap((part) => scripts(join(dir, part))
-    .map((n) => [`${part}/${n.slice(0, -'.rhai'.length)}`, readFileSync(join(dir, part, n), 'utf8')])));
+  const dir = 'protocols/base';
+  return Object.fromEntries(listed(root, dir).filter((n) => /^[^/]+\/[^/]+\.rhai$/.test(n)).map((n) => [n.slice(0, -'.rhai'.length), readFileSync(join(root, dir, n), 'utf8')]));
 }
 
 /** Every protocol of a tree: { protocols, findings }. The host is this checkout's own. */
@@ -43,7 +42,7 @@ export async function evaluate(root) {
     else if (name.startsWith('panel/')) panels[name.slice('panel/'.length)] = ok;
     else for (const k of Object.keys(ok)) if (!owned.includes(k)) findings.push(`${file}: states ${k}, and may state only ${owned.join(', ')}`);
   }
-  for (const name of scripts(join(root, 'protocols'))) {
+  for (const name of beside(root, 'protocols').filter((n) => n.endsWith('.rhai'))) {
     const [file, id] = [`protocols/${name}`, name.slice(0, -'.rhai'.length)];
     const { ok, error } = host.call({ op: 'record', source: readFileSync(join(root, file), 'utf8'), bases });
     if (error) { findings.push(said(file, error)); continue; }

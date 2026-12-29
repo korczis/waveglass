@@ -26,7 +26,7 @@ Each is `server/native/waveglass <command>`; `--help` after one lists what it ta
 | `radio list` | The radios, and how each fares |
 | `radio add <id> <driver> [<KEY=VALUE>...]` | Adds a radio, switched off; serial=&lt;serial> tells its device from another |
 | `radio on <id>` | Starts a radio, and again with the server from then on |
-| `radio off <id>` | Stops a radio; it stays in the list and keeps its tuning |
+| `radio off <id>` | Stops a radio; it stays in the list and keeps the tuning it starts with |
 | `radio keep <id>` | It starts with the tuning it has now |
 | `radio readings <id> [<count>]` | What its job received and kept, the newest last |
 | `radio job <id> [<WHAT>...]` | What it is for: shown, set by a kind and its tuning (watch freq=433920000) or by a file (job.json), or start, stop, remove |
@@ -102,21 +102,41 @@ An option wins over its variable.
 | `--gate` | `WAVEGLASS_GATE` |  | `uplink` | The gate's https address |
 | `--home` | `WAVEGLASS_GATE_HOME` | `http://127.0.0.1:8075` | `uplink` | The rendezvous it stands beside |
 
+### Options of the questions
+
+An option with no default must be given.
+
+| Option | Default | It takes | Of | What it is |
+| --- | --- | --- | --- | --- |
+| `--from_mhz` | `0` | 0 to 10000 | `survey`, `emissions` | Where the range begins, MHz |
+| `--points` | `50` | 1 to 2000 | `survey` | In at most how many stretches |
+| `--seconds` | `5` | 0 to 3600 | `survey`, `emissions`, `changes`, `explain` | Watch the radio this long first, and remember it; 0 asks only what is remembered |
+| `--to_mhz` | `10000` | 0 to 10000 | `survey`, `emissions` | Where the range ends, MHz |
+| `--limit` | `30` | 1 to 500 | `emissions`, `changes` | The most signals told; `more` says how many were left out |
+| `--state` | `any` | any, active, gone, unknown | `emissions` | Only those there now, gone, or not looked at lately |
+| `--minutes` | `60` | 0 to 525600 | `changes` | How far back |
+| `--mhz` |  | 0.001 to 10000 | `explain` | The frequency, MHz |
+
 ### Variables with no option
 
-A secret is a variable alone: everybody on a machine can read the options of a running program.
+A secret is a variable alone: everybody on a machine can read the options of a running program. These commands take none of them as an option.
 
 | Variable | Of | What it is |
 | --- | --- | --- |
-| `WAVEGLASS_TOKEN` | `serve`, `bridge`, `mcp`, `remote` | the token a tuning needs |
-| `WAVEGLASS_STATION` | `bridge` | the name it is shown by |
-| `WAVEGLASS_SOAPYSDR` | `bridge` | the SoapySDR library to load |
+| `WAVEGLASS_TOKEN` | `serve`, `bridge`, `mcp`, `remote`, `survey`, `emissions`, `changes`, `explain` | the token a tuning needs |
+| `WAVEGLASS_SCOUT` | `serve`, `bridge` | 0: the names of the band's other stations are not read in the background |
+| `WAVEGLASS_KEEP_S` | `serve`, `bridge` | how many of the last seconds of a channel are kept, 0 to 600 [default: 30] |
+| `WAVEGLASS_SERVICES` | `serve`, `bridge` | the systemd units the station card shows, separated by commas [default: waveglass] |
+| `WAVEGLASS_SOAPYSDR` | `serve`, `bridge` | the SoapySDR library to load |
+| `WAVEGLASS_STATION` | `bridge` | the name it is shown by, without it the host's |
 | `WAVEGLASS_ADMIN_KEY` | `radio` | the key `waveglass admin-key` made |
 | `WAVEGLASS_REMOTE_SECRET` | `remote` | what it shows the rendezvous, 32 characters or more |
 | `WAVEGLASS_REMOTE_KEY` | `remote` | the key to tune, 16 characters or more |
 | `WAVEGLASS_RELAY_KEY` | `remote` | a relay for networks without a direct way |
 | `WAVEGLASS_RELAY_TOKEN` | `remote` | a relay for networks without a direct way |
 | `WAVEGLASS_GATE_SECRET` | `uplink` | the secret, 32 characters or more |
+| `WAVEGLASS_URL` | `survey`, `emissions`, `changes`, `explain` | the radio's address [default: http://127.0.0.1:8073] |
+| `WAVEGLASS_BRIDGE` | `survey`, `emissions`, `changes`, `explain` | which radio of a server that reaches several |
 
 ## HTTP
 
@@ -201,7 +221,7 @@ The arguments and what each may change are in [`server/mcp.json`](../server/mcp.
 | [`drivers/flipper.json`](../drivers/flipper.json) | Flipper Zero | yes |  |  |
 | [`drivers/hackrf.json`](../drivers/hackrf.json) | HackRF | yes | LNA gain, VGA gain | RF amplifier (about +11 dB) |
 | [`drivers/rtlsdr.json`](../drivers/rtlsdr.json) | RTL-SDR | yes | Tuner gain | Bias tee (4.5 V on the antenna), which puts a voltage on the antenna |
-| [`drivers/sim.json`](../drivers/sim.json) | Simulated radio | yes | LNA gain, VGA gain | RF amplifier (about +11 dB) |
+| [`drivers/sim.json`](../drivers/sim.json) | Simulated radio | — | LNA gain, VGA gain | RF amplifier (about +11 dB) |
 
 ## Receivers
 
@@ -257,6 +277,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/landing.mjs` |  | The landing page's derived parts (rule project.landing-is-derived): every block of site/templates/index.html that states a fact about the product is rendered here from the repository at build time,… |
 | `scripts/leak-scan.sh` | `scripts/leak-scan.sh` | Refuse to publish what must stay private. |
 | `scripts/links.mjs` |  | Is a link alive? |
+| `scripts/listed.mjs` |  | The files of a folder that git has: committed, or staged for the next commit. |
 | `scripts/markdown.mjs` | `node scripts/markdown.mjs [--root <dir>] [--baseline <file>]` | The Markdown gate (rule fleet.public-surfaces-stay-modern): the published Markdown (README.md docs/**/*.md, the decisions of .ai/repo/adrs/, which the site links, and the two derived indexes; GitHub… |
 | `scripts/modulations.mjs` | `node scripts/modulations.mjs` | Every modulation of algoglyph, as a committed snapshot the page, the API and MCP read. |
 | `scripts/native.sh` | `scripts/native.sh` | Builds the receiver's DSP from algoglyph's pinned revision (native/Cargo.toml, Cargo.lock): src/wasm/agdsp.wasm the page's receiver and devices heard (native/devices.rs), inlined by scripts/build.mjs… |
@@ -299,11 +320,11 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/core/Cargo.toml --test even_row` | rust | The lines of a spectrum and the rows among them: the server finds what the page finds (test/even-row-cases.json). |
 | `cargo test --manifest-path native/core/Cargo.toml --test follow` | rust | The band scan against the page's own (src/scanner.js), whose walk through 24 random bands is recorded in follow.jsonl, and by hand. |
 | `cargo test --manifest-path native/core/Cargo.toml --test interference` | rust | Lines that look like interference: the server answers the cases the page answers (test/interference-cases.json). |
-| `cargo test --manifest-path native/core/Cargo.toml --test pace` | rust | / Reads of 32768 samples, 4.096 ms each, `times` as fast as they last; the seconds until it is told. |
+| `cargo test --manifest-path native/core/Cargo.toml --test pace` | rust | Whether a radio keeps time: one that delivers its samples faster than they last is told within a second. |
 | `cargo test --manifest-path native/core/Cargo.toml --test proven` | rust | The core answers the cases of the proven definitions as they do (proofs/Cases.lean writes them, scripts/proven.mjs refuses a file that is not the newest). |
 | `cargo test --manifest-path native/core/Cargo.toml --test pure` | rust | The core decides and does nothing else: no dependency, no clock, thread, file or network. |
 | `cargo test --manifest-path native/core/Cargo.toml --test ring` | rust | What the ring keeps, what it lets go, and what a cut says of itself. |
-| `cargo test --manifest-path native/core/Cargo.toml --test settle` | rust | / How many samples are passed over of reads of `count` that come at these nanoseconds. |
+| `cargo test --manifest-path native/core/Cargo.toml --test settle` | rust | How many samples are passed over after a retune, until those of the new frequency arrive. |
 | `cargo test --manifest-path native/core/Cargo.toml --test sweep` | rust | The sweep of a wide range, what it records, and who has the radio. |
 | `cargo test --manifest-path native/core/Cargo.toml --test watch` | rust | Signals over time, by hand: who comes, stays, goes, comes back, and who was only not looked at. |
 | `cargo test --manifest-path native/json/Cargo.toml --test json` | rust | What a page and a wasm module hand each other, driven through the raw interface as the page drives it. |
@@ -357,7 +378,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/Cargo.toml --test stations` | rust | The stations heard and the scout, on readings given by hand and on the simulated radio. |
 | `cargo test --manifest-path native/Cargo.toml --test voice` | rust | What a voice receiver decides beside demodulating, on carriers made by algoglyph: the squelch, the following of a carrier, the tone, and a profile's rules in their place. |
 | `cargo test --manifest-path native/waves/Cargo.toml --test waves` | rust | A wave measured against what the books say of it. |
-| `node test/activity.test.mjs` | test | src/activity.js: who transmitted, where and for how long, read from frames by a clock the test holds. |
+| `node test/activity.test.mjs` | build, test | src/activity.js: who transmitted, where and for how long, read from frames by a clock the test holds. |
 | `node --test test/add-radio.test.mjs` | test | "Add a radio": the types derived from their records (src/gear/types.js), the reader's own drivers (src/gear/own.js) and the view of both (src/gear/add.js) over the page's own HTML in jsdom, every… |
 | `node --test test/address.test.mjs` | test | Radios by their address (src/address.js): what an address means, the list of those kept, and what is said when one does not answer. |
 | `node --test test/aircraft-recording.test.mjs` | build | Aircraft through the page's own receiver, at the centre and the rate the page itself picks: a click on ADS-B, a dial at 1090 and a link, at every rate of every radio there is a record for. |
@@ -367,15 +388,15 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/arrived.test.mjs` | test | The parts of the receiver are shown once the last of them is in the page. |
 | `node --test test/audio.test.mjs` | test | The player (src/audio.js) with an AudioContext made up here: the ring of its AudioWorklet, run from the very text the page hands over, the buffers it schedules where there is no AudioWorklet, and the… |
 | `node --test test/auto-gain.test.mjs` | test | The search for a gain (src/auto-gain.js), on radios that are not there. |
-| `node --test test/auto-receiver.test.mjs` | test | When the receiver follows the frequency (src/auto-receiver.js), over the shipped profiles and modules. |
-| `node --test test/band-editor.test.mjs` | test | The editor of modules (src/band-editor.js) over the page's own HTML in jsdom, with the interpreter the page runs: every line and branch. |
+| `node --test test/auto-receiver.test.mjs` | build, test | When the receiver follows the frequency (src/auto-receiver.js), over the shipped profiles and modules. |
+| `node --test test/band-editor.test.mjs` | build, test | The editor of modules (src/band-editor.js) over the page's own HTML in jsdom, with the interpreter the page runs: every line and branch. |
 | `node --test test/band-gain.test.mjs` | test | The gain of a band (src/band-gain.js) over the repository's bands and drivers. |
 | `node --test test/band-list.test.mjs` | test | The list of bands (src/band-list.js), over the bands of the repository and over invented ones. |
-| `node --test test/band-path.test.mjs` | test | The way from the frequency to the view (src/band-path.js): its words, and its steps in a page. |
-| `node --test test/band-view.test.mjs` | test | The view of a band (src/band-view.js): which panels stand open, what is remembered and what is painted, with panels that only say what they were asked. |
-| `node test/bands.test.mjs` | test | The bands: the interpreter, the contract and the conventions (src/bands.js), and the build that writes server/bands.json (scripts/bands.mjs), which must refuse a script that breaks any of them. |
+| `node --test test/band-path.test.mjs` | build, test | The way from the frequency to the view (src/band-path.js): its words, and its steps in a page. |
+| `node --test test/band-view.test.mjs` | build, test | The view of a band (src/band-view.js): which panels stand open, what is remembered and what is painted, with panels that only say what they were asked. |
+| `node test/bands.test.mjs` | build, test | The bands: the interpreter, the contract and the conventions (src/bands.js), and the build that writes server/bands.json (scripts/bands.mjs), which must refuse a script that breaks any of them. |
 | `node --test test/blocks.test.mjs` | test | The receiver of devices as wasm makes of a stream with gaps exactly what it makes in Rust: the same whole-number samples, and the report native/tests/blocks.rs wrote. |
-| `node test/board.test.mjs` | test | The page's blackboard (src/board.js): what it keeps, what it refuses, what it survives, and that nothing else in the page keeps state beside it. |
+| `node test/board.test.mjs` | build, test | The page's blackboard (src/board.js): what it keeps, what it refuses, what it survives, and that nothing else in the page keeps state beside it. |
 | `node --test test/bridge-rows.test.mjs` | test | The radios behind a server (src/bridges.js): the rows it tells the list of devices, the choice in the address, and when the page asks a radio anew. |
 | `node test/bridges.cjs` | radios | Radio bridges in a real browser: a web server without a radio, two bridges beside it, and the page's list of radios (src/bridges.js). |
 | `node --test test/browser-coverage.test.mjs` | pages | The recorder of the browser suites (test/browser-coverage.cjs) beside a page of its own making. |
@@ -430,9 +451,9 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/many.cjs` | radios | One server, many radios, in a real browser: the Rust server (native/server/front.rs) starts a process for each simulated radio, the page lists them, two readers hear different ones, and an operator… |
 | `node --test test/map.test.mjs` | test | The "map" panel places on a real map the aircraft the decoder already placed, and loads its map library only when opened. |
 | `node --test test/memories.test.mjs` | test | The stations kept in this browser (src/memories.js) over jsdom's storage. |
-| `node --test test/modulations.test.mjs` | test | The menu of every modulation (src/modulations.js) and the snapshot it is drawn from (scripts/modulations.mjs). |
+| `node --test test/modulations.test.mjs` | build, test | The menu of every modulation (src/modulations.js) and the snapshot it is drawn from (scripts/modulations.mjs). |
 | `node --test test/module-example.test.mjs` | build | The examples of ADR 0029 do what they say: the module of one's own holds the contract and is found by its frequency before the plan's own band, and the program reads a server's answers. |
-| `node --test test/modules.test.mjs` | test | The module of a frequency (src/modules.js), over the bands of the repository and over invented ones. |
+| `node --test test/modules.test.mjs` | build, test | The module of a frequency (src/modules.js), over the bands of the repository and over invented ones. |
 | `node --test test/names.test.mjs` | build | Every name a browser suite uses is defined: a step that calls what nobody defines fails only in a browser, and leaves the page as it was for the steps after it. |
 | `node --test test/no-radio.test.mjs` | build | No test opens a radio (test/no-radio.cjs, native/radio/tests/no_radio/mod.rs): the lock holds what it says, and every file of the tests that can start the server's program, a worker or a driver goes… |
 | `node --test test/og.test.mjs` | test | How the build draws its cards (scripts/og.mjs): a few at a time, each once, a refusal by its page's name, nothing half drawn kept, and only after everything else that can refuse the build has passed. |
@@ -447,7 +468,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/plates.test.mjs` | test | scripts/plates.mjs derives the DSP chain's algoglyph plates and checks them: proven here against catalogues made for the purpose, a fake fetch, and a scratch copy of the repository. |
 | `node --test test/profile-editor.test.mjs` | test | The dialog of receivers of one's own (src/profile-editor.js) over the page's own HTML in jsdom, every line and branch. |
 | `node test/profiles.cjs` | test | A receiver nobody knew when waveglass was built, put in while it runs, in a real browser: on a server, where the page, HTTP, MCP and WebMCP must tell one story, and in the public page alone, where… |
-| `node test/profiles.test.mjs` | test | node test/profiles.test.mjs: the receive profiles outside a browser: what the packages of this tree say, what the page's own registry (src/profiles.js over profile.wasm and rhai.wasm) makes of them… |
+| `node test/profiles.test.mjs` | build, test | node test/profiles.test.mjs: the receive profiles outside a browser: what the packages of this tree say, what the page's own registry (src/profiles.js over profile.wasm and rhai.wasm) makes of them… |
 | `node test/protocols.test.mjs` | build | The device protocols (ADR 0009). |
 | `node test/proven.test.mjs` | test | The gate of project.proven-and-measured refuses what it must. |
 | `node --test test/pulse.test.mjs` | test | The band's pulse (src/pulse.js) on a canvas that writes down its bars. |
@@ -471,7 +492,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/rules.test.mjs` | test | The rules of a receive profile as the page asks them, of the module scripts/native.sh builds: the cases native/rhai/tests/rules.rs holds the library to, and the proven ones. |
 | `node test/rust.test.mjs` | build | node test/rust.test.mjs: the facts the site takes from the server's Rust source (scripts/rust.mjs). |
 | `node --test test/scan-view.test.mjs` | test | A radio that scans, on the page (src/scan-view.js), in jsdom: over the panel Found and the engine it ships with. |
-| `node test/scanner.test.mjs` | test | The scan (src/scanner.js) without a page: a band, readings of it, and a clock the test moves. |
+| `node test/scanner.test.mjs` | build, test | The scan (src/scanner.js) without a page: a band, readings of it, and a clock the test moves. |
 | `node test/serve.test.mjs` | build | node test/serve.test.mjs: the static server of the browser tests (scripts/serve.mjs). |
 | `node --test test/setup-model.test.mjs` | test | What the set-up view decides about radios (src/setup-model.js). |
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
@@ -484,12 +505,12 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/supply.test.mjs` | test | The air of the browser step about interference (test/supply.cjs), drawn by the page's own simulator (src/demo.js) and judged by the page's own rule at each of the step's tunings, without a browser. |
 | `node --test test/surface-gates.test.mjs` | pages | The surface gates refuse what they must (rule fleet.public-surfaces-stay-modern): the baseline refuses an unlisted failure, a stale entry and a grown baseline; the site gate judges what the audit… |
 | `node --test test/survey.test.mjs` | test | The page's way to the memory of the radio (src/survey.js), over the wasm it ships. |
-| `node --test test/taken.test.mjs` | test | The card for a radio that works for its job (src/taken.js), every line and branch, over the page's own HTML in jsdom. |
+| `node --test test/taken.test.mjs` | build, test | The card for a radio that works for its job (src/taken.js), every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/theme.test.mjs` | test | The dark mode of every page (src/theme.js) over jsdom, with Alpine's store as Alpine gives it. |
 | `node --test test/tips.test.mjs` | test | The tips (src/tips.js) over jsdom, which lays nothing out: the sizes are the test's, and so is the clock. |
-| `node --test test/tree.test.mjs` | test | The tree and its protocol (src/tree.js, src/tree.d.ts), and the bands in it (src/band-tree.js): over the examples of docs/tree.md, over random paths and over every band there is. |
+| `node --test test/tree.test.mjs` | build, test | The tree and its protocol (src/tree.js, src/tree.d.ts), and the bands in it (src/band-tree.js): over the examples of docs/tree.md, over random paths and over every band there is. |
 | `node --test test/tuner.test.mjs` | test | The tuning bar (src/tuner.js) over jsdom: the presets, the scan's button and words, and what each asks of the page. |
-| `node --test test/typed.test.mjs` | test | The numbers a person types and a link carries (src/typed.js), against the cases of proofs/Waveglass/Typed.lean. |
+| `node --test test/typed.test.mjs` | build, test | The numbers a person types and a link carries (src/typed.js), against the cases of proofs/Waveglass/Typed.lean. |
 | `node --test test/ui-tested.test.mjs` | pages | The gate of project.every-control-tested against what it must refuse. |
 | `node test/ui.cjs` | pages | Every page of the site opens, and every control of every kind of page is used as a reader uses it (rule project.every-control-tested): a link arrives where it says, anything else changes the page,… |
 | `node --test test/unheard.test.mjs` | test | What runs a receiver nobody hears (src/unheard.js), over sources the test holds. |
@@ -499,7 +520,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/waterfall.test.mjs` | test | The waterfall's pixels (src/waterfall.js) on a canvas that keeps what it was asked to draw. |
 | `node --test test/wave.test.mjs` | test | The drawing of a wave (src/wave.js), over every record of the knowledge base and the page's own wasm. |
 | `node test/waveform.test.mjs` | build | The burst waveform (scripts/waveform.mjs): the OOK step line a record draws from its own example.runs. |
-| `node --test test/webmcp.test.mjs` | test | The page as an MCP server for an agent in its browser (src/webmcp.js), with the tools of server/mcp.json. |
+| `node --test test/webmcp.test.mjs` | build, test | The page as an MCP server for an agent in its browser (src/webmcp.js), with the tools of server/mcp.json. |
 | `node --test test/words.test.mjs` | test | What a page says while it runs (src/i18n.js): messages with their values, plural forms, and a server's English heard in the reader's language. |
 
 ## Jobs of CI
@@ -526,8 +547,8 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 
 ## Variables between the parts
 
-The server sets these for the programs it starts, and a service manager for the server. Nobody needs to set
-them by hand.
+The server sets these for the programs it starts, a service manager for the server, and CI for a build. Nobody
+needs to set them by hand.
 
 | Variable | Set by | What it is |
 | --- | --- | --- |
@@ -535,9 +556,9 @@ them by hand.
 | `WAVEGLASS_ROOT` | the server, the tests | the installation, where `drivers/`, `server/` and `dist/` are; without it, the folder the program stands in |
 | `WAVEGLASS_WORKER_SECRET` | the server | what each request to a radio's process carries, new at each start |
 | `WAVEGLASS_DRIVER_RECORD` | the server | the record of that radio's driver, whole |
-| `WAVEGLASS_PROFILES`, `WAVEGLASS_AUTHORITY` | the server | the folder of your own receivers, and the name of whose they are |
-| `WAVEGLASS_PROTOCOLS` | the server | the folder of your own device protocols |
-| `WAVEGLASS_REVISION` | CI, `scripts/build.mjs` | the commit a build is made from: the page and the program say it |
+| `WAVEGLASS_PROFILES`, `WAVEGLASS_AUTHORITY` | `serve`, for each radio's process | the folder of your own receivers, and the name of whose they are; a `bridge` has the shipped receivers alone unless you set them |
+| `WAVEGLASS_PROTOCOLS` | `serve` and `bridge` | the folder of your own device protocols, under that of `--state` |
+| `WAVEGLASS_REVISION` | CI | the commit: `scripts/build.mjs` puts it in the page, the gate has it from its build, and a radio says it where no file `REVISION` lies beside the program |
 
 ## Variables of builds, gates and tests
 

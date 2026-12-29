@@ -32,10 +32,10 @@ struct Cli {
 #[derive(Subcommand)]
 enum What {
     /// The page and the API over the radios of this machine, a process for each
-    #[command(after_help = "WAVEGLASS_TOKEN  the token a tuning needs")]
+    #[command(after_help = "WAVEGLASS_TOKEN      the token a tuning needs\nWAVEGLASS_SCOUT      0: the names of the band's other stations are not read in the background\nWAVEGLASS_KEEP_S     how many of the last seconds of a channel are kept, 0 to 600 [default: 30]\nWAVEGLASS_SERVICES   the systemd units the station card shows, separated by commas [default: waveglass]\nWAVEGLASS_SOAPYSDR   the SoapySDR library to load")]
     Serve(Serve),
     /// One radio and its API, for a web server elsewhere, or with --page for a browser
-    #[command(after_help = "WAVEGLASS_TOKEN     the token a tuning needs\nWAVEGLASS_STATION   the name it is shown by\nWAVEGLASS_SOAPYSDR  the SoapySDR library to load")]
+    #[command(after_help = "WAVEGLASS_TOKEN      the token a tuning needs\nWAVEGLASS_STATION    the name it is shown by, without it the host's\nWAVEGLASS_SCOUT      0: the names of the band's other stations are not read in the background\nWAVEGLASS_KEEP_S     how many of the last seconds of a channel are kept, 0 to 600 [default: 30]\nWAVEGLASS_SERVICES   the systemd units the station card shows, separated by commas [default: waveglass]\nWAVEGLASS_SOAPYSDR   the SoapySDR library to load")]
     Bridge(Bridge),
     /// The page and the API over bridges elsewhere; it needs no radio
     Web(Elsewhere),
@@ -246,7 +246,7 @@ enum Manage {
     Add { id: String, driver: String, #[arg(value_name = "KEY=VALUE")] settings: Vec<String> },
     /// Starts a radio, and again with the server from then on
     On { id: String },
-    /// Stops a radio; it stays in the list and keeps its tuning
+    /// Stops a radio; it stays in the list and keeps the tuning it starts with
     Off { id: String },
     /// It starts with the tuning it has now
     Keep { id: String },
@@ -491,9 +491,15 @@ fn door(port: u16, uplink: &str) -> Result<(), String> {
     // untested-end
 }
 
+/// What a question reads beside its own arguments, as its --help says it.
+const ASKED: &str = "WAVEGLASS_URL     the radio's address [default: http://127.0.0.1:8073]\nWAVEGLASS_BRIDGE  which radio of a server that reaches several\nWAVEGLASS_TOKEN   the token a radio asks for before it tunes";
+
 /// One question of native/survey, answered from what the radio shows meanwhile.
 fn ask(words: &[String]) -> Result<(), String> {
     let (question, args) = words.split_first().ok_or("ask what?")?;
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        return answer(format!("{}\n{ASKED}", survey::help(question).unwrap_or_default()));
+    }
     let at = At { url: Some(env("WAVEGLASS_URL")).filter(|u| !u.is_empty()).unwrap_or_else(|| "http://127.0.0.1:8073".into()), bridge: env("WAVEGLASS_BRIDGE") };
     answer(format!("{:#}", at.api().ask(question, &survey::command(args)?)?))
 }

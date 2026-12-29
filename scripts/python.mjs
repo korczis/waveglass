@@ -35,7 +35,7 @@ export function main(argv, env = process.env) {
   const lines = files.reduce((n, f) => n + readFileSync(join(root, f), 'utf8').split('\n').length - 1, 0);
   const { entries, errors } = readBaseline(root, BASELINE);
   const base = atBase(root, BASELINE, 'scripts/python.mjs', env);
-  const verdict = judge({ findings: files.map((finding) => ({ check: CHECK, finding })), judged: new Set([CHECK]), entries, errors,
+  const verdict = judge({ findings: files.map((finding) => ({ check: CHECK, finding })), judged: new Set([CHECK]), entries, errors: [...errors, ...base.errors],
     before: base.entries, sourceAtBase: base.source, file: BASELINE });
   console.log(`python: ${files.length} file(s), ${lines} line(s) still to port`);
   const before = base.base && linesAt(root, base.base, files);
