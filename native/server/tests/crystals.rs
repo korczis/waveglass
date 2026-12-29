@@ -1,4 +1,7 @@
 //! The corrections of crystals this computer keeps: which device has which, and what a broken file comes to.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::path::PathBuf;
 
 use serde_json::{json, Value};

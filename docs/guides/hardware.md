@@ -61,6 +61,18 @@ Each spectrum frame says the gains it was taken with, so a reading can always be
 
 <!-- spec:figure -->
 
+## A crystal that is off
+
+Every radio makes its frequencies from one crystal, and a cheap one is off by tens of parts per million: all stations
+stand beside their place by the same share. Find a carrier whose frequency you know, a beacon for one, and write into
+**Correction of its crystal (ppm)** by how much it is shown too high: 2 kHz at 100 MHz is 20 ppm, and a carrier shown too
+low gives a number below zero. [examples/crystal.mjs](file:examples/crystal.mjs) reckons it for you. A crystal
+drifts as it warms up, so let the radio run for some minutes first.
+
+The number stays with the device, by its serial number, and every frequency you read is then the true one. Leave the
+`ppm` of a driver or another program out of it: waveglass corrects by itself and sets none in SoapySDR. The clock of the
+converter is left as it is, which at 100 ppm is 400 Hz at the edge of an 8 MHz band.
+
 ## Sample rate and span
 
 The sample rate is the width of the spectrum you see, centred on the frequency you tune: {{server_rates}} MS/s

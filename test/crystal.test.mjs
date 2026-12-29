@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
 import { JSDOM } from 'jsdom';
 import '../src/crystal.js';
 import { guards } from './guards.mjs';
@@ -55,4 +57,26 @@ test('the field says the correction, asks the radio for another one, and shows t
   f.told({ crystal: { kept: false, error: 'the disk is full' } });
   assert.match($('ppm-state').textContent, /could not be kept/);
   for (const radio of [{ crystal: { kept: true, error: null } }, {}]) { f.told(radio); assert.equal($('ppm-state').textContent, ''); }
+});
+test('the example says the correction from a known carrier, and sets it only when told to', async () => {
+  const [status, asked] = [{ limits: { ppm: LIMITS }, params: { ppm: 10 } }, []];
+  const server = createServer(async (q, r) => {
+    let body = '';
+    for await (const piece of q) body += piece;
+    if (q.method === 'POST') asked.push(JSON.parse(body));
+    r.statusCode = body.includes('300') ? 400 : 200;
+    r.end(JSON.stringify(q.method !== 'POST' ? status : r.statusCode === 400 ? { error: 'ppm must be within -200..200' } : { ppm: JSON.parse(body).ppm }));
+  });
+  await new Promise((ready) => { server.listen(0, '127.0.0.1', ready); });
+  const example = (...args) => new Promise((done) => { execFile(process.execPath, [new URL('../examples/crystal.mjs', import.meta.url).pathname, `http://127.0.0.1:${server.address().port}`, ...args], (e, out, err) => done(e ? err : JSON.parse(out))); });
+  try {
+    assert.deepEqual(await example('100', '100.002'), { was: 10, proposed: 30, now: 10, corrected_by: 'waveglass' }, 'what is in force is part of it');
+    assert.deepEqual(asked, []);
+    assert.equal((await example('144.8', '144.8', '--set')).now, 10, 'a carrier in its place changes nothing');
+    assert.deepEqual(asked, [{ ppm: 10 }]);
+    assert.match(await example('100', '100.029', '--set'), /ppm must be within/);
+    assert.match(await example('100'), /say the server, the known frequency/);
+    delete status.limits.ppm;
+    assert.match(await example('100', '100'), /knows no correction/);
+  } finally { server.close(); }
 });

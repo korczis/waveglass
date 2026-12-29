@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 46,
+   "count": 47,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -285,7 +285,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&step=100000",
    "facts": {
     "audience": "connect",
-    "sections": 7,
+    "sections": 8,
     "cites": 4
    },
    "relations": {
@@ -9456,6 +9456,28 @@
   },
   {
    "kind": "feature",
+   "id": "crystal-correction",
+   "title": "Corrects a radio's crystal",
+   "summary": "A cheap receiver stands beside every station by the same share; one number puts it right for good.",
+   "page": "https://korczis.github.io/waveglass/features/crystal-correction/",
+   "api": "https://korczis.github.io/waveglass/api/features/crystal-correction.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "tune"
+    ],
+    "operation": [
+     "post-api-tune"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "channel-width",
    "title": "Channel width",
    "summary": "Make the receiver's channel as wide or as narrow as the station next to yours allows.",
@@ -10138,10 +10160,11 @@
    "api": "https://korczis.github.io/waveglass/api/tools/tune.json",
    "app": null,
    "facts": {
-    "arguments": 16
+    "arguments": 17
    },
    "relations": {
     "feature": [
+     "crystal-correction",
      "channel-width",
      "tuning"
     ],
@@ -11149,6 +11172,7 @@
     "feature": [
      "stereo-rds",
      "high-blend",
+     "crystal-correction",
      "channel-width",
      "tuning"
     ],

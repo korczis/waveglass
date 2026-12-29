@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use waveglass_dsp::recording;
 pub use waveglass_dsp::recording::Given;
 use sigmf::About;
-use waveglass_radio::crystal::{Kept, Nowhere};
+use waveglass_radio::crystal::{self, Kept, Nowhere};
 use waveglass_radio::engine::{Answers, CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
 use waveglass_rhai::rules::Rules;
@@ -161,6 +161,18 @@ fn installed(env: &dyn Fn(&str) -> String) -> Registry {
 fn ruled(texts: &BTreeMap<String, String>) -> Option<Answers> {
     let rules = Rules::new(texts.iter().map(|(name, text)| (name.as_str(), text.as_str()))).ok()?;
     Some(Box::new(move |name, given| rules.has(name).then(|| rules.ask(name, given)).map(|d| (d.value, d.wrong))))
+}
+
+impl Kept for Crystals {
+    fn which(&self, look: &dyn Fn() -> Value) -> String {
+        self.device(look)
+    }
+    fn read(&self, which: &str) -> Result<i64, String> {
+        self.kept(which, &|ppm| crystal::read(ppm).map_err(|no| no.why))
+    }
+    fn write(&self, which: &str, by: i64) -> Result<(), String> {
+        self.keep(which, &crystal::told(by))
+    }
 }
 
 /// The radio of `waveglass worker`: `arguments` are SoapySDR's of the device.
