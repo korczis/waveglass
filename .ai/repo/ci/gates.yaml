@@ -53,6 +53,11 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node test/devices.test.mjs && node test/add-radio.test.mjs && node test/address.test.mjs && node scripts/devices.mjs
     summary: the page's generic code names no product; a device is drawn from its record or driver (rule project.devices-are-data)
+  - id: voice-bands
+    job: build
+    stage: [pre-commit, pre-push]
+    runs: node test/voice-bands.test.mjs
+    summary: a voice sent as each band is used is heard by the receiver the page takes for it, the judge refuses noise and silence, and a band with sound and no case is refused (rule project.every-voice-band-is-heard)
   - id: proven
     job: test
     stage: [pre-commit, pre-push]
@@ -96,6 +101,9 @@ classes:
   - id: modules
     paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/proven-baseline.json']
     gates: [proven]
+  - id: voice
+    paths: ['bands/**', 'profiles/**', 'allocations/**', 'drivers/**', 'server/modules.json', 'server/profiles.json', 'server/allocations/**', 'server/knowledge.json', 'src/dsp.js', 'src/bands.js', 'src/band-list.js', 'src/profiles.js', 'src/pan.js', 'src/allocations.js', 'src/modules.js', 'src/app.js', 'scripts/bands.mjs', 'native/Cargo.*', 'native/profile/**', 'test/voice-*']
+    gates: [voice-bands]
   - id: page-code
     paths: ['src/**', 'drivers/**', 'scripts/devices.mjs', 'test/devices.test.mjs']
     gates: [devices]
