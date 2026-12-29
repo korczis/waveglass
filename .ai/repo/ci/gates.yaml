@@ -58,7 +58,7 @@ gates:
     job: test
     stage: [pre-commit, pre-push]
     runs: node test/proven.test.mjs && node scripts/proven.mjs
-    summary: every module of src/ and native/ outside scripts/proven-baseline.json is covered whole, holds its benchmark's bounds and is proven in Lean 4 (rule project.proven-and-measured)
+    summary: every module of src/ and native/ outside scripts/proven-baseline.json is covered whole, holds its benchmark's bounds and is proven in Lean 4 (rule project.proven-and-measured); before a commit only the modules it touches are asked, before a push and in CI all of them
   - id: site-audit
     job: pages
     stage: [pre-push]
@@ -103,7 +103,7 @@ classes:
     paths: ['**/*.py', 'server/**', 'scripts/python.mjs', 'scripts/python-baseline.json']
     gates: [no-new-python]
   - id: modules
-    paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/proven-baseline.json']
+    paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/touched.mjs', 'scripts/proven-baseline.json', 'package.json', 'yarn.lock', '.rust-version', '.github/actions/built/action.yml']
     gates: [proven]
   - id: page-code
     paths: ['src/**', 'drivers/**', 'scripts/devices.mjs', 'test/devices.test.mjs']

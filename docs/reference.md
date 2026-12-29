@@ -305,6 +305,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/sources.mjs` | `node scripts/sources.mjs --from <directory>` | What decoders the known projects have, and what became of each here: protocols/sources/inventory.json. |
 | `scripts/surface-baseline.mjs` |  | The shrink-only baseline of the public-surface gates (rule fleet.public-surfaces-stay-modern): the failing checks a gate tolerates today, each with its reason and the issue that will fix it. |
 | `scripts/surface-hook.mjs` | `node scripts/surface-hook.mjs pre-commit` | The surface gates on every commit and push, by hook (rule fleet.public-surfaces-stay-modern, item 6). |
+| `scripts/touched.mjs` |  | Which modules a commit can break, so that before a commit scripts/proven.mjs asks those alone (rule project.proven-and-measured): a module whose source, test or benchmark is in the change, and one… |
 | `scripts/ui-tested.mjs` | `node scripts/ui-tested.mjs <cov-x.ui.json>... [--json <file>]` | Every control, page, form and address parameter was used by a test in a real browser (rule project.every-control-tested). |
 | `scripts/waveform.mjs` |  | A device burst drawn from its runs (ADR 0009): the carrier keyed on and off over time (OOK). |
 | `scripts/zola.mjs` |  | Zola renders the site (ADR 0004): the page models the scripts derive are written as site/data/ and site/content/ (generated, never committed), and Zola, at the version .zola-version pins, renders… |
@@ -565,7 +566,9 @@ needs to set them by hand.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `SURFACE_BASE`, `COVERAGE_BASE`, `EXISTENCE_BASE` | the gates in `scripts/` | the commit a change is measured from; without one, where the branch left `origin/main` |
-| `SURFACE_STAGE` | `scripts/markdown.mjs` | the hook that runs the gate, set by `scripts/surface-hook.mjs` |
+| `SURFACE_STAGE`, `SURFACE_FROM` | `scripts/markdown.mjs`, `scripts/proven.mjs` | the hook that runs the gate, and before a commit what it is measured from; set by `scripts/surface-hook.mjs` |
+| `PROVEN_NAMES` | `scripts/proven.mjs` | `1` names what a run before a commit left to the push and CI |
+| `PROVEN_JOBS` | `scripts/proven.mjs` | how many tests run side by side, where it is not the free cores |
 | `COVERAGE_ROOT` | `scripts/coverage.mjs` | another repository to judge |
 | `WAVEGLASS_DENYLIST` | `scripts/leak-scan.sh`, `scripts/site-audit.mjs` | a file of words that must never be published, kept outside the repository |
 | `WAVEGLASS_LIVE_URL` | `scripts/done.mjs` | a receiver that must serve the commit too |

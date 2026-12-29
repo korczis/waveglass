@@ -1115,7 +1115,8 @@ the spectrum is lost when MCP gives it in fewer points; and a receive profile ne
 receiver it sets, no link between blocks relabels a rate, and what is published is always a whole registry.
 The gate also holds the page's code to what the proven definitions answer, and some of the Rust modules (the
 cases `proofs/Cases.lean` writes); the proofs of the other Rust modules are of their written definitions, not
-yet held to the code. The modules older than the rule are listed in `scripts/proven-baseline.json`, which only
+yet held to the code. The hook before a commit asks only for the modules the commit touches, and says how many it
+left; before a push and in CI all are asked. The modules older than the rule are listed in `scripts/proven-baseline.json`, which only
 shrinks.
 
 ## Tests
