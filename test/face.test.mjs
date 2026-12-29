@@ -34,6 +34,9 @@ test('the pane shows the device that is open, and takes the buttons to it alone'
   two.end();
   assert.equal(p.hidden(), true);
   assert.deepEqual([p.face.has('a'), p.face.has('b')], [true, false]);
+  p.face.put('b', { width: 128, height: 64, keys: KEYS, reach: 'It opens the door.', press() {} }).end();
+  p.face.put('c', { width: 128, height: 64, keys: KEYS, reach: 'It opens the door.', press() {} });
+  assert.deepEqual(['a', 'b', 'c'].map(p.face.reach), ['', '', 'It opens the door.'], 'what its buttons can do, where its driver says so');
   await p.button('up').fire('click'); // nobody is there to be pressed
 });
 test('one that may not be pressed is not, by the pointer or by a key; a failure is said', async () => {

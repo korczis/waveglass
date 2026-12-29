@@ -31,6 +31,7 @@ function place() {
   return { rooms, async post(id, side, { after, say }) {
     if (!rooms.has(id)) { if (side === 'guest') throw Object.assign(new Error('nobody'), { status: 404 }); rooms.set(id, { host: [], guest: [] }); }
     const r = rooms.get(id);
+    if (side === 'guest' && r.loses && say.length) { r.loses = false; say = say.slice(1); }
     r[side].push(...say);
     const other = r[side === 'host' ? 'guest' : 'host'];
     for (let i = 0; after !== null && other.length === after && i < 5; i++) await later(1);
@@ -59,7 +60,7 @@ function side(post, now = clock, name = '', more = {}) {
 /** The owner's: a device with a screen on this computer, and more of them when asked. */
 function owner(post, now, kept, more) {
   if (kept) store.next = kept;
-  const o = side(post, now, '', more);
+  const o = side(post, now, '', { preset: 'confirm', ...more }); // most tests are of the way that asks the owner
   o.pressed = [];
   o.wait = () => { ahead += 1001; for (const b of beats) b(); };
   o.names = [];
@@ -608,4 +609,140 @@ test('of two tabs of the owner one answers for the link; the other says so and t
   await until(() => held === null, 'free');
   two.own = two.add();
   await until(() => held, 'and taken again');
+});
+
+// ---- presses that go to the device at once ----------------------------------------------------------------------
+/** An owner who confirms nothing, and a friend who has the screen. */
+async function letting(more = {}, kept) {
+  const gate = place();
+  const o = owner(gate.post, clock, kept, { preset: undefined, ...more });
+  await o.does('btn-share');
+  const f = side(gate.post, clock, 'Petr');
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && !f.button('ok').disabled && !o.hidden('share-on'), 'here');
+  await until(() => /Petr/.test(o.text('share-who')), 'the owner sees the friend');
+  return { gate, o, f, sign: f.text('unit-sign') };
+}
+/** The owner's own choice in the pane. */
+const confirms = (o, on) => { o.$('share-confirm').checked = on; return o.does('share-confirm', 'change'); };
+
+test('a friend presses at once, the owner reads who pressed what, and one control stops it and lets it go on', async () => {
+  const { o, f, sign } = await letting();
+  assert.deepEqual([o.$('share-confirm').checked, o.text('share-from')], [false, 'A press goes to the device at once. It is so until you choose.']);
+  assert.equal(o.text('share-reach'), 'Whoever has this link can press everything on this device.');
+  assert.deepEqual([o.hidden('share-live'), f.text('unit-word'), f.text('unit-may')], [true, 'Press a button.', 'A button you press here is pressed on the device at once.']);
+  const pressed = f.button('ok').fire('click');
+  assert.equal(f.text('unit-word'), 'On its way: OK');
+  assert.equal(f.button('ok').disabled, false, 'the next one need not wait');
+  await pressed;
+  await until(() => o.text('share-live-said') === `Petr (${sign}) pressed OK on Thing`, 'the owner reads it');
+  assert.deepEqual([o.pressed, o.hidden('share-live'), o.hidden('share-bar')], [[[1, 'ok', false]], false, true]);
+  await until(() => f.text('unit-word') === 'OK was pressed.', 'and the friend');
+  f.button('ok').fire('pointerdown', { timeStamp: 1 });
+  await f.button('ok').fire('click', { timeStamp: 900 });
+  await until(() => o.text('share-live-said') === `Petr (${sign}) pressed OK, held, on Thing`, 'held');
+  await o.does('btn-share-live-stop');
+  assert.deepEqual([o.text('share-live-said'), o.text('btn-share-live-stop'), o.text('btn-share-stop')], ['Guests cannot press anything now.', 'Let guests press again', 'Let guests press again']);
+  await until(() => f.button('ok').disabled && f.text('unit-may') === 'The owner lets nobody press anything now.', 'the friend sees it');
+  assert.equal(JSON.parse(o.kept[0].getItem('waveglass.share')).stopped, true, 'and it stays so over a reload');
+  await o.does('btn-share-stop');
+  await until(() => !f.button('ok').disabled, 'again');
+  await f.button('ok').fire('click');
+  await until(() => o.pressed.length === 3, 'pressed');
+  f.share.acts({ phase: 'on' })[0].run();
+  for (let i = 0; i < 2; i++) { ahead += Room.GONE_MS + 1; await beat(); }
+  await until(() => o.hidden('share-live'), 'nobody is there to be stopped');
+});
+
+test('a device that fails a press is told to both, and a button the face does not name by its word', async () => {
+  const { o, f, sign } = await letting();
+  o.own.end();
+  o.own = o.face.put('local:1', { width: 128, height: 64, keys: KEYS, reach: 'It can call for help.', press: async () => { throw new Error('unplugged'); } });
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  await until(() => f.device().phase !== 'on', 'gone');
+  o.gear.send({ type: 'open', id: 'local:1' });
+  o.gear.send({ type: 'opened', id: 'local:1' });
+  o.gear.send({ type: 'inspect', id: 'local:1' });
+  assert.equal(o.text('share-reach'), 'It can call for help.', 'what its driver says of it');
+  o.own.draw(new Uint8Array(1024));
+  await until(() => f.device().phase === 'on' && !f.button('ok').disabled, 'back');
+  await f.button('ok').fire('click');
+  await until(() => /^The device did not take OK/.test(f.text('unit-word')), 'told');
+  assert.equal(o.text('share-live-said'), `Petr (${sign}) pressed OK on Thing: the device did not take it`);
+  o.own.end();
+  o.own = o.face.put('local:1', { width: 128, height: 64, keys: [], press: async () => {} });
+  await beat();
+  assert.match(o.text('share-live-said'), /pressed ok on Thing/);
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  await until(() => f.device().phase !== 'on', 'gone');
+  o.gear.send({ type: 'open', id: 'local:1' });
+  o.gear.send({ type: 'opened', id: 'local:1' });
+  o.own.draw(new Uint8Array(1024));
+  await until(() => f.device().phase === 'on' && /^The device did not take ok/.test(f.text('unit-word')), 'back, without that button');
+});
+
+test('whether a press is confirmed: the pane goes over the program, the program over the default, and an unknown word asks', async () => {
+  const says = (o) => [o.$('share-confirm').checked, o.text('share-from')];
+  const now = 'A press goes to the device at once.';
+  const waits = 'Each press waits for you.';
+  assert.deepEqual(says(owner(place().post, clock, null, { preset: undefined })), [false, `${now} It is so until you choose.`]);
+  assert.deepEqual(says(owner(place().post, clock, null, { preset: 'at-once' })), [false, `${now} The program that serves this page is set so.`]);
+  const o = owner(place().post, clock, null, { preset: 'confirm' });
+  assert.deepEqual(says(o), [true, `${waits} The program that serves this page is set so.`]);
+  await confirms(o, false);
+  assert.deepEqual(says(o), [false, `${now} You chose that in this browser.`]);
+  assert.deepEqual(says(owner(place().post, clock, o.kept[0], { preset: 'confirm' })), [false, `${now} You chose that in this browser.`], 'after a reload too');
+  await confirms(o, true);
+  assert.deepEqual(says(owner(place().post, clock, o.kept[0], { preset: 'at-once' })), [true, `${waits} You chose that in this browser.`]);
+  assert.equal(says(owner(place().post, clock, null, { preset: 'something newer' }))[0], true);
+  o.kept[0].setItem('waveglass.presses', 'rubbish');
+  assert.deepEqual(says(owner(place().post, clock, o.kept[0], { preset: 'at-once' })), [true, `${waits} You chose that in this browser.`]);
+});
+
+test('the choice changes while a friend is here: a wish that waits is dropped, not pressed', async () => {
+  const { o, f } = await letting();
+  await confirms(o, true);
+  await until(() => /is a wish/.test(f.text('unit-may')), 'the friend reads it');
+  await f.button('ok').fire('click');
+  await o.asked(/wishes the button OK/);
+  await confirms(o, false);
+  assert.equal(o.hidden('share-bar'), true);
+  await until(() => /did not press OK/.test(f.text('unit-word')) && /at once/.test(f.text('unit-may')), 'dropped');
+  await later(30);
+  assert.deepEqual(o.pressed, []);
+  await f.button('ok').fire('click');
+  await until(() => o.pressed.length === 1, 'the next one goes at once');
+});
+
+test('a friend who presses too fast, too late or into a stop reads which press was the first not made', async () => {
+  const { o, f, gate } = await letting();
+  let go = null;
+  o.own.end();
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  await until(() => f.device().phase !== 'on', 'gone');
+  o.own = o.face.put('local:1', { width: 128, height: 64, keys: KEYS, press: () => new Promise((r) => { go = r; }) });
+  o.gear.send({ type: 'open', id: 'local:1' });
+  o.gear.send({ type: 'opened', id: 'local:1' });
+  o.own.draw(new Uint8Array(1024));
+  await until(() => f.device().phase === 'on' && !f.button('ok').disabled, 'back');
+  for (let i = 0; i < 9; i++) f.button('ok').fire('click');
+  await until(() => /^That was too fast: OK was not pressed/.test(f.text('unit-word')), 'too fast');
+  await until(() => go, 'the first is being made');
+  ahead += Room.LATE_MS + 1;
+  go(); go = null;
+  await until(() => /^OK came too late/.test(f.text('unit-word')), 'too late');
+  // the gate loses the next thing the friend says
+  const [room] = gate.rooms.values();
+  await later(30);
+  room.loses = true;
+  await f.button('ok').fire('click');
+  await until(() => !room.loses, 'lost');
+  await f.button('ok').fire('click');
+  await until(() => /^A press before OK got lost on the way/.test(f.text('unit-word')), 'told');
+  f.button('ok').fire('click'); f.button('ok').fire('click');
+  await until(() => go, 'being made');
+  await later(20);
+  await o.does('btn-share-live-stop');
+  go();
+  await until(() => f.text('unit-word') === 'OK was not pressed: the owner has stopped it.', 'stopped');
 });

@@ -298,7 +298,7 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs
       - name: Browser test, a guest's link from the command that prints it until it is revoked
         run: node test/guest.cjs
-      - name: Browser test, a device shared between two browsers through the real gate, each press confirmed by its owner
+      - name: Browser test, a device shared between two browsers through the real gate, its buttons pressed at once and with its owner's word
         run: WG_COVERAGE=test/.out/cov-share.json node test/share.cjs
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs

@@ -135,6 +135,15 @@ export async function differs(lines, {
       for (const d of [0, 1]) desk.show(d, 0);
       for (const [type, ...what] of c[0]) does[type](...what);
       said = pressed; proven = c[1];
+    } else if (kind === 'presses') {
+      const desk = room.desk('press');
+      const out = [];
+      const does = { sent: (guest, d, key, at, miss, turn, until, over, now) => desk.sent({ guest, d, key, at: at * 1000, miss, turn, until, over }, now * 1000), failed: (g) => desk.cut((w) => w.guest === g, g), choose: (m) => desk.choose(m),
+        next(now) { const x = desk.next(now * 1000); if (x && !x.how) out.push([x.w.guest, x.w.d, x.w.key]); }, picture: (d, p) => desk.show(d, p), shown: (id) => desk.stand(id), looked: (id) => desk.look(id),
+        confirm(id, at) { const w = desk.take(id, at); if (w) out.push([w.guest, w.d, w.key, w.id]); } };
+      for (const d of [0, 1]) desk.show(d, 0);
+      for (const [type, ...what] of c[0]) does[type](...what);
+      said = out; proven = c[1];
     } else if (kind === 'stay') {
       said = steady.stay(c[0]); proven = c[1];
     } else if (kind === 'even') {

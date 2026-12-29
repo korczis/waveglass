@@ -536,6 +536,7 @@ with the page when `--page` names it; `serve` runs many; `web` is the page over 
 | Where a beacon goes: a broadcast address, or one web server | `--discovery-addr` / `WAVEGLASS_DISCOVERY_ADDR` | `255.255.255.255` |
 | Bridges `waveglass web` reaches without discovery (comma-separated) | `--bridges` / `WAVEGLASS_BRIDGES` | none |
 | Sites whose pages may use this radio from a browser (comma-separated) | `--origins` / `WAVEGLASS_ORIGINS` | none |
+| What a guest's press does on a device you share from the served page: `at-once` or `confirm`; your own choice in the page goes over it | `--guest-presses` / `WAVEGLASS_GUEST_PRESSES` | `at-once`; another word is refused at the start |
 | The bridge's id in a page's address | `--id` / `WAVEGLASS_BRIDGE_ID` | random for each start |
 
 `deploy/waveglass.service` runs `waveglass bridge` with the page under systemd, as an unprivileged user in the
@@ -966,16 +967,29 @@ opens on a phone too.
 3. Copy the link and send it: `…/app/?remote=attic#key=<guest's key>&shared=<key>`.
 
 Your friend has all of it in one list, sees each screen live, and tunes the radio when the guest's key allows
-it. **A button they press is a wish, and you make the press.** A notice over your page says who wishes for which
-button of which device, with a sign that your friend sees too, because anybody can take any name. The live picture
-stands beside it. **Press it once** does that, and **Drop it** does not; the friend reads which. Nothing is pressed
-by itself, no click confirms more than one wish, and a guest has one at a time.
+it. **A button they press is pressed on the device at once.** A notice over your page says who pressed which button of
+which device, with a sign that your friend sees too, because anybody can take any name. **Stop guests' presses** in it
+does that for all of them, until you let them press again.
+
+**Whoever has this link can press everything on the device.** On a Flipper that includes sending on the air and typing
+into the computer it hangs on. Send it to people you trust, and revoke it when that ends.
+
+- Presses are made in their order, a tenth of a second apart, and a guest has at most four that wait. One that is more
+  than 5 seconds old, one too many, or one after a press that got lost is not made, nor what was sent after it, and
+  your friend reads so.
+- A press is made whole, down and up, by your page. A friend whose connection breaks leaves no button down.
+
+**Confirm each press** is a box in the same pane, off at first, and you can change it while a friend is there. The
+program that serves the page can turn it on for browsers that have not chosen: `WAVEGLASS_GUEST_PRESSES=confirm`. The
+pane says where the choice in force comes from. With it on, a button is a wish: it stands over your page beside the
+live picture, **Press it once** does that, and **Drop it** does not. No click confirms more than one wish, and a guest
+has one at a time.
 
 - When the device shows another picture than the one the wish was made over, you say that you have looked at the new
   one before you can press.
 - A wish is over after a minute, counted from the picture the friend saw, by your clock.
-- A press does what the device does there. It can transmit, or type into your computer as a keyboard, and the page
-  cannot tell which one does. Look at the picture.
+- The page cannot tell which press transmits or types. Look at the picture.
+- A wish that waits when you turn the confirming off is dropped, not pressed.
 
 The link has no end. It stands in the list of devices with **Revoke the link**, also when nothing is connected. From
 then on it shows no new screen; the last ones stay readable at the gate for about 90 seconds. The radio's key is taken
@@ -1179,7 +1193,7 @@ shrinks.
 | How a call to a radio over the internet comes to stand: a channel that opens, or ways that are found, before the page is told that its own step is done; which reason is given when nothing comes of it | `node test/remote-open.test.mjs` | a connection played by the test |
 | The parts the page loads beside itself: the check of the published page finds every one by the pattern it uses, and a part of another kind is refused | `node test/parts.test.mjs` | the sources and the workflow |
 | A guest's link, from the command that prints it until it is revoked | `node test/guest.cjs` | programs it starts itself, with `driver=sim` |
-| A device shared by a link: a friend's wish, the owner's word for each press, the link revoked | `node test/share.cjs` | two browsers, a gate it starts itself, models of the devices |
+| A device shared by a link: a friend's presses at once, and with the owner's word for each; the stop, a flood, a late press; the link revoked | `node test/share.cjs` | two browsers, a gate it starts itself, models of the devices |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
 | A stream with lost, repeated and retuned blocks of samples: one report in Rust and in wasm | `cargo test --manifest-path native/Cargo.toml --test blocks`, `node test/blocks.test.mjs` | the radio's code and the wasm module |
 | A receiver nobody knew at the build, added while it runs: on a server the page, HTTP, MCP and WebMCP tell one story of it; on the public page the browser keeps it and the server says it has none; its tone is measured, and the program and the page stay the same bytes | `node test/profiles.cjs` | a server it starts itself, with `driver=sim`, and the public page |

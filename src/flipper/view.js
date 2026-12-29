@@ -221,7 +221,8 @@
         const info = await link.info();
         const power = await link.power();
         units.set(id, unit);
-        own = face.put(id, { width: W.WIDTH, height: W.HEIGHT, keys: KEYS, press: (key, long) => link.press(key, long), shown: paint });
+        own = face.put(id, { width: W.WIDTH, height: W.HEIGHT, keys: KEYS,
+          reach: say('Whoever has this link can press everything on the Flipper. That includes sending on the air and typing into the computer it hangs on.'), press: (key, long) => link.press(key, long), shown: paint });
         await link.watch();
         // the screen and the buttons work without a card, or without its Sub-GHz folder
         await folder(HOME).catch((e) => {

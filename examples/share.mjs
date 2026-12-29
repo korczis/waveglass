@@ -1,5 +1,6 @@
-// A device shown to a friend, the owner's side and the friend's in one program: the friend wishes for a button, and it
-// is pressed only by the owner's word about that one wish, once (src/gear/room.js, ADR 0019). The device is invented.
+// A device shown to a friend, the owner's side and the friend's in one program: the friend presses a button and it is
+// pressed at once; the owner stops that; then the owner confirms each press, so a button is a wish that is pressed only by
+// a word about that one wish, once (src/gear/room.js, ADR 0019). The device is invented.
 //
 //   node examples/share.mjs                          a room in memory, no network
 //   node examples/share.mjs http://127.0.0.1:8078    through a gate: PORT=8078 WAVEGLASS_GATE_UPLINK=<64 hex digits> waveglass gate
@@ -24,7 +25,7 @@ const calm = { post, nap, pause: () => 200 };
 
 const link = await create(); // the key goes to the friend; the secret stays with the owner
 const pressed = [];
-const owner = host({ ...link, ...calm, press: async (device, button) => { pressed.push(`${device} ${button}`); } });
+const owner = host({ ...link, ...calm, how: 'press', press: async (device, button) => { pressed.push(`${device} ${button}`); } });
 const lamp = owner.unit('lamp', { name: 'Lamp', about: 'invented', keys: [{ key: 'ok', label: 'Shine', on: 'Enter', at: 5 }] });
 const picture = (n) => lamp.frame(new Uint8Array(1024).fill(n));
 picture(1);
@@ -33,6 +34,17 @@ let seen = { here: false, units: new Map(), wish: null, ended: null };
 const friend = guest({ key: link.key, name: 'Petr', ...calm, onFrame() {}, onState(state) { seen = state; } });
 await until(() => seen.here && seen.units.has('lamp'), 'the friend sees the lamp');
 console.log(`Petr (${sign(await friend.id)}) sees: ${seen.units.get('lamp').facts.name}`);
+
+for (const button of ['ok', 'ok']) friend.wish('lamp', button);
+await until(() => pressed.length === 2, 'both are pressed');
+const last = owner.last();
+console.log(`pressed at once, in order: ${pressed.join(', ')}; the last one by ${last.name} (${sign(last.id)})`);
+owner.choose('none');
+await until(() => seen.may === 'none', 'the friend is told');
+console.log(`stopped by the owner, a press is sent: ${await friend.wish('lamp', 'ok') !== null}`);
+owner.choose('ask');
+await until(() => seen.may === 'ask', 'the friend is told');
+pressed.length = 0;
 
 await friend.wish('lamp', 'ok');
 await until(() => owner.wishes().length, 'the wish arrives');
@@ -44,7 +56,7 @@ picture(2);
 console.log(`the picture changed, confirmed unseen: ${await owner.confirm(wish.id)}`);
 owner.looked(wish.id);
 console.log(`looked at, confirmed: ${await owner.confirm(wish.id)}; once more: ${await owner.confirm(wish.id)}`);
-await until(() => seen.ended, 'the friend is told');
+await until(() => seen.ended && !seen.ended.direct, 'the friend is told');
 console.log(`the friend reads: ${seen.ended.how}; pressed: ${pressed.join(', ')}`);
 friend.close();
 await owner.close();

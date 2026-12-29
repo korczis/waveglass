@@ -10,7 +10,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use serde_json::{json, Value};
 use waveglass::discovery;
 use waveglass::drivers::Drivers;
-use waveglass::front::Site;
+use waveglass::front::{self, Site};
 use waveglass::gate::{self, Gate, Uplink};
 use waveglass::guests::{self, Guests};
 use waveglass::http::Server;
@@ -139,6 +139,14 @@ struct Listen {
     /// Sites whose pages may use the radio, https://host separated by commas
     #[arg(long, env = "WAVEGLASS_ORIGINS", default_value = "")]
     origins: String,
+    /// What a guest's press does on a device shared from the served page, until its owner chooses there [default: at-once]
+    #[arg(long, env = "WAVEGLASS_GUEST_PRESSES", value_parser = front::PRESSES)]
+    guest_presses: Option<String>,
+}
+impl Listen {
+    fn presses(&self) -> Result<Option<&'static str>, String> {
+        front::guest_presses(self.guest_presses.as_deref().unwrap_or_default())
+    }
 }
 #[derive(Args)]
 struct State {
@@ -357,6 +365,7 @@ fn serve(set: &Serve) -> Result<(), String> {
         "WAVEGLASS_PORT" => set.listen.port.to_string(),
         "WAVEGLASS_ORIGINS" => set.listen.origins.clone(),
         "WAVEGLASS_ONLY" => set.only.clone(),
+        "WAVEGLASS_GUEST_PRESSES" => set.listen.guest_presses.clone().unwrap_or_default(),
         // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
         "WAVEGLASS_PAGE" => path(&set.page),
         "WAVEGLASS_WORKER" => path(&set.worker),
@@ -373,6 +382,7 @@ fn serve(set: &Serve) -> Result<(), String> {
 }
 
 fn bridge(set: &Bridge) -> Result<(), String> {
+    let presses = set.listen.presses()?;
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
     let folder = set.state.protocols().dir().display().to_string();
     let told = |name: &str| if name == protocols::DIR_ENV { folder.clone() } else { env(name) };
@@ -384,20 +394,20 @@ fn bridge(set: &Bridge) -> Result<(), String> {
     if set.discover && at.iter().all(|a| a.ip().is_loopback()) {
         waveglass::say!("waveglass: announced on this computer only; --addr lets the network reach this radio");
     }
-    web::run(Arc::new(Web { radios: Radios::Own(Box::new(own)), page: set.page.clone(), root: root(), origins }), &servers);
+    web::run(Arc::new(Web { radios: Radios::Own(Box::new(own)), page: set.page.clone(), root: root(), origins, presses }), &servers);
     Ok(())
     // untested-end
 }
 
 fn elsewhere(set: &Elsewhere) -> Result<(), String> {
-    let origins = web::origins(&set.listen.origins)?;
+    let (origins, presses) = (web::origins(&set.listen.origins)?, set.listen.presses()?);
     let bridges: Vec<String> = set.bridges.iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
     let beacons = set.discover.then_some(Beacons { port: set.discovery_port, to: Ipv4Addr::BROADCAST });
     let (radios, _hears) = web::elsewhere(&bridges, beacons, Default::default())?;
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_and_a_web_server_are_two_programs runs these lines
     let servers = web::listen(&set.listen.addr, set.listen.port)?;
     servers.iter().for_each(|s| waveglass::say!("waveglass on http://{} (web)", s.addr()));
-    web::run(Arc::new(Web { radios, page: Some(set.page.clone().unwrap_or_else(page)), root: root(), origins }), &servers);
+    web::run(Arc::new(Web { radios, page: Some(set.page.clone().unwrap_or_else(page)), root: root(), origins, presses }), &servers);
     Ok(())
     // untested-end
 }

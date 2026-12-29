@@ -8,11 +8,12 @@
 //            key    what press() is given       label   English words of ours, said in the reader's language
 //            on     the key of a keyboard that is it, by its KeyboardEvent.key: 'ArrowUp', 'Enter', 'a'
 //            at     its place, 1 to 9: three in a row, from the top left
+//     reach  what a stranger could do with its buttons, a sentence in the reader's language: read where it is shared
 //     own.draw(frame)     a frame: one bit a pixel, in columns of eight, the least bit on top
 //     own.rest(on)        it shows nothing now        own.lets(on)   may its buttons be pressed
 //     own.end()           the device is gone
 //   face.open()           whose pane it is          face.follow()     repaints when that changed
-//   face.has(id)          face.keys(id)          face.size(id)          face.press(id, key, long)   face.rests(id)
+//   face.has(id)          face.keys(id)          face.reach(id)          face.size(id)          face.press(id, key, long)   face.rests(id)
 //   WaveglassFace.picture(canvas, { last, width, height })      one frame on any canvas
 //   face.watch(id, fn, rests) → stop: each frame, the last one first, and `rests()` when it starts or ends to rest
 (function (g) {
@@ -86,8 +87,8 @@
     $('unit-large').addEventListener('click', () => { canvas.focus(); return $('unit-stage').requestFullscreen(); });
 
     return { paint, open, follow() { if (open() !== seen) paint(); },
-      put(id, { width, height, keys = [], press, shown, lets = true }) {
-        const f = { width, height, keys, press, shown, lets, rests: false, last: null, eyes: new Set(), ears: new Set() };
+      put(id, { width, height, keys = [], reach = '', press, shown, lets = true }) {
+        const f = { width, height, keys, reach, press, shown, lets, rests: false, last: null, eyes: new Set(), ears: new Set() };
         faces.set(id, f);
         paint();
         const change = (more) => { Object.assign(f, more); paint(); };
@@ -105,6 +106,7 @@
       },
       has: (id) => faces.has(id),
       keys: (id) => faces.get(id).keys,
+      reach: (id) => (faces.get(id) || { reach: '' }).reach,
       size: (id) => { const { width, height } = faces.get(id); return { width, height }; },
       rests: (id) => faces.get(id).rests,
       press: (id, key, long) => faces.get(id).press(key, long),

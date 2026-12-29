@@ -1,7 +1,8 @@
 // Devices shared between two people, in the built page: the owner's browser has the modelled Flipper of
 // test/fake-flipper.js on Web Serial and an invented device with a screen on USB, beside it a simulated radio waits
 // (`waveglass remote`), the friend's browser is a phone in Czech with nothing but the link, and between them
-// stands the real gate (native/server). All is done by clicks and keys, as they would. No device of this
+// stands the real gate (native/server). First the friend's presses go to the device at once, then the owner turns
+// Confirm each press on. All is done by clicks and keys, as they would. No device of this
 // computer is opened (test/no-radio.cjs), and nothing here transmits.
 //
 //   node test/share.cjs [--chrome <path>] [--waveglass server/native/waveglass] [--dist dist] [--out test/.out]
@@ -125,7 +126,7 @@ function panel() {
     if (!(await p.evaluate(() => !!window.axe))) await p.evaluate(AXE);
     assert.deepEqual(await p.evaluate((s) => window.axe.run(s, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
       .then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)), scope), [], what);
-    const small = await p.$$eval(`${scope} :is(button, input)`, (l) => l.filter((e) => e.offsetParent).map((e) => [e.id, Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44));
+    const small = await p.$$eval(`${scope} :is(button, input)`, (l) => l.filter((e) => e.offsetParent).map((e) => [e.id, Math.round(((e.type === 'checkbox' && e.closest('label')) || e).getBoundingClientRect().height)]).filter(([, h]) => h < 44));
     assert.deepEqual(small, [], `${what}: a target too small`);
     await p.screenshot({ path: path.join(OUT, `share-${what}.png`) });
   };
@@ -163,6 +164,98 @@ function panel() {
     assert.equal(await friend.isVisible('#unit-card'), false);
     await says(owner, 'share-who', /^At least these watch now: A guest$/);
     assert.deepEqual(await keys(), []);
+  });
+  /** The owner's own choice, in the pane where the link is. */
+  const confirms = async (on) => { await pane(owner, 'radio'); await owner.setChecked('#share-confirm', on); };
+  const downs = () => owner.evaluate(() => { const of = (type) => window.__flipper.log.filter((l) => new RegExp(`^key \\d ${type}$`).test(l)).length; return [of(0), of(1)]; });
+  await step('a press of the friend goes to the device at once, and the owner reads who pressed what', async () => {
+    await friend.fill('#in-unit-name', 'Petr');
+    await friend.press('#in-unit-name', 'Tab');
+    assert.equal(await owner.isChecked('#share-confirm'), false);
+    await says(owner, 'share-from', /^A press goes to the device at once\. It is so until you choose\.$/);
+    await says(owner, 'share-reach', /^Whoever has this link can press everything on the Flipper\. That includes sending on the air and typing into the computer it hangs on\.$/);
+    assert.ok(await owner.isVisible('#share-reach'));
+    await says(friend, 'unit-may', /^Tlačítko, které tu stisknete, se na zařízení stiskne hned\.$/);
+    await pane(owner, 'sound');
+    const was = await dark(friend);
+    await friend.tap('[data-unit-key="right"]');
+    await owner.waitForSelector('#share-live');
+    await says(owner, 'share-live-said', /^Petr \(\S{4}-\S{4}\) pressed Right on Flipper Zero$/);
+    assert.ok((await owner.textContent('#share-live-said')).includes(await friend.textContent('#unit-sign')), 'both see one sign');
+    await changes(friend, was);
+    await says(friend, 'unit-word', /bylo stisknuto\.$/);
+    assert.deepEqual([await keys(), await owner.isVisible('#share-bar')], [['key 2 2'], false]);
+    for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) { await friend.focus('#unit-screen'); await friend.keyboard.press(key); }
+    await owner.waitForFunction(() => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === 4);
+    assert.deepEqual(await keys(), ['key 2 2', 'key 3 2', 'key 0 2', 'key 2 2'], 'in their order');
+    await well(owner, 'owner-live', '#share-live');
+    await well(friend, 'guest-direct-390', '#unit-ask');
+  });
+  await step('the owner stops the presses with one control, and lets them go on', async () => {
+    const n = (await keys()).length;
+    await owner.click('#btn-share-live-stop');
+    await says(owner, 'share-live-said', /^Guests cannot press anything now\.$/);
+    await friend.waitForFunction(() => document.querySelector('[data-unit-key="ok"]').disabled);
+    await says(friend, 'unit-may', /^Majitel teď nikomu nedovoluje nic stisknout\.$/);
+    await friend.focus('#unit-screen');
+    await friend.keyboard.press('ArrowRight');
+    await friend.waitForTimeout(500);
+    assert.equal((await keys()).length, n);
+    await pane(owner, 'radio');
+    await owner.click('#btn-share-stop'); // the same control where the link is
+    await friend.waitForSelector('[data-unit-key="ok"]:enabled');
+    await friend.tap('[data-unit-key="right"]');
+    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
+  });
+  await step('presses too fast or kept back are not made, and the friend reads why', async () => {
+    let n = (await keys()).length;
+    await friend.evaluate(() => { for (let i = 0; i < 40; i++) document.querySelector('[data-unit-key="right"]').click(); });
+    await says(friend, 'unit-word', /^To bylo moc rychle/);
+    await friend.waitForTimeout(1500);
+    const made = (await keys()).length - n;
+    assert.ok(made > 0 && made < 20, `${made} of 40 were pressed`);
+    n += made;
+    // the way there holds what the friend says for longer than a press is good for
+    const slow = `${door.url}/rooms/**`;
+    await friend.route(slow, async (r) => { if (JSON.parse(r.request().postData()).say.length) await new Promise((go) => { setTimeout(go, 7000); }); await r.continue().catch(() => {}); });
+    await friend.tap('[data-unit-key="right"]');
+    await says(friend, 'unit-word', /přišlo pozdě/, 25000);
+    await friend.unroute(slow);
+    assert.equal((await keys()).length, n);
+    await friend.waitForTimeout(500);
+    await friend.tap('[data-unit-key="right"]');
+    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
+  });
+  await step('a guest who is lost in the middle of a press leaves no button down', async () => {
+    const n = (await keys()).length;
+    const lost = await open('lost', phone);
+    await lost.goto(here(link));
+    await lost.waitForSelector('[data-unit-key="ok"]:enabled', { timeout: 20000 });
+    await lost.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector('[data-unit-key="right"]').click(); });
+    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length > x, n);
+    await lost.context().close();
+    await owner.waitForTimeout(1000);
+    const [down, up] = await downs();
+    assert.ok(down === up && down > 0, `${down} went down and ${up} up`);
+  });
+  await step('the program that serves the page says what a press does until its owner chooses', async () => {
+    const program = await run(['web', '--port', '0', '--bridges', radio.url, '--page', path.join(DIST, 'app/index.html'), '--guest-presses', 'confirm'], {});
+    const set = await open('set', {});
+    await set.goto(program.url);
+    await says(set, 'share-from', /^Each press waits for you\. The program that serves this page is set so\.$/);
+    assert.equal(await set.isChecked('#share-confirm'), true);
+    await set.context().close();
+    program.child.removeAllListeners('exit');
+    program.child.kill();
+    children.delete(program.child);
+  });
+  await step('Confirm each press is turned on while the friend is here, and the page keeps it', async () => {
+    await confirms(true);
+    await says(owner, 'share-from', /^Each press waits for you\. You chose that in this browser\.$/);
+    await owner.locator('#share').scrollIntoViewIfNeeded();
+    await well(owner, 'owner-confirm', '#share');
+    await says(friend, 'unit-may', /je přání/);
+    await owner.evaluate(() => { window.__flipper.log.length = 0; }); // what follows counts from here
   });
   /** The bar shows this wish, and has shown it for the second it takes before it can be confirmed. */
   const wished = async (re) => { await owner.waitForSelector('#share-bar'); await says(owner, 'share-said', re); await owner.waitForSelector('#btn-share-press:enabled'); };
@@ -238,6 +331,21 @@ function panel() {
     await says(friend, 'unit-word', /^Do minuty nikdo neodpověděl/, 10000);
     assert.equal((await keys()).length, n);
   });
+  await step('whether a press is confirmed changes while a friend is here, and a wish that waits is not pressed by that', async () => {
+    const n = (await keys()).length;
+    await friend.waitForSelector('[data-unit-key="ok"]:enabled');
+    await friend.tap('[data-unit-key="ok"]');
+    await wished(/the button OK on/);
+    await confirms(false);
+    await gone();
+    await says(friend, 'unit-word', /^Majitel nestiskl/);
+    await owner.waitForTimeout(1000);
+    assert.equal((await keys()).length, n);
+    await friend.tap('[data-unit-key="right"]');
+    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
+    await confirms(true);
+    await says(friend, 'unit-may', /je přání/);
+  });
   await step('Full screen shows the friend the device\'s screen alone', async () => {
     await friend.click('#unit-large');
     await friend.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.id === 'unit-stage');
@@ -248,7 +356,7 @@ function panel() {
     await owner.click('#btn-unit-listen');
     await says(friend, 'unit-word', /^Majitel ho teď používá k něčemu jinému/);
     await owner.click('#btn-unit-listen');
-    await says(friend, 'unit-word', /^Majitel stiskl|^Do minuty|^Stiskněte tlačítko/);
+    await says(friend, 'unit-word', /^(?!Majitel ho teď)./);
   });
   await step('a second tab of the owner waits for the first, says so, and takes over', async () => {
     const tab = await owner.context().newPage();

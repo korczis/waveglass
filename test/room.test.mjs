@@ -33,10 +33,10 @@ test.afterEach(() => { for (const e of ends.splice(0)) e.close(); });
 const KEYS = [{ key: 'up', label: 'Up', on: 'ArrowUp', at: 2 }, { key: 'ok', label: 'OK', on: 'Enter', at: 5 }, { key: 'back', label: 'Back', on: 'Backspace', at: 9 }];
 const calm = { nap: () => later(1), pause: () => 1 };
 /** A host with one device, 'a', unless the test asks for none. */
-async function sharing(at, t, made = null, first = 'a', facts = { keys: KEYS }) {
+async function sharing(at, t, made = null, first = 'a', facts = { keys: KEYS }, more = {}) {
   const link = made || await S.create();
   const pressed = [];
-  const h = S.host({ ...link, post: at.post, press: async (...how) => { pressed.push(how); }, now: t.now, every: t.every, timer: (fn) => setTimeout(fn, 1), ...calm });
+  const h = S.host({ ...link, post: at.post, press: async (...how) => { pressed.push(how); }, now: t.now, every: t.every, timer: (fn) => setTimeout(fn, 1), ...calm, ...more });
   ends.push(h);
   const a = first && h.unit(first, facts);
   if (a) a.frame(new Uint8Array(1024));
@@ -230,7 +230,7 @@ test('who has the link can pass for no other guest and not for the host', async 
   const [eva, first] = [await S.voice(), at.items.find((i) => i.side === 'host')];
   const { me } = (await r.open('host', first.item)).what;
   const say = async (side, what, who) => at.post(first.id, side, { after: null, say: [await r.close(side, what, who)] });
-  const press = { do: 'wish', id: petr.id, guest: petr.id, d: 'a', key: 'ok', to: me, n: 1e6, over: petr.seen.of().p, t: t.now() };
+  const press = { do: 'wish', id: petr.id, guest: petr.id, d: 'a', key: 'ok', to: me, n: 1e6, over: petr.seen.of().p, t: t.now(), s: 0, miss: 0, turn: 1 };
   await say('guest', press, eva); // under her own name
   const his = (await opened(k, at.items.find((i) => i.side === 'guest').item))[0];
   await say('guest', press, { ...eva, open: his }); // his public key over her signature
@@ -262,7 +262,7 @@ test('nothing a guest can say stops the host or the others', async () => {
   await later(20);
   assert.deepEqual([h.guests().map((g) => g.name), h.wishes()], [['Petr', ''], []]);
   // a picture nobody showed, and a time long gone: the first is held back, the second is over at once
-  const wish = { do: 'wish', key: 'ok', d: 'a', to: me };
+  const wish = { do: 'wish', key: 'ok', d: 'a', to: me, s: 0, miss: 0, turn: 1 };
   await at.post(first.id, 'guest', { after: null, say: [await r.close('guest', { ...wish, n: 6, t: t.now(), over: { odd } }, bad)] });
   assert.equal(await yes(h), false);
   h.drop(h.wishes()[0].id);
@@ -387,7 +387,7 @@ const random = (seed) => { let s = seed; return (n) => { s = (Math.imul(s, 16645
 test('property: whatever comes in whatever order, a button is pressed by one word about a wish that was looked at', () => {
   for (let seed = 1; seed <= 500; seed++) {
     const pick = random(seed);
-    const desk = S.desk();
+    const desk = S.desk('ask');
     const [shows, met, spent] = [[0, 0], new Map(), new Set()]; // the model beside the code: what each device shows, and what the owner saw with each wish
     for (const d of [0, 1]) desk.show(d, 0);
     for (let at = 0; at < 80; at++) {
@@ -620,4 +620,274 @@ test('the name the owner is asked about stays while they are asked, two of one n
   assert.notEqual(S.sign(a.id), S.sign(b.id));
   assert.equal(S.sign('A'.repeat(43)), '0000-0000');
   assert.equal(S.sign('_'.repeat(8) + 'A'.repeat(35)), 'ZZZZ-ZZZZ');
+});
+
+// ---- presses that go to the device at once, where its owner lets them ------------------------------------------
+/** A host that lets guests press, and one guest who sees the device. `press` may hold the device up. */
+async function letting(press, how = 'press') {
+  const [at, t] = [place(), clock()];
+  const pressed = [];
+  const s = await sharing(at, t, null, 'a', { keys: KEYS }, { how, press: async (d, key, long) => { if (press) await press(key); pressed.push([d, key, long]); } });
+  const v = await visiting(at, t, s.k, 'Petr');
+  await until(() => v.seen.state.here && v.seen.of().p && s.h.guests().length, 'here');
+  return { at, t, ...s, ...v, pressed };
+}
+const keysOf = (pressed) => pressed.map(([, key]) => key).join(' ');
+
+test('where the owner lets them, a guest presses at once, in order, and the owner sees who it was', async () => {
+  const { h, g, seen, id, pressed } = await letting();
+  assert.deepEqual([seen.state.may, h.last()], ['press', null]);
+  for (const [key, long] of [['up', false], ['up', false], ['ok', true]]) assert.ok(g.wish('a', key, long), 'one does not wait for the other');
+  assert.equal(seen.state.sent.key, 'ok');
+  await until(() => pressed.length === 3, 'all of them');
+  assert.deepEqual(pressed, [['a', 'up', false], ['a', 'up', false], ['a', 'ok', true]]);
+  await until(() => seen.ended() === 'pressed', 'told');
+  assert.deepEqual([seen.state.ended, seen.state.sent, seen.state.wish, h.wishes()], [{ d: 'a', key: 'ok', how: 'pressed', direct: true }, null, null, []]);
+  assert.deepEqual(h.last(), { id, name: 'Petr', d: 'a', key: 'ok', long: true, how: 'pressed' });
+});
+
+test('a flood is not worked off: a few wait, one too many is refused, and nothing after it is pressed', async () => {
+  let go;
+  const { h, g, seen, pressed } = await letting(() => new Promise((r) => { go = r; }));
+  for (let i = 0; i < 40; i++) g.wish('a', i % 2 ? 'ok' : 'up');
+  await until(() => seen.ended() === 'many', 'told');
+  assert.deepEqual([pressed, seen.state.ended.key], [[], 'ok']); // the one being made, four that wait, and the sixth was one too many
+  for (let i = 0; i < 5; i++) { await until(() => go, 'the next one is being made'); const next = go; go = null; next(); }
+  await until(() => pressed.length === 5, 'those that waited');
+  await later(40);
+  assert.equal(keysOf(pressed), 'up ok up ok up', 'none of the other thirty-five');
+  g.wish('a', 'back');
+  await until(() => go, 'heard again');
+  go();
+  await until(() => pressed.length === 6, 'pressed again once the guest knows');
+  assert.deepEqual([pressed.at(-1)[1], h.guests().length], ['back', 1]);
+});
+
+test('a press the gate kept back is not pressed, nor what was sent after it; one lost on the way neither', async () => {
+  const { at, t, h, g, seen, pressed } = await letting();
+  const give = async (some) => { for (const { id, item } of some) await at.post(id, 'guest', { after: null, say: [item] }); };
+  at.kept = [];
+  await g.wish('a', 'up');
+  await g.wish('a', 'ok');
+  const kept = at.kept;
+  at.kept = null;
+  t.ms += S.LATE_MS + 1;
+  await give(kept);
+  await until(() => seen.ended() === 'late', 'told');
+  assert.deepEqual([pressed, seen.state.ended.key], [[], 'up']);
+  // the gate drops one: the next was meant for the screen after it
+  at.kept = [];
+  await g.wish('a', 'up');
+  at.kept = null;
+  await g.wish('a', 'ok');
+  await until(() => seen.ended() === 'lost', 'told');
+  assert.deepEqual([pressed, seen.state.ended.key], [[], 'ok']);
+  await g.wish('a', 'back');
+  await until(() => pressed.length === 1, 'and from there it goes on');
+  await give(kept);
+  await later(30);
+  assert.deepEqual([keysOf(pressed), h.last().key], ['back', 'back'], 'an old item is nothing');
+});
+
+test('a press that waited too long behind others is not made, and one that fails takes the ones after it along', async () => {
+  let go = null;
+  const { t, g, seen, pressed } = await letting((key) => new Promise((done, fail) => { go = () => (key === 'back' ? fail(new Error('unplugged')) : done()); }));
+  g.wish('a', 'up'); g.wish('a', 'ok');
+  await until(() => go, 'the first is being made');
+  await later(20);
+  t.ms += S.LATE_MS + 1;
+  go(); go = null;
+  await until(() => seen.ended() === 'late', 'the second waited too long');
+  assert.equal(keysOf(pressed), 'up');
+  g.wish('a', 'back'); g.wish('a', 'ok');
+  await until(() => go, 'being made');
+  await later(20);
+  go(); go = null;
+  await until(() => seen.ended() === 'failed', 'told');
+  await later(30);
+  assert.deepEqual([keysOf(pressed), go], ['up', null]);
+});
+
+test('the owner stops all presses at once, turns to confirming and back, and none of it presses anything', async () => {
+  let go = null;
+  const { h, g, seen, pressed } = await letting(() => new Promise((r) => { go = r; }));
+  g.wish('a', 'up'); g.wish('a', 'ok'); g.wish('a', 'ok');
+  await until(() => go, 'the first is being made');
+  await later(20);
+  h.choose('none');
+  h.choose('none');
+  go(); go = null;
+  await until(() => seen.state.may === 'none' && seen.ended() === 'stopped', 'told');
+  assert.equal(g.wish('a', 'ok'), null, 'the page sends none');
+  await later(30);
+  assert.deepEqual([keysOf(pressed), go], ['up', null], 'what waited is let go');
+  h.choose('ask');
+  await until(() => seen.state.may === 'ask', 'told');
+  g.wish('a', 'back');
+  await next(h);
+  h.choose('press');
+  await until(() => seen.ended() === 'dropped' && seen.state.may === 'press', 'a wish that waited is not pressed by that');
+  await later(30);
+  assert.deepEqual([keysOf(pressed), go, h.wishes()], ['up', null, []]);
+  g.wish('a', 'ok');
+  await until(() => go, 'and the next one is pressed at once');
+  go();
+  await until(() => pressed.length === 2, 'pressed');
+});
+
+test('a press sent while the owner changes the way is held to the new one', async () => {
+  const { h, at, g, seen, pressed } = await letting();
+  const between = async (way, key) => {
+    at.kept = [];
+    await g.wish('a', key);
+    const all = at.kept;
+    at.kept = null;
+    h.choose(way);
+    for (const { id, item } of all) await at.post(id, 'guest', { after: null, say: [item] });
+  };
+  await between('ask', 'up');
+  assert.deepEqual([(await next(h)).key, pressed], ['up', []], 'it asks');
+  await until(() => seen.state.wish, 'and its guest knows');
+  h.drop(h.wishes()[0].id);
+  await until(() => seen.ended() === 'dropped' && !seen.state.wish, 'dropped');
+  await between('press', 'ok'); // sent as a wish, and by now none is needed
+  await until(() => pressed.length === 1 && seen.ended() === 'pressed', 'pressed');
+  await between('none', 'ok');
+  await until(() => seen.ended() === 'stopped', 'told');
+  assert.equal(pressed.length, 1);
+});
+
+test('presses that find the owner asked by now: the first asks, the others are refused, and nothing is left behind', async () => {
+  const { h, at, g, seen, pressed } = await letting();
+  at.kept = [];
+  await g.wish('a', 'up'); await g.wish('a', 'ok'); await g.wish('a', 'ok');
+  const all = at.kept;
+  at.kept = null;
+  h.choose('ask');
+  for (const { id, item } of all) await at.post(id, 'guest', { after: null, say: [item] });
+  await until(() => h.wishes().length, 'the first');
+  await until(() => seen.state.wish && seen.ended() === 'many', 'the second is one too many');
+  assert.deepEqual([h.wishes().map((w) => w.key), seen.state.sent, pressed], [['up'], null, []]);
+  h.choose('press');
+  await until(() => !seen.state.wish && seen.state.may === 'press', 'the wish is dropped');
+  await g.wish('a', 'back');
+  await until(() => pressed.length, 'pressed');
+  assert.equal(keysOf(pressed), 'back');
+});
+
+test('nothing but its owner says how presses go: a guest or the gate claims it in vain', async () => {
+  const { at, h, g, seen, k, pressed } = await letting(null, 'ask');
+  const r = await S.room(k);
+  const [bad, first] = [await S.voice(), at.items.find((i) => i.side === 'host')];
+  const { me } = (await r.open('host', first.item)).what;
+  const say = async (side, what) => at.post(first.id, side, { after: null, say: [await r.close(side, what, bad)] });
+  await say('host', { do: 'is', me, n: 1e6, may: 'press', has: ['a'] });
+  await say('guest', { do: 'here' });
+  for (const [n, what] of [{ do: 'choose', how: 'press' }, { do: 'press', d: 'a', key: 'ok', may: 'press' }, { do: 'wish', d: 'a', key: 'ok', may: 'press', how: 'press', to: me, t: 1, s: 0, miss: 0, turn: 1, over: 1 }].entries()) await say('guest', { n: 10 + n, ...what });
+  await until(() => h.wishes().length, 'the last of them is a wish');
+  await later(30);
+  assert.deepEqual([seen.state.may, pressed], ['ask', []]);
+  g.wish('a', 'ok');
+  await until(() => h.wishes().length === 2, 'and so is his');
+  assert.equal(S.HOW.length, 3);
+});
+
+test('a guest who is lost has nothing pressed for them, and counts on when found again', async () => {
+  let go = null;
+  const { at, t, h, a, g, seen, pressed } = await letting(() => new Promise((r) => { go = r; }));
+  g.wish('a', 'up'); g.wish('a', 'ok');
+  await until(() => go, 'the first is being made');
+  await later(20);
+  at.down = true;
+  await until(() => !seen.state.here, 'lost');
+  t.ms += S.GONE_MS + 1;
+  for (const b of t.beats) b();
+  go(); go = null;
+  await later(20);
+  assert.deepEqual([keysOf(pressed), h.guests()], ['up', []], 'the one being made is whole, and the other is let go');
+  assert.equal(h.last().name, 'Petr');
+  at.down = false;
+  await until(() => seen.state.here && h.guests().length, 'found again');
+  g.wish('a', 'back');
+  await until(() => go, 'and heard');
+  go(); go = null;
+  await until(() => pressed.length === 2, 'pressed');
+  // the device goes while presses wait for it, and another one stays
+  const b = h.unit('b', { keys: KEYS });
+  b.frame(new Uint8Array(1024));
+  await until(() => seen.of('b').p, 'a second device');
+  g.wish('a', 'up'); g.wish('a', 'ok');
+  await until(() => go, 'being made');
+  await later(20);
+  a.end();
+  go(); go = null;
+  await until(() => !seen.state.units.has('a'), 'it is gone');
+  await until(() => { if (!go) g.wish('b', 'ok'); return go; }, 'the other one is pressed as before');
+  go();
+  await until(() => pressed.at(-1)[0] === 'b', 'pressed');
+  assert.ok(!pressed.some(([d, key], i) => d === 'a' && key === 'ok' && i > 1), 'what waited for the first is not');
+});
+
+test('a button that is gone, or a device that rests, is no press, and its guest is told', async () => {
+  const { a, g, seen, pressed } = await letting();
+  a.facts({ keys: KEYS, rest: true });
+  g.wish('a', 'ok');
+  await until(() => seen.ended() === 'dropped' || seen.ended() === 'lost', 'told');
+  a.facts({ keys: KEYS });
+  await until(() => !seen.of().facts.rest, 'it is there again');
+  await g.wish('a', 'ok');
+  await until(() => pressed.length === 1, 'and pressed');
+});
+
+test('property: whatever comes in whatever order, each press is made once at most, in order, and none after a missing one', () => {
+  for (let seed = 1; seed <= 500; seed++) {
+    const pick = random(seed);
+    const desk = S.desk('press');
+    const [miss, turn] = [[0, 0, 0], [0, 1, 2].map(() => ({ miss: 0, n: 0 }))]; // what each guest counts: some forget to
+    const made = [];
+    let n = 0;
+    for (let at = 0; at < 120; at++) {
+      const guest = pick(3);
+      const what = pick(12);
+      if (what < 6) {
+        if (pick(3)) miss[guest] = desk.misses(guest);
+        if (miss[guest] !== turn[guest].miss) turn[guest] = { miss: miss[guest], n: 0 };
+        turn[guest].n += pick(8) ? 1 : 2; // now and then one is lost
+        n += 1;
+        const w = { guest, d: 'a', key: 'k', n, at: (at - pick(9)) * 1000, miss: miss[guest], turn: turn[guest].n, until: 1e9, over: 0 };
+        const how = desk.how();
+        const is = desk.sent(w, at * 1000);
+        if (is === 'waits') assert.ok(how === 'press' && w.miss === desk.misses(guest) && w.at >= (at * 1000) - S.LATE_MS, `seed ${seed}`);
+        if (how === 'none') assert.ok(is === null || is === 'stopped');
+      } else if (what < 10) {
+        const x = desk.next(at * 1000);
+        if (x && !x.how) { assert.equal(desk.how(), 'press', `seed ${seed}`); made.push(x.w); }
+      } else if (what === 10) desk.cut((w) => w.guest === guest, pick(2) ? guest : null);
+      else if (pick(3) === 0) { desk.choose(S.HOW[pick(3)]); assert.equal(desk.next(at * 1000), null, `seed ${seed}`); }
+    }
+    for (const guest of [0, 1, 2]) {
+      const his = made.filter((w) => w.guest === guest);
+      for (let i = 1; i < his.length; i++) {
+        assert.ok(his[i].n > his[i - 1].n, `seed ${seed}: twice or out of order`);
+        if (his[i].miss === his[i - 1].miss) assert.equal(his[i].turn, his[i - 1].turn + 1, `seed ${seed}: after a missing one`);
+      }
+    }
+  }
+});
+
+test('a guest remembers the last presses alone, and an ending it does not know is none', async () => {
+  const { at, g, seen, k, link } = await letting(() => new Promise(() => {}));
+  at.kept = [];
+  for (let i = 0; i < 300; i++) g.wish('a', i % 2 ? 'ok' : 'up');
+  assert.equal(seen.state.sent.key, 'ok');
+  // the host itself, of a version to come: it signs with the link's secret
+  const r = await S.room(k);
+  const first = at.items.find((i) => i.side === 'host');
+  const { me } = (await r.open('host', first.item)).what;
+  const [who, short] = [await S.voice(link.secret), (await g.id).slice(0, 16)];
+  const says = async (n, ended) => at.post(first.id, 'host', { after: null, say: [await r.close('host', { me, n, has: ['a'], d: 'a', about: seen.of().facts, p: 1, t: 1, may: 'press', ended }, who)] });
+  await says(1e6, [[short, seen.state.sent.n, 'melted', 1]]);
+  await says(1e6 + 1, [[short, 1, 'late', 1]]);
+  await until(() => !seen.state.sent, 'refused, though this page no longer knows which it was');
+  assert.equal(seen.state.ended, null);
 });

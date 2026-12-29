@@ -34,6 +34,7 @@
     let interrupted = null; // stop waiting for the prompt as soon as the port goes away
     let asked = null; // the request under way: { id, bodies, done, fail }
     let last = Promise.resolve();
+    let pressing = Promise.resolve();
     let id = 0;
     let closing = false;
 
@@ -130,8 +131,15 @@
       info: () => pairs(W.KIND.info),
       power: () => pairs(W.KIND.power),
       watch: () => ask(W.KIND.stream),
-      async press(key, long = false) {
-        for (const type of [DOWN, long ? LONG : SHORT, UP]) await ask(W.KIND.key, [...W.number(1, KEYS[key]), ...W.number(2, type)]);
+      /** One press at a time, whoever makes it, and the button is let go also when the rest failed. */
+      press(key, long = false) {
+        const send = (type) => ask(W.KIND.key, [...W.number(1, KEYS[key]), ...W.number(2, type)]);
+        const turn = pressing.then(async () => {
+          try { await send(DOWN); await send(long ? LONG : SHORT); } catch (e) { await send(UP).catch(() => {}); throw e; }
+          await send(UP);
+        });
+        pressing = turn.catch(() => {});
+        return turn;
       },
       async list(path) {
         const files = (await ask(W.KIND.list, W.block(1, path))).flatMap((b) => b.map(([, f]) => W.fields(f)));

@@ -53,6 +53,18 @@ test('a session: what the device is, its card, its screen, its keys, and the way
   await link.close();
   await device.port.close(); // which a port still held refuses
 });
+test('a button is let go also when the press failed half way, and presses do not mix', async () => {
+  const { device, link } = await linked();
+  const types = () => device.log.filter((l) => l.startsWith('key')).map((l) => l.slice(4));
+  device.set({ keyFails: 2 }); // it takes the button down, and not the short press after it
+  const [first, second] = await Promise.allSettled([link.press('ok'), link.press('back')]);
+  assert.match(first.reason.message, /refused/);
+  assert.equal(second.status, 'fulfilled', 'the next one is made');
+  assert.deepEqual(types(), ['4 0', '4 1', '5 0', '5 2', '5 1']);
+  device.set({ refuse: { [W.KIND.key]: 22 } });
+  await assert.rejects(link.press('ok'), /refused/);
+  await link.close();
+});
 test('a refusal and a silence are told apart, and the next request is answered', async () => {
   const { device, link } = await linked();
   device.set({ refuse: { [W.KIND.list]: 7 } });

@@ -9694,7 +9694,7 @@
    "kind": "feature",
    "id": "guest-link",
    "title": "One link for a friend",
-   "summary": "Send one link, and a friend sees your devices live and wishes for a button; you make each press yourself.",
+   "summary": "Send one link, and a friend sees your devices live and presses their buttons; you see each press and can stop them.",
    "page": "https://korczis.github.io/waveglass/features/guest-link/",
    "api": "https://korczis.github.io/waveglass/api/features/guest-link.json",
    "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm",

@@ -169,11 +169,15 @@ Your page is its host: it stays open, and it alone reaches the device. The two p
 short lists in memory asked by HTTPS requests that wait, so it works where UDP is blocked too. Every item is sealed with
 a key that stands behind the `#` of the link, so the gate passes on what it cannot read, and each side signs what it says.
 
-The friend sees each screen as it changes. A button they press travels as a wish and stops in your page, beside the live
-picture: you press it once, or drop it. A wish is over after a minute, and one made over a picture that has changed since
-needs a look at the new one first.
-[Proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Share.lean): nothing is pressed without your word,
-and one word is one press. The link works until you revoke it.
+The friend sees each screen as it changes, and a button they press is pressed on the device at once. Your page makes the
+press, says who made it, and stops all of them when you say so. Whoever has the link can press everything on the device;
+on a Flipper that includes sending on the air and typing into the computer it hangs on.
+[Proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Share.lean): presses are made in their order, none
+twice, none after one that is missing, and none once you have stopped them.
+
+With **Confirm each press** a button is a wish: it waits in your page beside the live picture, and one word of yours is one
+press. You turn it on in the sharing pane, or start the program that serves the page with `WAVEGLASS_GUEST_PRESSES=confirm`.
+Nothing the friend or the gate sends can change it. The link works until you revoke it.
 
 The gate has 32 rooms and knows no accounts, so a stranger can take them all. Rooms already open go on, and so do the
 radios. Your page says that the meeting place is full and asks again by itself; a room its host has left is free after

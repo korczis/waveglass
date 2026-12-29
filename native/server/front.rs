@@ -122,6 +122,8 @@ pub struct Settings {
     pub protocols: Arc<Protocols>,
     /// Sites whose pages may read this server and tune it.
     pub origins: Vec<String>,
+    /// What the page takes for a guest's press where its reader has not chosen: one of [`PRESSES`].
+    pub presses: Option<&'static str>,
     /// The token a tuning needs; "" for none.
     pub token: String,
     /// The SHA-256 of the admin key in hex; "" and nobody manages.
@@ -380,7 +382,7 @@ impl Front {
             ("GET", "/api/ws") => self.socket(asked, only),
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
-            ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang")),
+            ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang"), self.set.presses),
             ("GET", "/rhai.wasm" | "/profile.wasm") => file(&self.set.page.with_file_name(&path[1..]), "application/wasm"),
             ("GET", "/assets/maplibre-gl.js" | "/assets/maplibre-gl.css") =>
                 map_asset(&self.set.page, path),
@@ -891,13 +893,29 @@ impl Front {
 }
 
 /// The page in a language: dist/<lang>/app/index.html beside dist/app/index.html, where the build wrote it;
-/// any other language, or none, is the page itself.
-pub(crate) fn page(page: &Path, lang: &str) -> Result<Answer, No> {
+/// any other language, or none, is the page itself. What the operator chose for the presses of a guest stands in it.
+pub(crate) fn page(page: &Path, lang: &str, presses: Option<&str>) -> Result<Answer, No> {
     let other = (lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase())).then(|| {
         let (name, app) = (page.file_name()?, page.parent()?);
         Some(app.parent()?.join(lang).join(app.file_name()?).join(name))
     }).flatten().filter(|p| p.is_file());
-    file(other.as_deref().unwrap_or(page), "text/html; charset=utf-8")
+    let at = other.as_deref().unwrap_or(page);
+    let kind = "text/html; charset=utf-8";
+    let Some(presses) = presses else { return file(at, kind) };
+    let text = std::fs::read_to_string(at).map_err(|_| (404, "not found".to_owned()))?;
+    Ok(Answer::new(200, kind, text.replacen(PROGRAM, &PROGRAM.replace("{}", &json!({ "guest_presses": presses }).to_string()), 1)))
+}
+/// Where src/index.html leaves room for what the program that serves it says.
+pub const PROGRAM: &str = r#"<script id="program-spec" type="application/json" translate="no">{}</script>"#;
+/// A button that a guest presses on a device shared from the page is pressed at once, or its owner confirms each one
+/// (ADR 0019). Nothing the server does depends on it: the page of the device's owner reads it, and decides.
+pub const PRESSES: [&str; 2] = ["at-once", "confirm"];
+/// The one of [`PRESSES`] that a setting names; None where nothing is set. Any other word is refused, for it may have meant "confirm".
+pub fn guest_presses(said: &str) -> Result<Option<&'static str>, String> {
+    if said.is_empty() {
+        return Ok(None);
+    }
+    PRESSES.into_iter().find(|p| *p == said).map(Some).ok_or_else(|| format!("WAVEGLASS_GUEST_PRESSES: {said} is neither at-once nor confirm"))
 }
 /// Only the two map files built beside app/. Never join a request path to the filesystem.
 pub(crate) fn map_asset(page: &Path, path: &str) -> Result<Answer, No> {
@@ -1005,6 +1023,7 @@ impl Site {
         if !root.join("server/openapi.json").is_file() {
             return Err(format!("no waveglass in {:?}: WAVEGLASS_ROOT names its folder", root.display().to_string()));
         }
+        let presses = guest_presses(&env("WAVEGLASS_GUEST_PRESSES"))?;
         std::fs::create_dir_all(state).map_err(|e| format!("{}: {e}", state.display()))?;
         let mut ways: Vec<(String, Option<String>)> = or("WAVEGLASS_ADDR", "127.0.0.1").split(',').map(str::trim)
             .map(|a| if a.contains(':') { format!("[{a}]") } else { a.into() })
@@ -1029,7 +1048,7 @@ impl Site {
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
         let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
         profiles.read().1.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), presses, token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
         let supervisor = supervised(Default::default(), root, program, drivers, profiles, protocols);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
