@@ -40,7 +40,7 @@ The list is written by `node scripts/figures.mjs`:
 | [0012](0012-the-server-in-rust.md) The server moves to one Rust program, a part at a time, and the MCP server is the first | accepted |
 | [0013](0013-the-rendezvous-at-home-behind-a-gate.md) The rendezvous runs at home, and a gate on Gigalixir is its public door | accepted |
 | [0014](0014-a-relay-where-no-direct-way-exists.md) Where two networks find no direct way, the radio waits at a TURN relay | accepted |
-| [0015](0015-one-server-many-radios.md) One server runs many radios, each a process of its own, and remembers them | accepted |
+| [0015](0015-one-server-many-radios.md) One server runs many radios, each a process of its own, and remembers them | proposed |
 | [0016](0016-the-radio-is-bidirectional.md) The radio is bidirectional; a transmission is agreed to one at a time, bounded and always ended | accepted |
 | [0017](0017-the-radio-in-rust.md) A radio is a process of the one Rust program, and SoapySDR is loaded when it is needed | accepted |
 | [0018](0018-a-guest-has-a-key-of-its-own.md) A guest has a key of its own, which can be limited and revoked | accepted |

@@ -443,9 +443,24 @@ test('a device just chosen in the browser\'s window is taken, though the browser
     assert.equal(await b.local.add(id, way, {}), '');
     assert.equal(b.row(`${id}-1`).word, id === 'wave' ? 'in use' : 'connected');
     assert.equal(b.m.gear.get().devices.length, 1, 'once in the list');
+    assert.deepEqual(b.said.at(-1), ['', false], 'it works: the refusal of the list is no longer the last word');
     await b.act(`${id}-1`, 'disconnect');
     b.knobs.fail = new Error('busy');
     await assert.rejects(b.local.add(id, way, {}), /^Error: why: busy$/, 'and what is wrong with it is said in its own words');
+  }
+});
+test('a device chosen in the browser\'s window that is not connected: a sentence says so, and nothing is opened', async () => {
+  for (const known of [false, true]) {
+    const b = bench();
+    b.serial.next = b.handle();
+    if (known) { b.serial.allowed.push(b.serial.next); await b.local.refresh(); }
+    b.serial.next.connected = false;
+    await assert.rejects(b.local.add('box', 'serial', {}), { message: 'the chosen device is not connected: plug it in, and choose it again' });
+    assert.deepEqual([b.log, b.m.gear.get().devices], [[], []]);
+    b.serial.next.connected = true;
+    if (known) b.serial.allowed.pop();
+    assert.equal(await b.local.add('box', 'serial', {}), '', 'plugged in, it is taken');
+    assert.equal(b.row('box-1').word, 'connected');
   }
 });
 test('a cable that comes loose while it is opened is no farewell; a refused permission is', async () => {

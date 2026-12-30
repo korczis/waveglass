@@ -208,6 +208,29 @@ test('the server\'s list that comes late takes neither the focus nor the caret f
   add.paint();
   assert.deepEqual([row('shed'), row('hackrf').contains($('add-form'))], [null, true]);
 });
+test('the way that has the focus can be used no more: the focus goes to the way chosen then, or to the type when there is none', async () => {
+  const { add, here } = await view();
+  const way = (v) => document.querySelector(`[name="add-way"][value="${v}"]`);
+  here.served = Object.keys(shipped);
+  pick('hackrf');
+  go('server');
+  way('server').focus();
+  here.served = null;
+  add.paint();
+  assert.deepEqual([way('server').disabled, way('usb').checked], [true, true]);
+  assert.equal(document.activeElement, way('usb'));
+  pick('flipper');
+  way('serial').focus();
+  here.browser = {};
+  add.paint();
+  assert.equal(way('serial').disabled, true);
+  assert.equal(document.activeElement, row('flipper').querySelector('[name="add-type"]'));
+  // who is elsewhere on the page is left there
+  document.activeElement.blur();
+  here.browser = ALL;
+  add.paint();
+  assert.equal(document.activeElement, document.body);
+});
 test('a record that does not say whether its radio has a spike at the centre leaves the page\'s own answer', () => {
   const { dc_spike: spike, ...silent } = shipped.hackrf;
   assert.deepEqual([T.limits(shipped.hackrf).dc_spike, T.limits(shipped.rtlsdr).dc_spike, 'dc_spike' in T.limits(silent)], [spike, false, false]);

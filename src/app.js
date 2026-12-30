@@ -3095,7 +3095,8 @@
   // opened by a click only, and closed by one. One that does not is worked in its own pane beside it.
   // what is said about a radio stands where it was asked for: under Connect, else over the lists
   const teller = (id) => (text, bad = false) => { if (adding && adding.sending()) adding.tell(text, bad); else { $(id).textContent = text; danger($(id), bad); } };
-  const tellLocal = teller('local-state');
+  /** Of a device on this computer. While the form "Add a radio" connects one the word stands there, and what the pane said before is over. */
+  const tellLocal = (...word) => { $('local-state').textContent = ''; teller('local-state')(...word); };
   let adding = null;
   let served = null; // the drivers of this page's server (GET /api/drivers), when it has one that manages its radios
   const ownDrivers = window.WaveglassOwnDrivers({ board, shipped: RECORDS, rhai: async () => { host = host || await window.WaveglassBands.interpreter(await partOf('rhai.wasm')); return host; } });

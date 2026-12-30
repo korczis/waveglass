@@ -110,9 +110,12 @@
       $('add-about').textContent = word(type.note);
       const ways = waysOf(type);
       if (!still) tell('');
+      const held = form.contains(document.activeElement);
       paintWays(ways);
       const kept = still && way && ways.find((w) => w.api === way.api && !w.why); // repainted: the reader is filling it in
       go(kept || T.first(ways));
+      // what had the focus can be used no more: it goes to the way chosen now, or to the type when there is none
+      if (held && !form.contains(document.activeElement)) (form.querySelector('[name="add-way"]:checked') || li.querySelector('input')).focus({ preventScroll: true });
       if (!still) li.scrollIntoView({ block: 'nearest' });
     }
     // ---- its ways -------------------------------------------------------------------------------

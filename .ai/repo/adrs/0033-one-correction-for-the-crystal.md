@@ -51,9 +51,9 @@ A HackRF over WebUSB has no driver at all.
 ## Accepted
 
 Accepted on 2026-12-30 after its text was read against the code: `native/radio/crystal.rs`, `native/radio/source.rs`,
-`native/server/crystals.rs`, `src/crystal.js` and `src/usb.js` do what the decision says. The ground is
-the owner's clearance of 2026-12-29, "vsichni mate moji max clearance pro vse", recorded with
-`majordomus decision` as "what waited for a yes is settled by the workers and reported".
+`native/server/crystals.rs`, `src/crystal.js` and `src/usb.js` do what the decision says.
+The workers accepted it, on a general clearance: the owner's words of 2026-12-29, "vsichni mate moji max clearance pro
+vse", name no decision, and he did not judge this one by itself.
 No measurement on a real crystal is recorded in this repository yet.
 
 ## What is left as it is
