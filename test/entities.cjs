@@ -23,7 +23,7 @@ const assert = require('node:assert/strict');
 const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 const { APART, nobodyWaits } = require('./panes.cjs');
-const { labWork, parsePart, share, takes } = require('./entity-parts.cjs');
+const { labWork, parsePart, share, takes, within } = require('./entity-parts.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -39,8 +39,11 @@ const MIN_FREE = Number(process.env.MIN_FREE_GIB || 2);
 const freeGiB = () => { const s = fs.statfsSync(__dirname); return (s.bavail * s.bsize) / 2 ** 30; };
 if (freeGiB() < MIN_FREE) { console.error(`entities: ${freeGiB().toFixed(1)} GiB free, under ${MIN_FREE}`); process.exit(4); }
 
+const STEP_MS = 10 * 60000; // more than twice the longest step; one that hangs falls by its name, not with the whole job
 const results = [];
 let failures = 0;
+let where = () => ''; // the page a step stands on
+const says = (line) => { results.push(line); console.log(line); };
 let whole = 0; // the steps without a list, which the parts take in turn
 let begin; // brings the page back to the width every step starts from
 // A step that takes `mine` runs in every part and judges mine(list), the part's share of what it walks;
@@ -51,11 +54,13 @@ async function step(name, fn) {
   const [since, had] = [Date.now(), []];
   const mine = (list, weight) => { const own = share(list, PART, weight); had.push(`${own.length} of ${list.length}`); return own; };
   const took = () => `(${[...had, `${Math.round((Date.now() - since) / 1000)} s`].join(', ')})`;
-  try { await begin(); await fn(mine); results.push(`ok   ${name} ${took()}`); }
+  console.log(`     ${new Date().toISOString().slice(11, 19)} ${name}`);
+  try { await within((async () => { await begin(); await fn(mine); })(), STEP_MS); says(`ok   ${name} ${took()}`); }
   catch (e) {
     failures += 1;
     const line = (/entities\.cjs:(\d+)/.exec(e.stack) || [])[1];
-    results.push(`FAIL ${name} ${took()} (line ${line}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+    says(`FAIL ${name} ${took()} (line ${line}, at ${where()}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+    if (e.hangs) { console.log('entities: a step that hangs still holds the page, so the steps after it are not run'); process.exit(1); }
   }
 }
 
@@ -76,6 +81,7 @@ async function step(name, fn) {
   };
   const page = await open();
   page.setDefaultTimeout(15000);
+  where = () => page.url();
   // the step before may be another part's, so none may count on the width it left
   const [desk, now] = [page.viewportSize(), () => page.viewportSize()];
   begin = async () => { if (now().width !== desk.width || now().height !== desk.height) await page.setViewportSize(desk); };
@@ -671,11 +677,12 @@ async function step(name, fn) {
             count += 1;
           }
           // the answer scrolls the lab to the top, and a chart that moves away under the pointer says nothing
-          await L(() => new Promise((done) => {
+          assert.ok(await L(() => new Promise((done) => {
             let [was, still] = [scrollY, 0];
-            const look = () => { still = scrollY === was ? still + 1 : 0; was = scrollY; if (still < 12) requestAnimationFrame(look); else done(); };
+            const look = () => { still = scrollY === was ? still + 1 : 0; was = scrollY; if (still < 12) requestAnimationFrame(look); else done(true); };
             requestAnimationFrame(look);
-          }));
+            setTimeout(done, 15000, false); // the browser itself waits for ever
+          })), `${lang}${route} ${lab.id}: the page does not come to rest after an answer`);
           // the chart answers the pointer, whichever of its canvases lies on top; one that is drawn again under it takes
           // its words away until the pointer moves, as it does under a reader's hand
           const told = (x) => [...document.querySelectorAll(`#${x} > div`)].some((d) => /\d/.test(d.textContent) && getComputedStyle(d).visibility === 'visible');
@@ -1071,7 +1078,6 @@ async function step(name, fn) {
     console.log(`coverage: ${Object.keys(reading).join(', ')} -> ${process.env.WG_COVERAGE}`);
   }
   await browser.close();
-  console.log(results.join('\n'));
   console.log(failures ? `entities, part ${PART.part} of ${PART.parts}: ${failures} failed` : `entities, part ${PART.part} of ${PART.parts}: all ${results.length} passed`);
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

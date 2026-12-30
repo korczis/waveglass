@@ -33,4 +33,11 @@ const takes = (step, { part, parts }) => step % parts === part - 1;
 /** What there is to do in an article's labs: each is brought into view, and each of its tasks solved. */
 const labWork = ({ labs }) => labs.reduce((n, lab) => n + 1 + lab.tasks.length, 0);
 
-module.exports = { parsePart, share, takes, labWork };
+/** What `work` gives, or after `ms` an error whose `hangs` is true: the work itself cannot be stopped. */
+async function within(work, ms) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error(`not done within ${ms / 1000} s`), { hangs: true })), ms); });
+  try { return await Promise.race([work, late]); } finally { clearTimeout(timer); }
+}
+
+module.exports = { parsePart, share, takes, labWork, within };
