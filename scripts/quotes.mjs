@@ -4,7 +4,8 @@
 //
 //   node scripts/quotes.mjs [<source> ...]     exit 0 every quotation read stands there, 1 one does not
 //
-// A document that does not answer is named and judges nothing. Needs curl, and pdftotext (poppler) for PDF.
+// A document that does not answer is named and judges nothing. One that breaks off is named too: what is found
+// in it stands, and what is not may be in the part that never came. Needs curl, and pdftotext (poppler) for PDF.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,10 +14,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LEAST = 150; // letters of a document: a page with fewer is a notice, not a source
+const READINGS = 3; // of a page that breaks off: it does so at another place each time
 
 /** Letters and digits alone: a PDF breaks lines, hyphens and spaces where it likes. */
 export const letters = (s) => s.normalize('NFKD').replace(/&\w+;|&#\d+;/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 export const words = (html) => html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ');
+/** Whether a page breaks off: it begins as HTML and its </html> never came. One that a script writes is not its end. */
+const cutShort = (page) => /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:!doctype html|html)\b/i.test(page) && !/<\/html\s*>/i.test(page.replace(/<script\b[\s\S]*?<\/script>/gi, ' '));
 /** A quotation stands in a text when each of its parts does; `…` leaves words out. */
 export const stands = (quote, text) => quote.split(/\s*(?:…|\.\.\.)\s*/).every((p) => text.includes(letters(p)));
 
@@ -39,36 +43,52 @@ export function citations(knowledge) {
   return [...out.values()];
 }
 
-/** `read(address)` answers the letters of a document, or throws. */
+/** `read(address)` answers a document as { text: its letters, cut: whether it broke off }, or throws. */
 export function judge(knowledge, read, only = []) {
-  const found = { stand: 0, drawn: [], unread: [], missing: [] };
+  const found = { stand: 0, drawn: [], unread: [], missing: [], cut: [] };
   const texts = new Map();
   for (const c of citations(knowledge)) {
     if (only.length && !only.includes(c.source)) continue;
     if (c.drawn) { found.drawn.push(c); continue; }
     const url = address(c.source, knowledge.sources[c.source], c.at);
-    if (!texts.has(url)) { try { texts.set(url, read(url)); } catch { texts.set(url, ''); } }
-    const text = texts.get(url);
-    if (text.length < LEAST) found.unread.push(c); else if (stands(c.quote, text)) found.stand += 1; else found.missing.push(c);
+    if (!texts.has(url)) { try { texts.set(url, read(url)); } catch { texts.set(url, { text: '', cut: false }); } }
+    const { text, cut } = texts.get(url);
+    if (cut && !found.cut.includes(c.source)) found.cut.push(c.source);
+    const stood = text.length >= LEAST && stands(c.quote, text);
+    if (stood) found.stand += 1; else if (cut || text.length < LEAST) found.unread.push(c); else found.missing.push(c);
   }
   return found;
 }
 
+/** The document at `url`; one that breaks off is read again, and the longest reading is kept unless one is whole. */
 export function fetched(url, run = execFileSync) {
+  let best = once(url, run);
+  for (let i = 1; i < READINGS && best.cut; i++) {
+    let next;
+    try { next = once(url, run); } catch { continue; } // what came before is still there
+    if (!next.cut || next.text.length > best.text.length) best = next;
+  }
+  return best;
+}
+function once(url, run) {
   const dir = mkdtempSync(join(tmpdir(), 'quotes-'));
   const file = join(dir, 'source');
   try {
     run('curl', ['-sSL', '--compressed', '--fail', '--retry', '2', '--max-time', '120', '-o', file, url], { stdio: 'pipe' });
-    if (readFileSync(file).subarray(0, 4).toString() !== '%PDF') return letters(words(readFileSync(file, 'utf8')));
+    if (readFileSync(file).subarray(0, 4).toString() !== '%PDF') {
+      const page = readFileSync(file, 'utf8');
+      return { text: letters(words(page)), cut: cutShort(page) };
+    }
     // a table reads in columns one way and in rows the other
-    return ['-raw', '-layout'].map((how) => letters(String(run('pdftotext', ['-q', how, file, '-'], { maxBuffer: 1 << 29 })))).join(' ');
+    return { text: ['-raw', '-layout'].map((how) => letters(String(run('pdftotext', ['-q', how, file, '-'], { maxBuffer: 1 << 29 })))).join(' '), cut: false };
   } finally { rmSync(dir, { recursive: true }); }
 }
 
 export function report(found) {
   const say = (c) => `${c.source} (${c.record}, ${c.at}): ${c.quote}`;
   return [...found.missing.map((c) => `not in its source: ${say(c)}`), ...found.drawn.map((c) => `in a picture, read by a person: ${say(c)}`),
-    ...[...new Set(found.unread.map((c) => c.source))].map((s) => `did not answer: ${s}`),
+    ...found.cut.map((s) => `cut short: ${s}`),
+    ...[...new Set(found.unread.map((c) => c.source))].filter((s) => !found.cut.includes(s)).map((s) => `did not answer: ${s}`),
     `quotes: ${found.stand} stand in their source, ${found.missing.length} do not, ${found.unread.length} not read, ${found.drawn.length} in a picture`];
 }
 

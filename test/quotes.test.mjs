@@ -28,7 +28,7 @@ test('each citation is judged once, in the document that holds its text', () => 
   assert.equal(citations(base).length, 7);
   assert.equal(address('std', base.sources.std, 'clause 1'), 'https://a.example/std.pdf');
   let asked = 0;
-  const read = (url) => { asked += 1; if (url === 'https://e.example') return 'moved'; if (!pages[url]) throw new Error('403'); return LONG + letters(pages[url]); };
+  const read = (url) => { asked += 1; if (url === 'https://e.example') return { text: 'moved', cut: false }; if (!pages[url]) throw new Error('403'); return { text: LONG + letters(pages[url]), cut: false }; };
   const found = judge(base, read);
   assert.deepEqual([found.stand, found.missing.map((c) => c.quote), found.unread.map((c) => c.source), found.drawn.length], [3, ['never said'], ['gone', 'small'], 1]);
   assert.equal(asked, 5, 'a document is fetched once');
@@ -39,9 +39,44 @@ test('each citation is judged once, in the document that holds its text', () => 
 });
 test('a page is read as text, and a PDF both by its columns and by its rows', () => {
   const run = (body) => (tool, args) => { if (tool === 'curl') { writeFileSync(args[args.indexOf('-o') + 1], body); return ''; } return args[1] === '-raw' ? 'a column' : 'a row'; };
-  assert.equal(fetched('https://a.example', run('<p>Some <b>text</b></p>')), 'sometext');
-  assert.equal(fetched('https://a.example', run('%PDF-1.7')), 'acolumn arow');
+  assert.deepEqual(fetched('https://a.example', run('<p>Some <b>text</b></p>')), { text: 'sometext', cut: false });
+  assert.deepEqual(fetched('https://a.example', run('%PDF-1.7')), { text: 'acolumn arow', cut: false });
   assert.throws(() => fetched('https://a.example', () => { throw new Error('403'); }));
+});
+/** A publisher whose answers come one after the other; an Error is a reading that failed. */
+const answers = (...bodies) => {
+  const run = (tool, args) => { const body = bodies[run.asked]; run.asked += 1; if (body instanceof Error) throw body; writeFileSync(args[args.indexOf('-o') + 1], body); return ''; };
+  return Object.assign(run, { asked: 0 });
+};
+const html = (text, end = '</body></html>') => `<!DOCTYPE html>\n<html lang="en"><body><p>${'a page of a standard. '.repeat(20)}${text}</p>${end}`;
+/** What the check says of the quotation "the rate is 9600" in a source that answers so. */
+const said = (...bodies) => {
+  const run = answers(...bodies);
+  const one = { sources: { std: { url: 'https://a.example' } }, records: [{ id: 'ais', facts: [cite('std', '1', 'the rate is 9600')] }] };
+  return { lines: report(judge(one, (url) => fetched(url, run))), asked: run.asked };
+};
+test('a whole page without the quotation speaks against it, after one reading', () => {
+  for (const page of [html('something else'), `<?xml version="1.0"?>\n<!-- made by hand -->\n${html('something else', '</BODY></HTML >\n<!-- 3 ms -->')}`]) {
+    assert.deepEqual(said(page), { lines: ['not in its source: std (ais, 1): the rate is 9600', 'quotes: 0 stand in their source, 1 do not, 0 not read, 0 in a picture'], asked: 1 });
+  }
+});
+test('a page that is cut each time judges no quotation it lacks, and is named', () => {
+  const cut = html('', '<script>document.write("</html>")</script>'); // the end that a script writes is not the page's
+  assert.deepEqual(said(cut, cut, cut), { lines: ['cut short: std', 'quotes: 0 stand in their source, 0 do not, 1 not read, 0 in a picture'], asked: 3 });
+});
+test('what is found in a cut page stands, in the longest of three readings, and the page is named all the same', () => {
+  const found = ['cut short: std', 'quotes: 1 stand in their source, 0 do not, 0 not read, 0 in a picture'];
+  assert.deepEqual(said(html('', ''), html('the rate is 9600', ''), html('', '')), { lines: found, asked: 3 });
+  assert.deepEqual(said(html('the rate is 9600', ''), new Error('timed out'), new Error('timed out')), { lines: found, asked: 3 }, 'a later reading that fails takes nothing away');
+});
+test('a later reading that is whole is the one that counts', () => {
+  assert.deepEqual(said(html('the rate is 9600', ''), html('')), { lines: ['not in its source: std (ais, 1): the rate is 9600', 'quotes: 0 stand in their source, 1 do not, 0 not read, 0 in a picture'], asked: 2 });
+  assert.deepEqual(said(html('', ''), html('the rate is 9600')), { lines: ['quotes: 1 stand in their source, 0 do not, 0 not read, 0 in a picture'], asked: 2 });
+});
+test('XML and plain text have no such end, and are judged as they are', () => {
+  for (const body of ['<?xml version="1.0"?><DIV8>', '']) {
+    assert.deepEqual(said(`${body}${'a page of a standard. '.repeat(20)}`), { lines: ['not in its source: std (ais, 1): the rate is 9600', 'quotes: 0 stand in their source, 1 do not, 0 not read, 0 in a picture'], asked: 1 });
+  }
 });
 test('asked about a source nobody cites, the command judges nothing and says so', () => {
   const said = execFileSync(process.execPath, [join(ROOT, 'scripts/quotes.mjs'), 'nobody'], { encoding: 'utf8' });
