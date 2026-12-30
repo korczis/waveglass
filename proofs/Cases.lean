@@ -20,7 +20,53 @@ def joined : Block.Join → String
   | .restarted => "3,0"
   | .behind n => s!"4,{n}"
 
+/-- A value as JSON has it. -/
+def valued : Drivers.Value → String
+  | .off => "false"
+  | .on => "true"
+  | .at n => toString n
+  | .null => "null"
+
+def word : Option Bool → String
+  | none => "null"
+  | some b => toString b
+
+/-- What a tuning says of the setting `name`. -/
+def sent (name : String) (s : Drivers.Sent) : String :=
+  let flat := s.flat.toList.map fun v => s!"\"{name}\":{valued v}"
+  let among := s.among.toList.map fun v => s!"\"settings\":\{\"{name}\":{valued v}}"
+  "{" ++ String.intercalate "," (flat ++ among) ++ "}"
+
+/-- What a tuning says of the switch `name`. -/
+def turned (name : String) (s : Drivers.Sent) : String :=
+  let flat := s.flat.toList.map fun v => s!"\"{name}\":{valued v}"
+  let among := s.among.toList.map fun v => s!"\"switches\":\{\"{name}\":{valued v}}"
+  "{" ++ String.intercalate "," (flat ++ among) ++ "}"
+
 def main : IO Unit := do
+  -- who may send a setting that a radio describes itself, and what the page draws of it
+  let values : List Drivers.Value := [.off, .on, .at 5, .at 12, .null]
+  let says : List Drivers.Sent := ⟨none, none⟩ :: (values.map fun v => ⟨some v, none⟩) ++ (values.map fun v => ⟨none, some v⟩) ++
+    [⟨some .off, some .on⟩, ⟨some .on, some .off⟩, ⟨some (.at 5), some (.at 5)⟩, ⟨some (.at 12), some (.at 5)⟩, ⟨some .off, some (.at 5)⟩]
+  for (name, gate) in ([("many", .many false), ("many-admin", .many true), ("bridge", .bridge false), ("bridge-power", .bridge true), ("relay", .relay)] : List (String × Drivers.Gate)) do
+    -- `biastee` is what the shipped record of the RTL-SDR knows as a switch that powers the antenna
+    for (key, said) in ([("feed", none), ("feed", some (none, false)), ("feed", some (some true, false)), ("feed", some (some false, false)), ("biastee", some (some false, true)), ("biastee", some (none, true))] : List (String × Drivers.Said)) do
+      for stands in values do
+        let answers := says.map fun s =>
+          let v := match Drivers.judge gate said stands s with | .passes => "passes" | .without => "without" | .refused => "refused"
+          s!"[{sent key s},\"{v}\"]"
+        let told := match said with | none => "\"undescribed\"" | some (w, _) => word w
+        IO.println s!"[\"described\",\"{name}\",\"{key}\",{told},{valued stands},[{String.intercalate "," answers}]]"
+    -- a switch that powers the antenna; "rate" is a word of the tuning's own, and `null` is what a radio does not say
+    for (name', own) in [("supply", false), ("rate", true)] do
+      for stands in ([.on, .off, .null] : List Drivers.Value) do
+        let answers := says.map fun s =>
+          let v := match Drivers.judgeSwitch gate own (stands = .on) s with | .passes => "passes" | .without => "without" | .off => "off" | .refused => "refused"
+          s!"[{turned name' s},\"{v}\"]"
+        IO.println s!"[\"switched\",\"{name}\",\"{name'}\",{valued stands},[{String.intercalate "," answers}]]"
+  for w in [none, some true, some false] do
+    for isSwitch in [false, true] do
+      IO.println s!"[\"drawn\",{word w},{isSwitch},{word (Drivers.drawn w isSwitch)}]"
   for sizes in [[1], [3, 1, 4, 1, 5], [2, 2, 2, 2], [7, 1, 1, 9, 2, 6]] do
     for room in List.range 24 do
       let kept := Ring.keep room sizes.reverse
@@ -54,6 +100,9 @@ def main : IO Unit := do
   for d in words do
     for o in [0x0FC, 0x198, 0x168, 0x1B4] do
       IO.println s!"[\"rds\",{d},{o},{(Rds.block (BitVec.ofNat 26 (d * 1024)) (BitVec.ofNat 26 o)).toNat}]"
+  for asked in [(0 : Int), 1, 24000000, 99100000, 433920000, 1090000000, 5999999999] do
+    for p in [(-200000 : Int), -37251, -1500, -1, 0, 1, 500, 20000, 199999, 200000] do
+      IO.println s!"[\"crystal\",{asked},{p},{Crystal.hardware asked p}]"
   for hz in [(-3999999 : Int), -80000, 0, 19000, 660, 9999999] do
     for rate in [(2000000 : Int), 2400000, 20000000] do
       for k in [(0 : Int), 1, 1999999, 28800000123, 1728000000077] do
@@ -210,6 +259,11 @@ def main : IO Unit := do
         IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  -- where a tone appears, at even and odd rates, on both sides of the centre
+  for r in [(1 : Int), 2, 7, 50, 200, 400] do
+    for k in List.range 41 do
+      let f : Int := (Int.ofNat k - 20) * 37
+      IO.println s!"[\"alias\",{f},{r},{Alias.alias f r}]"
   -- the gain a band asks for on each stage of drivers/*.json, and what the stage gets when the band is left
   for (least, most, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-3, 20, 5)] do
     for db in [(0 : Int), 1, 7, 8, 32, 39, 50, 62, 63, 100] do

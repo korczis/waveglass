@@ -5,6 +5,7 @@ use serde_json::Value;
 use waveglass_dsp::sim::Sim;
 use waveglass_dsp::C32;
 
+use crate::crystal;
 use crate::tuning::{Record, Tuning};
 
 /// What one read gave.
@@ -22,7 +23,8 @@ pub enum Got {
 pub trait Source {
     /// Sets the sample rate, samples a second, and the width of the filter before the converter, Hz.
     fn rate(&mut self, rate: u32, bandwidth: f64) -> Result<(), String>;
-    /// Tunes the centre of the band to `hz`. Samples already on their way are still of the old one.
+    /// Tunes the centre of the band to `hz`, by the device's own crystal: [`configure`] has corrected it, and nothing
+    /// after it does. Samples already on their way are still of the old one.
     fn freq(&mut self, hz: i64) -> Result<(), String>;
     /// Switches the tuner's own gain control off.
     fn manual(&mut self) -> Result<(), String>;
@@ -47,13 +49,17 @@ pub trait Source {
     }
 }
 
+/// What the device is asked for so that it stands at the centre of `t`. Nothing else corrects for the crystal.
+pub fn centre(t: &Tuning) -> i64 {
+    crystal::hardware(t.freq, t.ppb)
+}
 /// Sets what `new` changes of `was`; None is a device just opened, so everything.
 pub fn configure(dev: &mut dyn Source, record: &Record, new: &Tuning, was: Option<&Tuning>) -> Result<(), String> {
     if was.map(|w| w.rate) != Some(new.rate) {
         dev.rate(new.rate, f64::from(new.rate) * record.usable_bandwidth)?;
     }
-    if was.map(|w| w.freq) != Some(new.freq) {
-        dev.freq(new.freq)?;
+    if was.map(centre) != Some(centre(new)) {
+        dev.freq(centre(new))?;
     }
     if record.agc && was.is_none() {
         dev.manual()?;

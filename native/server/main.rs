@@ -32,10 +32,10 @@ struct Cli {
 #[derive(Subcommand)]
 enum What {
     /// The page and the API over the radios of this machine, a process for each
-    #[command(after_help = "WAVEGLASS_TOKEN  the token a tuning needs")]
+    #[command(after_help = "WAVEGLASS_TOKEN      the token a tuning needs\nWAVEGLASS_SCOUT      0: the names of the band's other stations are not read in the background\nWAVEGLASS_KEEP_S     how many of the last seconds of a channel are kept, 0 to 600 [default: 30]\nWAVEGLASS_SERVICES   the systemd units the station card shows, separated by commas [default: waveglass]\nWAVEGLASS_SOAPYSDR   the SoapySDR library to load")]
     Serve(Serve),
     /// One radio and its API, for a web server elsewhere, or with --page for a browser
-    #[command(after_help = "WAVEGLASS_TOKEN     the token a tuning needs\nWAVEGLASS_STATION   the name it is shown by\nWAVEGLASS_SOAPYSDR  the SoapySDR library to load")]
+    #[command(after_help = "WAVEGLASS_TOKEN      the token a tuning needs; --antenna-power does not start without one\nWAVEGLASS_STATION    the name it is shown by, without it the host's\nWAVEGLASS_SCOUT      0: the names of the band's other stations are not read in the background\nWAVEGLASS_KEEP_S     how many of the last seconds of a channel are kept, 0 to 600 [default: 30]\nWAVEGLASS_SERVICES   the systemd units the station card shows, separated by commas [default: waveglass]\nWAVEGLASS_SOAPYSDR   the SoapySDR library to load")]
     Bridge(Bridge),
     /// The page and the API over bridges elsewhere; it needs no radio
     Web(Elsewhere),
@@ -99,8 +99,10 @@ enum What {
     },
     /// Where a page and a radio behind NAT find each other
     Rendezvous {
+        /// The address to listen on
         #[arg(long, env = "WAVEGLASS_ADDR", default_value = "0.0.0.0")]
         addr: String,
+        /// The port to listen on
         #[arg(long, env = "PORT", default_value_t = 8075)]
         port: u16,
         /// Who may wait: id:sha256-of-its-secret, separated by commas
@@ -109,6 +111,7 @@ enum What {
     },
     /// The public door of a rendezvous that runs at home
     Gate {
+        /// The port to listen on, at every address
         #[arg(long, env = "PORT", default_value_t = 8076)]
         port: u16,
         /// The SHA-256 of the uplink's secret
@@ -121,6 +124,7 @@ enum What {
         /// The gate's https address
         #[arg(long, env = "WAVEGLASS_GATE", default_value = "")]
         gate: String,
+        /// The rendezvous it stands beside
         #[arg(long, env = "WAVEGLASS_GATE_HOME", default_value = "http://127.0.0.1:8075")]
         home: String,
     },
@@ -134,6 +138,7 @@ struct Listen {
     /// The address to listen on; several separated by commas
     #[arg(long, env = "WAVEGLASS_ADDR", default_value = "127.0.0.1")]
     addr: String,
+    /// The port to listen on
     #[arg(long, env = "WAVEGLASS_PORT", default_value_t = 8073)]
     port: u16,
     /// Sites whose pages may use the radio, https://host separated by commas
@@ -189,12 +194,14 @@ struct Bridge {
     /// A page to serve at /, such as dist/app/index.html; without one it is a bridge alone
     #[arg(long, env = "WAVEGLASS_PAGE")]
     page: Option<PathBuf>,
-    /// Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected
+    /// Let whoever may tune also turn on a switch that puts a voltage on the antenna: it can damage what is connected.
+    /// It needs WAVEGLASS_TOKEN; without one the program does not start
     #[arg(long, env = "WAVEGLASS_ANTENNA_POWER", value_parser = clap::builder::FalseyValueParser::new())]
     antenna_power: bool,
     /// Announce this radio to the web servers of the network
     #[arg(long, env = "WAVEGLASS_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
     discover: bool,
+    /// The UDP port of the beacons
     #[arg(long, env = "WAVEGLASS_DISCOVERY_PORT", default_value_t = discovery::PORT)]
     discovery_port: u16,
     /// Where the beacon goes: the broadcast address of the network, or one web server
@@ -205,6 +212,7 @@ struct Bridge {
 struct Elsewhere {
     #[command(flatten)]
     listen: Listen,
+    /// The page served at / [default: dist/app/index.html of the installation]
     #[arg(long, env = "WAVEGLASS_PAGE")]
     page: Option<PathBuf>,
     /// Bridges to reach without discovery, http://host:port separated by commas
@@ -213,6 +221,7 @@ struct Elsewhere {
     /// Find the bridges that announce themselves on the network
     #[arg(long, env = "WAVEGLASS_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
     discover: bool,
+    /// The UDP port of the beacons
     #[arg(long, env = "WAVEGLASS_DISCOVERY_PORT", default_value_t = discovery::PORT)]
     discovery_port: u16,
 }
@@ -236,7 +245,9 @@ enum Manage {
     List,
     /// Adds a radio, switched off; serial=<serial> tells its device from another
     Add { id: String, driver: String, #[arg(value_name = "KEY=VALUE")] settings: Vec<String> },
+    /// Starts a radio, and again with the server from then on
     On { id: String },
+    /// Stops a radio; it stays in the list and keeps the tuning it starts with
     Off { id: String },
     /// It starts with the tuning it has now
     Keep { id: String },
@@ -244,6 +255,7 @@ enum Manage {
     Readings { id: String, #[arg(default_value = "20")] count: String },
     /// What it is for: shown, set by a kind and its tuning (watch freq=433920000) or by a file (job.json), or start, stop, remove
     Job { id: String, #[arg(value_name = "WHAT")] what: Vec<String> },
+    /// Takes a radio out of the list
     Remove { id: String },
 }
 #[derive(Subcommand)]
@@ -284,11 +296,14 @@ enum Keys {
         #[arg(long)]
         days: Option<String>,
     },
+    /// The guests, what each may do and until when; no key is shown
     List,
+    /// Ends a guest's key, and the call it holds
     Revoke { name: String },
 }
 #[derive(Args)]
 struct Remote {
+    /// The radio it brings, by the address it is served at
     #[arg(long, env = "WAVEGLASS_REMOTE_RADIO", default_value = "http://127.0.0.1:8073")]
     radio: String,
     /// Where the radio waits for callers [default: the page's own, server/remote.json]
@@ -297,8 +312,10 @@ struct Remote {
     /// STUN servers separated by commas; set and empty, none [default: server/remote.json]
     #[arg(long, env = "WAVEGLASS_STUN")]
     stun: Option<String>,
+    /// The id the rendezvous knows it by, and a page's address names it by
     #[arg(long, env = "WAVEGLASS_REMOTE_ID", default_value = "")]
     id: String,
+    /// The name the page shows it by
     #[arg(long, env = "WAVEGLASS_REMOTE_NAME", default_value = "")]
     name: String,
     /// Who may listen: all or key
@@ -310,8 +327,10 @@ struct Remote {
     /// The UDP ports a firewall lets through, such as 50000-50100
     #[arg(long, env = "WAVEGLASS_REMOTE_PORTS", default_value = "")]
     ports: String,
+    /// The file of the guests' keys, made by `waveglass guest`
     #[arg(long, env = "WAVEGLASS_REMOTE_GUESTS", default_value = "")]
     guests: String,
+    /// The TURN service that gives the relay's credentials
     #[arg(long, env = "WAVEGLASS_RELAY_API", default_value = remote::RELAY_API)]
     relay_api: String,
 }
@@ -375,8 +394,13 @@ fn serve(set: &Serve) -> Result<(), String> {
 fn bridge(set: &Bridge) -> Result<(), String> {
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
     let folder = set.state.protocols().dir().display().to_string();
-    let told = |name: &str| if name == protocols::DIR_ENV { folder.clone() } else { env(name) };
-    let own = Own::open(&set.device, &set.id, &set.state.drivers(), &told, root())?.antenna_power(set.antenna_power);
+    let crystals = set.state.dir().join("crystals").display().to_string();
+    let told = |name: &str| match name {
+        protocols::DIR_ENV => folder.clone(),
+        waveglass::crystals::DIR_ENV => crystals.clone(),
+        other => env(other),
+    };
+    let own = Own::open(&set.device, &set.id, set.antenna_power, &set.state.drivers(), &told, root())?;
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
     let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());
     let _says = if set.discover { web::announce(&about, &at, Beacons { port: set.discovery_port, to: set.discovery_addr })? } else { Vec::new() };
@@ -473,9 +497,15 @@ fn door(port: u16, uplink: &str) -> Result<(), String> {
     // untested-end
 }
 
+/// What a question reads beside its own arguments, as its --help says it.
+const ASKED: &str = "WAVEGLASS_URL     the radio's address [default: http://127.0.0.1:8073]\nWAVEGLASS_BRIDGE  which radio of a server that reaches several\nWAVEGLASS_TOKEN   the token a radio asks for before it tunes";
+
 /// One question of native/survey, answered from what the radio shows meanwhile.
 fn ask(words: &[String]) -> Result<(), String> {
     let (question, args) = words.split_first().ok_or("ask what?")?;
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        return answer(format!("{}\n{ASKED}", survey::help(question).unwrap_or_default()));
+    }
     let at = At { url: Some(env("WAVEGLASS_URL")).filter(|u| !u.is_empty()).unwrap_or_else(|| "http://127.0.0.1:8073".into()), bridge: env("WAVEGLASS_BRIDGE") };
     answer(format!("{:#}", at.api().ask(question, &survey::command(args)?)?))
 }

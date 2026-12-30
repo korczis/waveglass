@@ -118,15 +118,17 @@
       audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : at('api/audio')),
     };
   }
-  // What is sent again after a question names no switch that puts a voltage on the antenna: its "on" may be an old one.
-  function harmless(update) {
-    const { switches, ...rest } = update;
-    const volts = ((state.limits && state.limits.switches) || []).filter((s) => s.powers_antenna).map((s) => s.id);
-    const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !volts.includes(id)));
-    return { ...without(rest), ...(switches && { switches: without(switches) }) };
-  }
   // a radio at work for its job, and who took it over (src/taken.js)
-  const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u, hand = state.hand) => handed(hand, () => tune(u)),
+  // what a link asked of a radio far away (src/offer.js)
+  const offer = window.WaveglassOffer({ $, say, shown: (hz) => `${typed.shown(hz)} MHz`, ended(passed) { if (passed) taken.drop(); writeUrl(); },
+    there: (ask) => cameTo(placeOf(ask)), arrived: (ask) => arrived(ask), again: (ask) => { if (!window.WaveglassTaken.atWork(state.refused)) offerLinked(placeOf(ask)); },
+    go: async (ask) => await bringTo(ask) || (window.WaveglassTaken.atWork(state.refused) && 'asks') }); // the take-over card asks then
+  /** The job the shown radio works for now, else null. */
+  const jobNow = () => (works() ? state.job : null);
+  const taken = window.WaveglassTaken({ $, harmless: (u) => frontEnd.harmless(u), say, word: (s) => word(s), ask: () => refreshStatus(), left: () => { if (offer.passed()) offer.end(); },
+    async tune(u, hand = state.hand) {
+      return offer.through(() => handed(hand, () => tune(u)));
+    },
     async give() {
       if (locked()) { askKey(); return; }
       const { src } = state;
@@ -157,6 +159,7 @@
     return answered;
   }, onJob: (job) => scanView.show(state.src === live ? job : null) });
   const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), say, records: JSON.parse($('drivers').textContent), onSet: async (u) => { if (!(await tune(u))) fillForm(); } });
+  const crystal = window.WaveglassCrystal.field({ $, say, async tune(ppm) { const ok = await tune({ ppm }); if (ok) refreshStatus(); return ok; } });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -224,8 +227,7 @@
     return {
       ink: v('--viz-ink'), muted: v('--viz-muted'), grid: v('--viz-grid'),
       series: dark ? '#3987e5' : '#2a78d6', accent: dark ? '#d95926' : '#eb6834', listen: dark ? '#199e70' : '#1baf7a',
-      ramp: dark ? ['#0b1220', '#1e3a8a', '#3987e5', '#199e70', '#c98500', '#fff3c4']
-        : ['#f8fafc', '#bfdbfe', '#2a78d6', '#1baf7a', '#eda100', '#7c2d12'],
+      ramp: window.WaveglassRamp.RAMPS[dark ? 'dark' : 'light'],
     };
   }
 
@@ -283,7 +285,9 @@
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: typed.step(q.get('step'), null),
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : board.get('squelch'), // a link that says nothing of it leaves the reader's own
-      hand: window.WaveglassAutoReceiver.picked(q), module: q.get('module') || '', remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
+      hand: window.WaveglassAutoReceiver.picked(q), module: q.get('module') || '', remote: q.get('remote') || '',
+      stood: !!(history.state && history.state.stood) || q.has('stood'), // the page wrote this address: it says where the radio stood, not what somebody asks
+      bare: ![...q.keys()].some((k) => k !== 'lang'),
       rxWhere: q.get('rx') === 'browser' || (!q.has('f') && board.get('receiver') === 'browser') ? 'browser' : 'server',
     };
   }
@@ -319,15 +323,19 @@
     began = on;
     for (const el of document.querySelectorAll('[data-needs-radio]')) el.inert = !on;
   }
-  /** What a link leaves out, its module says: the module it names, else the one its frequency is in. */
+  /** The module a link names, if the page has it. */
+  function namedBy({ module }) {
+    const named = VIEWS.find((b) => b.id === module);
+    if (module && !named) notice(say('This page has no module {1}: the frequency chooses the view.', module));
+    return named;
+  }
+  /** What a link to this page's own radio leaves out, its module says: the module it names, else the one its frequency is in. */
   function fromModule(url) {
-    const named = VIEWS.find((b) => b.id === url.module);
-    if (url.module && !named) notice(say('This page has no module {1}: the frequency chooses the view.', url.module));
+    const named = namedBy(url);
     if (named) state.module = named.id;
     const { tune: t } = url;
     if (!t.freq && t.listen && state.params) Object.assign(t, { ...listenUpdate(t.listen), ...t });
-    if (named && !t.freq) {
-      if (url.remote) { url.band = named; return; } // what that radio receives it says once it has opened
+    if (named && !t.freq && !t.listen) { // else the frequency is what was asked for, reached from this centre
       const at = window.WaveglassBandList.opens(named, state.limits.freq);
       if (at) Object.assign(t, placed(at, named, t.rate)); else notice(beyond(named));
     }
@@ -347,6 +355,19 @@
     }
     // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
     if (!t.mode || kinds.get(t.mode).id === kinds.get(heardAs(band).mode).id) url.step = url.step || band.step;
+  }
+  /** What a link's receiver asks and this radio lacks is left out, and said once the rest is tuned; its width is kept within limits. */
+  function fitReceiver(url) {
+    const { tune: t } = url;
+    const m = t.mode || (state.params && state.params.mode) || 'wfm';
+    if (t.mode && !kinds.has(t.mode)) { // a link to a receiver nobody put in here: the rest of it is tuned
+      state.lacking = t.mode;
+      state.hand = false; // what this radio lacks was not picked on it: the band brings its own
+      if (!url.step) setStep(profile((state.params && state.params.mode) || 'wfm').presentation.step); // the radio's own receiver goes on
+      for (const k of ['mode', 'width', 'parameters']) delete t[k];
+    }
+    if ('width' in t) t.width = clampWidth(t.width, widthLimits(m)); // an old or edited link
+    if (!t.width) delete t.width;
   }
   function writeUrl() {
     if (!began) return; // the link is still to be opened
@@ -374,19 +395,25 @@
     if (!(p && noiseSquelch()) && (state.squelch || q.has('f'))) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
     if (state.src.remote) q.delete('demo');
-    if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
+    const far = remotes.wanted() || linked; // the one of the link is called a moment after the first address is written
+    if (far) q.set('remote', far); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
     if (setup.isOpen()) q.set('setup', '1'); else q.delete('setup');
-    history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
-    paintSwitch(q);
+    q.delete('stood');
+    // what a link asked stays in the address until it is answered: loaded again or in the other language it asks again
+    const ask = offer.open();
+    const said = ask ? window.WaveglassOffer.address(q, ask) : q;
+    history.replaceState({ stood: !ask }, '', location.pathname + '?' + said.toString() + location.hash);
+    paintSwitch(said, !ask);
   }
 
   // The same radio in the other language, as it is tuned now: on the site its twin page, on a radio
   // host, which serves the one address, the page ?lang= asks for.
   const TWIN = $('lang-switch').getAttribute('href');
-  function paintSwitch(q) {
+  function paintSwitch(q, stood) {
     const to = new URLSearchParams(q);
+    if (stood && to.has('remote')) to.set('stood', '1'); else to.delete('stood');
     const site = location.pathname.endsWith('/app/');
     if (!site) { if ($('lang-switch').hreflang === 'en') to.delete('lang'); else to.set('lang', $('lang-switch').hreflang); }
     $('lang-switch').href = `${site ? TWIN : ''}?${to}`;
@@ -417,6 +444,13 @@
     $('in-remote-key').focus({ preventScroll: true });
     $('remote-key-form').scrollIntoView({ block: 'nearest' }); // whole, with what stands under the field
     return false;
+  }
+  /** The radio refused a tune for want of its access token: the reader is brought to the field it goes into, as for a key. */
+  function askToken() {
+    $('token-form').classList.remove('hidden');
+    radios.open();
+    $('in-token').focus({ preventScroll: true });
+    $('token-form').scrollIntoView({ block: 'nearest' });
   }
   $('btn-unlock').addEventListener('click', () => askKey(dropped, droppedBand));
   let latest = 0;
@@ -494,6 +528,7 @@
       if (!params) return false;
       err.classList.add('hidden');
       if (own) showStep(own.step);
+      if (['freq', 'rate', 'listen', 'mode'].some((k) => k in body)) offer.moved(params, null); // by the reader
       adopt(params, before);
       if (state.lacking) { // said until the next tune
         sayLacking();
@@ -521,6 +556,7 @@
       if (!taken.refused(e.message, asked, state.hand)) {
         err.textContent = heard(e.message);
         err.classList.remove('hidden');
+        if (e.message === 'tuning needs the bearer token' && state.src.token) askToken();
       }
       if (state.src.usb && state.params) await inForce(); // it may have taken a part, and is where it says
       if (state.params && !pending) { // show what is in force
@@ -553,6 +589,7 @@
   function adopt(params, before) {
     state.params = params;
     settled(params);
+    if (before) offer.moved(params, jobNow());
     const moved = !before || before.freq !== params.freq || before.rate !== params.rate;
     if (!before) { waterfall.clear(); initReview(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
     if (params.listen) state.dial = params.listen;
@@ -986,6 +1023,7 @@
     $('in-rate').value = String(p.rate);
     $('in-fft').value = String(p.fft);
     frontEnd.fill(p);
+    crystal.fill(p);
     paintWidth();
     $('plot-stats').title = mhz(p.freq) + ' · ' + span(p.rate);
     renderDial();
@@ -1046,6 +1084,7 @@
     { ...state.limits, ...(asked ? { rates: [asked] } : {}), rate: asked || rateFor(band.rate) });
   function paintLimits(limits) {
     gear.send({ type: 'described', id: idOf(state.src), params: frontEnd.paint(limits) });
+    crystal.paint(limits);
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
     // another radio receives other bands
@@ -1188,17 +1227,18 @@
     if (!at) {
       $('tune-error').textContent = beyond(band);
       $('tune-error').classList.remove('hidden');
-      return;
+      return false;
     }
-    if (locked()) { askKey(); return; }
+    if (locked()) return askKey();
     setStep(band.step);
     const before = state.hand;
     state.hand = false; // a band is opened with what it is received with
     if (!band.audible) stopAudio(); // there is nothing to hear in it
     const to = placed(at, band);
-    tune({ ...to, ...receiveIn(band), ...(keep ? {} : { entered: band }) }).then((ok) => {
+    return tune({ ...to, ...receiveIn(band), ...(keep ? {} : { entered: band }) }).then((ok) => {
       if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); }
       else if (state.refused) { state.hand = before; paintModes(); } // it was not opened: what was picked stays
+      return ok;
     });
   }
   function buildForm(limits) {
@@ -1504,22 +1544,23 @@
       render(state.last, true);
     };
   }
-  // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step.
+  // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step,
+  // both as the picture stood when the press came down.
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
     $(id).addEventListener('pointerdown', () => { edgeMoved = false; }, { capture: true });
     window.WaveglassPan.presses($(id), (px, py) => {
-      if (edgeMoved) return;
-      if (id === 'chart-analysis' && view() === 'history') return;
-      if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
+      const time = id === 'chart-analysis' && view() === 'history';
+      if (time || !chart.containPixel({ gridIndex: 0 }, [px, py])) return null;
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
       const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       // a sideband has no carrier to aim at: the click itself says where it is, as finely as the dial goes
       const side = profile().side;
       const signals = side ? [] : (state.signals || []).filter((s) => s.live).map((s) => s.hz);
-      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
-      if (hz !== state.dial || !state.params.listen) setDial(hz, true);
+      return window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
+    }, (hz) => {
+      if (!edgeMoved && (hz !== state.dial || !state.params.listen)) setDial(hz, true);
     });
   }
   let panning = null;
@@ -1542,8 +1583,8 @@
       const params = new URLSearchParams(location.search);
       if (factor > 1 && Number.isFinite(factor)) params.set('zoom', String(+factor.toFixed(3)));
       else params.delete('zoom');
-      history.replaceState(null, '', location.pathname + '?' + params + location.hash);
-      paintSwitch(params);
+      history.replaceState(history.state, '', location.pathname + '?' + params + location.hash);
+      paintSwitch(params, !offer.open());
       if (state.last) drawWaterfall(state.last, true);
     });
     const plot = () => charts['chart-spectrum'].getWidth() - GRID.left - GRID.right;
@@ -2225,8 +2266,10 @@
     return startAudio();
   }
   let starting = false;
-  async function startAudio() {
+  /** `goesOn`: nobody pressed Play, the sound comes back after a new connection. Then it is what the radio gives as it is. */
+  async function startAudio(goesOn = false) {
     if (starting || state.player) return; // a key pressed again while the player is made: there is one
+    if (goesOn && nothingToHear()) return;
     if (locked() && nothingToHear()) { // to hear anything here the radio must be tuned, and Play is no request for that
       brief(heard('tuning this radio needs its key'));
       return;
@@ -2236,7 +2279,7 @@
       // what only looks at the band gives nothing to hear: the band says what to hear it with
       // a radio whose job is a station has that station's receiver: to hear it changes nothing
       const its = works() && state.job.kind === 'listen';
-      if (!its && !locked()) await takeOwn(); // a radio left with another receiver than its band has
+      if (!its && !locked() && !goesOn) await takeOwn(); // a radio left with another receiver than its band has
       if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
       state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid);
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
@@ -2652,6 +2695,7 @@
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
       state.job = s.job;
+      crystal.told(s.radio);
       taken.show(s.job, s.now);
       state.station = word(s.station);
       if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
@@ -2834,7 +2878,7 @@
         if (k in a) u[to] = Math.round(Number(a[k]) * scale);
       }
       onlyKnown('tune', a);
-      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo', 'ppm']) if (k in a) u[k] = a[k];
       if ((a.give_back || a.take_over) && (state.demo || state.src.usb)) throw new Error('this radio has no job: a server gives one to a radio of its own');
       if (a.give_back) {
         if (Object.keys(a).length > 1) throw new Error('give_back stands alone: give the radio back first, then tune');
@@ -2931,8 +2975,14 @@
   // answered (each way asks it first), and is let go of here, whichever way it came.
   async function take(src, { again = false, status } = {}) {
     const old = state.src;
+    if (!src.remote) linked = '';
     if (!src.remote && (!again || old !== src)) remotes.dropped();
-    if (old === src && !again) return true;
+    if (!offer.of(src.remote)) offer.end(); // what a link asked was of another radio
+    if (old === src && !again) { writeUrl(); return true; } // a radio that was only called is let go of
+    // the same radio over another connection, as after its key: whose receiver it runs is known, and the radio may still
+    // count this page's old connection, which is nobody else
+    const kept = src.remote && heededAt === src.remote ? state.hand : null;
+    heededAt = '';
     // Transfer ownership before the first await. Each switch releases exactly
     // its predecessor, even if a third radio answers during shutdown.
     const version = ++sourceVersion;
@@ -2963,8 +3013,9 @@
     if (version !== sourceVersion) return false;
     gear.send({ type: s ? 'opened' : 'lost', id });
     if (s) { takeLimits(s.limits); state.params = s.params; }
-    state.hand = false; // what was picked was picked for the radio before
-    const theirs = heedOthers(s);
+    state.hand = !!kept; // what was picked for another radio is not for this one
+    const theirs = kept === null && heedOthers(s);
+    if (s) heededAt = src.remote || '';
     paintLimits(state.limits);
     paintReceivers();
     paintRxWhere();
@@ -3027,8 +3078,9 @@
   const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
     async take(source) { await ready; return take(source); },
     context: { $, say, heard, danger, records: DEVICES.protocols,
-      // the tuning goes along; another radio keeps its own stages and switches
-      async tuning() { await ready; const { gains, switches, settings, ...tuning } = state.params || {}; return tuning; }, profiles: ownProfiles,
+      crystals: { get: (serial) => board.get('crystals')[serial] || 0, set: (serial, ppm) => board.set('crystals', { ...board.get('crystals'), [serial]: ppm }) },
+      // the tuning goes along; another radio keeps its own stages, switches and correction
+      async tuning() { await ready; const { gains, switches, settings, ppm, ...tuning } = state.params || {}; return tuning; }, profiles: ownProfiles,
       onBlock(q, perf) { state.local = q; state.perf = perf; paintReceiverCost(); } },
     opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); } });
   const putLocal = window.WaveglassDevicesPage.way('local', { title: say('On this computer'), choose: (key) => nearby.connect(`local:${key}`), acts: (d) => nearby.acts(d) });
@@ -3051,30 +3103,81 @@
       await ready;
       const resume = state.src.remote === source.remote && !!state.player;
       const choice = requested;
-      const band = linkedBand;
-      const kept = linked === null && locked() ? droppedBand : null;
-      const asked = linked ?? (locked() ? dropped : dialled());
-      linked = linkedBand = null;
+      const before = linked === source.remote ? 0 : locked() ? dropped : dialled(); // who came by a link asked for what the link names, and for nothing else
+      linked = '';
       await take(source);
       if (state.src !== source) return;
-      const at = band && window.WaveglassBandList.opens(band, state.limits.freq);
-      const hz = at ? at.listen || at.freq : asked;
+      comeBack(source.remote);
+      const ask = offer.of(source.remote);
+      const its = ask && placeOf(ask);
+      const beyondIt = its && !its.hz;
+      const hz = its ? its.hz : before;
       dropped = hz && hz !== dialled() ? hz : 0;
-      droppedBand = at ? band : kept;
-      if (band && !at) { $('tune-error').textContent = beyond(band); $('tune-error').classList.remove('hidden'); }
+      droppedBand = (ask && ask.band) || null;
       paintDropped();
+      if (beyondIt) { shown(ask.band ? beyond(ask.band) : say('The link asked for {1} MHz. This radio receives {2} to {3} MHz.', typed.shown(ask.tune.listen || ask.tune.freq), ...state.limits.freq.map((x) => x / 1e6))); offer.end(); }
       if (choice && choice === requested && source.remote === choice.id && source.mayTune) {
         cancelRequest();
-        if (await (choice.band ? tuneTo(choice.band) : setDial(choice.hz, true))) radios.close();
-      } else if (choice && choice.id !== source.remote) cancelRequest();
-      if (resume && state.src === source && state.params.listen) await startAudio();
+        const ok = await (choice.band ? tuneTo(choice.band) : its && hz === choice.hz ? bringTo(ask) : setDial(choice.hz, true));
+        if (ok) radios.close();
+        if (ok) offer.end(); else if (its) { if (window.WaveglassTaken.atWork(state.refused)) offer.pass(state.params); else offerLinked(its); }
+      } else {
+        if (choice && choice.id !== source.remote) cancelRequest();
+        if (its) offerLinked(its);
+      }
+      if (resume && state.src === source && state.params.listen) await startAudio(true); // a key is no wish to tune
     },
     leave: goHome, changed: () => callsRemote() });
-  let linked = null; // the frequency a link to a radio names, 0 when it names none
-  let linkedBand = null; // the module it names instead
+  let linked = ''; // the radio the link that opened the page names, until it answers or another one does
   let dropped = 0; // the frequency that was asked for before a radio that only its key tunes
   let droppedBand = null; // the module it is the frequency of, when a module was asked for
   const dialled = () => state.params && (state.params.listen || state.params.freq);
+  /** Where what a link asked is on the radio shown: the one value the card names and the radio is asked for. */
+  const placeOf = (ask) => window.WaveglassOffer.place(ask, { range: state.limits.freq, word, shown: (hz) => `${typed.shown(hz)} MHz`,
+    opens: (band) => window.WaveglassBandList.opens(band, state.limits.freq), edges: window.WaveglassBandList.edges, its: (band) => heardAs(band).mode,
+    bandAt: (hz, module) => window.WaveglassModules.resolve(VIEWS, { freq: hz, listen: hz, rate: 0 }, { named: module }).band,
+    brief: (m) => (kinds.hears(m) ? kinds.get(m).short : '') });
+  let heededAt = ''; // the radio far away whose receiver take() has found to be somebody's or nobody's
+  let stood = null; // where the address the page itself wrote says the radio stood, until that radio answers
+  /** A page loaded again: where the radio still stands there, the module and the receiver the reader had stay theirs. */
+  function comeBack(id) {
+    const was = stood && stood.id === id && stood.tune ? stood : null;
+    stood = null;
+    if (!was || (was.tune.listen || 0) !== (state.params.listen || 0) || was.tune.freq !== state.params.freq || was.tune.mode !== state.params.mode) return;
+    state.hand = state.hand || !!was.hand;
+    if (VIEWS.some((b) => b.id === was.module)) state.module = was.module;
+    paintModes();
+    paintOpen();
+    writeUrl();
+  }
+  const isThere = (its) => window.WaveglassOffer.stands(its, state.params, (a, b) => kinds.get(a).id === kinds.get(b).id);
+  /** Whether a tuning to it brought the radio there: a band that is only looked at has its centre where its devices are read. */
+  const cameTo = (its) => isThere(its.tuning && !its.tuning.listen ? { ...its, ...window.WaveglassBandList.edges(its.band) } : its);
+  function offerLinked(its) {
+    const job = jobNow();
+    if (locked()) offer.hide(); // said beside the way to the key
+    // a scan that passes by is not there
+    else if (!(job && job.kind === 'scan') && isThere(its)) offer.end();
+    else offer.show(its.name, state.params, job);
+  }
+  /** Tunes the radio shown to what a link asked of it; whether it took it. */
+  async function bringTo(ask) {
+    if (ask.band) return openBand(ask.band);
+    const { hz, band, tuning, receiver } = placeOf(ask);
+    return handed(!!ask.hand, async () => {
+      const at = tuning.listen ? listenUpdate(hz) : { ...window.WaveglassCarrier.held(tuning, band, RADIOS, { ...state.limits, now: aim() }), entered: band };
+      const url = { step: ask.step, tune: { ...at, ...(receiver.mode || !band ? receiver : receiveIn(band)) } };
+      fitReceiver(url);
+      const ok = await tune(url.tune);
+      if (ok) arrived(ask);
+      return ok;
+    });
+  }
+  /** The radio is where a link asked, taken over from its job or not: the module it named is the page's now. */
+  function arrived({ module, step }) {
+    if (VIEWS.some((b) => b.id === module)) { state.module = module; paintOpen(); }
+    setStep(step || ownStep());
+  }
   function paintDropped() {
     if (!locked()) dropped = 0;
     if (!dropped) droppedBand = null;
@@ -3219,10 +3322,11 @@
   }
   /** A link to a radio over the internet. */
   async function openRemote(id, key) {
-    if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
+    if (!/^[a-z0-9-]{1,32}$/.test(id)) { linked = ''; offer.end(); return; }
     radios.open();
     // who came by a link came for the radio: the list that lies over it goes, unless its key was not taken
     if (await remotes.choose(id, key || undefined) && (!key || state.src.verified)) radios.close();
+    if (!state.src.remote && remotes.wanted() !== id) { linked = ''; offer.end(); } // it will not answer: nothing waits for it
   }
 
   /** Says which switch of this radio the link asked for in vain, after an error its tune may have shown. */
@@ -3306,7 +3410,7 @@
     const unlessLeft = (work) => Promise.race([work, left]);
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const url = readUrl();
-    paintSwitch(new URLSearchParams(location.search)); // the other language opens the same link
+    paintSwitch(new URLSearchParams(location.search), url.stood); // the other language opens the same link
     state.rxWhere = url.rxWhere;
     let first = null; // what its server has said already
     try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) {
@@ -3340,7 +3444,14 @@
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
     await unlessLeft(ownViews());
-    if (!linkOnly.aborted) {
+    if (url.remote) { // the radio shown until that one answers is not what the link is about, and that one is only offered it
+      if (!linkOnly.aborted) {
+        linked = url.remote;
+        const its = window.WaveglassOffer.asked(url.remote, url, namedBy(url), link);
+        if (url.stood) stood = its; else { offer.asks(its); url.step = null; }
+      }
+      url.tune = {};
+    } else if (!linkOnly.aborted) {
       state.hand = url.hand;
       fromModule(url);
     }
@@ -3348,14 +3459,7 @@
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || profile(m).presentation.step);
     if (state.src === live) await unlessLeft(bridges.start(!!s)); // whose radio it is, before a tune takes a token to it
-    if (url.tune.mode && !kinds.has(url.tune.mode)) { // a link to a receiver nobody put in here: the rest of it is tuned
-      state.lacking = url.tune.mode;
-      state.hand = false; // what this radio lacks was not picked on it: the band brings its own
-      if (!url.step) setStep(profile((state.params && state.params.mode) || 'wfm').presentation.step); // the radio's own receiver goes on
-      for (const k of ['mode', 'width', 'parameters']) delete url.tune[k];
-    }
-    if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(url.tune.mode || m)); // an old or edited link
-    if (!url.tune.width) delete url.tune.width;
+    fitReceiver(url);
     if (url.bare && state.demo && board.get('tuning')) {
       const { hand, ...tune } = board.get('tuning');
       url.tune = tune;
@@ -3369,7 +3473,7 @@
     if (state.lacking && state.params && !state.refused && !linkOnly.aborted) sayLacking();
     state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
-    if (theirs) sayTheirs();
+    if (theirs && !url.remote) sayTheirs();
     if (!url.remote) sayHeldBack(link);
     applySquelch();
     paintPlay();
@@ -3381,8 +3485,13 @@
       if (!state.paused) connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote && !linkOnly.aborted) { linked = url.tune.listen || url.tune.freq || 0; linkedBand = (!linked && url.band) || null; openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
-    } else if (state.home.simulated) askWaiting();
+    if (url.remote && !linkOnly.aborted) {
+      openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
+    } else {
+      linked = '';
+      offer.end(); // another radio was chosen meanwhile
+      if (state.home.simulated) askWaiting();
+    }
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();

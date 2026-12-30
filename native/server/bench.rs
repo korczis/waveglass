@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use serde_json::json;
 use waveglass::drivers::Drivers;
+use waveglass_radio::crystal::Kept;
 use waveglass_rhai::contract::check;
 use waveglass::discovery::{beacon, Table};
 use waveglass::gate::passes;
@@ -306,6 +307,11 @@ fn main() {
         assert_eq!(desk.run(&["list"]).expect("it answers").lines().count(), 32);
     }), 100.0);
     server.stop();
+    let crystals = waveglass::crystals::Crystals::new(&dir.join("crystals"), "attic", "sim", "serial=1");
+    figure("native/server/crystals.rs: a correction kept and read", fastest(50, || {
+        crystals.write("sim 1", -1_500).expect("it is kept");
+        assert_eq!(crystals.read("sim 1"), Ok(-1_500));
+    }), 100.0);
     let folder = dir.join("protocols/weather/cellar-meter");
     std::fs::create_dir_all(&folder).expect("a folder");
     for name in ["protocol.rhai", "panel.rhai"] {
@@ -316,7 +322,7 @@ fn main() {
         let all = protocols.read().expect("they are read");
         assert!(all.left_out.is_empty() && all.records.len() > 30);
     }), 2000.0);
-    let own = Own::open("driver=sim", "attic", &Drivers::new(root_of().join("drivers"), dir.join("drivers")), &|_| String::new(), root_of()).expect("a simulated radio");
+    let own = Own::open("driver=sim", "attic", false, &Drivers::new(root_of().join("drivers"), dir.join("drivers")), &|_| String::new(), root_of()).expect("a simulated radio");
     let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new() });
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (url, serving) = (format!("http://{}/api/params", server.addr()), server.clone());

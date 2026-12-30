@@ -18,6 +18,7 @@ import '../src/scanner.js';
 import '../src/stations.js';
 import '../src/steady.js';
 import { kinds } from '../test/receivers.mjs';
+import { figure, judged } from './measure.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const { window } = new JSDOM(read('src/index.html').replace(/<script[\s\S]*?<\/script>/g, '').replace('<!--RADIO_FOOTER-->', '<footer></footer>'), { url: 'http://radio.example/' });
@@ -116,18 +117,7 @@ export const FIGURES = [
   { module: 'src/activity.js', name: 'a frame in the density', bound: 500000, rounds: 200, run: () => density.read(frame) },
 ];
 
-let past = 0;
-for (const { module, name, bound, rounds, run } of FIGURES) {
-  const runs = [];
-  for (let k = 0; k < 7; k += 1) {
-    const t = performance.now();
-    for (let i = 0; i < rounds; i += 1) { const p = run(i); if (p) await p; }
-    runs.push(((performance.now() - t) * 1e6) / rounds);
-  }
-  const ns = runs.sort((a, b) => a - b)[3];
-  if (ns > bound) past += 1;
-  console.log(`${module}: ${name}: ${ns.toFixed(0)} ns of ${bound}${ns <= bound ? '' : '  <- past its bound'}`);
-}
+for (const { module, name, bound, rounds, run } of FIGURES) await figure(`${module}: ${name}`, bound, run, { rounds });
 if (!Number.isFinite(sink)) throw new Error('nothing was computed');
 window.close();
-if (process.argv.includes('--check') && past) process.exit(1);
+judged();

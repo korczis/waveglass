@@ -8,7 +8,7 @@
 //   NODE_V8_COVERAGE=<dir> node test/entities.test.mjs   exit 0 every case held, 1 not
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,24 @@ check('one page per entity of each source', () => {
   }
 });
 
+check('a mode runs the stages of its receiver, and one that gives points the one of the points, and one that only looks runs the spectrum\'s alone', () => {
+  const stages = json('server/dsp-chain.json').stages;
+  const spectrum = stages.filter((s) => s.part === 'spectrum').map((s) => s.id);
+  const receivers = [];
+  for (const e of r.kinds.find((k) => k.kind === 'mode').entities) {
+    const heard = Object.values(e.data.compose).some((n) => n.block === 'waveglass.block.sink.audio'); // what is heard has a receiver
+    const own = stages.filter((s) => s.part === 'receiver' && s.modes.includes(e.data.path)).map((s) => s.id);
+    assert.deepEqual(e.relations.stage, [...spectrum, ...own], e.key);
+    const points = !heard && Object.values(e.data.compose).some((n) => n.block.startsWith('waveglass.block.algoglyph.')); // one compiled receiver, whole
+    if (points) assert.deepEqual(own, ['symbols'], e.key); else assert.equal(own.length > 0, heard, `${e.key}: stages of a receiver`);
+    if (heard) receivers.push(e.id);
+    if (heard) for (const id of ['nco', 'decimation', 'channel-filter', 'resampler']) assert.ok(own.includes(id), `${e.key}: ${id}`);
+  }
+  assert.ok(['wfm', 'nfm', 'am'].every((id) => receivers.includes(id)));
+  assert.deepEqual(r.byKey.get('stage:nco').relations.mode, receivers);
+  assert.ok(r.byKey.get('stage:fft').relations.mode.includes('analysis-spectrum'));
+});
+
 check('a protocol says on its page whether it was ever tried on a real device', () => {
   const { protocols } = json('protocols/captures.json');
   for (const { data: p } of r.kinds.find((k) => k.kind === 'protocol').entities) {
@@ -103,7 +121,7 @@ check('the build wrote exactly one page and one API file per entity, and the sit
     assert.ok(t.join(' · ').replace(/&\w+;/g, '&').length <= TITLE_MAX, `${path}: ${t.join(' · ')}`);
   }
   const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const own = ['', 'app/', 'api/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   assert.deepEqual(locs.sort(), [...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))].map((p) => r.site + p).sort());
   assert.match(readFileSync(join(DIST, 'robots.txt'), 'utf8'), new RegExp(`Sitemap: ${r.site}sitemap.xml`));
   for (const l of LANGS) {
@@ -114,14 +132,21 @@ check('the build wrote exactly one page and one API file per entity, and the sit
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const e of r.entities) assert.ok(llms.includes(`(${r.site}${e.path})`), `llms.txt: ${e.key}`);
   // the radio's own API document is still served where it was
-  assert.deepEqual(JSON.parse(readFileSync(join(DIST, 'openapi.json'), 'utf8')), json('server/openapi.json'));
+  // the site's copy also gives each operation its address in the page of the API: the id its own page has
+  const named = JSON.parse(readFileSync(join(DIST, 'openapi.json'), 'utf8'));
+  const ids = [];
+  for (const o of Object.values(named.paths).flatMap((p) => Object.values(p)).filter((x) => x.responses)) { ids.push(o.operationId); delete o.operationId; delete o.tags; }
+  const plain = json('server/openapi.json');
+  for (const o of Object.values(plain.paths).flatMap((p) => Object.values(p))) delete o.tags;
+  assert.deepEqual(named, plain);
+  assert.deepEqual(ids.sort(), r.kinds.find((k) => k.kind === 'operation').entities.map((e) => e.id).sort());
   for (const l of LANGS) assert.deepEqual(JSON.parse(readFileSync(join(DIST, prefix(l.id), 'app/openapi.json'), 'utf8')), json('server/openapi.json'));
 });
 
 check('every internal link and anchor of every page of dist/ resolves', () => {
   const { broken, pages, checked } = brokenLinks(DIST, new URL(r.site).pathname);
   assert.deepEqual(broken, []);
-  assert.equal(pages, LANGS.length * (r.entities.length + r.kinds.length + 2) + 1, 'the landing, the radio, the catalogues and the pages in each language, and the 404 page');
+  assert.equal(pages, LANGS.length * (r.entities.length + r.kinds.length + 3) + 1, 'the landing, the radio, the API, the catalogues and the pages in each language, and the 404 page');
   assert.ok(checked > r.entities.length * 10, `${checked} links checked`);
 });
 
@@ -135,6 +160,16 @@ check('the link check refuses a missing page and a missing anchor', () => {
     + '<a href="a/#gone">bad anchor</a><a href="b/">no page</a><a href="../outside.html">outside</a>'
     + '<a href="/site/a/#here">rooted</a><a href="/site/c/">rooted, no page</a><a href="/elsewhere/">another site</a>'
     + '<script>var s = \'<a href="nowhere/">\';</script>');
+  // the page of the API opens an operation by its address: of the first document, or of the one that is asked for
+  mkdirSync(join(dir, 'api'));
+  const doc = (id) => JSON.stringify({ paths: { '/x': { parameters: [], get: { operationId: id, tags: ['t'] } } } });
+  writeFileSync(join(dir, 'api/one.json'), doc('get-one'));
+  writeFileSync(join(dir, 'two.json'), doc('get-two'));
+  writeFileSync(join(dir, 'api/index.html'), '<button data-explore="one" data-document="one.json">1</button><button data-explore="two" data-document="../two.json">2</button>'
+    + '<a href="#/t/get-one">ok</a><a href="?api=two#/t/get-two">ok</a><a href="#/t/get-two">of the other</a><a href="?api=three#/t/get-one">no such document</a><a href="../a/#/t/get-one">no page of an API</a>');
+  const api = brokenLinks(dir, '/site/').broken.filter(([page]) => page === 'api/index.html').map(([, h]) => h);
+  assert.deepEqual(api, ['#/t/get-two', '?api=three#/t/get-one', '../a/#/t/get-one']);
+  rmSync(join(dir, 'api'), { recursive: true });
   const { broken, pages } = brokenLinks(dir, '/site/');
   assert.equal(pages, 2);
   assert.deepEqual(broken, [['index.html', 'a/#gone'], ['index.html', 'b/'], ['index.html', '../outside.html'],
@@ -162,7 +197,7 @@ check('every page has a description of 50 to 170 characters, its own card, and a
     'Current tuning. An operation of the HTTP API, with its own page on the site.');
   const long = description('word '.repeat(60), 'unused');
   assert.ok(long.length <= 170 && long.endsWith('word…'), long);
-  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const own = ['', 'app/', 'api/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   const pages = ['404.html', ...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))];
   for (const e of [...r.entities, ...r.kinds]) assert.ok(e.description.length >= 50 && e.description.length <= 170, `${e.key}: ${e.description}`);
   const ext = existsSync(join(DIST, 'og/index.png')) ? 'png' : 'svg';
@@ -294,7 +329,7 @@ check('a path two entities share, or a relation to nothing, is refused', () => {
 
 check('components: every kind is prepared and has its template, and a spec no component knows is refused', () => {
   const ctx = { repo: 'https://example.test/r', revision: 'a'.repeat(40) };
-  assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
+  assert.deepEqual(COMPONENTS.sort(), ['chart', 'explorer', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
   const templates = readFileSync(join(ROOT, 'site/templates/components.html'), 'utf8');
   for (const c of COMPONENTS) assert.ok(templates.includes(`s.type == "${c}"`), `components.html renders ${c}`);
   assert.equal(prepare({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx).cols, 'sm:grid-cols-1');
@@ -333,7 +368,7 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
     const html = readFileSync(join(DIST, g.path, 'index.html'), 'utf8');
     assert.ok(!html.includes('{{'), `${g.key}: every fact filled in`);
     assert.match(html, /"@type":"TechArticle"/, `${g.key}: a TechArticle`);
-    assert.equal(html.match(/data-figure="/g).length, 1, `${g.key}: one figure`);
+    assert.equal(html.match(/data-figure="(?!lab")/g).length, 1, `${g.key}: one figure beside its labs`);
     // its relations are exactly the entities it links (and the guides that link it), each naming it back
     const own = Object.entries(g.relations).flatMap(([k, ids]) => ids.map((id) => `${k}:${id}`));
     assert.deepEqual(own.filter((k) => !k.startsWith('guide:')).sort(), g.data.mentions.filter((k) => !k.startsWith('guide:')).sort(), g.key);

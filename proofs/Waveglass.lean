@@ -1,5 +1,6 @@
 import Waveglass.Activity
 import Waveglass.Address
+import Waveglass.Alias
 import Waveglass.Allocations
 import Waveglass.Aside
 import Waveglass.Asking
@@ -21,6 +22,7 @@ import Waveglass.Cells
 import Waveglass.Checks
 import Waveglass.Complement
 import Waveglass.Contract
+import Waveglass.Crystal
 import Waveglass.Cushion
 import Waveglass.Decoder
 import Waveglass.Demo
@@ -82,6 +84,7 @@ import Waveglass.RemoteKeys
 import Waveglass.Ring
 import Waveglass.Rows
 import Waveglass.Rules
+import Waveglass.Scanner
 import Waveglass.Scan
 import Waveglass.Scanner
 import Waveglass.Settle

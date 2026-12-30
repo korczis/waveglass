@@ -4,7 +4,8 @@ mod no_radio;
 
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -205,6 +206,37 @@ fn a_radio_that_waits_for_a_device_or_has_an_order_unread_ends_at_once() {
         s.apply(&[]); // the change before is not worked on first
         assert!(s.view("a").is_none());
     }
+}
+
+/// The owner of "a" is held where it asks for its hardware, so the change and the end wait unread together on any
+/// machine. "b" is told to end after "a", so once b is gone a has been told too.
+#[test]
+fn an_end_after_a_change_nobody_read_is_the_last_word() {
+    let program = worker();
+    let (asked, go) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (says, may) = (asked.clone(), go.clone());
+    let s = Supervisor::with(QUICK, move |r| {
+        while r.id == "a" && !may.load(SeqCst) {
+            says.store(true, SeqCst);
+            std::thread::sleep(ms(1));
+        }
+        r.id.clone()
+    }, move |_| Ok(Command::new(&program)));
+    s.apply(&[radio("a", json!({})), radio("b", json!({}))]);
+    let b = up(&s, "b");
+    until(&s, "a", |_| asked.load(SeqCst));
+    s.apply(&[radio("a", json!({ "name": "changed" })), radio("b", json!({}))]);
+    let gone = std::thread::spawn(move || {
+        let end = Instant::now() + ms(8000);
+        while answers(&b) && Instant::now() < end {
+            std::thread::sleep(ms(5));
+        }
+        go.store(true, SeqCst);
+        !answers(&b)
+    });
+    s.apply(&[]);
+    assert!(gone.join().unwrap(), "b ended while a was still held");
+    assert!(s.view("a").is_none());
 }
 
 #[test]

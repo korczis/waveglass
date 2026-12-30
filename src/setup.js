@@ -50,6 +50,7 @@
         const res = await fetch(`api/params?bridge=${encodeURIComponent(id)}`, { cache: 'no-store' });
         const said = await res.json();
         if (!res.ok) throw new Error(said.error || res.statusText);
+        delete said.ppm; // the device's, kept by itself: no part of what a radio starts with
         return said;
       },
     };

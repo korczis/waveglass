@@ -269,8 +269,13 @@ async function serve() {
     try {
       await open(digital(`${SITE}/app`), p);
       await drawn(p, 'the public page');
-      for (const width of [390, 768, 1024, 1440]) {
+      // what draws itself follows a new width a frame later; a page that stays too wide is refused by the checks below
+      const wide = async (width) => {
         await p.setViewportSize({ width, height: 844 });
+        await p.waitForFunction((w) => innerWidth === w && document.documentElement.scrollWidth <= w, width, { timeout: 10000 }).catch(() => {});
+      };
+      for (const width of [390, 768, 1024, 1440]) {
+        await wide(width);
         const box = await p.locator('#band-panels canvas[role="img"]').boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 150 && Math.abs(box.width - box.height) < 2, `${width}: ${JSON.stringify(box)}`);
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no sideways scroll`);
@@ -284,7 +289,7 @@ async function serve() {
       await open(`${digital(`${SITE}/app`).replace(/m=qpsk$/, '')}m=${long.aliases[0]}`, p);
       await p.waitForFunction((label) => document.querySelector('#band-panels [data-name]')?.textContent === label, long.label);
       for (const width of [320, 390, 1024, 1440]) {
-        await p.setViewportSize({ width, height: 844 });
+        await wide(width);
         const seen = await p.evaluate((places) => {
           const at = (q) => document.querySelector(`#band-panels ${q}`);
           at('[data-state]').textContent = 'locked';

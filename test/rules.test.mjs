@@ -1,5 +1,5 @@
-// node --test test/rules.test.mjs: the rules of a receive profile as the page asks them, of the module
-// scripts/native.sh builds: the cases native/rhai/tests/rules.rs holds the library to, and the proven ones.
+// The rules of a receive profile as the page asks them, of the module scripts/native.sh builds: the cases
+// native/rhai/tests/rules.rs holds the library to, and the proven ones. Run: node --test test/rules.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

@@ -6,12 +6,15 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
-import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
+import { files as labFiles, labSpec, used } from './labs.mjs';
+import { citations, parts, works } from './papers.mjs';
+import { PRE, articleSpecs, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
-import { knowledgeSpecs } from './knowledge.mjs';
+import { cited, knowledgeSpecs, operationAt, radioTag } from './knowledge.mjs';
 import { prefix } from './i18n.mjs';
-import { esc, href, inLanguage, link, modeOf, stationMode } from './routes.mjs';
-import { alternates, notFoundModel } from './shell.mjs';
+import { beside } from './listed.mjs';
+import { esc, href, inLanguage, link, modeOf, slug, stationMode } from './routes.mjs';
+import { API_PATH, alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
 import { keyed, proves } from './protocol-air.mjs';
 import { span } from './protocol-contract.mjs';
@@ -85,18 +88,34 @@ function featureChart(ctx, from) {
         .map(([s, name, slot]) => ({ name, slot, values: cols.map((c) => n(c, s)) })) } };
 }
 
+/** What an article holds, each part a link to it. */
+function contents(specs) {
+  const target = (s) => `#${s.type === 'figure' ? `${s.id}-frame` : s.anchor ? s.id : `${s.id}-title`}`;
+  return `<ol class="list-decimal ps-5 lg:columns-2">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`;
+}
+
+/** The specs of an entity's page, the facts first, with the article it may carry behind them. No two parts may share an id. */
+function withArticle(e, ctx, [facts, ...rest]) {
+  const { article } = e.data;
+  if (!article) return [facts, ...rest];
+  const specs = articleSpecs(e, article, ctx);
+  const all = [{ ...facts, items: [...facts.items, ['In it', contents(specs)]] }, ...specs, ...rest].map((s) => ({ ...s, wide: true }));
+  const twice = all.map((s) => s.id).find((id, i, ids) => id && ids.indexOf(id) !== i);
+  if (twice) throw new Error(`${article.path}: two parts of the page have the id ${twice}; name the section otherwise`);
+  return all;
+}
+
 // What each kind's page says, as component specs.
 const SPECS = {
-  ...knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }),
+  ...knowledgeSpecs({ alone, cell, code, contents, esc, ext, href, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }),
   guide(e, ctx) {
     const g = e.data;
     const specs = guideSpecs(e, ctx);
     const who = audiences(ctx.root);
     const landing = href(ctx.r, '', e.path);
-    const target = (s) => `#${s.type === 'figure' ? `${s.id}-frame` : s.anchor ? s.id : `${s.id}-title`}`;
     return [{ type: 'facts', id: 'facts', title: 'This guide', wide: true, source: g.path, items: [
       ['Written for', `<span class="flex flex-wrap gap-x-6">${g.meta.audience.map((a) => `<a class="${CELL_LINK}" href="${esc(`${landing}#start-${a}`)}">${esc(who.find((x) => x.id === a).title)}</a>`).join(' ')}</span>`],
-      ['In it', `<ol class="list-decimal ps-5 lg:columns-2">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`],
+      ['In it', contents(specs)],
       ['It explains', `${Object.values(e.relations).flat().length} pages of this site, each linked where the text names it and listed below`]] },
     ...specs, ...related(ctx, e, { ...TITLES, guide: 'The other guides' }).map((s) => ({ ...s, wide: true }))];
   },
@@ -132,14 +151,14 @@ const SPECS = {
     if (p.radio.kind === 'mode-s') {
       // the standard's own keying: algoglyph's receiver reads it, so the page tells what it reads
       const senders = [...new Set(p.example.frames.map((x) => x.slice(2, 8)))];
-      return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
+      return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
         ['Frequency', mhz(p.radio.mhz)], ['Keying', 'pulses of half a microsecond, a bit a microsecond (PPM)'],
         ['A frame', `${p.example.frames[0].length * 4} bits, the last 24 of them its parity`], ['What proves a reading', 'the parity of the frame'],
         ['Read by', 'the Mode S receiver of algoglyph, in this browser and on the server']] },
       { type: 'table', id: 'fields', title: 'What the messages say', source: 'server/kinds.json', columns: ['Field', 'Unit', 'In the example', 'Privacy'],
         rows: p.fields.map((f) => [cell(told(f).label), cell(told(f).unit || ''), cell(told(f).personal ? '' : String(p.example.values[f.name])), cell(told(f).personal ? 'personal: it tells one device from another' : '')]) },
       { type: 'stats', title: 'The example', items: [{ value: senders.length, label: 'invented aircraft' }, { value: p.example.frames.length, label: 'messages' }] },
-      ...whole];
+      ...whole]);
     }
     const bitsOf = (f) => f.fixed.toString(2).padStart(f.bits, '0');
     let at = 0;
@@ -161,7 +180,7 @@ const SPECS = {
       return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(high)),
         step: f.scale || 1, value, unit: k.unit ? ` ${k.unit}` : '' };
     });
-    return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
+    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
       ['Frequency', mhz(p.radio.mhz)], ['Keying', 'the carrier is switched on and off (OOK)'],
       ...keyed(p),
       ['A frame', p.frame.repeats === 1 ? `${p.frame.bits} bits, sent once` : `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
@@ -182,14 +201,15 @@ const SPECS = {
         .map((f) => [f.name, { label: told(f).label, ...(told(f).unit ? { unit: told(f).unit } : {}) }])) },
       source: 'native/rhai/protocol/mod.rs',
       caption: 'Computed in your browser by the decoder every protocol shares. It draws the frame a receiver would hear; nothing is transmitted. The settings live in the address.' },
-    ...whole];
+    ...whole]);
   },
   mode(e, ctx) {
     const m = e.data;
     const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities.filter((s) => e.relations.stage.includes(s.id));
     const unit = (v, p) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : p.unit === 'Hz' ? khz(v) : `${v}${p.unit ? ` ${p.unit}` : ''}`);
     const takes = (p) => (p.values ? p.values.map((v) => unit(v, p)).join(', ') : typeof p.default === 'boolean' ? 'on, off' : `${unit(p.min, p)} to ${unit(p.max, p)}, in steps of ${unit(p.step, p)}`);
-    return [{ type: 'facts', id: 'facts', title: 'The profile', source: `profiles/receive/${m.id_full.split('.').slice(2).join('/')}/manifest.rhai`, items: [
+    const { stage, ...others } = e.relations; // its stages are the table
+    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'The profile', source: `profiles/receive/${m.id_full.split('.').slice(2).join('/')}/manifest.rhai`, items: [
       ['Name', esc(m.label)], ['What it is for', esc(m.about)], ['Profile', code(m.id_full)], ['Version', esc(m.version)], ['Gives', esc(m.gives.join(', '))],
       ['Blocks', m.order.map((n) => code(m.compose[n].block)).join(', ')],
       ['In the address', `${code(`m=${m.name}`)}${m.width ? `, the width as ${code('bw=')} kHz` : ''}`]] },
@@ -202,18 +222,18 @@ const SPECS = {
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
       columns: ['Stage', 'Part', 'What it does'],
       rows: stages.map((s) => [cell(alone(ctx, s.key, e.path)), cell(esc(s.data.part)), cell(prose(s.data.does))]) },
-    ...related(ctx, { ...e, relations: { station: e.relations.station, band: e.relations.band, guide: e.relations.guide || [] } }, TITLES)];
+    ...related(ctx, { ...e, relations: others }, TITLES)]);
   },
   stage(e, ctx) {
     const s = e.data;
     const all = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
     const plate = s.plate.url ? ext(s.plate.url, s.plate.title, CELL_LINK)
       : s.plate.id ? `${esc(s.plate.title)} (${code(s.plate.id)}), ${esc(s.plate.status)} in algoglyph` : 'no algoglyph plate yet';
-    return [{ type: 'facts', id: 'facts', title: 'The stage', source: 'server/dsp-chain.json', items: [
+    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'The stage', source: 'server/dsp-chain.json', items: [
       ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
       ['Modes', s.modes ? s.modes.map((m) => link(ctx.r, `mode:${m}`, e.path)).join(', ') : 'every mode'],
       ['What it does', prose(s.does)], ['algoglyph plate', plate]] },
-    ...related(ctx, e, TITLES)];
+    ...related(ctx, e, TITLES)]);
   },
   feature(e, ctx) {
     const f = e.data;
@@ -265,7 +285,7 @@ function actions(e, ctx) {
   if (e.app) out.push({ href: href(ctx.r, e.app, e.path), label: e.kind === 'station' && e.relations.mode.length ? 'Listen in the radio' : 'Open it in the radio' });
   if (e.kind === 'stage' && e.data.plate.url) out.push({ href: e.data.plate.url, label: 'The algoglyph plate' });
   if (e.kind === 'feature' && !e.app) out.push({ href: `${href(ctx.r, '', e.path)}#matrix`, label: 'See it in the matrix' });
-  out.push({ href: href(ctx.r, `api/${e.plural}/${e.id}.json`, e.path), label: 'As JSON' });
+  out.push({ href: href(ctx.r, `api/${e.plural}/${e.id}.json`, e.path), label: 'As JSON' }, { href: href(ctx.r, operationAt(e), e.path), label: 'Try the API' });
   return out;
 }
 
@@ -289,11 +309,16 @@ function catalogueSpecs(k, ctx) {
   return specs;
 }
 
-/** The entity as the JSON API serves it: a feature's record and matrix row, a guide's Markdown filled in. */
+/** The article an entity's page carries: a guide is one, a DSP stage, a mode and a protocol may have one. */
+const articleOf = (e) => (e.kind === 'guide' ? e.data : e.data.article);
+
+/** The entity as the JSON API serves it: a feature's record and matrix row, an article's Markdown filled in. */
 function record(e, r, ctx) {
+  const a = articleOf(e);
+  const read = a && { sections: a.sections, labs: parts(a.body).labs.map((id) => labSpec(id, a.path)), markdown: guideMarkdown(a, ctx) };
   const data = e.kind === 'feature'
     ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])) }
-    : e.kind === 'guide' ? { meta: e.data.meta, sections: e.data.sections, markdown: guideMarkdown(e.data, ctx) } : e.data;
+    : e.kind === 'guide' ? { meta: e.data.meta, ...read } : { ...e.data, ...(a && { article: undefined, ...read }) };
   return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
     app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,
     relations: Object.fromEntries(Object.entries(e.relations).map(([k, ids]) => [k, ids.map((id) => {
@@ -303,13 +328,16 @@ function record(e, r, ctx) {
     prev: e.prev, next: e.next };
 }
 
-/** An entity's schema.org type: a guide is a TechArticle for its readers, every other entity a DefinedTerm. */
+/** An entity's schema.org type: an article is a TechArticle, a guide with its readers; every other entity is a DefinedTerm. */
 function ld(e, ctx) {
-  if (e.kind !== 'guide') return { ldType: 'DefinedTerm' };
+  const a = articleOf(e);
+  if (e.kind === 'modulation' || e.kind === 'signal') return { ldType: 'TechArticle', ld: { headline: (ctx.t || String)(e.title), inLanguage: ctx.r.lang, citation: cited(e.data, ctx.data.knowledge) } };
+  if (!a) return { ldType: 'DefinedTerm' };
   const who = audiences(ctx.root);
   const { t = (x) => x } = ctx;
-  return { ldType: 'TechArticle', ld: { headline: t(e.title), inLanguage: ctx.r.lang, articleSection: e.data.sections.map(t),
-    audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => t(who.find((x) => x.id === a).title)).join(', ') } } };
+  const { cites } = parts(a.body);
+  return { ldType: 'TechArticle', ld: { ...(cites.length ? { citation: citations(cites, works(ctx.root)) } : {}), headline: t(e.title), inLanguage: ctx.r.lang, articleSection: a.sections.map(t),
+    ...(e.kind === 'guide' && { audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => t(who.find((x) => x.id === a).title)).join(', ') } }) } };
 }
 
 /** The static API, described. */
@@ -318,22 +346,43 @@ export function openapi(r) {
     properties: { kind: { type: 'string' }, id: { type: 'string' }, title: { type: 'string' }, summary: { type: 'string' },
       page: { type: 'string', format: 'uri' }, app: { type: ['string', 'null'], format: 'uri' }, source: { type: 'string' },
       facts: { type: 'object' }, data: { type: 'object' }, relations: { type: 'object' } } };
-  const paths = { '/api/index.json': { get: { operationId: 'kinds', summary: 'Every kind of entity, with its count and its files',
+  const paths = { '/api/index.json': { get: { operationId: 'kinds', tags: ['kinds'], summary: 'Every kind of entity, with its count and its files',
     responses: { 200: { description: 'the kinds', content: { 'application/json': { schema: { type: 'object' } } } } } } } };
   for (const k of r.kinds) {
-    paths[`/api/${k.plural}.json`] = { get: { operationId: `list_${k.plural}`, summary: `Every one of the ${k.title.toLowerCase()} (from ${k.source})`,
+    paths[`/api/${k.plural}.json`] = { get: { operationId: `list-${k.plural}`, tags: [k.plural], summary: `Every one of the ${k.title.toLowerCase()} (from ${k.source})`,
       responses: { 200: { description: `the ${k.count} ${k.title.toLowerCase()}`, content: { 'application/json': { schema: { type: 'object' } } } } } } };
-    paths[`/api/${k.plural}/{id}.json`] = { get: { operationId: `get_${k.kind}`, summary: `One of the ${k.title.toLowerCase()}`,
-      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', enum: k.entities.map((e) => e.id) } }],
+    paths[`/api/${k.plural}/{id}.json`] = { get: { operationId: `get-${k.kind}`, tags: [k.plural], summary: `One of the ${k.title.toLowerCase()}`,
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', enum: k.entities.map((e) => e.id) }, example: k.entities[0].id }],
       responses: { 200: { description: 'the entity', content: { 'application/json': { schema: { $ref: '#/components/schemas/Entity' } } } } } } };
   }
   return { openapi: '3.1.0', info: { title: 'waveglass entities', version: '1',
     summary: 'Every entity waveglass\'s data holds, as static JSON files on GitHub Pages: the same data as the entity pages and the MCP tool entity.' },
-  servers: [{ url: r.site.replace(/\/$/, '') }], paths, components: { schemas: { Entity: entity } } };
+  servers: [{ url: r.site.replace(/\/$/, '') }], tags: r.kinds.map((k) => ({ name: k.plural, description: k.about })), paths, components: { schemas: { Entity: entity } } };
 }
 
 const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
 const jsonText = (v) => `${JSON.stringify(v, null, 1)}\n`;
+
+/** The radio server's OpenAPI as the site shows it: each operation under its first word, with the name its own page has. */
+export function radioApi(openapi) {
+  return { ...openapi, paths: Object.fromEntries(Object.entries(openapi.paths).map(([path, ops]) => [path, Object.fromEntries(Object.entries(ops)
+    .map(([method, o]) => [method, o.responses ? { ...o, tags: [radioTag(path)], operationId: slug(`${method} ${path}`) } : o]))])) };
+}
+
+/** The page of both APIs: Swagger UI over the entities, which answer here, and over the radio's own server. */
+export const API = { path: API_PATH, title: 'The API, to try here', about: 'Every entity as JSON and the radio server\'s own HTTP API, in Swagger UI: read an operation, send it and see the answer.' };
+function apiModel(ctx) {
+  const { r } = ctx;
+  const at = (p) => href(r, p, API.path);
+  const specs = [['api/openapi.json', 'The entities of this site', 'entities'], ['openapi.json', 'The radio server', 'radio']];
+  return pageModel({ ...API, id: 'api', kind: 'api', plural: 'api', ldType: 'WebAPI', ld: { documentation: `${r.site}api/` }, kindTitle: 'waveglass', badge: 'OpenAPI', summary: API.about, description: API.about,
+    breadcrumbs: [{ title: 'waveglass', path: '' }, { title: API.title, path: API.path }], prev: null, next: null, actions: specs.map(([p, title]) => ({ href: at(p), label: `${title}: OpenAPI` })),
+    specs: [{ type: 'prose', id: 'about', wide: true, title: 'Two APIs', html: '<p>The entities are files of this site, so a request sent from here is answered at once. The radio server runs beside your own radio: '
+      + 'its operations can be read here and sent from the Swagger page of that server.</p>' },
+    { type: 'explorer', id: 'explorer', wide: true, title: 'Read and try', source: 'server/openapi.json', items: specs.map(([p, title, id], i) => ({ id, href: at(p), title, on: i === 0 })) },
+    { type: 'table', id: 'files', wide: true, title: 'Every list', source: 'scripts/pages.mjs', columns: ['What', 'How many', 'File'],
+      rows: r.kinds.map((k) => [cell(`<a class="${CELL_LINK}" href="${esc(at(k.path))}">${esc(k.title)}</a>`, k.title), cell(String(k.count), k.count), cell(`<a class="${CELL_LINK}" translate="no" href="${esc(at(`api/${k.plural}.json`))}">api/${esc(k.plural)}.json</a>`)]) }] }, ctx);
+}
 
 /** The model of every page below the landing, and of the 404 page: what Zola renders (scripts/zola.mjs). */
 export function siteModels(ctx) {
@@ -344,21 +393,27 @@ export function siteModels(ctx) {
       actions: [{ href: href(r, `api/${k.plural}.json`, k.path), label: 'As JSON' }] }, ctx) },
     ...k.entities.map((e) => ({ path: e.path, model: pageModel({ ...e, ...ld(e, ctx), kindTitle: k.title, badge: k.title,
       specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx) }))]),
+  { path: API.path, model: apiModel(ctx) },
   // GitHub Pages serves one 404 page for every address: it speaks to both readers
   ...(r.lang === 'en' ? [{ path: '404.html', model: notFoundModel(ctx) }] : [])];
 }
 
 /** What the pages of `dist` load, and every derived file beside them: { urls, cards }, the addresses of
  * the sitemap and what each page's card says, which the build draws last (scripts/og.mjs). */
-export function writeSite(ctx, { dist, css, nm }) {
+export function writeSite(ctx, { dist, css, explorerCss, nm }) {
   const { root, r } = ctx;
   write(join(dist, 'assets/site.css'), css);
+  write(join(dist, 'assets/explorer.css'), explorerCss);
+  write(join(dist, 'openapi.json'), jsonText(radioApi(JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8')))));
   copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
   // the node graphs' libraries and their component, which src/graph-figure.js loads on use
   copyFileSync(join(nm, 'cytoscape/dist/cytoscape.min.js'), join(dist, 'assets/cytoscape.min.js'));
   for (const f of ['elk-api.js', 'elk-worker.min.js']) copyFileSync(join(nm, 'elkjs/lib', f), join(dist, 'assets', f));
   for (const f of ['graph.js', 'graph-figure.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   copyFileSync(join(root, 'src/wasm/waves.wasm'), join(dist, 'assets/waves.wasm')); // a knowledge page loads it with its figure
+  // Swagger UI, which src/explorer.js loads on the page of the API
+  for (const f of ['swagger-ui-bundle.js', 'swagger-ui.css']) copyFileSync(join(nm, 'swagger-ui-dist', f), join(dist, 'assets', f));
+  copyFileSync(join(root, 'src/explorer.js'), join(dist, 'assets/explorer.js'));
   // the ADS-B map's library, which src/panels/map.js loads on use (OpenFreeMap tiles, no key)
   copyFileSync(join(nm, 'maplibre-gl/dist/maplibre-gl.js'), join(dist, 'assets/maplibre-gl.js'));
   copyFileSync(join(nm, 'maplibre-gl/dist/maplibre-gl.css'), join(dist, 'assets/maplibre-gl.css'));
@@ -366,6 +421,8 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
   for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js', 'wave.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  mkdirSync(join(dist, 'assets/labs'), { recursive: true });
+  for (const f of [...labFiles.map((n) => `labs/${n}`), ...used]) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   for (const k of r.kinds) {
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),
@@ -380,9 +437,9 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(root, 'server/knowledge.json'), join(dist, 'api/knowledge.json')); // the knowledge base, whole
   copyFileSync(join(root, 'server/modulations.json'), join(dist, 'api/algoglyph-modulations.json')); // algoglyph's list, whole
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
-  for (const f of readdirSync(join(root, 'server/allocations'))) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
+  for (const f of beside(root, 'server/allocations')) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
   // every page of every language, each naming its twins
-  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const own = ['', 'app/', API.path, ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   const twins = (p) => alternates(r, p).map((l) => `<xhtml:link rel="alternate" hreflang="${l.hreflang}" href="${esc(l.href)}"/>`).join('');
   const urls = [...ctx.langs.flatMap((l) => own.map((p) => [prefix(l.lang) + p, twins(p)]))];
   write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
@@ -395,13 +452,14 @@ export function writeSite(ctx, { dist, css, nm }) {
     const title = (e) => (e.name === true ? e.title : t(e.title));
     cards.push(...r.kinds.map((k) => ({ path: at + k.path, title: t(k.title), kind: t('Catalogue'), description: t(k.about) })),
       ...r.entities.map((e) => ({ path: at + e.path, title: title(e), kind: t(r.byKey.get(e.plural).title.replace(/s$/, '')), description: t(e.summary) })),
+      { path: at + API.path, title: t(API.title), kind: 'API', description: t(API.about) },
       ...(at ? [] : [{ path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }]));
     write(join(dist, at, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: t(k.title), k: t('catalogue'), s: t(k.about), p: at + k.path })),
       ...r.entities.map((e) => ({ t: title(e), k: t(e.kind), s: t(e.summary), p: at + e.path }))])}\n`);
   }
   write(join(dist, 'llms.txt'), `# waveglass\n\n> A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM, AM and SSB receiver `
     + `with stereo and RDS. Every entity its data holds has a page and a JSON file; the radio is at ${r.site}app/.\n\n`
-    + `- [JSON API](${r.site}api/index.json): every kind and entity, described by [OpenAPI](${r.site}api/openapi.json)\n`
+    + `- [JSON API](${r.site}api/index.json): every kind and entity, described by [OpenAPI](${r.site}api/openapi.json), to try in [Swagger UI](${r.site}api/)\n`
     + `- [The radio's own HTTP API](${r.site}openapi.json), and the MCP tool \`entity\` over the same data\n`
     + `- [Česky](${href(inLanguage(r, 'cs'), '', null)}): every page is also in Czech, at the same path under cs/\n\n`
     + r.kinds.map((k) => `## ${k.title}\n\n${k.about}\n\n${k.entities.map((e) => `- [${e.title}](${href(r, e.path, null)}): ${e.summary}`).join('\n')}\n`).join('\n'));
@@ -411,6 +469,7 @@ export function writeSite(ctx, { dist, css, nm }) {
 /**
  * Every internal link and asset of every page under `dist` that leads nowhere: [page, href]. A
  * root-relative link (the 404 page's) resolves under `base`, the site's own path ('/waveglass/').
+ * A link into the page of the API (api/?api=radio#/tune/post-api-tune) must name an operation of the document it opens.
  */
 export function brokenLinks(dist, base = null) {
   const html = [];
@@ -426,6 +485,21 @@ export function brokenLinks(dist, base = null) {
     if (!ids.has(file)) ids.set(file, new Set([...readFileSync(file, 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
     return ids.get(file);
   };
+  const operations = new Map();
+  /** The operations of the document `file` opens for `query`, as their addresses; none where it opens no such document. */
+  const operationsOf = (file, query) => {
+    const of = (tag, name) => (new RegExp(`\\s${name}="([^"]*)"`).exec(tag) || [])[1];
+    const buttons = [...readFileSync(file, 'utf8').matchAll(/<button\s[^>]*data-explore=[^>]*>/g)].map(([tag]) => [of(tag, 'data-explore'), of(tag, 'data-document')]);
+    const asked = new URLSearchParams(query).get('api');
+    const chosen = asked === null ? buttons[0] : buttons.find(([name]) => name === asked);
+    if (!chosen) return new Set();
+    const document = normalize(join(dirname(file), chosen[1]));
+    if (!operations.has(document)) {
+      const { paths } = JSON.parse(readFileSync(document, 'utf8'));
+      operations.set(document, new Set(Object.values(paths).flatMap((p) => Object.values(p)).filter((o) => o.operationId).flatMap((o) => o.tags.map((tag) => `/${tag}/${o.operationId}`))));
+    }
+    return operations.get(document);
+  };
   const out = [];
   let checked = 0;
   for (const file of html) {
@@ -435,14 +509,14 @@ export function brokenLinks(dist, base = null) {
       if (/^(?:[a-z]+:|\/\/)/i.test(raw)) continue;
       checked += 1;
       const [pathPart, hash = ''] = raw.split('#');
-      const clean = pathPart.split('?')[0];
+      const [clean, query] = pathPart.split('?');
       const rooted = clean.startsWith('/');
       if (rooted && !(base && clean.startsWith(base))) { out.push([relative(dist, file), m[1]]); continue; }
       let target = rooted ? join(dist, clean.slice(base.length)) : clean ? normalize(join(dirname(file), clean)) : file;
       if (clean.endsWith('/') || (clean && existsSync(target) && !target.endsWith('.html') && !/\.[a-z0-9]+$/i.test(target))) target = join(target, 'index.html');
       const id = decodeURIComponent(hash.split('?')[0]);
       if (relative(dist, target).startsWith('..') || !existsSync(target)) out.push([relative(dist, file), m[1]]);
-      else if (id && target.endsWith('.html') && !idsOf(target).has(id)) out.push([relative(dist, file), m[1]]);
+      else if (id && target.endsWith('.html') && !(id.startsWith('/') ? operationsOf(target, query) : idsOf(target)).has(id)) out.push([relative(dist, file), m[1]]);
     }
   }
   return { broken: out, pages: html.length, checked };

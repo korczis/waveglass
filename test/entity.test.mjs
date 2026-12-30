@@ -263,6 +263,39 @@ test('the wave of a record is computed when it is looked at, and again for a num
   w.control('index').value = 2;
   assert.ok(parseFloat((await w.page.drawFigure(f)).occupied) > 1.5 * parseFloat(globalThis.WaveglassWave.read(WAVE.wave, WAVE.hertz).occupied), 'a wider swing is a wider signal');
 });
+test('a lab runs its own model, marks a task its settings solve, and shows an answer in the controls and the address', async () => {
+  const w = open({ lab: 'fit' });
+  const went = [];
+  w.window.HTMLElement.prototype.scrollIntoView = (how) => went.push(how.behavior);
+  const [f] = w.page.figures;
+  await w.page.drawFigure(f);
+  assert.deepEqual(w.assets, ['../labs/kit.js', '../labs/fit.js']);
+  assert.match(w.out().voice, /^\d+ dB$/);
+  const found = () => [...document.querySelectorAll('[data-lab-task]')].map((t) => [t.dataset.found, t.querySelector('output').textContent, t.querySelector('details').open]);
+  assert.deepEqual(found()[1], [undefined, '', false]);
+  document.querySelector('[data-lab-solve="1"]').click();
+  await settle();
+  assert.deepEqual([w.asked().get('fit.width'), w.control('fit.far').value], ['6', '2.5']);
+  assert.deepEqual(found()[1], ['', 'Found', true]);
+  assert.deepEqual([found()[0][0], went], [undefined, ['smooth']]);
+  // one that runs a module of the page brings it, and draws in the theme's colours
+  const c = open({ lab: 'shades', reduce: true });
+  c.window.HTMLElement.prototype.scrollIntoView = (how) => went.push(how.behavior);
+  await c.page.drawFigure(c.page.figures[0]);
+  assert.deepEqual(c.assets, ['../labs/kit.js', '../ramp.js', '../labs/shades.js']);
+  document.documentElement.classList.add('dark');
+  await c.page.drawFigure(c.page.figures[0]);
+  document.querySelector('[data-lab-solve="0"]').click();
+  await settle();
+  assert.ok(c.charts[0].drawn.length >= 3);
+  assert.equal(went.at(-1), 'auto');
+});
+test('the page of the API brings its explorer and mounts it', async () => {
+  const w = open({ explorer: true });
+  await settle();
+  assert.deepEqual([w.assets, w.explored], [['../explorer.js'], '../']);
+  assert.equal(open().explored, undefined);
+});
 test('a decoder that does not load is asked for again', async () => {
   const w = open({ protocol: PROTOCOLS.find((p) => p.id === 'ev1527') });
   const [f] = w.page.figures;

@@ -76,6 +76,7 @@ package says only what differs. `default` is a word of Rhai's own, so it stands 
 | `waveglass.block.receiver.fm-broadcast` | audio, level, station | `width`, `deemph`, `stereo`, `blend` |
 | `waveglass.block.receiver.fm-voice` | audio, level | `width`, `deviation`, `audio_cut`, `squelch`, `hang`, `afc`, `ctcss` |
 | `waveglass.block.receiver.am-voice` | audio, level | `width`, `squelch`, `hang`, `afc` |
+| `waveglass.block.algoglyph.usb`, `.lsb` | audio, level | `width` |
 | `waveglass.block.analysis.spectrum` | spectrum | none |
 | `waveglass.block.sink.audio` | what you hear | none |
 | `waveglass.block.algoglyph.<row>` (15: PSK, QAM, APSK) | level, symbols; no sound | `symbol-rate`, `rolloff`, `carrier-loop` |
@@ -187,7 +188,9 @@ To see what the curve of the noise floor changes, put in
 
 ## From modes to profiles
 
-Nothing has to change. `wfm`, `nfm` and `am` are other names of three shipped profiles.
+Nothing has to change. `wfm`, `nfm`, `am`, `usb`, `lsb` and the names of
+the symbol receivers (`qpsk`, `qam-16`) are short names of shipped profiles; [the reference](../docs/reference.md#receivers)
+lists them all.
 
 | Before | Now, beside it |
 | --- | --- |

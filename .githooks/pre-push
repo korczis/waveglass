@@ -1,7 +1,7 @@
 #!/bin/sh
 # Majordomus supervision (policy enforcement finish-on-push), then the surface gates whose stage
-# names pre-push in .ai/repo/ci/gates.yaml (rule fleet.public-surfaces-stay-modern): the site
-# audit on a fresh build and the Markdown gate, when the pushed commits change their sources.
+# names pre-push in .ai/repo/ci/gates.yaml (rule fleet.public-surfaces-stay-modern), when
+# the pushed commits change their sources. The site audit is not among them: it starts Chrome, so CI alone runs it.
 # Wired by `git config core.hooksPath .githooks`. Never `--no-verify`.
 refs=$(cat)
 majordomus finish --check </dev/null || exit $?

@@ -17,7 +17,8 @@
 //     finds today, never the change it would refuse,
 //   an entry without its check, reason or issue, or listed twice (malformed).
 // The base commit: SURFACE_BASE, else COVERAGE_BASE (CI: the pull request's base or the commit
-// before the push), else the merge base with origin/main. With no baseline at the base, this
+// before the push), else the merge base with origin/main. In CI a base that was given and cannot be
+// read refuses; a run by hand has none, and says that no commit was compared. With no baseline at the base, this
 // change seeds it, and growth is not judged; the run says so.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -67,14 +68,21 @@ function git(root, args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
+/** In CI: why the base it was given cannot be read (a push that rewrote main), or null. No other base would be the right one. */
+export function lost(root, env = process.env, own = 'SURFACE_BASE') {
+  const given = env[own] || env.COVERAGE_BASE;
+  if (!env.CI || !given || readable(root, given)) return null;
+  return `the base ${given} is not in this checkout, so nothing can be compared (a push that rewrote history?): push once more, or run it with ${own}=<commit>`;
+}
+const readable = (root, c) => { try { return git(root, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`]).trim(); } catch { return null; } };
+
 /** The commit the change is measured from, or null when none can be read. */
 export function baseCommit(root, env = process.env) {
   for (const c of [env.SURFACE_BASE, env.COVERAGE_BASE]) {
-    if (!c) continue;
-    try {
-      return git(root, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`]).trim();
-    } catch { /* not in this clone (a shallow checkout, a zero sha): try the next */ }
+    const found = c && readable(root, c); // not in this clone (a shallow checkout, a zero sha): try the next
+    if (found) return found;
   }
+  if (lost(root, env)) return null;
   try {
     return git(root, ['merge-base', 'HEAD', 'origin/main']).trim();
   } catch {
@@ -84,19 +92,20 @@ export function baseCommit(root, env = process.env) {
 
 /**
  * The baseline at the base commit and the gate's source there:
- * { base, entries (null: none there), source (null: none there), note }.
+ * { base, entries (null: none there), source (null: none there), note, errors }.
  */
 export function atBase(root, file, sourceFile, env = process.env) {
   const base = baseCommit(root, env);
-  if (!base) return { base: null, entries: null, source: null, note: 'no base commit readable: growth is not judged' };
+  const errors = [lost(root, env)].filter(Boolean);
+  if (!base) return { base: null, entries: null, source: null, note: 'no base commit readable: growth is not judged', errors };
   const show1 = (f) => { try { return git(root, ['show', `${base}:${f}`]); } catch { return null; } };
   const text = show1(file);
   const source = show1(sourceFile);
   if (text === null) {
-    return { base, entries: null, source, note: `no ${file} at the base ${base.slice(0, 12)}: this change seeds it` };
+    return { base, entries: null, source, note: `no ${file} at the base ${base.slice(0, 12)}: this change seeds it`, errors };
   }
-  const note = `growth judged against ${base.slice(0, 12)}`;
-  return { base, entries: parseBaseline(text, file).entries, source, note };
+  const alone = base === readable(root, 'HEAD') ? ', which is HEAD itself: no commit was compared' : '';
+  return { base, entries: parseBaseline(text, file).entries, source, note: `growth judged against ${base.slice(0, 12)}${alone}`, errors };
 }
 
 /**

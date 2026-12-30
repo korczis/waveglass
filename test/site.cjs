@@ -135,15 +135,22 @@ function measure(within) {
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
   page.on('pageerror', (e) => consoleErrors.push(`${page.url()}: ${e.message}`));
   const L = (expr, arg) => page.evaluate(expr, arg);
-  // a page is ready when Alpine runs and, on the radio, the first frames are drawn
+  // a page is ready when Alpine runs and, on the radio, the first frames are drawn; the API's when Swagger UI stands
+  // in it, or has said that it did not load, and its two stylesheets are in
   const open = async (route) => {
     const res = await page.goto(base + route);
     await page.waitForFunction(() => window.Alpine && document.readyState === 'complete');
     if (route.endsWith('app/')) await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+    if (/^(?:cs\/)?api\/$/.test(route)) await page.waitForFunction(() => {
+      const box = document.querySelector('[data-explorer]');
+      const look = document.querySelector('link[href$="assets/explorer.css"]');
+      return look && look.sheet && performance.getEntriesByType('resource').some((r) => r.name.endsWith('assets/swagger-ui.css') && r.responseEnd > 0)
+        && (box.querySelector('.opblock') || /did not load/.test(box.textContent));
+    });
     return res;
   };
   const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'], ['guides/principle/', 'a guide'],
-    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['cs/app/', 'the radio in Czech'], ['no/such/page/', 'the 404 page']];
+    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['cs/app/', 'the radio in Czech'], ['api/', 'the API'], ['cs/api/', 'the API in Czech'], ['modulations/gmsk/', 'a paper of the knowledge base'], ['no/such/page/', 'the 404 page']];
 
   await step('every type of page has its head: canonical, OpenGraph and Twitter with a card that loads, JSON-LD', async () => {
     for (const [route, what] of PAGES) {
@@ -170,6 +177,37 @@ function measure(within) {
       const types = h.ld[0]['@graph'].map((x) => x['@type']);
       if (route && !route.startsWith('no/')) assert.ok(types.includes('BreadcrumbList'), `${what}: breadcrumbs, of ${types}`);
     }
+  });
+
+  await step('the API is tried in the page: the navbar leads there, an operation has an address, sends and shows its answer', async () => {
+    await open('');
+    await page.click('nav a[href="api/"]');
+    await page.waitForSelector('.swagger-ui .opblock');
+    assert.equal(await page.getAttribute('nav a[aria-current="page"]', 'href'), '../api/');
+    // the page of an entity leads to its own operation, filled in and open
+    await open('modulations/gmsk/');
+    await page.click('a:has-text("Try the API")');
+    await page.waitForSelector('.swagger-ui .opblock.is-open');
+    assert.equal(await page.locator('.swagger-ui .opblock.is-open').count(), 1);
+    assert.match(await page.textContent('.opblock.is-open .opblock-summary-path'), /modulations/);
+    const file = page.waitForResponse((r) => /\/api\/modulations\/[^/]+\.json$/.test(r.url()));
+    await page.route(`${SITE}api/**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(path.join(DIST, r.request().url().slice(SITE.length)), 'utf8') }));
+    await page.click('.opblock.is-open button.execute');
+    assert.equal((await file).status(), 200);
+    await page.waitForFunction(() => /"id"/.test(document.querySelector('.opblock.is-open .live-responses-table')?.textContent));
+    await page.unroute(`${SITE}api/**`);
+    // the other document is an address too, and Back returns
+    await page.click('[data-explore="radio"]');
+    await page.waitForFunction(() => /[?&]api=radio/.test(location.search) && /\/api\/tune/.test(document.querySelector('[data-explorer]').textContent));
+    await page.goBack();
+    await page.waitForFunction(() => !/api=radio/.test(location.search) && /guides\.json/.test(document.querySelector('[data-explorer]').textContent));
+    // without its library the page says so and both documents stay linked
+    await page.route('**/swagger-ui-bundle.js', (r) => r.abort());
+    await open('api/');
+    await page.waitForFunction(() => /did not load/.test(document.querySelector('[data-explorer]').textContent));
+    assert.ok(await page.isVisible('a[href$="openapi.json"]'));
+    await page.unroute('**/swagger-ui-bundle.js');
+    for (let i = consoleErrors.length - 1; i >= 0; i -= 1) if (/ERR_FAILED/.test(consoleErrors[i])) consoleErrors.splice(i, 1); // the one refused above
   });
 
   await step('every page names its twin in the other language, and speaks its own', async () => {
@@ -239,6 +277,7 @@ function measure(within) {
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (page.url() === 'about:blank') await open(''); // a blank page has no storage for the theme
       for (const [route, what] of PAGES) {
         await L((t) => localStorage.setItem('color-theme', t), theme);
         await open(route);

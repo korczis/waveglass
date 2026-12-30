@@ -1,0 +1,36 @@
+/* Swagger UI in this site's own look (src/explorer.js). Its stylesheet stands in the cascade layer `swagger`,
+   so whatever is said here, outside any layer, wins without a word of force; the colours are the theme's
+   semantic tokens, which turn dark with the page. */
+@reference "./site.css";
+
+.swagger-ui {
+  @apply text-body font-sans text-base;
+  :is(h2, h3, h4, h5, .info .title, .opblock-tag, .opblock-summary-path, .opblock-section-header h4, .parameter__name, .response-col_status, .model-title, label, table thead tr :is(td, th)) { @apply text-heading font-sans; }
+  :is(p, li, td, .markdown p, .renderedMarkdown p, .opblock-summary-description, .opblock-description-wrapper p, .parameter__type, .parameter__in, .response-col_description, .tab li, .model, .prop-type, .servers-title) { @apply text-body font-sans; }
+  .wrapper { @apply max-w-none p-0; }
+  .scheme-container { @apply bg-transparent shadow-none p-0 mb-4; }
+  .opblock-tag { @apply min-h-11 border-b border-default text-lg font-semibold; }
+  .opblock-tag small { @apply text-sm text-body; }
+  .opblock { @apply rounded-base border border-default bg-neutral-primary-soft shadow-xs mb-3; }
+  .opblock .opblock-summary { @apply min-h-11 border-default flex-wrap; }
+  .opblock .opblock-summary-control { @apply min-h-11; }
+  .opblock .opblock-summary-method { @apply rounded-base bg-brand text-white shadow-none [text-shadow:none] text-sm; }
+  .opblock .opblock-section-header { @apply bg-neutral-secondary-soft shadow-none; }
+  :is(input[type="text"], input[type="search"], textarea, select) { @apply min-h-11 rounded-base border border-default-medium bg-neutral-secondary-medium text-heading text-base shadow-none px-3 focus:border-brand focus:ring-1 focus:ring-brand; }
+  .btn { @apply min-h-11 rounded-base border border-default-medium bg-neutral-secondary-medium text-heading shadow-none text-sm font-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-neutral-tertiary; }
+  .btn.execute { @apply border-transparent bg-brand text-white hover:bg-brand-strong focus:ring-brand-medium; }
+  .copy-to-clipboard { @apply bg-neutral-secondary-medium; }
+  :is(.highlight-code > .microlight, pre.microlight, .curl-command pre, .microlight) { @apply rounded-base border border-default bg-neutral-secondary-soft text-heading; }
+  :is(.microlight code, .microlight span) { @apply text-heading; }
+  :is(a, a.nostyle.link, .info a) { @apply text-fg-brand; }
+  svg:is(.arrow, .locked, .unlocked) { @apply fill-current text-body; }
+  .copy-to-clipboard { @apply h-11 w-11; }
+  :is(.copy-to-clipboard button, .expand-operation, .opblock-control-arrow, .authorization__btn, .tab button, .model-box-control, .models-control) { @apply min-h-11 min-w-11; }
+  :is(button, a, .opblock-summary-control):focus-visible { @apply outline-2 outline-brand; }
+}
+
+/* the marks Swagger draws as pictures of its own colour, in the text's */
+html.dark .swagger-ui :is(select, .opblock-control-arrow svg, .copy-to-clipboard button) {
+  filter: none;
+  color-scheme: dark;
+}

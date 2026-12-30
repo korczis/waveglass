@@ -4,8 +4,10 @@
 //!   allocations --check [<root>]          exit 1: a file is not what its source says
 //!   allocations --news <zip> [<root>]     exit 1: a newly published archive says something else
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::fs::{read, read_dir, read_to_string, write};
 use std::path::Path;
+use std::process::Command;
 use waveglass_allocations::{plan, tables, text};
 
 fn made(root: &Path, country: &str, zip: &Path) -> Result<Value, String> {
@@ -13,6 +15,19 @@ fn made(root: &Path, country: &str, zip: &Path) -> Result<Value, String> {
     let source: Value = serde_json::from_str(&open(&root.join("allocations").join(country).join("source.json"))?).map_err(|e| format!("source.json: {e}"))?;
     let archive = read(zip).map_err(|e| format!("{}: {e}", zip.display()))?;
     plan(&tables(&archive)?, &source, &open(&root.join("allocations/uses.rhai"))?)
+}
+
+/// The files git has under `dir`, committed or staged: what is written is published, so a private file that lies in a
+/// checkout and was never added stays out. None where `root` is no checkout: an archive, a test's folder.
+fn listed(root: &Path, dir: &str) -> Result<Option<BTreeSet<String>>, String> {
+    if !root.join(".git").exists() {
+        return Ok(None);
+    }
+    let said = Command::new("git").args(["ls-files", "-z"]).current_dir(root.join(dir)).output().map_err(|e| format!("git: {e}"))?;
+    if !said.status.success() {
+        return Err(format!("git: {}", String::from_utf8_lossy(&said.stderr).trim()));
+    }
+    Ok(Some(String::from_utf8_lossy(&said.stdout).split('\0').map(str::to_owned).collect()))
 }
 
 fn run(args: &[String]) -> Result<Vec<String>, String> {
@@ -23,9 +38,14 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
     };
     let root = Path::new(rest.first().map_or(".", String::as_str));
     let mut wrong = Vec::new();
+    let ours = listed(root, "allocations")?;
     let folders = read_dir(root.join("allocations")).map_err(|e| format!("allocations/: {e}"))?;
     for folder in folders.flatten().filter(|f| f.path().is_dir()) {
         let country = folder.file_name().to_string_lossy().into_owned();
+        if ours.as_ref().is_some_and(|o| !o.contains(&format!("{country}/source.json"))) {
+            eprintln!("allocations: left out: {country}/ is not in git");
+            continue;
+        }
         let own = folder.path().join("spektrum.zip");
         let zip = if word == "news" { Path::new(&args[1]) } else { own.as_path() };
         let (now, file) = (made(root, &country, zip)?, root.join(format!("server/allocations/{country}.json")));

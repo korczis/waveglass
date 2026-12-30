@@ -98,4 +98,6 @@ that stands.
 
 ## Known and not yet mended
 
-- A burst that no record reads, or several do, leaves nothing but a number (`native/devices.rs`).
+- A burst that no record reads, or several do, leaves nothing but a number (`native/devices.rs`). Mended since: the
+  report lists them as `unread`, with when, where and what they look like
+  ([how](../../protocols/README.md)).
