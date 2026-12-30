@@ -63,7 +63,8 @@
     const log = []; // the presses of guests, the newest first, { at, said }
     let hidden = false; // the owner has put the list away: the next press brings it back
     let stoppedAt = -Infinity;
-    let halted = null; // a Stop of this page while it answers the guests, { key: of its link, lost: it could not be stored }: it holds here whatever the store says
+    let halted = null; // the link whose guests press nothing here whatever the store says, since a Stop or a revoke of this page, { key, revoked, lost: it could not be stored }
+    let strict = false; // each press waits here, though the browser could not store that
     const units = new Map(); // a device's name in the room → { id, unit, about, rests, last: its picture, stop }
     const once = new Map(); // a device that does not say which one it is → a name for as long as it stays connected
     const openId = () => (g.WaveglassGear.opened(gear.get()) || {}).id;
@@ -72,7 +73,7 @@
     const entry = () => (own && own.on.find((e) => e.is === which(openId()))) || null;
     const chosen = () => localStorage.getItem(PRESSES);
     /** What becomes of a guest's press now. A word that this page does not know may have meant to hold it, whoever said it. */
-    const asks = () => { const is = chosen() || preset; return !!is && is !== 'at-once'; };
+    const asks = () => { const is = chosen() || preset; return strict || (!!is && is !== 'at-once'); };
     const stops = () => !!own && (!!own.stopped || (!!halted && halted.key === own.key));
     const how = () => (!own || stops() ? 'none' : asks() ? 'ask' : 'press');
     function settle() { if (live) live.choose(how()); paint(); }
@@ -98,6 +99,8 @@
     }
     /** Whether it was stored. Where it was not, this page goes by what stands there: a page opened later will. */
     const through = (work) => work.then(() => true, () => { be(stored()); return false; });
+    const revoking = () => say('The link is being revoked. Keep this page open until it says that this is done.');
+    const unrevoked = () => say('Nobody can press anything here for as long as this page is open. The link itself is still good: this browser did not store that it is revoked. Revoke it again.');
     const unsaved = () => say('This browser did not store the change, so nothing has changed.');
     /** What became of the link, wherever the owner looks at it. */
     const news = (said) => { for (const id of ['share-revoked', 'share-copied', 'share-standing-ended']) text(id, said); };
@@ -112,7 +115,7 @@
     // Two tabs of the owner would both answer for one link: the lock is the turn of one, the other waits for it.
     let turn = locks ? 'free' : 'mine'; // 'free' | 'asking' | 'other' | 'mine' | 'closing'
     let over = null;
-    const hold = () => { turn = 'mine'; const held = new Promise((done) => { over = done; }); follow(); paint(); return held; };
+    const hold = () => { turn = 'mine'; const held = new Promise((done) => { over = done; }); be(stored()); return held; }; // the tab that had the turn may have changed the link, and this one not have heard
     async function seek() {
       turn = 'asking';
       if (await locks.request(OWN, { ifAvailable: true }, (lock) => (lock ? hold() : 'taken')) !== 'taken') return;
@@ -193,10 +196,11 @@
     }
     /** What stands over all panes: the last press, and those before it, until the owner puts it away. */
     function overAll() {
-      const stopped = stops();
-      const loose = stopped && !own.stopped && halted.lost;
+      const stopped = stops() && (!!own.stopped || !!live); // a page that does not answer the guests stops nobody by itself
+      const mine = stopped && !own.stopped ? halted : {};
+      const loose = !!mine.lost;
       show('share-live', !hidden && (log.length > 0 || (stopped && !!live && live.guests().length > 0)));
-      text('share-live-said', loose ? say('Guests cannot press anything for as long as this page is open. This browser did not store it, so after that they can again: stop them once more, or revoke the link.')
+      text('share-live-said', mine.revoked ? (loose ? unrevoked() : revoking()) : loose ? say('Guests cannot press anything for as long as this page is open. This browser did not store it, so after that they can again: stop them once more, or revoke the link.')
         : stopped ? say('Guests cannot press anything now. You let them press again where you share the device.') : log.length ? log[0].said : '');
       show('share-live-list', log.length > 1 || (stopped && log.length > 0));
       show('btn-share-live-stop', !!own);
@@ -238,7 +242,7 @@
       $('btn-share').disabled = !post;
       text('share-reach', face.reach(openId()) || say('Whoever has this link can press everything on this device.'));
       $('share-confirm').checked = asks();
-      text('share-from', `${asks() ? say('Each press waits for you.') : say('A press goes to the device at once.')} ${chosen() ? say('You chose that in this browser.') : preset ? say('The program that serves this page is set so.') : say('It is so until you choose.')}`);
+      text('share-from', `${asks() ? say('Each press waits for you.') : say('A press goes to the device at once.')} ${strict ? say('It is so for as long as this page is open.') : chosen() ? say('You chose that in this browser.') : preset ? say('The program that serves this page is set so.') : say('It is so until you choose.')}`);
       overAll();
       const m = matter();
       show('share-bar', !!m);
@@ -280,15 +284,26 @@
       $('btn-share').focus();
       return done.then((ok) => ok || $('btn-share-end').focus());
     });
-    function revoke() {
-      const { ever } = own;
+    /** Nobody presses anything from the click on. The room and the turn of this tab stay until it is stored: another tab
+     *  that took over sooner would open the link again. */
+    async function revoke() {
+      const { key, ever } = own;
+      const mine = { key, revoked: true, lost: false };
+      halted = mine;
+      stoppedAt = now();
+      settle();
       // the radio's key lives at the radio: only there can it be taken back, also when the radio was taken out of the link
       const said = ever.length ? say('The link shows no device any more. The key of the radio {1} is good until you revoke it there: waveglass guest revoke <name>', ever.join(', ')) : say('The link opens nothing any more.');
-      return stores(keep(() => null), { during: say('The link is being revoked. Keep this page open until it says that this is done.'), done: said,
-        failed: say('The link is still good: this browser did not store that it is revoked. Revoke it again.') });
+      news(revoking());
+      const is = await through(keep(() => null, false));
+      if (!is) { mine.lost = true; hidden = false; }
+      news(is ? said : live ? unrevoked() : say('The link is still good: this browser did not store that it is revoked. Revoke it again.'));
+      paint();
+      return is;
     }
-    $('btn-share-revoke').addEventListener('click', () => { const done = revoke(); $('btn-share').focus(); return done.then((ok) => ok || $('btn-share-revoke').focus()); });
-    $('btn-share-standing-revoke').addEventListener('click', () => { const done = revoke(); $('radio-panel').focus(); return done; });
+    // the buttons go when the link does, and not before
+    $('btn-share-revoke').addEventListener('click', async () => $(await revoke() ? 'btn-share' : 'btn-share-revoke').focus());
+    $('btn-share-standing-revoke').addEventListener('click', async () => $(await revoke() ? 'radio-panel' : 'btn-share-standing-revoke').focus());
     const tell = (said, bad = false) => { text('share-radio-state', said); danger($('share-radio-state'), bad); };
     $('share-radio-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -312,7 +327,10 @@
       else tell(unsaved(), true);
     });
     $('share-confirm').addEventListener('change', () => {
-      try { localStorage.setItem(PRESSES, $('share-confirm').checked ? 'confirm' : 'at-once'); news(''); } catch (_) { news(unsaved()); }
+      const waits = $('share-confirm').checked;
+      try { localStorage.setItem(PRESSES, waits ? 'confirm' : 'at-once'); strict = false; news(''); } catch (_) {
+        if (waits && turn !== 'other') { strict = true; news(say('Each press waits for you for as long as this page is open. This browser did not store it, so after that it is as it was before.')); } else news(unsaved());
+      }
       settle(); // the box shows what holds
     });
     for (const id of ['btn-share-stop', 'btn-share-live-stop']) {
@@ -320,7 +338,7 @@
         stoppedAt = now();
         hidden = false;
         const mine = live ? { key: own.key, lost: false } : null; // a page that does not answer the guests stops them only by what it stores
-        halted = mine;
+        halted = mine || halted;
         if (await through(keep((o) => ({ ...o, stopped: true }), !!mine))) { halted = null; news(''); } else if (mine) { mine.lost = true; halted = mine; news(''); } else news(unsaved());
         paint();
       });

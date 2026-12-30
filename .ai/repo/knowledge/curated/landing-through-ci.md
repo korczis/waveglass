@@ -121,3 +121,8 @@ stopped at an earlier step in the next, so nobody saw that its own server broke 
 Its first real run then found a queue without a limit and a model whose cursor left the screen. Read whether the step
 ran, not only which step is red. What that suite serves is now read in Node (`test/served-page.test.mjs`), and the
 model too (`test/flipper.test.mjs`).
+
+**A run under load counts what passed.** 480 runs of one property were read as clean because the search for "Error:"
+found nothing; without `--test-reporter=spec` Node prints another form, and it could have found nothing in any case.
+Counted properly, 1 in 168 failed, and that was a press that got lost without a word. In a test that forges what the
+other side says, wait for a mark of that very message: "something was heard" is also true of one still on its way.
