@@ -24,7 +24,7 @@
     },
     option: (d, s, ui) => ({
       grid: { left: 24, right: 40, top: 64, bottom: 44 }, legend: { top: 0, textStyle: { color: ui.ink } },
-      tooltip: { trigger: 'item', valueFormatter: (v) => `${[].concat(v)[0].toFixed(0)} Hz` },
+      tooltip: { trigger: 'axis', formatter: (tones) => tones.map((p) => `${p.seriesName}: ${p.value[0].toFixed(0)} Hz`).join('<br>') } /* the nearest tone: a thin mark is hard to hit */,
       xAxis: ui.axis({ min: -400, max: 3400, name: 'Hz', axisLine: { onZero: false } }), yAxis: ui.axis({ min: 0, max: 3, show: false }),
       series: [[ui.say('spoken'), d.spoken, 2], [ui.say('heard'), d.heard, 1]].map(([name, tones, y], i) => ({ type: 'scatter', name, symbol: 'rect', symbolSize: [3, 60], itemStyle: { color: ui.color[i] },
         data: tones.map((f) => ({ value: [f, y], itemStyle: { opacity: i && (f <= 0 || f > 2800) ? 0.25 : 1 } })) })),

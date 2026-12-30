@@ -43,6 +43,8 @@ const STEP_MS = 10 * 60000; // more than twice the longest step; one that hangs 
 const results = [];
 let failures = 0;
 let where = () => ''; // the page a step stands on
+let doing = ''; // what a long step is at, told when it hangs
+let stuck = async () => ''; // what the page's own script is at, when it answers nobody
 const says = (line) => { results.push(line); console.log(line); };
 let whole = 0; // the steps without a list, which the parts take in turn
 let begin; // brings the page back to the width every step starts from
@@ -60,7 +62,7 @@ async function step(name, fn) {
     failures += 1;
     const line = (/entities\.cjs:(\d+)/.exec(e.stack) || [])[1];
     says(`FAIL ${name} ${took()} (line ${line}, at ${where()}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
-    if (e.hangs) { console.log('entities: a step that hangs still holds the page, so the steps after it are not run'); process.exit(1); }
+    if (e.hangs) { console.log(`     it was at: ${doing || 'not said'}; ${await stuck()}`); console.log('entities: a step that hangs still holds the page, so the steps after it are not run'); process.exit(1); }
   }
 }
 
@@ -82,6 +84,18 @@ async function step(name, fn) {
   const page = await open();
   page.setDefaultTimeout(15000);
   where = () => page.url();
+  // a script that never ends can still be paused from outside, and says then where it is
+  const eye = await page.context().newCDPSession(page);
+  await eye.send('Debugger.enable');
+  stuck = () => new Promise((done) => {
+    const alive = page.evaluate(() => 1).then(() => 'its page answers and runs no script', (e) => `its page is gone: ${e.message.split('\n')[0]}`);
+    setTimeout(() => { alive.then(done); setTimeout(done, 1000, 'its page answers nobody and stands in no script: the browser itself'); }, 5000);
+    eye.once('Debugger.paused', ({ callFrames }) => {
+      done(`its page is in ${callFrames.slice(0, 12).map((c) => `${c.functionName || '?'} ${c.location.lineNumber}:${c.location.columnNumber}`).join(' < ')}`);
+      eye.send('Debugger.resume').catch(() => {});
+    });
+    eye.send('Debugger.pause').catch(() => {});
+  });
   // the step before may be another part's, so none may count on the width it left
   const [desk, now] = [page.viewportSize(), () => page.viewportSize()];
   begin = async () => { if (now().width !== desk.width || now().height !== desk.height) await page.setViewportSize(desk); };
@@ -650,6 +664,8 @@ async function step(name, fn) {
         await page.goto(at(`${lang}${route}`));
         await ready();
         for (const lab of labs) {
+          const tell = (what) => { doing = `${lang}${route} ${lab.id}, ${what}`; };
+          tell('it is brought into view');
           const frame = page.locator(`#${lab.id}-frame`);
           const times = () => L((x) => Number(document.getElementById(x).dataset.drawn || 0), lab.id);
           await frame.scrollIntoViewIfNeeded();
@@ -658,17 +674,20 @@ async function step(name, fn) {
           // a control by hand: drawn again, and in the address under the lab's own name
           const slider = frame.locator('input[type="range"]').first();
           if (await slider.count()) {
+            tell('its slider by hand');
             const n = await times();
             await slider.focus();
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowRight');
             await page.keyboard.press('ArrowRight');
+            tell('its drawing after the slider');
             await page.waitForFunction(([x, k]) => Number(document.getElementById(x).dataset.drawn) > k, [lab.id, n]);
             const name = await slider.getAttribute('data-fig-control');
             assert.ok(name.startsWith(`${lab.id.slice(4)}.`));
             assert.equal(hashParams().get(name), await slider.inputValue(), name);
           }
           for (const { i } of lab.tasks) {
+            tell(`the answer of task ${i}`);
             const task = frame.locator(`[data-lab-task="${i}"]`);
             if (await task.locator('details').getAttribute('open') === null) await task.locator('summary').click();
             await task.locator('[data-lab-solve]').click();
@@ -676,6 +695,7 @@ async function step(name, fn) {
             assert.equal(await task.locator('output').textContent(), found);
             count += 1;
           }
+          tell('the rest after its answers');
           // the answer scrolls the lab to the top, and a chart that moves away under the pointer says nothing
           assert.ok(await L(() => new Promise((done) => {
             let [was, still] = [scrollY, 0];
@@ -686,6 +706,7 @@ async function step(name, fn) {
           // the chart answers the pointer, whichever of its canvases lies on top; one that is drawn again under it takes
           // its words away until the pointer moves, as it does under a reader's hand
           const told = (x) => [...document.querySelectorAll(`#${x} > div`)].some((d) => /\d/.test(d.textContent) && getComputedStyle(d).visibility === 'visible');
+          tell('its chart under the pointer');
           let answers = false;
           for (let k = 0; k < 5 && !answers; k += 1) {
             await page.locator(`#${lab.id}`).hover({ position: { x: 160, y: 120 } });
@@ -694,6 +715,7 @@ async function step(name, fn) {
           }
           assert.ok(answers, `${lang}${route} ${lab.id}: its chart says nothing under the pointer, drawn ${await times()} times`);
         }
+        doing = `${lang}${route}, opened again`;
         // the address holds the last answer of each lab: opened again, those tasks are found at once
         await page.reload();
         await ready();
