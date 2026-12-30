@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { bare, code, isSound, kept, likeness, main, offset, options, pilot, Radio, remembered, restore, run, spectrum, STEPS, table, Told, unusable, voice, windows, words as plain } from './real-radio.mjs';
+import { bare, changes, code, isSound, kept, likeness, main, offset, options, pilot, Radio, remembered, restore, run, spectrum, STEPS, table, Told, unusable, voice, windows, within, words as plain } from './real-radio.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'real-radio-'));
 after(() => rmSync(dir, { recursive: true }));
@@ -56,13 +56,13 @@ const AIR = () => [
   { hz: 112.3e6, db: 30, steady: true }, { hz: 446.05625e6, db: 30, says: talk, tone: 88.5 }, { hz: 124.45e6, db: 30, says: speech },
   { hz: 27.205e6, db: 30, says: speech }, { hz: 28.4e6, db: 30, says: speech }, { hz: 392.05e6, db: 30, symbols: 18_000 },
 ];
-const SENSORS = [{ protocol: 'nexus-th', integrity: 'none' }, { protocol: 'mode-s', integrity: 'passed' }];
+const SENSORS = [{ protocol: 'nexus-th', integrity: 'none', readings: 3 }, { protocol: 'mode-s', integrity: 'passed' }];
 
 /** A radio's program as far as the suite asks it; `how` is what this one does otherwise. */
 async function radio(how = {}) {
   const it = {
     air: AIR(), ppm: 0, driver: { id: 'rtlsdr', label: 'RTL-SDR' }, switches: { biastee: false }, viewers: 0, listeners: 0, others: 0, configuration: 7, every: 2,
-    since: 1, overflows: 0, tunes: [], status: {}, devices: SENSORS, spike: false, plan: 200, stale: 0, id: 'a1', device: 'd', memory: [], received: 0, wishes: {},
+    since: 1, overflows: 0, tunes: [], status: {}, devices: SENSORS, spike: false, plan: 200, stale: 0, id: 'a1', device: 'd', memory: [], keeps: 3, received: 0, wishes: {},
     params: { freq: 51e6, listen: 50e6, rate: 2.4e6, fft: 16384, mode: 'am', profile: 'am', parameters: { squelch: 9 }, gains: { tuner: 30 }, biastee: false, switches: { biastee: false } }, ...how,
   };
   let count = 0;
@@ -72,11 +72,13 @@ async function radio(how = {}) {
     const p = it.stale && it.before ? it.before : it.params;
     it.before = null;
     const step = p.rate / 1024;
-    const db = Array.from({ length: 1024 }, () => -80 + 0.3 * noise());
+    // `din`: how much more noise there is at a frequency
+    const din = it.din?.(p.freq) ?? 0;
+    const db = Array.from({ length: 1024 }, () => -80 + din + 0.3 * noise());
     for (const c of it.air) {
       const middle = Math.round((shown(c) - p.freq) / step + 512);
       const half = Math.round((c.wide ?? 5000) / 2 / step);
-      for (let i = Math.max(0, middle - half); i <= Math.min(1023, middle + half); i++) db[i] = -80 + c.db;
+      for (let i = Math.max(0, middle - half); i <= Math.min(1023, middle + half); i++) db[i] = Math.max(db[i], -80 + c.db);
     }
     count++;
     const c = at();
@@ -84,8 +86,8 @@ async function radio(how = {}) {
     const squelch = it.params.parameters.squelch;
     const locked = c?.symbols && (it.anyRate || c.symbols === it.params.parameters['symbol-rate']);
     return {
-      freq: it.params.freq, rate: p.rate, configuration: it.configuration, t: 1000 + count, db, floors: [-80, -80, -80],
-      peaks: it.peaks ?? [], devices_need: it.deaf ?? null,
+      freq: it.params.freq, rate: p.rate, configuration: it.configuration, t: 1000 + count, db, floors: [-80 + din, -80 + din, -80 + din],
+      peaks: it.peaks ?? [], devices_need: (typeof it.deaf === 'function' ? it.deaf(p) : it.deaf) ?? null,
       devices: { bursts: count, read: count, lost: 0, devices: it.devices.map((d) => ({ ...d, last: 1000 + count })) },
       ...(it.params.listen && { channel: {
         open: squelch === undefined || squelch === 0 ? undefined : Boolean(c), snr: c?.db ?? 0, pilot: c?.pilot ?? 0, rds: c?.rds ?? null, tone: c?.tone ?? null,
@@ -117,8 +119,8 @@ async function radio(how = {}) {
     if (q.path === '/api/bridges') say({ bridges: [{ id: 'other', driver: 'hackrf', default: false, chosen: wanted === 'other' }, { id: it.id, driver: it.driver?.id, device: it.device, name: 'n', default: true, chosen: !wanted || wanted === it.id }] });
     else if (wanted && wanted !== it.id) say({ error: 'no such radio here' }, 503);
     else if (q.path === '/api/status') {
-      // the channel's memory: the last three pieces of what was listened to
-      if (it.params.listen && !it.dry) { it.received += 10; it.memory = [...it.memory, it.params.listen].slice(-3); }
+      // the channel's memory: the last pieces of what was listened to
+      if (it.params.listen && !it.dry) { it.received += 10; it.memory = [...it.memory, it.params.listen].slice(-it.keeps); }
       say(status());
     } else if (q.path === '/api/recording') {
       const about = Buffer.from(JSON.stringify({ captures: it.memory.map((hz) => ({ 'core:frequency': hz })) }));
@@ -240,8 +242,9 @@ wrong('a receiver that hears both sidebands or none', 'carrier', { bothSides: tr
 wrong('a squelch that leaks', 'nfm', { leaks: true }, /an empty channel is heard 100 % of the time/);
 wrong('an open channel that is silent', 'air', { mute: true }, /no sound comes through at all/);
 wrong('a sideband receiver that is silent', 'ssb', { mute: true }, /not even noise/);
-wrong('a radio that cannot read devices', 'ism', { deaf: 'a rate of 2 MS/s' }, /cannot read devices/);
-wrong('a radio that cannot read aircraft', 'adsb', { deaf: 'a rate of 2 MS/s' }, /cannot read aircraft/);
+const never = { hz: 434e6, rates: [2e6, 1e7], centre: [434e6, 434e6] };
+wrong('a radio that cannot read devices', 'ism', { deaf: never }, /cannot read devices/);
+wrong('a radio that cannot read aircraft', 'adsb', { deaf: never }, /cannot read aircraft/);
 wrong('a carrier that is held at any symbol rate', 'points', { anyRate: true }, /1 of 1 carriers are held at a wrong symbol rate/);
 wrong('a frame that says an error', 'fm', { frame: (it) => (it.tunes.length ? { error: 'the device is gone' } : {}) }, /the radio reports an error/);
 wrong('frames of another tuning', 'fm', { frame: (it) => (it.tunes.length ? { configuration: 1 } : {}) }, /0 of 10 frames came in time/);
@@ -300,7 +303,7 @@ test('the bands of a step share its time, and how long was listened is said', as
   const done = await on(await radio({ air: [] }), ['air', 'nfm'], { minutes: 0.04 });
   const { seconds } = done.steps[0].numbers['air band'];
   assert.ok(seconds >= 2 && performance.now() - began > 4000, JSON.stringify(done.steps));
-  assert.match(done.steps[0].why, new RegExp(`air band, ${seconds} s: 0 signals`));
+  assert.match(done.steps[0].why, new RegExp(`air band, ${seconds} s, [^:]*: 0 signals`));
   assert.ok(Object.values(done.steps[1].numbers).every((n) => n.seconds <= 3), JSON.stringify(done.steps[1].numbers));
 });
 test('a bare carrier in a narrow channel is no sound, though its hiss rises', async () => {
@@ -312,7 +315,49 @@ test('a bare carrier in a narrow channel is no sound, though its hiss rises', as
   assert.deepEqual([isSound(held, none), bare(held, none), bare(none, none), bare(likeness(sound(4, talk)), none)], [true, true, false, false]);
   const done = await on(await radio({ air: [{ hz: 145.6e6, db: 30, says: rising }] }), ['nfm']);
   assert.equal(done.steps[0].verdict, 'nothing on the air');
-  assert.match(done.steps[0].why, /2 m, \d+ s: 1 signals, none understood/);
+  assert.match(done.steps[0].why, /2 m, \d+ s, [^:]*: 1 signals, none understood/);
+});
+/** What the program says it needs for aircraft: 1 MHz to either side of theirs, so at 2 MS/s nothing but the exact centre. */
+const room = (p) => (Math.abs(p.freq - 1090e6) < p.rate / 2 && Math.abs(p.freq - 1090e6) > p.rate / 2 - 1e6
+  ? { hz: 1090e6, rates: [2e6, 1e7], centre: p.rate < 2e6 ? null : [1090e6 - (p.rate / 2 - 1e6), 1090e6 + (p.rate / 2 - 1e6)] } : null);
+test('aircraft are read at the exact centre, however far the clock of the radio is off', async () => {
+  const it = await radio({ ppm: -9.41, deaf: room });
+  const done = await on(it, ['fm', 'adsb']);
+  assert.equal(done.steps[1].verdict, 'heard', done.steps[1].why);
+  assert.ok(it.tunes.some((t) => t.freq === 1090e6) && !it.tunes.some((t) => Math.abs(t.freq - 1090e6) > 0 && Math.abs(t.freq - 1090e6) < 2e4));
+  // where the program names another centre, that one is taken; a radio without the rate is no fault of the program
+  const other = await radio({ deaf: (p) => (p.freq === 1090.1e6 ? null : p.freq === 1090e6 ? { hz: 1090e6, rates: [2e6, 1e7], centre: [1090e6, 1090.2e6] } : null) });
+  assert.equal(first(await on(other, ['adsb']))[0], 'heard');
+  for (const step of ['adsb', 'ism']) assert.deepEqual(first(await on(await radio({ deaf: { hz: 1090e6, rates: [2e6, 1e7], centre: null } }), [step])), ['nothing on the air', 'not at a rate that this radio has']);
+});
+test('where no beacon is received, another steady carrier proves the receiver, and never blames it', async () => {
+  // it stands 700 Hz beside its channel
+  const air = [...AIR().slice(0, 2), { hz: 125.0007e6, db: 60 }];
+  const [verdict, why] = first(await on(await radio({ air }), ['carrier']));
+  assert.equal(verdict, 'heard', why);
+  assert.match(why, /followed by 2000; .*what the carrier is, is not known/);
+  const bad = first(await on(await radio({ air, lazy: true }), ['carrier']));
+  assert.equal(bad[0], 'nothing on the air');
+  assert.match(bad[1], /1 steady carriers, and none is followed.*none of them is known to be clean/);
+});
+test('the note of a file goes with the file', async () => {
+  const at = join(dir, 'noted');
+  mkdirSync(at);
+  const [state, file] = [join(at, 'state'), join(at, 'n.json')];
+  const it = await radio();
+  assert.equal((await on(it, ['t'], { file, state, table: tunes() })).restored, true);
+  assert.deepEqual([existsSync(file), readdirSync(state)], [false, []]);
+  // one of another run stays while its file does, and goes when that is put back by hand
+  const killed = await radio();
+  writeFileSync(file, JSON.stringify({ url: killed.url, driver: 'rtlsdr', id: 'a1', named: '', who: ['rtlsdr', 'd', 'n'], configuration: 6, shown: {}, sent: [{ freq: 51e6 }], speech: false, wishes: {}, touched: true, before: { freq: 50e6, listen: 0 } }));
+  writeFileSync(join(state, 'left'), file);
+  assert.equal(await restore(file, { state, leaves: 10, wait: 2000, looks: 20, lingers: 60 }), true);
+  assert.deepEqual(readdirSync(state), []);
+});
+test('one who always sends is listened to once, and long enough to pause in between', async () => {
+  const it = await radio({ air: [{ hz: 124.45e6, db: 30, says: (t) => (t < 2.6 ? 0 : talk(t)) }] });
+  const [verdict, why] = first(await on(it, ['air']));
+  assert.equal(verdict, 'heard', why);
 });
 test('sidebands are looked at until the time is over', async () => {
   let looks = 0;
@@ -324,7 +369,10 @@ test('sidebands are looked at until the time is over', async () => {
   const [verdict, why] = first(await on(it, ['ssb'], { minutes: 1 }));
   assert.deepEqual([verdict, looks], ['heard', 4], why);
   const line = await on(await radio({ air: [{ hz: 28.3e6, db: 30, says: tone(1500) }] }), ['ssb']);
-  assert.match(line.steps[0].why, /10 m: 1 signals, none understood/);
+  assert.match(line.steps[0].why, /10 m, [^:]*: 1 signals, none understood/);
+  // nor is one that ends while it is listened to
+  const ends = await on(await radio({ air: [{ hz: 28.302e6, db: 30, says: (t) => (t < 3 ? tone(1500)(t) : 0.01 * noise()) }] }), ['ssb']);
+  assert.match(ends.steps[0].why, /10 m, [^:]*: 1 signals, none understood/);
 });
 test('on CB what one receiver makes a noise of is asked of the other', async () => {
   const it = await radio({ air: only(27.205e6) });
@@ -355,6 +403,77 @@ test('as long is listened as is said: both streams have two numbers of 16 bits a
   const r = new Radio(it.url, { settle: 500 });
   assert.equal((await r.samples('/api/audio', 3, 48_000)).length, 3 * 96_000);
   assert.equal((await r.samples('/api/iq', 2, 400_000)).length, 2 * 800_000);
+});
+test('the centre stands where a strong carrier is not received, and beside the channel where none is or nothing helps', () => {
+  const r = new Radio('http://x');
+  const [rate, strong] = [2.4e6, 125e6];
+  assert.equal(r.centre(126e6, rate), 125.7e6);
+  r.strong = [strong];
+  for (const hz of [123.5e6, 124.2e6, 124.6e6, 125.4e6, 126e6, 126.5e6]) {
+    const c = r.centre(hz, rate);
+    assert.ok(Math.abs(c - strong) > rate / 2 && Math.abs(c - hz) <= 0.361 * rate && Math.abs(c - hz) >= 1e5, `${hz}: ${c}`);
+  }
+  assert.equal(r.centre(125.3e6, rate), 125e6, 'too near: no centre leaves it out');
+  // two of them, and only one side is free
+  r.strong = [strong, 127.9e6];
+  const between = r.centre(126.45e6, rate);
+  assert.ok(r.strong.every((s) => Math.abs(s - between) > rate / 2), String(between));
+});
+test('a weak channel beside a strong carrier is listened to without it, and the text names the gap', async () => {
+  const air = [{ hz: 125e6, db: 60 }, { hz: 126e6, db: 30, says: talk }];
+  const deaf = [];
+  const it = await radio({ air, tuned: (me) => { const { listen, freq } = me.params; if (Math.abs(listen - 126e6) < 1e4) deaf.push(Math.abs(freq - 125e6) < 1.2e6); } });
+  const [verdict, why] = first(await on(it, ['air']));
+  assert.deepEqual([verdict, deaf.length > 0, deaf.some(Boolean)], ['heard', true, false], why);
+  assert.match(why, /strong carriers: 1, and within 0\.39 MHz of each weak signals are lost/);
+});
+test('a band that is drowned in noise is said to be deaf, and a quiet one is not', async () => {
+  const text = async (more) => first(await on(await radio({ air: [], din: (hz) => (hz > 100e6 && hz < 500e6 ? more : 0) }), ['air']));
+  const [verdict, drowned] = await text(14);
+  assert.equal(verdict, 'nothing on the air');
+  assert.match(drowned, /floor -66 dB at gain 33, DEAF HERE: 14 dB more noise than at a quiet place/);
+  const [, quiet] = await text(4);
+  assert.match(quiet, /floor -76 dB at gain 33:/);
+  // more noise everywhere is the radio's own, and no band stands out
+  const all = await radio({ air: [], din: () => 14 });
+  assert.doesNotMatch(first(await on(all, ['air']))[1], /DEAF/);
+});
+test('a reading is proven by its check, or by the same device read again', async () => {
+  const of = async (...devices) => first(await on(await radio({ devices }), ['ism']));
+  const [none, why] = await of({ protocol: 'ev1527', integrity: 'absent', readings: 1 });
+  assert.equal(none, 'nothing on the air');
+  assert.match(why, /0 with a check that holds, 0 read more than once: none is proven/);
+  assert.equal((await of({ protocol: 'ev1527', integrity: 'absent', readings: 2 }))[0], 'heard');
+  assert.equal((await of({ protocol: 'tpms', integrity: 'passed', readings: 1 }))[0], 'heard');
+});
+test('a squelch that leaks on one empty channel only has a strong station beside it, and is not wrong', async () => {
+  let leaky;
+  const it = await radio({ air: [], tuned: (me) => {
+    const { listen, parameters } = me.params;
+    if (listen && parameters.squelch) { leaky ??= listen; me.leaks = listen === leaky; }
+  } });
+  const done = await on(it, ['air']);
+  assert.equal(done.steps[0].verdict, 'nothing on the air', done.steps[0].why);
+  const met = it.tunes.filter((t) => t.listen > 118e6 && t.listen < 137e6 && t.parameters.squelch).map((t) => t.listen);
+  assert.ok(met.length === 2 && Math.abs(met[0] - met[1]) > 4e6, String(met));
+});
+test('a carrier that ends while it is listened to is no sound', () => {
+  let last = 0;
+  const rising = () => { const now = 0.02 * noise(); const d = now - last; last = now; return d; };
+  const none = likeness(sound(2, hiss));
+  const ends = sound(6, (t) => (t < 3 ? rising() : t < 3.25 ? hiss() : 0));
+  assert.equal(isSound(likeness(ends), none) && !bare(likeness(ends), none), true, 'as it comes it would be one');
+  const judged = likeness(within(ends));
+  assert.ok(!isSound(judged, none) || bare(judged, none), JSON.stringify(judged));
+  // speech between two silences stays speech, and what is too short is judged as none
+  const said = sound(6, (t) => (t > 1 && t < 5 ? talk(t) + 0.004 * noise() : 0));
+  assert.ok(isSound(likeness(within(said)), none) && within(said).length > 6 * RATE);
+  const short = sound(2, (t) => (t > 1 && t < 1.4 ? hiss() : 0));
+  assert.equal(within(short).length, 0);
+  assert.equal(isSound(likeness(within(short)), none), false);
+  // on a sideband a line that ends changes once, and speech goes on
+  const line = sound(4, (t) => (t < 2 ? tone(1500)(t) : 0.01 * noise()));
+  assert.ok(changes(line) === 1 && changes(sound(4, speech)) > 6 && changes(new Int16Array(10)) === 0);
 });
 
 // ---- whose radio it is
@@ -531,6 +650,22 @@ test('a tuning is put back as far as the radio takes it, and what it did not tak
   assert.match(ends.stopped, /the voltage on the antenna is not said to be off/);
   assert.deepEqual([ends.restored, volts.params.freq, volts.params.switches], [true, 51e6, { biastee: true }], JSON.stringify(ends));
   assert.ok(volts.tunes.every((t) => !('switches' in t)));
+  // where they tuned it to do so, the tuning is theirs: it stays as it stands, and the file says what was before
+  const at = join(dir, 'volts');
+  mkdirSync(at);
+  const tuned = await radio();
+  const file = join(at, 'v.json');
+  const said2 = [];
+  const stops = await on(tuned, ['t'], { file, say: (t) => said2.push(t), table: tunes(async (r) => {
+    tuned.params = { ...tuned.params, biastee: true, switches: { biastee: true } };
+    tuned.configuration++;
+    tuned.sentBefore = tuned.tunes.length;
+    await r.frames(1e6, () => false);
+  }) });
+  assert.deepEqual([stops.restored, code(stops), tuned.params.listen, tuned.params.switches.biastee, tuned.tunes.length - tuned.sentBefore], [null, 3, 100e6, true, 0], JSON.stringify(stops));
+  assert.equal(JSON.parse(readFileSync(join(at, 'v.kept-1.json'), 'utf8')).before.freq, 51e6);
+  assert.match(stops.stopped, /somebody else tuned the radio|the voltage on the antenna/);
+  assert.ok(said2.some((t) => /is kept in .*v\.kept-1\.json/.test(t)), said2.join('\n'));
 });
 
 // ---- nothing of what was said stays
@@ -602,6 +737,16 @@ test('a file is kept until the radio has its tuning, and a guest is left in peac
   left({ configuration: 3 });
   assert.equal(await main(['--restore', file], { WAVEGLASS_REAL_RADIO: 'yes' }, { ...how, on: new EventEmitter() }), 3);
   assert.equal(readdirSync(dir).filter((n) => n.startsWith('left.kept-')).length, 2);
+  // a radio that is somebody's now is not even asked to tune, also where every tuning of the run was answered
+  it.others = 0;
+  left({ configuration: 3, sent: [] });
+  assert.equal(await restore(file, how), null);
+  assert.equal(it.tunes.length, 1);
+  // back, but not whole: that is no good end either
+  const slips = await radio({ tuned: (me) => { me.params = { ...me.params, fft: 3 }; } });
+  left({ url: slips.url, configuration: 7, shown: slips.params, before: slips.params });
+  assert.equal(await main(['--restore', file], { WAVEGLASS_REAL_RADIO: 'yes' }, { ...how, on: new EventEmitter() }), 1);
+  assert.ok(said.some((t) => /back, but for: fft/.test(t)) && !existsSync(file), said.join('\n'));
 });
 test('--sim does not open a real radio by its file, and a file is named', async () => {
   const it = await radio({ on: () => assert.fail('the radio was asked') });
@@ -614,8 +759,8 @@ test('--sim does not open a real radio by its file, and a file is named', async 
   assert.equal(await main(['--sim', '--restore'], {}, how), 3);
   assert.match(said[1], /names the file/);
   assert.equal(await main(['--sim', '--restore', join(dir, 'none.json')], {}, how), 3);
-  assert.equal(said[2], 'a file cannot be read or written (ENOENT)');
-  writeFileSync(file, JSON.stringify({ driver: 'sim' }));
+  assert.match(said[2], /none\.json is not the record of a tuning \(a file cannot be read or written \(ENOENT\)\)/);
+  writeFileSync(file, JSON.stringify({ url: it.url, driver: 'sim', before: {} }));
   assert.equal(options(['--sim', '--restore', file], {}).left, file);
 });
 test('a run that was killed is found by the next one, wherever that writes', async () => {
@@ -638,23 +783,51 @@ test('a run that was killed is found by the next one, wherever that writes', asy
   assert.equal((await on(it, ['t'], { file: join(dir, 'second.json'), state, table: tunes() })).restored, true);
 });
 
+test('a damaged record of a run before is named, with what to do', async () => {
+  const it = await radio();
+  const [state, file] = [join(dir, 'damaged'), join(dir, 'torn.json')];
+  mkdirSync(state);
+  writeFileSync(join(state, '1'), file);
+  for (const text of ['{"url": "RADIOXYZ', '', '{}', '{"url":"nowhere","driver":"rtlsdr","before":{}}', 'null']) {
+    writeFileSync(file, text);
+    const named = (why) => why.message.startsWith(`${file} is not the record of a tuning`) && /then delete that file$/.test(why.message) && !/RADIOXYZ/.test(why.message);
+    await assert.rejects(on(it, ['t'], { file: join(dir, 'other.json'), state, table: tunes() }), named, text);
+    await assert.rejects(restore(file), named, text);
+  }
+  assert.equal(it.tunes.length, 0);
+  rmSync(file);
+  assert.equal((await on(it, ['t'], { file: join(dir, 'other.json'), state, table: tunes() })).restored, true);
+});
+
 // ---- the ending is as safe as the steps
 
 test('the first word to stop, when it comes in the ending, does not keep the tuning from coming back', async () => {
   for (const when of ['listening', 'putting back']) {
     const stops = new AbortController();
-    const it = await radio({ dry: when === 'listening', tuned: (me) => { if (me.params.freq === (when === 'listening' ? 1084.7e6 : 51e6)) stops.abort(new Told('stopped')); } });
+    const it = await radio({ memory: Array(400).fill(446e6), keeps: 400, tuned: (me) => { if (me.params.freq === (when === 'listening' ? 1084.7e6 : 51e6)) stops.abort(new Told('stopped')); } });
     const began = performance.now();
+    if (when === 'putting back') it.keeps = 3;
     const done = await on(it, ['t'], { table: tunes(undefined, 446e6, { mode: 'nfm' }), signal: stops.signal });
     assert.deepEqual([done.restored, it.params.freq, stops.signal.aborted], [true, 51e6, true], when);
-    assert.ok(performance.now() - began < 1500, 'and it leaves the listening out');
+    // 400 pieces of what was heard are overwritten in no less than 8 s
+    if (when === 'listening') assert.ok(performance.now() - began < 3000 && /may still be/.test(done.memory), `it leaves the listening out: ${performance.now() - began} ms`);
   }
 });
 test('whoever comes in the ending has it soon, with the tuning of before', async () => {
-  const it = await radio({ memory: [446e6], dry: true, tuned: (me) => { if (me.params.listen === 1085e6) me.others = 1; } });
-  const done = await on(it, ['t'], { table: tunes(undefined, 446e6, { mode: 'nfm' }), wait: 5000 });
+  // the program has 400 pieces of what was heard: to overwrite them takes no less than 8 s
+  let came;
+  const comes = (more) => ({ memory: Array(400).fill(446e6), keeps: 400, ...more, tuned: (me) => { if (me.params.listen === 1085e6) { came = performance.now(); more.comes(me); } else if (came) me.gone ??= performance.now() - came; } });
+  const it = await radio(comes({ comes: (me) => { me.others = 1; } }));
+  const done = await on(it, ['t'], { table: tunes(undefined, 446e6, { mode: 'nfm' }) });
   assert.deepEqual([done.restored, it.params.freq], [true, 51e6]);
   assert.match(done.memory, /may still be/);
+  assert.ok(it.gone < 2000, `let go of after ${it.gone} ms`);
+  // a listener in the very place of the suite's own stream, which the program counted until then
+  came = undefined;
+  const placed = await radio(comes({ comes: () => {}, on: (q, r, me) => { if (q.path === '/api/audio') me.listeners = 1; } }));
+  const ends = await on(placed, ['t'], { table: tunes(async (r) => { await r.samples('/api/audio', 1, 48_000); }, 446e6, { mode: 'nfm' }), lingers: 6000 });
+  assert.deepEqual([ends.restored, placed.params.freq, placed.tunes.find((t) => t.listen === 1085e6).parameters.squelch], [true, 51e6, 0]);
+  assert.ok(placed.gone > 900 && placed.gone < 3500, `let go of after ${placed.gone} ms`);
 });
 test('one that was given up and lands after the next was sent is nobody else', async () => {
   const stops = new AbortController();
@@ -676,6 +849,23 @@ test('one that was given up and lands after the next was sent is nobody else', a
   } });
   const done = await on(it, ['t'], { table: tunes(undefined, 446e6, { mode: 'nfm' }), signal: stops.signal });
   assert.deepEqual([late, done.restored, it.params.freq], ['landed', true, 51e6], JSON.stringify(done));
+});
+test('of two tunings without an answer the first may land after the second was sent', async () => {
+  let [n, held] = [0, null];
+  const it = await radio({ on: (q, r, me) => {
+    if (q.path !== '/api/tune' || ++n > 2) return false;
+    if (n === 1) held = { ...me.params, freq: 445.7e6, listen: 446e6, rate: 2.4e6, fft: 4096, mode: 'nfm', profile: 'nfm', parameters: { squelch: 4, afc: 2500, ctcss: true }, gains: { tuner: 40 } };
+    else { me.params = held; me.configuration++; } // the second is lost, and now the first one lands
+    q.socket.destroy();
+    return true;
+  } });
+  const step = { t: ['T', async (r) => {
+    await assert.rejects(r.tune({ freq: 445.7e6, listen: 446e6, mode: 'nfm' }, 0), /does not answer as it should/);
+    await r.go({ freq: 100e6, listen: 0, rate: 2.4e6, fft: 4096, mode: 'wfm' });
+    return { verdict: 'heard', why: '' };
+  }] };
+  const done = await on(it, ['t'], { table: step });
+  assert.deepEqual([done.stopped, done.restored, it.params.freq], [null, true, 51e6], JSON.stringify(done));
 });
 test('what the owner had chosen of another receiver comes back too, or is named', async () => {
   const it = await radio({ wishes: { ctcss: false, squelch: 9 } });
