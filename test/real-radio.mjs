@@ -1314,8 +1314,12 @@ async function putBack(radio, before, say, patience) {
       const other = [...Object.keys(before).filter((k) => !unsent(k) && !same(before[k], radio.shown[k])), ...(astray.length ? await strays(radio, before) : []).map(([k]) => k)];
       say(other.length ? `its tuning is back, but for: ${other.join(', ')}` : 'its tuning is back');
       // the correction is the program's to know, and every frequency stands beside its place without it
-      const now = await radio.get('/api/status').catch(() => null);
-      if (now?.params && now.params.ppm !== before.ppm) say(`the correction for its crystal is now ${now.params.ppm} ppm, it was ${before.ppm}: ${now.radio.crystal?.error ? 'the program could not read or keep it' : 'a program that began again learns it as the device is opened'}`);
+      const { ppm } = await radio.get('/api/params').catch(() => before);
+      if (ppm !== before.ppm) {
+        const now = await radio.get('/api/status').catch(() => null);
+        const why = now && (now.radio.crystal?.error ? ': the program could not read or keep it' : ': a program that began again learns it as the device is opened');
+        say(`the correction for its crystal is now ${ppm} ppm, it was ${before.ppm}${why ?? ''}`);
+      }
       return other.length ? other.join(', ') : true;
     } catch (why) {
       say(`its tuning is not back yet: ${words(why)}`);

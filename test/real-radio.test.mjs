@@ -832,12 +832,14 @@ test('after a run that was killed and a program that began again, its kept corre
   const back = ([is, { freq, listen }, tuned, files]) => [is, freq, listen, tuned, files];
   assert.deepEqual(back(await killed(() => {})), [true, 51e6, 50e6, true, 0], 'nobody has opened it yet');
   assert.deepEqual(back(await killed((it) => it.opens())), [true, 51e6, 50e6, true, 0], 'a page has, and it has learnt its correction');
+  const fails = (it, path) => { it.crystal = 0; const n = it.tunes.length; it.on = (q, r) => q.path === path && it.tunes.length > n && it.params.freq === 51e6 && (r.statusCode = 500, r.end('{}')); };
   // the correction that is not back is said, and why as far as the program tells; one that is back needs no word
   for (const [after, line] of [[(it) => it.opens(), null],
     [(it) => Object.assign(it, { crystal: 0, unread: 'the file is damaged' }), 'the correction for its crystal is now 0 ppm, it was -9.4: the program could not read or keep it'],
     // somebody listens already: only the tuning is put back, and nothing opened the device in this made radio
     [(it) => { it.others = 1; }, 'the correction for its crystal is now 0 ppm, it was -9.4: a program that began again learns it as the device is opened'],
-    [(it) => { it.crystal = 0; it.on = (q, r) => q.path === '/api/status' && it.tunes.at(-1)?.freq === 51e6 && (r.statusCode = 500, r.end('{}')); }, null]]) {
+    // what the program does not answer is not told, and the tuning is back all the same
+    [(it) => fails(it, '/api/status'), 'the correction for its crystal is now 0 ppm, it was -9.4'], [(it) => fails(it, '/api/params'), null]]) {
     const said = [];
     await killed(after, undefined, (t) => said.push(t));
     assert.deepEqual([said.includes('its tuning is back'), said.filter((t) => /crystal/.test(t))], [true, line ? [line] : []], JSON.stringify(said));
