@@ -239,6 +239,7 @@ test('a spectrum has its line where the tone is, and sound is told from noise', 
 test('the offset of a carrier is read from how it turns', () => {
   const iq = Int16Array.from({ length: 8000 }, (_, i) => 9000 * (i & 1 ? Math.sin : Math.cos)((2 * Math.PI * 1500 * (i >> 1)) / 400_000));
   assert.ok(Math.abs(offset(iq) - 1500) < 1);
+  assert.deepEqual([offset(new Int16Array(0)), pilot(new Int16Array(0))], [0, 0], 'no sample says nothing, and breaks nothing');
 });
 
 // ---- a radio on whose air everything is
@@ -257,6 +258,7 @@ test('everything on the air is heard, by a clock 20 ppm off, and the tuning is p
   assert.ok(it.tunes.every((t) => !('switches' in t) && !('biastee' in t) && t.by === 'Bearer hush' && Number.isInteger(t.expect)));
   assert.ok(it.tunes.filter((t) => t.mode === 'nfm').every((t) => 'squelch' in t.parameters && 'afc' in t.parameters));
   assert.ok(it.asked.freq === 51e6 && !('biastee' in it.asked) && said.at(-1) === 'its tuning is back');
+  assert.ok(said.some((t) => /what was listened to last before the run goes too/.test(t)), 'it is said before the first tuning');
   // the places are met by the clock that was measured, and what was heard is in the program's memory no more
   assert.ok(by.nfm.PMR446.voice === 1 && by.air['air band'].voice === 0 && by.air['air band'].sound === 1, JSON.stringify([by.nfm, by.air]));
   assert.match(done.steps[0].why, /There is sound, and it is a signal and not noise, at 3 of 3 stations/);
@@ -395,15 +397,19 @@ test('a call is listened to as soon as its piece of the band shows it', async ()
   } });
   assert.equal(first(await on(it, ['air']))[0], 'heard');
 });
-test('the bands of a step share its time, and how long was listened is said', async () => {
-  const began = performance.now();
-  const done = await on(await radio({ air: [] }), ['air'], { minutes: 0.04 });
+test('the bands of a step share its time, and how long was listened is said', async (t) => {
+  // by a clock of its own, on which a tuning takes a tenth of a second and a frame next to nothing: how busy the machine
+  // is does not count, and one round of the band is far less than the six seconds
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const air = () => radio({ air: [], tuned: () => { now += 100; }, frame: () => { now += 0.1; } });
+  const done = await on(await air(), ['air'], { minutes: 0.1, settle: 0 });
   const { seconds } = done.steps[0].numbers['air band'];
-  assert.ok(seconds >= 2 && performance.now() - began >= 2400, JSON.stringify(done.steps)); // 0.04 minutes, however fast the machine is
+  assert.ok(seconds >= 6 && seconds <= 8, JSON.stringify(done.steps));
   assert.match(done.steps[0].why, new RegExp(`air band, ${seconds} s, [^:]*: 0 signals`));
-  // three bands have 4 s each of 12, and none has them all; a busy machine takes some more
-  const [{ numbers }] = (await on(await radio({ air: [] }), ['nfm'], { minutes: 0.2 })).steps;
-  assert.ok(Object.values(numbers).every((n) => n.seconds < 12), JSON.stringify(numbers));
+  // three bands have 4 s each of 12, and the round that is under way
+  const [{ numbers }] = (await on(await air(), ['nfm'], { minutes: 0.2, settle: 0 })).steps;
+  assert.ok(Object.values(numbers).every((n) => n.seconds >= 4 && n.seconds <= 5), JSON.stringify(numbers));
 });
 test('a bare carrier in a narrow channel is no sound, though its hiss rises', async () => {
   // the hiss of a discriminator under a carrier: the change from one sample to the next
@@ -796,15 +802,15 @@ test('the correction a program learns as it opens the device is nobody\'s tuning
     assert.equal(await r.whose(), whose);
   }
   // whoever names a correction in the middle of a run has tuned, with a frequency or alone, as the page's own field does
-  for (const said of [{ freq: 7e6, ppm: 3 }, { ppm: 3 }]) {
+  for (const said of [{ freq: 7e6, ppm: 3 }, { ppm: 3 }, {}]) {
     const it = await radio();
     it.params = { ppm: 0, ...it.params };
     let theirs;
     const told = [];
     const taken = await on(it, ['t'], { say: (t) => told.push(t), table: tunes(() => { theirs = it.params = { ...it.params, ...said }; it.configuration++; }) });
     assert.deepEqual([taken.restored, it.params], [null, theirs]);
-    // alone it may as well be another device's, found where this one was unplugged
-    assert.equal(told.find((t) => /not back yet/.test(t)), `its tuning is not back yet: ${said.freq ? 'somebody else tuned the radio: it is left to them'
+    // alone it may as well be another device's, found where this one was unplugged; the same tuning again is a person's
+    assert.equal(told.find((t) => /not back yet/.test(t)), `its tuning is not back yet: ${said.freq || !said.ppm ? 'somebody else tuned the radio: it is left to them'
       : 'somebody else set the correction of the crystal, or another device was found in its place: it is left as it is'}`);
   }
 });

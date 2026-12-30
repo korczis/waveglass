@@ -32,7 +32,8 @@
 // Every tuning names the one before it (`expect`) and the radio it is for, so whoever tunes meanwhile keeps what they
 // tuned, and no other radio behind the same address is tuned.
 // The program keeps the last seconds of the channel in memory (GET /api/recording). So that no speech stays there, the
-// run ends by listening where nobody speaks until nothing else is in it; Ctrl-C then leaves that out.
+// run ends by listening where nobody speaks until nothing else is in it; Ctrl-C then leaves that out. What its owner
+// listened to last before the run goes too: whoever wants to keep that saves it first (/api/recording).
 // What is heard is judged in memory and never written. The results name no frequency, station, sensor or aircraft:
 // which ones are strong says where the radio stands.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -348,7 +349,7 @@ function judged(low, shortest) {
 const TURNED = new WeakMap();
 function turned(iq) {
   if (!TURNED.has(iq)) {
-    const all = new Float64Array(iq.length / 2 - 1);
+    const all = new Float64Array(Math.max(0, iq.length / 2 - 1));
     for (let n = 0; n < all.length; n++) {
       const i = 2 * n + 2;
       all[n] = Math.atan2(iq[i + 1] * iq[i - 2] - iq[i] * iq[i - 1], iq[i] * iq[i - 2] + iq[i + 1] * iq[i - 1]);
@@ -372,7 +373,8 @@ export const pilot = (iq) => beside(iq).pilot;
 
 /** How far the carrier of a channel lies from its middle, Hz: the turns it made, over the time. What modulates it takes it as far to one side as to the other. */
 export function offset(iq) {
-  return (mean(turned(iq)) / (2 * Math.PI)) * IQ_RATE;
+  const all = turned(iq);
+  return all.length ? (mean(all) / (2 * Math.PI)) * IQ_RATE : 0;
 }
 
 // ---- the radio
@@ -465,7 +467,7 @@ export class Radio {
       const learnt = !this.knows && Boolean(now.ppm) && !this.shown.ppm;
       // one that was given up may land after the next one was sent, so each without an answer counts
       const landed = at === this.configuration + 1 + Number(learnt) && this.sent.some((one) => holds(now, one));
-      const alone = at === this.configuration + 1 && same({ ...now, ppm: 0 }, { ...this.shown, ppm: 0 }); // the correction came, and nothing else
+      const alone = at === this.configuration + 1 && now.ppm !== this.shown.ppm && same({ ...now, ppm: 0 }, { ...this.shown, ppm: 0 }); // the correction came, and nothing else
       const stands = learnt && alone;
       const fresh = at === 0 || (at === 1 && Boolean(now.ppm) && now.ppm === this.shown.ppm && same(wishes, {}) && await this.starts(now));
       this.why = alone ? CORRECTED : TAKEN;
@@ -1450,6 +1452,7 @@ export async function run({ url, sim = false, steps = Object.keys(STEPS), minute
     before = radio.shown;
     const back = await radio.ask('/api/plan', kept(before));
     if (back.code !== 200) throw new Refused(`the radio would not take its own tuning back (${back.code}): it is not touched`);
+    say('the program\'s memory of the channel (GET /api/recording) is overwritten as soon as a step listens: what was listened to last before the run goes too');
     if (file) {
       radio.keep = written(file, before);
       radio.keep(radio);

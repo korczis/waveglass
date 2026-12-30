@@ -39,6 +39,7 @@ provenance:
   guest; with too much of it a guest passes for the tool. Tune to a channel first, then allow for little.
 - **The program keeps the last seconds of the channel** (`/api/recording`), counted by what was
   received and not by the clock. What was listened to leaves it only when something else is.
+  The owner's own last seconds go with it: say so before the first tuning.
 - **The ending is the part to test.** A signal that ends the steps must not end the putting back, and
   the first one may come during the ending. Send each signal at each stage, and kill the tool too.
 - **The record of the owner's tuning outlives the run** until the tuning is back whole, and the next
