@@ -183,17 +183,25 @@
     $('rx-cost').textContent = text;
     danger($('rx-cost'), !!(p && browserListening() && p.load > 0.8));
   }
-  /** A file that came with this page. A line that drops for a moment is asked again; then it is said. */
+  const STILL_MS = 15000; // nothing more of a file for so long, and it is asked for again
+  /** A file that came with this page. A line that drops for a moment is asked again; then it is said. A download may
+   *  take as long as it needs while it moves: rhai.wasm has 4 MB, which a poor line brings in minutes. */
   async function partOf(file, waits = [300, 1500]) {
+    const still = new AbortController();
+    let timer = 0;
+    const moves = () => { clearTimeout(timer); timer = setTimeout(() => still.abort(new Error(say('nothing came for {1} s', STILL_MS / 1000))), STILL_MS); };
     try {
-      const res = await fetch(file);
+      moves();
+      const res = await fetch(file, { signal: still.signal });
       if (!res.ok) throw new Error(String(res.status));
-      return await res.arrayBuffer();
+      const [parts, reader] = [[], res.body.getReader()];
+      for (let part = await reader.read(); !part.done; part = await reader.read()) { moves(); parts.push(part.value); }
+      return await new Blob(parts).arrayBuffer();
     } catch (e) {
       if (!waits.length) throw new Error(say('a part of this page did not load ({1}: {2}): load the page again', file, e.message));
       await new Promise((r) => setTimeout(r, waits[0]));
       return partOf(file, waits.slice(1));
-    }
+    } finally { clearTimeout(timer); }
   }
   let interpreter = null;
   window.WaveglassDsp.rules = () => {
@@ -218,10 +226,12 @@
     const stations = JSON.parse($('stations').textContent).stations;
     return window.WaveglassDemo.createDemo(stations, DEVICES.protocols, await ownProfiles());
   }
-  /** In the place of the simulated radio when it did not load: the page stands without it, so that a link's radio is
-   *  still called, and whoever comes back to this one has it asked for again (takeHome). */
+  /** In the place of the simulated radio when it did not load, or without `why` when nobody waits for it: the page
+   *  stands without it, so that another radio is still called, and whoever comes back to this one has it asked for
+   *  again (takeHome). */
   function unloaded(why) {
-    const e = new Error(say('The simulated radio of this page did not start: {1}', heard(why.message)));
+    const e = new Error(why ? say('The simulated radio of this page did not start: {1}', heard(why.message))
+      : say('The simulated radio of this page was still loading, so the other radio is called without it. "Simulated radio" in the list of radios shows it once it has loaded.'));
     const none = async () => { throw e; };
     return { simulated: true, unloaded: e.message, status: none, tune: none, plan: none, audioSource: () => none,
       connect(_, said) { said(e.message, true); return () => {}; } };
@@ -1890,7 +1900,7 @@
     }
     honesty(frame);
     const broke = (frame.rules && frame.rules.wrong) || (frame.channel && frame.channel.wrong);
-    if ($('rules-wrong')) $('rules-wrong').textContent = broke ? say('The rule is not followed: {1}. The usual decision stands.', broke) : '';
+    if ($('rules-wrong')) $('rules-wrong').textContent = broke ? say('The rule is not followed: {1}. The usual decision stands.', heard(broke)) : '';
     // the invented stations have pages; a real band's do not: links follow what is on the air
     if (frame.simulated !== state.airSim) { state.airSim = frame.simulated; memories.paint(); paintNow(); }
     if (state.explain) paintReadings();
@@ -2013,7 +2023,7 @@
     try {
       const broken = await bandEditor.own((id, band) => { putView(id, band); paintBands(); });
       if (broken) notice(say('Modules of yours that do not run: {1}. The button beside the band\'s name opens the editor, which says why.', broken));
-    } catch (e) { notice(say('The interpreter did not load: {1}', e.message)); }
+    } catch (e) { notice(say('The interpreter did not load: {1}', heard(e.message))); }
   };
   // The receivers somebody added, where they belong: this page's server, or this browser.
   const added = () => kinds.list.filter((p) => p.origin && p.origin !== 'shipped');
@@ -3067,6 +3077,7 @@
     const s = await refreshStatus(status);
     if (version !== sourceVersion) return false;
     gear.send({ type: s ? 'opened' : 'lost', id });
+    if (s && unheard && unheard === state.home?.unloaded) sounds(); // a radio answers here: what became of the simulated one is no news
     if (s) { takeLimits(s.limits); state.params = s.params; }
     state.hand = !!kept; // what was picked for another radio is not for this one
     const theirs = kept === null && heedOthers(s);
@@ -3419,12 +3430,21 @@
   // ---- boot -----------------------------------------------------------------------------------------
   const PATIENCE_MS = 10000; // after this the page says that it waits for its server
   const ASK_MS = 60000;      // an answer that takes longer is asked for again
+  const LINK_MS = 3000;      // a link's radio waits no longer for what this page loads for its own
+  const linkWaits = (url) => (url.remote ? [new Promise((resolve) => { setTimeout(resolve, LINK_MS); })] : []);
   /** The radio the page begins with, and its status where that is known. The simulator comes by itself only where
    *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for, but not by
    *  who came for a radio over the internet: that one needs no word of it, so its link goes on. Nor by who chooses
-   *  another radio meanwhile (`left`): that one opens, and this server's stays the page's own. */
+   *  another radio meanwhile (`left`): that one opens, and this server's stays the page's own. The simulator may hang
+   *  while it loads, so neither of the two waits for that: a stand-in is the page's own, and it loads on. */
   async function pickSource(url, left) {
-    const demo = async () => ({ src: await demoSource(), status: null });
+    const demo = async () => {
+      const loading = demoSource();
+      const src = await Promise.race([loading, Promise.race([left, ...linkWaits(url)]).then(() => unloaded())]);
+      // it fails later than anybody waited: that is what stands where "still loading" did
+      if (src.unloaded) loading.catch((e) => { const was = src.unloaded; src.unloaded = unloaded(e).unloaded; if (unheard === was) silent(src.unloaded); });
+      return { src, status: null };
+    };
     if (url.demo && !url.remote) return demo();
     let waits = false;
     let over = false;
@@ -3481,10 +3501,8 @@
     paintSwitch(new URLSearchParams(location.search), url.stood); // the other language opens the same link
     state.rxWhere = url.rxWhere;
     let first = null; // what its server has said already
-    try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) {
-      state.src = unloaded(e);
-      silent(state.src.unloaded);
-    }
+    try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) { state.src = unloaded(e); }
+    if (state.src.unloaded) silent(state.src.unloaded);
     state.home = state.src;
     state.demo = state.src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo || !!state.src.unloaded);
@@ -3509,7 +3527,7 @@
     paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
-    await unlessLeft(ownViews());
+    await unlessLeft(Promise.race([ownViews(), ...linkWaits(url)]));
     if (url.remote) { // the radio shown until that one answers is not what the link is about, and that one is only offered it
       if (!linkOnly.aborted) {
         linked = url.remote;

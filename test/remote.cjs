@@ -490,6 +490,7 @@ const pages = () => new Promise((resolve) => {
       await failed();
       await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
       await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+      await failed(false); // a radio plays: what became of the simulated one is no news
       await radios(page);
       await page.click('#btn-remote-leave');
       await page.waitForFunction(() => window.__sdr.src?.unloaded);
@@ -500,6 +501,27 @@ const pages = () => new Promise((resolve) => {
     await page.click('[data-home="sim"]');
     await page.waitForFunction(() => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated);
     await failed(false);
+  });
+
+  await step('a link opens its radio though the simulated one of the page hangs while it loads, and that one is asked for again', async () => {
+    const asked = [];
+    const hangs = () => { asked.push(Date.now()); };
+    const LOADS = /^The simulated radio of this page was still loading, so the other radio is called without it\./;
+    const loads = (visible) => page.locator('#tune-error', { hasText: LOADS }).waitFor({ state: visible ? 'visible' : 'hidden', timeout: 25000 });
+    await page.route('**/profile.wasm', hangs);
+    try {
+      await page.goto(`${APP}?remote=attic`);
+      await loads(true);
+      await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+      await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+      await loads(false);
+      const until = Date.now() + 40000;
+      while (asked.length < 2 && Date.now() < until) await page.waitForTimeout(250);
+      assert.ok(asked.length >= 2 && asked[1] - asked[0] >= 15000, `asked for at ${asked.map((at) => at - asked[0])} ms`);
+    } finally { await page.unroute('**/profile.wasm', hangs); }
+    await radios(page);
+    await page.click('#btn-remote-leave');
+    await page.waitForFunction(() => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated, null, { timeout: 60000 });
   });
 
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
