@@ -27,8 +27,9 @@
         if (!plays) return;
         const lack = this.hand.target() - this.n;
         // what was about to be heard fades into what is heard instead
-        for (let i = 0; i < Math.min(-lack, this.n + lack, FADE); i++) {
-          const from = (this.at + i) % this.cap; const w = (from - lack) % this.cap; const g = i / FADE;
+        const over = Math.min(-lack, this.n + lack, FADE);
+        for (let i = 0; i < over; i++) {
+          const from = (this.at + i) % this.cap; const w = (from - lack) % this.cap; const g = i / over;
           this.l[w] = this.l[w] * g + this.l[from] * (1 - g); this.r[w] = this.r[w] * g + this.r[from] * (1 - g);
         }
         this.at = (this.at - lack + this.cap) % this.cap; this.n += lack;
@@ -177,8 +178,10 @@
       way.gain.setValueAtTime(1, t);
       way.gain.linearRampToValueAtTime(0, t + FADE);
       way = another();
-      way.gain.setValueAtTime(0, first + by);
-      way.gain.linearRampToValueAtTime(1, first + by + FADE);
+      // the silence of a choice just before may still last: it rises with the sound, not within that silence
+      const begins = Math.max(first, ...waits.slice(0, 1).map((w) => w.from)) + by;
+      way.gain.setValueAtTime(0, begins);
+      way.gain.linearRampToValueAtTime(1, begins + FADE);
       const were = waits;
       waits = [];
       for (const { src, buf, at, from } of were) {
@@ -188,7 +191,7 @@
       }
       if (veiled > t) {
         veil.gain.cancelScheduledValues(t);
-        veil.gain.setValueAtTime(1, veiled = Math.max(t, veiled + by));
+        veil.gain.setValueAtTime(1, veiled = Math.max(t + FADE, veiled + by)); // not while the old way still fades
       }
       next += by;
       stats.dropped += Math.max(0, -by);

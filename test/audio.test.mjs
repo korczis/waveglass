@@ -174,6 +174,15 @@ test('another depth is in hand exactly and at once: the oldest is given up, or s
   assert.deepEqual([before[127], after[0], after[120], after[240]], [1, 1, 0, -1], 'the old sound fades into the new one');
   assert.ok(step([...before, ...after]) < 0.01, 'no step across the choice');
   push(p, block(352 / 48, -1));
+  // less than a fade is given up: it still ends in the new sound
+  const q = new (player(window.WaveglassCushion, RATE, DEPTH))();
+  push(q, block(600, 1));
+  play(q, 480);
+  q.l.fill(-1, q.at + 100); q.r.fill(-1, q.at + 100);
+  q.port.onmessage({ data: { least: 0.59 - 100 / RATE, most: 1, room: 0.5 } });
+  const [short] = play(q, 200);
+  assert.deepEqual([q.dropped, short[0], short[199]], [100, 1, -1]);
+  assert.ok(step(short) < 0.03, `${step(short)}`);
   // the same amount already: nothing moves
   push(p, block(150, 1).subarray(0, 256));
   keep(0.15);
@@ -343,6 +352,30 @@ test('without an AudioWorklet another depth holds at once too: the oldest sound 
   near(veil.did.at(-1)[2], 6.2);
   p.keep(short);
   near(veil.did.at(-1)[2], 5.15);
+});
+test('without an AudioWorklet a choice within the silence of the one before, and one just after a retune, click no more than one alone', async () => {
+  const { short, steady, auto } = window.WaveglassDelays;
+  const one = await fed({}, null, { depth: short });
+  for (let i = 0; i < 4; i++) one.give(block(50, 1)); // heard from 0.15 s
+  one.ctx.currentTime = 0.2;
+  one.player.keep(auto);
+  one.ctx.currentTime = 0.4; // still silent
+  one.player.keep(steady);
+  const x = heardOf(one.ctx, 0.17, 1.59);
+  assert.deepEqual([x[0], Math.max(...x)], [1, 1], 'it is heard before and after');
+  assert.ok(step(x) < 0.01, `${step(x)}`);
+  // the old station waits silenced, and is not heard while it fades into the new one
+  const two = await fed({}, null, { depth: auto });
+  for (let i = 0; i < 10; i++) two.give(block(50, 1)); // from 0.6 s to 1.1 s
+  two.ctx.currentTime = 0.6;
+  two.player.tuned('a');
+  two.player.tuned('b');
+  for (let i = 0; i < 12; i++) two.give(block(50, 0.5)); // the new one, from 1.1 s
+  two.ctx.currentTime = 1.07;
+  two.player.keep(short);
+  const veil = two.ctx.buffers[0].to[0].to[0];
+  const [ramp] = two.ctx.buffers[0].to[0].did.filter(([k]) => k === 'linearRampToValueAtTime');
+  assert.ok(veil.did.at(-1)[2] >= ramp[2], `the veil goes at ${veil.did.at(-1)[2]}, the old one is silent at ${ramp[2]}`);
 });
 test('a source that ends is heard to its end, on both engines, and only then it is said', async () => {
   let node;
