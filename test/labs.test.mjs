@@ -60,9 +60,16 @@ test('at every setting a lab draws finite numbers and says nothing odd', () => {
       const d = lab.run(own);
       const { series, tooltip } = lab.option(d, own, ui);
       if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M| Hz| kHz| MHz|°)?$/, id);
-      assert.ok(series.every((x) => x.data.length > 1 && x.data.map((one) => one.value ?? one).every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
+      assert.ok(series.every((x) => (x.data.length > 1 || id === 'mirror') && x.data.map((one) => one.value ?? one).every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
       assert.doesNotMatch(Object.values(d.out).join(' '), /NaN|Infinity|undefined/, `${id} ${JSON.stringify(s)}`);
     }
+  }
+});
+test('a chart answers the pointer anywhere in it: it tells the nearest mark, unless its cells fill it whole', () => {
+  for (const [id, lab] of Object.entries(labs)) {
+    const own = settings(lab, {});
+    const { series, tooltip } = lab.option(lab.run(own), own, ui);
+    assert.ok(tooltip.trigger === 'axis' || series.every((x) => x.type === 'heatmap'), `${id}: only a mark that is hit answers`);
   }
 });
 test('the transform: a tone reads its own power, a block keeps its energy, and it is linear', () => {
@@ -651,6 +658,7 @@ test('rhythm: a sender fills its column at its own period, half of it at half th
   assert.equal(labs.rhythm.option(tried, state, ui).tooltip.formatter([{ data: [1.7, 0.25] }, { data: [3, 2] }]), '1.7 s · 0.3 min<br>3.0 s · 2.0 min', 'a dot says its place in the period and its minute');
 });
 /** What a lab writes on its axis pointer: each value a reader may hover over is given with its unit. */
+const tones = (id, values) => labs[id].option(run(id, {}), settings(labs[id], {}), ui).tooltip.formatter(values.map((value) => ({ seriesName: 'heard', value })));
 const hover = (id, value, s = {}) => labs[id].option(run(id, s), settings(labs[id], s), ui).tooltip.valueFormatter(value);
 test('sides: the two sums made sample by sample leave of a tone what the lab says, with 325 taps', () => {
   const { num } = run('sides', { edge: 300, tone: 1000 });
@@ -689,7 +697,7 @@ test('offset: every tone moves by the same number of hertz, so an octave is an o
   assert.equal(at(0).octave, 12); for (const [off, by] of [[20, 0.3], [50, 0.8], [100, 1.5], [200, 2.8]]) near(12 - at(off).octave, by, 0.3, `${off} Hz`);
   assert.deepEqual([at(120).beside, at(-240).beside, at(60).beside, at(130).beside], [0, 0, 60, 10]);
   assert.equal(at(-600, 100).lost, 4); // 300, 400, 500 and 600 Hz are at or under the carrier
-  assert.equal(run('offset', { pitch: 120, off: -500 }).out.octave, '—'); assert.equal(hover('offset', [420, 1]), '420 Hz');
+  assert.equal(run('offset', { pitch: 120, off: -500 }).out.octave, '—'); assert.equal(tones('offset', [[420, 1]]), 'heard: 420 Hz');
   const [, heard] = labs.offset.option(run('offset', { pitch: 100, off: -400 }), {}, ui).series; assert.deepEqual(heard.data.slice(0, 3).map((d) => d.itemStyle.opacity), [0.25, 0.25, 1]);
 });
 test('mirror: a tone sent below the carrier is heard at the difference from the dial, on the side the receiver takes', () => {
@@ -697,7 +705,9 @@ test('mirror: a tone sent below the carrier is heard at the difference from the 
     const want = [500, 1500, 2500].map((f) => { const sent = -f; const at = side === 'usb' ? sent - dial : dial - sent; return at > 0 && at <= 2800 ? at : null; });
     assert.deepEqual(run('mirror', { side, dial }).num.tones, want, `${side} at ${dial}`);
   }
-  assert.deepEqual(run('mirror', { side: 'usb', dial: -3000 }).num.tones, [2500, 1500, 500], 'upside down'); assert.equal(hover('mirror', [500, 1]), '500 Hz');
+  assert.deepEqual(run('mirror', { side: 'usb', dial: -3000 }).num.tones, [2500, 1500, 500], 'upside down'); assert.equal(tones('mirror', [[500, 1], [1500, 0.5]]), 'heard: 500 Hz<br>heard: 1500 Hz');
+  const [, heard] = labs.mirror.option(run('mirror', { side: 'lsb', dial: -1000 }), {}, ui).series;
+  assert.deepEqual(heard.data, [[500, 0.5], [1500, 0.25]], 'a tone that is not heard is not drawn, and not told');
 });
 test('skip: the wave drawn to the layer and back meets it at the angle the lab takes', () => {
   const at = (top, mhz, km) => run('skip', { top, mhz, km }).num;

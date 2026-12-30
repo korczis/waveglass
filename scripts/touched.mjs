@@ -7,8 +7,8 @@ import { posix } from 'node:path';
 /** Whether a run may be the short one: a commit's hook alone may ask for it, and says what the commit is measured from. */
 export const short = (env) => env.SURFACE_STAGE === 'pre-commit' && Boolean(env.SURFACE_FROM) && !env.CI;
 
-/** The gate itself, and what pins the tools. */
-export const SHARED = ['scripts/proven.mjs', 'scripts/touched.mjs', 'package.json', 'yarn.lock', '.rust-version', '.github/actions/built/action.yml', 'proofs/lean-toolchain', 'proofs/lakefile.toml', 'proofs/lake-manifest.json'];
+/** The gate itself, how every benchmark measures, and what pins the tools. */
+export const SHARED = ['scripts/proven.mjs', 'scripts/touched.mjs', 'bench/measure.mjs', 'package.json', 'yarn.lock', '.rust-version', '.github/actions/built/action.yml', 'proofs/lean-toolchain', 'proofs/lakefile.toml', 'proofs/lake-manifest.json'];
 /** The answers of the proven definitions that the tests of Rust read. */
 const ANSWERS = /^native\/(?:\w+\/)?tests\/(?:data\/)?proven[\w-]*\.jsonl$/;
 

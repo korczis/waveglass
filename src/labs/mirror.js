@@ -19,10 +19,11 @@
       return { num, heard, out: { low: said(heard[0]), high: said(heard[2]), count: `${num.count} / 3` } };
     },
     option: (d, s, ui) => ({
-      grid: { left: 24, right: 40, top: 64, bottom: 44 }, legend: { top: 0, textStyle: { color: ui.ink } }, tooltip: { trigger: 'item', valueFormatter: (v) => `${[].concat(v)[0].toFixed(0)} Hz` },
+      grid: { left: 24, right: 40, top: 64, bottom: 44 }, legend: { top: 0, textStyle: { color: ui.ink } },
+      tooltip: { trigger: 'axis', formatter: (tones) => tones.map((p) => `${p.seriesName}: ${p.value[0].toFixed(0)} Hz`).join('<br>') } /* the nearest tone: a thin mark is hard to hit */,
       xAxis: ui.axis({ min: 0, max: 3000, name: 'Hz' }), yAxis: ui.axis({ min: 0, max: 1.1, show: false }),
       series: [[ui.say('spoken'), VOWEL], [ui.say('heard'), d.heard]].map(([name, tones], i) => ({ type: 'bar', name, barWidth: 8, barGap: '10%', itemStyle: { color: ui.color[i] },
-        data: tones.map((t) => t || [0, 0]) /* a tone that is not heard has no height */ })),
+        data: tones.filter(Boolean) })),
     }),
     tasks: [
       { ask: 'Hear all three tones where they belong.', why: 'The right side and the right dial. In the lower sideband a higher tone lies at a lower frequency, and the receiver for it turns that back.',
