@@ -92,6 +92,27 @@ Measured on production on 2026-12-27:
 | 6 | PSK, QAM and APSK with the constellation and the lock | `feature/symbol-receivers` |
 | 7 | "Why is nothing heard", from the measurement of step 5 and the lines of interference (#115); it extends the line that says the squelch is shut, which comes with step 3 | open |
 
+## What is built, on 2026-12-30
+
+Read against the code. The decision stays proposed, because its first and third points, on which the others rest, hold
+for symbols alone.
+
+| Point | Built | Not built |
+|-------|-------|-----------|
+| 1 One contract | the domain `symbols`; the receivers of algoglyph's list with their width, parameters and limits (`native/profile/live.json`) | the domains `runs`, `bits`, `frames` and `picture`; the burst receiver as a block |
+| 2 Time and state | symbols say whether they are locked; a voice receiver says whether its squelch is open; a stream says how much was missed | `lost` as a state of its own |
+| 3 A pane belongs to a domain | the constellation comes with every receiver of symbols and goes with it | every other pane is still named by the band; the eye |
+| 4 The menu is derived | from algoglyph's rows and the radio's profiles, with its state beside what cannot be chosen (`src/modulations.js`) | |
+| 5 A segment lists its modes | a receiver picked by hand or in a link stays; what others on a shared radio picked stays | a band names one mode; no answer of one kind, several or unknown where no plan knows the frequency |
+| 6 Steps along the channels | `proofs/Waveglass/Raster.lean` and the grid of the band | |
+| 7 Receivers beside the one heard | the decoders of devices, which lose what they cannot keep up with and count it (`native/aside.rs`) | more than those; so no bound on their number |
+| 8 The gate for a new receiver | not judged here point by point | |
+| 9 Nothing here transmits | no output of a receiver leads to a transmitter | |
+
+In the order of work, steps 1, 2, 3 and 6 are done and steps 4, 5 and 7 are open. Of step 7 the lines of interference are
+named already (`src/interference.js`). The table below is that of 2026-12-27: since then the sidebands, PSK, QAM up to
+64 and APSK are received here.
+
 ## What can be received, and what is missing
 
 State on 2026-12-27. "Live" is algoglyph's own list at `5ce83b51`; a mode counts as received here only once

@@ -3,7 +3,7 @@ schema: adr/v1
 id: adr-0015
 kind: adr
 title: One server runs many radios, each a process of its own, and remembers them
-status: proposed
+status: accepted
 date: 2026-12-25
 tags:
   - architecture
@@ -82,6 +82,19 @@ gone with the process.
    stay those of `waveglass mcp` and of the page; the agent uses its own token and gains nothing from the server.
 5. In algoglyph, what compares receivers honestly: the oscillator's offset from a known carrier, and noise floor
    and gain between two radios.
+
+## Accepted
+
+Accepted on 2026-12-30 after its text was read against the code. The ground is the owner's clearance of 2026-12-29, "vsichni mate moji max clearance pro vse", recorded with
+`majordomus decision` as "what waited for a yes is settled by the workers and reported".
+What the decision says is built and has tests, but for these three points, which are not accepted with it:
+
+- **A device is named by its driver and serial number alone** (`Claims` in `native/server/supervisor.rs`). The USB port is not
+  part of the name. Of two radios that may mean one device the second does not start and says which one has it. Two
+  devices with one serial number, or with none, cannot work at once, and no radio says `ambiguous`.
+- **The states of a device have other names:** `unknown`, `idle`, `streaming`, `failing` and `taken`. A missing device and a
+  busy one are both `failing`, and the error says which.
+- **Step 5 of the order of delivery**, the comparison of two receivers, is not made.
 
 ## Since
 
