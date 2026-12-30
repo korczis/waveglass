@@ -921,6 +921,152 @@ test('a tab that has not heard yet neither brings a revoked key back nor undoes 
   assert.equal(key(x), key(y));
   assert.ok(locks.log.includes('waveglass.share.write'), 'read, changed and written under one lock');
 });
+const SAID = ['share-revoked', 'share-copied', 'share-standing-ended'];
+const stands = (o) => JSON.parse(o.kept[0].getItem('waveglass.share'));
+/** An owner whose link opens one device and a friend who sees it, and the lock under which the link is written. */
+async function shared(more = {}) {
+  const gate = place();
+  const locks = manyLocks();
+  const o = owner(gate.post, clock, null, { locks, ...more });
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'here');
+  const { request } = locks;
+  return { gate, locks, o, f,
+    /** Another tab has the lock until the function given back is called. */
+    async slow() { let done = null; const busy = request('waveglass.share.write', () => new Promise((r) => { done = r; })); await until(() => done, 'it has the lock'); return () => { done(); return busy; }; },
+    fails(on = true) { locks.request = on ? async (name, ...of) => { if (name === 'waveglass.share.write') throw new Error('no lock'); return request(name, ...of); } : request; } };
+}
+test('a link is said to be revoked when that is stored, and not before', async () => {
+  const { o, f, slow } = await shared();
+  const go = await slow();
+  const revoked = o.does('btn-share-revoke');
+  await until(() => f.device().phase === 'lost', 'its room ends at once');
+  assert.ok(stands(o), 'not stored yet: a page opened now would open it again');
+  for (const id of SAID) assert.equal(o.text(id), 'The link is being revoked. Keep this page open until it says that this is done.', id);
+  await go();
+  await revoked;
+  assert.equal(stands(o), null);
+  for (const id of SAID) assert.equal(o.text(id), 'The link opens nothing any more.', id);
+  await o.does('btn-share');
+  for (const id of SAID) assert.equal(o.text(id), '', 'words about the last link are no words about this one');
+});
+test('a link that could not be revoked is said to be good, stands there, and is revoked by the next click', async () => {
+  const { o, f, fails } = await shared();
+  const first = key(o);
+  fails();
+  await o.does('btn-share-standing-revoke');
+  for (const id of SAID) assert.equal(o.text(id), 'The link is still good: this browser did not store that it is revoked. Revoke it again.', id);
+  assert.deepEqual([o.hidden('share-on'), key(o), stands(o).key], [false, first, first]);
+  await until(() => f.device().phase === 'on', 'and it opens what it opened');
+  await o.does('btn-share-revoke');
+  assert.deepEqual([stands(o).key, o.$('btn-share-revoke').focused], [first, true], 'the keyboard is where the link is revoked');
+  fails(false);
+  await o.does('btn-share-revoke');
+  assert.deepEqual([stands(o), o.text('share-revoked')], [null, 'The link opens nothing any more.']);
+});
+test('a device is said to be out of the link when that is stored; one that could not be taken out is in it', async () => {
+  const { o, f, slow, fails } = await shared();
+  fails();
+  await o.does('btn-share-end');
+  for (const id of SAID) assert.equal(o.text(id), 'This browser did not store the change, so nothing has changed.', id);
+  assert.deepEqual([o.hidden('share-on'), stands(o).on.length], [false, 1]);
+  fails(false);
+  await until(() => f.device().phase === 'on', 'its friend sees it');
+  const go = await slow();
+  const out = o.does('btn-share-end');
+  await until(() => f.device().phase === 'lost', 'its friend sees it no more, at once');
+  for (const id of SAID) assert.equal(o.text(id), '', 'nothing is said yet');
+  await go();
+  await out;
+  for (const id of SAID) assert.equal(o.text(id), 'The link does not open Thing any more.', id);
+  assert.equal(stands(o).on.length, 0);
+  // and one that could not be put in is not in it
+  fails();
+  await o.does('btn-share');
+  assert.deepEqual([o.text('share-revoked'), o.hidden('share-on'), stands(o).on.length], ['This browser did not store the change, so nothing has changed.', true, 0]);
+});
+test('what is said of a radio in the link is what is stored', async () => {
+  const { o, slow, fails } = await shared();
+  const state = () => o.text('share-radio-state');
+  const give = () => { o.$('in-share-radio').value = 'https://x.example/app/?remote=attic#key=abc'; return o.does('share-radio-form', 'submit'); };
+  fails();
+  await give();
+  assert.deepEqual([state(), o.$('share-radio-state').bad, stands(o).radio, o.$('btn-share-radio').disabled], ['This browser did not store the change, so nothing has changed.', true, null, false]);
+  assert.match(o.$('in-share-radio').value, /attic/, 'what was typed is still there for another try');
+  fails(false);
+  await give();
+  assert.deepEqual([state(), o.$('in-share-radio').value], ['the link opens the radio attic too: send it again', '']);
+  const go = await slow();
+  const out = o.does('btn-share-radio-out');
+  assert.equal(state(), '', 'nothing is said yet');
+  await go();
+  await out;
+  assert.match(state(), /opens no radio/);
+  assert.equal(stands(o).radio, null);
+  await give();
+  fails();
+  await o.does('btn-share-radio-out');
+  assert.deepEqual([state(), stands(o).radio.remote, o.$('share-radio-state').bad], ['This browser did not store the change, so nothing has changed.', 'attic', true]);
+  // another tab revokes the link while the radio is asked: its key went nowhere
+  fails(false);
+  o.at.whose = async () => { o.kept[0].removeItem('waveglass.share'); return 'guest'; };
+  await give();
+  assert.deepEqual([state(), stands(o)], ['the link was revoked meanwhile, so it does not open the radio attic', null]);
+});
+test('a Stop that could not be stored holds in the page that answers the guests, and says for how long', async () => {
+  const { gate, locks, o, f, slow, fails } = await shared({ preset: 'at-once' });
+  const no = () => f.$('unit-keys').kids.every((b) => b.disabled);
+  fails();
+  await o.does('btn-share-live-stop');
+  await until(no, 'its friend can press nothing');
+  assert.equal(o.text('share-live-said'), 'Guests cannot press anything for as long as this page is open. This browser did not store it, so after that they can again: stop them once more, or revoke the link.');
+  assert.deepEqual([stands(o).stopped, o.$('btn-share-live-stop').disabled, o.hidden('btn-share-resume')], [undefined, false, false]);
+  fails(false);
+  o.add(2, 'Other');
+  await o.does('btn-share'); // what is read again from the store says nothing of the Stop
+  await later(30);
+  assert.ok(no(), 'and it holds still');
+  await o.does('btn-share-stop');
+  assert.deepEqual([stands(o).stopped, o.text('share-live-said'), o.$('btn-share-stop').disabled], [true, 'Guests cannot press anything now. You let them press again where you share the device.', true]);
+  o.wait();
+  fails();
+  await o.does('btn-share-resume');
+  await later(30);
+  assert.deepEqual([no(), stands(o).stopped, o.text('share-copied')], [true, true, 'This browser did not store the change, so nothing has changed.'], 'nor do they press again by a click that was not stored');
+  fails(false);
+  await o.does('btn-share-resume');
+  await until(() => !no(), 'they press again');
+  // a Stop pressed while the last word to go on is still being stored is the later one
+  const go = await slow();
+  o.wait();
+  const on = o.does('btn-share-resume');
+  const off = o.does('btn-share-stop');
+  await go();
+  await Promise.all([on, off]);
+  assert.deepEqual([stands(o).stopped, o.$('btn-share-stop').disabled], [true, true]);
+  await until(no, 'its friend can press nothing');
+  o.wait();
+  await o.does('btn-share-resume');
+  // another tab does not answer for the link: a Stop there stops nobody until it is stored
+  const tab = owner(gate.post, clock, o.kept[0], { locks, preset: 'at-once' });
+  fails();
+  await tab.does('btn-share-stop');
+  assert.deepEqual([tab.$('btn-share-stop').disabled, tab.hidden('btn-share-resume'), tab.text('share-copied')], [false, true, 'This browser did not store the change, so nothing has changed.']);
+});
+test('the choice whether a press waits shows what holds when it could not be stored', async () => {
+  const { o } = await shared();
+  const { setItem } = o.kept[0];
+  o.$('share-confirm').checked = false;
+  o.kept[0].setItem = () => { throw new Error('full'); };
+  await o.does('share-confirm', 'change');
+  assert.deepEqual([o.$('share-confirm').checked, o.text('share-copied')], [true, 'This browser did not store the change, so nothing has changed.']);
+  o.kept[0].setItem = setItem;
+  o.$('share-confirm').checked = false;
+  await o.does('share-confirm', 'change');
+  assert.deepEqual([o.$('share-confirm').checked, o.text('share-copied')], [false, '']);
+});
 test('Stop holds at once, whatever keeps this page from storing it', async () => {
   const gate = place();
   const locks = manyLocks();

@@ -4955,7 +4955,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.click('#btn-share');
       await page.waitForFunction(() => /#shared=[\w-]{43}$/.test(document.getElementById('share-link').value));
       await page.click('#btn-share-revoke');
-      await reads('share-revoked', /./);
+      await reads('share-revoked', /^The link opens nothing any more\.$/); // said when it is stored: nothing more is waited for
       assert.deepEqual(await flipper(() => [document.getElementById('share-on').classList.contains('hidden'), localStorage.getItem('waveglass.share')]), [true, null]);
     });
     await step('the Flipper listens on 433.92 MHz: what it hears is listed, repeats are counted, and its screen comes back', async () => {

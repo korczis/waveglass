@@ -124,7 +124,9 @@ The link has no end until it is revoked (ADR 0018).
     stands beside each, on both sides, in brackets. A name loses its brackets and whatever reads like such a sign.
 12. **One tab of the owner answers for the link** (a Web Lock), and the others say so and take over when it closes. What
     is stored of the link is read, changed and written under one lock, so a tab that has not heard yet neither brings a revoked
-    key back nor loses another tab's device.
+    key back nor loses another tab's device. What takes something from the guests holds in the page at once, and what gives
+    them something holds once it is stored. The page says that a thing is done when it is stored; when it could not be, the
+    page says so and goes by what stands there. A Stop holds all the same in the page that answers the guests.
 13. **One setting, press at once or confirm each press, with three sources.** First what the owner chose in the sharing
     pane, kept in that browser. Then what the program that serves the page was started with: `--guest-presses` or
     `WAVEGLASS_GUEST_PRESSES`, `at-once` or `confirm`, read as its other settings are, so also from the environment file

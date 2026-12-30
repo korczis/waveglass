@@ -1055,7 +1055,8 @@ has one at a time.
 - The page cannot tell which press transmits or types. Look at the picture.
 - A wish that waits when you turn the confirming off is dropped, not pressed.
 
-The link has no end. It stands in the list of devices with **Revoke the link**, also when nothing is connected. From
+The link has no end. It stands in the list of devices with **Revoke the link**, also when nothing is connected. The
+page says that it is revoked once that is stored, or that the link is still good when the browser did not store it. From
 then on it shows no new screen; the last ones stay readable at the gate for about 90 seconds. The radio's key is taken
 back at the radio (`waveglass guest revoke petr`). The link opens the very device you added, by the device's own id,
 and never another of its kind; a device that tells no id is shared again after it was unplugged. A device is shown while your page is open, and the same link goes on

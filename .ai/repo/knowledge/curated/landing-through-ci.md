@@ -103,3 +103,7 @@ context's route, even where that one matches (playwright-core 1.65): it leaves f
 `test/e2e.cjs` revoked a link and took its route away while the room said goodbye, and 4 minutes later "no console
 errors" was red with two addresses not found. What a page may ask at any time is answered on the context for as long as
 it lives (`nobodyWaits` in `test/panes.cjs`). A console error of a request now names the host and the first part of the path.
+
+**A page says "done" when it is stored.** The same step was red in the demo: the words "The link opens nothing any more"
+stood there while the write still waited for its lock, so a tab closed then kept a good link. Test each such word with a
+lock that comes late and with one that fails (`test/share.test.mjs`), and let a browser step wait for the word alone.
