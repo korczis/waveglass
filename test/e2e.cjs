@@ -1057,7 +1057,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.press('#goto', 'Enter');
     await page.waitForFunction((hz) => window.__sdr.last && window.__sdr.last.listen === hz, Math.round(mhz * 1e6));
     if (!(await page.evaluate(() => !!window.__sdr.player))) await page.click('#btn-play');
-    await page.waitForFunction(() => window.__sdr.player && window.__sdr.player.stats.buffered > 0.3, null, { timeout: 15000 });
+    const frames = await page.evaluate(() => window.__sdr.frames);
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.player.stats.buffered > 0.3, null, { timeout: 15000 }).catch(async (e) => {
+      const { stats, now, state } = await page.evaluate(() => ({ now: window.__sdr.frames, stats: window.__sdr.player?.stats, state: window.__sdr.player?.ctx.state }));
+      throw new Error(`${mhz} MHz is not heard: ${stats ? `player ${JSON.stringify(stats)}, its clock ${state}` : 'no player'}, ${now - frames} frames came meanwhile; ${e.message.split('\n')[0]}`);
+    });
   };
   if (simulated) await step('between two stations it is silent: what waited of the old one is not heard, and the new one rises after it', async () => {
     for (const mhz of ['99.1', '97.7']) { // the second is another centre frequency too, by hand

@@ -34,6 +34,13 @@ test('a dry spell starts the calm minute again', () => {
   c.played(RATE * 59);
   assert.equal(c.target(), 43200);
 });
+test('what is missing of the target is as deep as the target is now, and nothing of it is dropped again', () => {
+  const c = make();
+  assert.deepEqual([c.lack(0), c.lack(3840), c.lack(28800), c.lack(50000)], [28800, 24960, 0, 0]);
+  c.dry();
+  assert.equal(c.lack(28800), 14400);
+  assert.equal(c.excess(3840 + c.lack(3840)), 0);
+});
 test('what is over the target and its room is dropped down to the target', () => {
   const c = make();
   assert.equal(c.excess(28800 + 24000), 0);

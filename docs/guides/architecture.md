@@ -296,7 +296,9 @@ $$
 <a id="eq-deepen"></a>
 
 After {{cushion_calm_s}} s without a gap the target shrinks by a tenth, never below where it began. One
-pause is thus heard once, and the next one of the same length is not.
+pause is thus heard once, and the next one of the same length is not. While the radio changes its station or
+its centre no sound comes, so what is in hand shrinks. The player puts back what is missing at once, as
+silence before the new sound, because later nothing would: just as much comes as is played.
 
 The second reason for a cushion is that there are two clocks. The radio makes 48000 samples a second by its
 own crystal, and the sound card plays 48000 by another. If they differ by a share $\varepsilon$, the audio
