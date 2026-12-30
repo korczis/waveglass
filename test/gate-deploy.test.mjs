@@ -1,9 +1,10 @@
 // The gate's deploy (scripts/gate-deploy.sh) against a git folder in place of the provider: what is pushed,
-// that a second push stands on the first, and that a gate which answers from another commit is no success.
+// that a second push stands on the first, and that a gate which answers from another commit is no success. And which
+// commit it is (scripts/gate-due.sh): one whose run on main is green, and no other, whatever called for it.
 //   node test/gate-deploy.test.mjs
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -58,6 +59,52 @@ try {
 
   // the page asks where the gate is put
   assert.match(JSON.parse(readFileSync(join(ROOT, 'server/remote.json'), 'utf8')).rendezvous, /^https:\/\/[^/]+$/);
+
+  // ---- which commit, and whether it is due
+  const tree = join(dir, 'tree');
+  mkdirSync(join(tree, 'native/server'), { recursive: true });
+  const at = (...args) => execFileSync('git', ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t', '-c', 'core.hooksPath=/dev/null', ...args], { encoding: 'utf8' }).trim();
+  at('init', '-q', '-b', 'main');
+  const commit = (file, text) => { writeFileSync(join(tree, file), text); at('add', '.'); at('commit', '-qm', file); return at('rev-parse', 'HEAD'); };
+  const [first, page, server] = [commit('native/server/gate.rs', '1'), commit('page.js', '1'), commit('native/server/gate.rs', '2')];
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  // GitHub, as far as it is asked: the green runs of main, and the day
+  const tool = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+  tool('gh', 'case "$*" in "run list --workflow ci.yml --branch main --event push --status success "*) printf "%s\\n" $GREEN ;; *) exit 9 ;; esac');
+  tool('date', 'echo "$DAY"');
+  const due = (green, day, ...how) => new Promise((resolve) => {
+    execFile(join(ROOT, 'scripts/gate-due.sh'), how, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: '', GREEN: green.join(' '), DAY: String(day),
+      GATE_REPOSITORY: tree, GATE_URL: `http://127.0.0.1:${gate.address().port}` } }, (e, out) => resolve([e ? e.code : 0, (/^commit=(.*)$/m.exec(out) || [])[1], /^yes=1$/m.test(out)]));
+  });
+  served = first;
+  assert.deepEqual(await due([page, first], 2, 'push', server), [1, undefined, false], 'a commit whose run is not green is never deployed');
+  assert.deepEqual(await due([server, page, first], 2, 'push', server), [0, server, true], 'the server changed');
+  assert.deepEqual(await due([page, first], 2, 'push', page), [0, page, false], 'nothing of the gate changed');
+  served = server;
+  assert.deepEqual(await due([server, first], 2, 'push', first), [0, first, false], 'a late run does not put an older gate back');
+  assert.deepEqual(await due([server], 2, 'push', server), [0, server, false], 'it is there already');
+  served = 'd'.repeat(40);
+  assert.deepEqual(await due([page], 2, 'push', page), [0, page, true], 'nobody knows what answers there');
+  assert.deepEqual(await due([page, first], 1, 'week'), [0, page, true], 'the newest green one, on Monday');
+  assert.deepEqual(await due([page, first], 2, 'week'), [0, undefined, false]);
+  assert.deepEqual(await due([page, first], 2, 'hand'), [0, page, true], 'by hand, the newest green one too');
+  assert.deepEqual(await due([], 1, 'week'), [1, undefined, false], 'none is green');
+  assert.equal((await due([page], 1, 'now'))[0], 2);
+
+  // the workflow asks it, and nothing starts a deploy past it
+  const flow = readFileSync(join(ROOT, '.github/workflows/gate.yml'), 'utf8');
+  const [, name] = /^name: (.+)$/m.exec(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8'));
+  const on = flow.slice(flow.indexOf('\non:'), flow.indexOf('\npermissions:'));
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]), ['workflow_run', 'pull_request', 'schedule', 'workflow_dispatch'], 'no push deploys by itself');
+  assert.ok(on.includes(`workflows: [${name}]`), 'it waits for the run that has the tests');
+  const job = flow.slice(flow.indexOf('\n  deploy:'), flow.indexOf('\n  check:'));
+  for (const held of ["github.event_name != 'pull_request'", "workflow_run.conclusion == 'success'", "workflow_run.event == 'push'", 'head_repository.full_name == github.repository']) assert.ok(job.includes(held), held);
+  const [, ...steps] = job.split(/\n {6}- /);
+  const asks = steps.findIndex((s) => s.includes('id: due'));
+  assert.ok(asks > 0 && steps.length > asks + 3);
+  for (const step of steps.slice(asks + 1)) assert.match(step, /\n {8}if: steps\.due\.outputs\.yes(\n|$)/, step);
+  assert.ok(!job.includes('github.sha') && steps[asks + 1].includes('git checkout --detach'), 'it is that commit that is built');
   console.log('gate-deploy: ok');
 } finally {
   gate.close();
