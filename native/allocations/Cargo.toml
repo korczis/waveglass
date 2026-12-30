@@ -5,7 +5,7 @@
 #   cargo run --release --manifest-path native/allocations/Cargo.toml -- --news <zip> [<root>]
 [package]
 name = "waveglass-allocations"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 publish = false
