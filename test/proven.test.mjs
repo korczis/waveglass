@@ -306,12 +306,12 @@ await check('an answer other than the proven one is named', async () => {
   console.log('ok   a figure is the processor\'s time: others take nothing from it, and a slower code is refused');
 }
 {
-  const says = (code, maxBuffer = 2 ** 20) => output(process.execPath, ['-e', code], { maxBuffer });
+  const says = (code) => output(process.execPath, ['-e', code], {});
   assert.deepEqual(says("console.log('all')"), { said: 'all\n', wrong: null });
   assert.equal(says("console.log('a'); console.error('b'); process.exitCode = 1").wrong, 'a\nb');
   assert.equal(says('process.exitCode = 3').wrong, 'ended with 3');
-  // past the limit by a little: the program may end well, and what it said is cut all the same
-  for (const more of [1, 5000]) assert.match(says(`process.stdout.write('x'.repeat(${1000 + more}))`, 1000).wrong, /ENOBUFS/);
+  // past the limit by a little: the program ends well, and what it said is cut all the same (Node as the program ends too late for it)
+  for (const more of [1, 5000]) assert.match(`${output('head', ['-c', String(1000 + more), '/dev/zero'], { maxBuffer: 1000 }).wrong}`, /ENOBUFS/);
   assert.match(output('/nonexistent/program', [], {}).wrong, /ENOENT/);
   console.log('ok   what a program says is taken whole or not at all');
 }

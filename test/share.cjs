@@ -145,6 +145,8 @@ function panel() {
     await owner.click('#btn-share');
     link = await owner.inputValue('#share-link');
     assert.match(link, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#shared=[\w-]{43}$/);
+    await owner.press('#share-link', 'End');
+    assert.equal(await owner.inputValue('#share-link'), link, 'it is there to be copied by hand too');
     await owner.click('#btn-share-copy');
     await says(owner, 'share-copied', /^link copied$/);
     assert.equal(await owner.evaluate(() => navigator.clipboard.readText()), link);
@@ -209,6 +211,18 @@ function panel() {
     await friend.waitForSelector('[data-unit-key="ok"]:enabled');
     await friend.tap('[data-unit-key="right"]');
     await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
+    // where the link is they are stopped as well
+    await owner.click('#btn-share-stop');
+    assert.ok(await owner.isDisabled('#btn-share-stop'));
+    await friend.waitForFunction(() => document.querySelector('[data-unit-key="ok"]').disabled);
+    await owner.click('#btn-share-resume:enabled');
+    await friend.waitForSelector('[data-unit-key="ok"]:enabled');
+    // what stands over the panes is put away until the next press
+    await owner.click('#btn-share-live-hide');
+    await owner.waitForSelector('#share-live', { state: 'hidden' });
+    await friend.tap('[data-unit-key="right"]');
+    await owner.waitForSelector('#share-live', { state: 'visible' });
+    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 2);
   });
   await step('presses too fast or kept back are not made, and the friend reads why', async () => {
     let n = (await keys()).length;
