@@ -784,6 +784,12 @@ function serve(args, env = {}) {
     assert.deepEqual(await page.evaluate(() => [[...new Set(window.asked)], location.hash]), [[''], '']);
     await page.click('[data-pane-open="radio"]');
     await page.waitForFunction(() => document.getElementById('local-state').textContent.includes('no list today'));
+    // the device its reader chooses in the browser's own window is opened all the same
+    await add(page, 'hackrf', { way: 'usb' });
+    await name('HackRF').catch(async () => { throw new Error(await page.textContent('#add-state')); });
+    await press(page, 'hackrf', 'disconnect');
+    await name('Simulated radio');
+    await page.keyboard.press('Escape');
   });
 
   await step('a link to an FM station, opened on a radio that stands elsewhere: the footer is in the sidebar', async () => {

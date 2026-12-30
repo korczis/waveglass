@@ -989,7 +989,8 @@ be connected says why in its own row.
 server and your own. The moment you choose one, the ways to connect it stand under it (USB or a serial port of this
 computer, this page's server, an address), and so do its own settings: a HackRF brings its LNA, VGA and amplifier, an
 RTL-SDR its tuner gain and bias tee. Then there is one **Connect**. A way or a type that cannot be used here stays in the
-list and says why. No button and no line of the page's code names a product.
+list and says why. No button and no line of the page's code names a product. The device you choose in the browser's
+own window is opened also when the browser refuses to list the devices it allowed before.
 
 The **Device** pane shows the controls of the one that is open. They are drawn from what the device says
 of itself, and a change is sent at once; with two connected, a switch stands above them. A new kind of

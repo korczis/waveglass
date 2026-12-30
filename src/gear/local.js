@@ -36,7 +36,8 @@
       if (!names.has(handle)) { counts[driver.id] = (counts[driver.id] || 0) + 1; names.set(handle, `${WAY}:${driver.id}-${counts[driver.id]}`); }
       return names.get(handle);
     };
-    async function refresh() {
+    /** The devices there are now; `chosen` is one the browser's own window just gave, over `chosen.api`. */
+    async function refresh(chosen) {
       const found = [];
       for (const api of Object.keys(APIS)) {
         if (!browser[api]) continue;
@@ -45,6 +46,7 @@
           handles = [...known.values()].filter((k) => k.driver.api === api).map((k) => k.handle);
           tell(heard(e.message), true);
         }
+        if (chosen && chosen.api === api) handles = new Set([...handles, chosen.handle]); // it may be used, whatever the list says
         for (const handle of handles) {
           const held = known.get(names.get(handle));
           // one in use stays what it is, whatever becomes of its record
@@ -156,7 +158,7 @@
       // no second opening, and what was set here did not reach it
       if (['opening', 'on', 'lost'].includes(phase(names.get(handle)))) return say('{1} is in use already, and nothing was set: set it in the pane Device, or disconnect it first', known.get(names.get(handle)).driver.name);
       kinds.set({ ...kinds.get(), [numbers(api, handle)]: id });
-      await refresh();
+      await refresh({ api, handle });
       const at = names.get(handle);
       await connect(at, settings);
       const d = gear.get().devices.find((x) => x.id === at);

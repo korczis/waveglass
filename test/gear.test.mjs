@@ -434,6 +434,20 @@ test('what the browser no longer allows is asked for again', async () => {
   assert.equal(await b.local.add('wave', 'usb', {}), '');
   assert.equal(b.usb.asked.length, 1);
 });
+test('a device just chosen in the browser\'s window is taken, though the browser refuses to list its devices', async () => {
+  for (const [id, way, list] of [['wave', 'usb', 'getDevices'], ['box', 'serial', 'getPorts']]) {
+    const b = bench();
+    b[way][list] = async () => { throw new Error('no list today'); };
+    await b.local.refresh();
+    b[way].next = b.handle();
+    assert.equal(await b.local.add(id, way, {}), '');
+    assert.equal(b.row(`${id}-1`).word, id === 'wave' ? 'in use' : 'connected');
+    assert.equal(b.m.gear.get().devices.length, 1, 'once in the list');
+    await b.act(`${id}-1`, 'disconnect');
+    b.knobs.fail = new Error('busy');
+    await assert.rejects(b.local.add(id, way, {}), /^Error: why: busy$/, 'and what is wrong with it is said in its own words');
+  }
+});
 test('a cable that comes loose while it is opened is no farewell; a refused permission is', async () => {
   const b = bench();
   b.serial.allowed.push(b.handle());
