@@ -1026,6 +1026,26 @@ const pages = () => new Promise((resolve) => {
     await somebody(HELD);
   });
 
+  await step('a listener whose station somebody else left goes on waiting for it over a key, and hears it when it is back', async () => {
+    const plays = () => page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 25000 });
+    await somebody(HELD);
+    await page.evaluate(() => localStorage.clear());
+    await link('remote=attic');
+    await state(/listening only: tuning needs its key$/, CALLED);
+    await page.click('#btn-play');
+    await plays();
+    await somebody({ freq: 105e6, listen: 0, mode: 'wfm' });
+    await page.locator('#tune-error:visible', { hasText: /^The sound stopped because somebody else changed this radio: / }).waitFor({ timeout: 25000 });
+    await useKey(KEY); // another connection to the same radio
+    await state(MAY, CALLED);
+    await page.waitForFunction(() => window.__sdr.src?.mayTune && window.__sdr.waits === 99.1e6 && !window.__sdr.player, null, { timeout: 25000 });
+    await page.keyboard.press('Escape');
+    await somebody(HELD);
+    await plays();
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !window.__sdr.player && window.__sdr.waits === 0);
+  });
+
   await step('while its radio is still called, a link stays a link to that radio, and a press the connection lost can be repeated', async () => {
     const ASKED = /[?&]remote=attic&f=100\.5(00)?&m=wfm(&|$)/;
     const mine = () => page.evaluate(() => [window.__sdr.src?.remote || null, window.__sdr.params?.freq === 100.5e6 || window.__sdr.params?.listen === 100.5e6]);

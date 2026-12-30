@@ -13,6 +13,7 @@ import '../src/aircraft.js';
 import '../src/allocations.js';
 import '../src/modules.js';
 import '../src/auto-receiver.js';
+import '../src/listening-again.js';
 import '../src/modulations.js';
 import '../src/band-editor.js';
 import '../src/band-path.js';
@@ -232,6 +233,8 @@ export const FIGURES = [
   // each frame, a few times
   { module: 'src/modules.js', name: 'the module of a frequency', bound: 500000, run: (i) => { sink += globalThis.WaveglassModules.resolve(EVERY_BAND, { freq: 1e6 + (i * 7919e3) % 5.9e9, listen: 0, rate: 8e6 }).by.length; }, rounds: 5000 },
   { module: 'src/auto-receiver.js', name: 'whether the receiver changes with the band', bound: 20000, run: (i) => { const at = { hand: false, now: 'nfm', band: EVERY_BAND[i % EVERY_BAND.length] }; sink += (globalThis.WaveglassAutoReceiver.next(at, kinds) || '').length + globalThis.WaveglassAutoReceiver.silent(at, kinds); }, rounds: 50000 },
+  // each tuning of the radio
+  { module: 'src/listening-again.js', name: 'what a tuning is to the sound', bound: 5000, run: (i) => { sink += globalThis.WaveglassListeningAgain.next({ waits: 99.1e6, plays: false, own: false, moved: true, was: 0, now: i % 2 ? 99.1e6 : 0, hears: i % 2 > 0 }).waits; } },
   { module: 'src/modulations.js', name: 'the menu of every modulation', bound: 5000000, run: () => { sink += globalThis.WaveglassModulations.menu(EVERY_MODULATION, kinds, { esc: String, word: String, say: String }).length; }, rounds: 200 },
   // twice a second
   { module: 'src/band-path.js', name: 'the steps to the view', bound: 100000, run: (i) => { sink += globalThis.WaveglassBandPath.steps({ hz: 121.5e6 + i, by: 'channel', name: 'Emergency', band: BAND_ROWS[2], receiver: 'AM', own: '', hears: true, decoders: ['Mode S'], panels: ['Activity', 'Log'], open: 'Log' }, { say: (t) => t, word: (t) => t }).length; }, rounds: 5000 },

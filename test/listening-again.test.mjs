@@ -1,0 +1,206 @@
+// What becomes of a listener's sound when somebody else retunes the shared radio (src/listening-again.js), and the
+// part of src/app.js that carries it out, with a player and a page made up here.
+// Run: node --test test/listening-again.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import '../src/listening-again.js';
+import '../src/typed.js';
+
+const { comes, next } = globalThis.WaveglassListeningAgain;
+const [HIS, OTHER] = [99.1e6, 97.7e6];
+const nothing = { waits: 0, act: '', told: '' };
+/** A tuning by somebody else, of a page that waits for nothing and does not play, but for what `more` says. */
+const at = (more) => next({ waits: 0, plays: false, own: false, moved: true, was: 0, now: 0, hears: false, ...more });
+
+test('somebody else takes the radio to where nothing is heard: the sound stops, is waited for, and the reason is told', () => {
+  assert.deepEqual(at({ plays: true, was: HIS }), { waits: HIS, act: 'stop', told: 'gone' });
+  assert.deepEqual(at({ plays: true, was: HIS, now: HIS, moved: false }), { waits: HIS, act: 'stop', told: 'gone' }, 'another receiver, without sound');
+  assert.deepEqual(at({ waits: HIS }), { waits: HIS, act: '', told: 'gone' }, 'and to another silent place');
+});
+test('it begins again at the same frequency, and only where that is something to hear', () => {
+  assert.deepEqual(at({ waits: HIS, now: HIS, hears: true }), { waits: HIS, act: 'start', told: '' });
+  assert.deepEqual(at({ waits: HIS, now: HIS, hears: true, own: true }), { waits: HIS, act: 'start', told: '' }, 'brought back by the listener');
+  assert.deepEqual(at({ waits: HIS, now: HIS }), { waits: HIS, act: '', told: 'gone' });
+  assert.deepEqual([comes({ waits: 0, now: 0, hears: true }), comes({ waits: HIS, now: HIS, hears: true })], [false, true]);
+});
+test('at another frequency nothing begins: the listener is told where the radio is', () => {
+  assert.deepEqual(at({ waits: HIS, now: OTHER, hears: true }), { waits: HIS, act: '', told: 'elsewhere' });
+});
+test('a page that waits for nothing, just loaded or told to stop, never begins by itself', () => {
+  for (const now of [0, HIS, OTHER]) for (const hears of [false, true]) for (const own of [false, true]) assert.deepEqual(at({ now, hears, own, was: HIS }), nothing);
+});
+test('what the listener does themselves is no reason to wait', () => {
+  assert.deepEqual(at({ plays: true, own: true, was: HIS }), { waits: 0, act: 'stop', told: '' });
+  assert.deepEqual(at({ waits: HIS, own: true }), nothing, 'they took the radio elsewhere');
+  assert.deepEqual(at({ waits: HIS, own: true, now: OTHER, hears: true }), nothing);
+  assert.deepEqual(at({ waits: HIS, own: true, moved: false }), { waits: HIS, act: '', told: 'gone' }, 'a gain is no other place');
+});
+test('a player over a retune to another station plays on, and one that never had a station waits for none', () => {
+  assert.deepEqual(at({ plays: true, was: HIS, now: OTHER, hears: true }), nothing);
+  assert.deepEqual(at({ plays: true }), { waits: 0, act: 'stop', told: '' });
+});
+
+// ---- the page --------------------------------------------------------------------------------------
+const APP = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+const part = (from, to) => { const a = APP.indexOf(from); const b = APP.indexOf(to, a); assert.ok(a > 0 && b > a, `src/app.js has no part from ${from}`); return APP.slice(a, b); };
+const SOUND = part('  async function togglePlay()', '  // ---- clips:') + part('  function paintPlay()', '  // ---- where the receiver runs');
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); }); };
+
+/** The page's sound around a radio: `tuned` is what a status brings, `make` how a player comes to be. */
+function page({ listen = HIS, make = async () => {}, leave = async () => {} } = {}) {
+  const el = {};
+  const $ = (id) => (el[id] ??= { textContent: '', classList: { toggle() {} }, setAttribute() {} });
+  const seen = { made: 0, stopped: 0, said: '', pressed: [] };
+  const state = { params: { freq: 98e6, listen, mode: 'wfm' }, player: null, waits: 0, src: { audioSource: () => 'api/audio' }, rxWhere: 'server' };
+  const window = { ...globalThis, WaveglassAudio: { async createPlayer(source, said, { pressed }) {
+    seen.made += 1;
+    seen.pressed.push(pressed);
+    await make(seen);
+    return { stats: { engine: 'worklet' }, async stop() { seen.stopped += 1; await leave(); } };
+  } } };
+  const none = () => {};
+  const hears = (m) => m !== 'spectrum';
+  const its = new Function('$', 'state', 'window', 'say', 'heard', 'typed', 'kinds', 'mode', 'nothingToHear', 'silent', 'sounds', 'locked', 'works', 'takeOwn', 'clip', 'profile',
+    'applyVolume', 'drawScope', 'paintReceiverCost', 'serverRadio', `${SOUND}; return { togglePlay, heedSound, giveUp, startAudio };`)(
+    $, state, window, (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), String, globalThis.WaveglassTyped, { draws: (m) => !hears(m), hears }, () => state.params.mode,
+    () => !hears(state.params.mode), (s) => { seen.said = s; }, () => { seen.said = ''; }, () => false, () => false, async () => {}, { paint: none, finish: none }, () => ({ short: 'WFM' }), none, none, none, () => true);
+  return { ...its, state, seen,
+    tuned(to, own = false) {
+      const { listen: was, freq } = state.params;
+      state.params = { ...state.params, ...to };
+      its.heedSound({ own, was, moved: was !== state.params.listen || freq !== state.params.freq });
+    },
+    shows: () => [$('play-label').textContent, $('btn-play').disabled, $('radio-state').textContent] };
+}
+const [GONE, BACK] = [{ freq: 105e6, listen: 0 }, { freq: 98e6, listen: HIS }];
+const playing = async (how) => { const p = page(how); await p.togglePlay(); assert.ok(p.state.player); return p; };
+
+test('the page stops, says why, offers Stop, and plays again when the station is back', async () => {
+  const p = await playing();
+  p.tuned(GONE);
+  await settle();
+  assert.deepEqual([!!p.state.player, p.state.waits, p.shows()], [false, HIS, ['Stop', false, 'waiting']]);
+  assert.equal(p.seen.said, 'The sound stopped because somebody else changed this radio: at 105.000 MHz there is nothing to hear now. It begins again when 99.100 MHz can be heard. Stop ends the waiting.');
+  p.tuned({ freq: 98e6, listen: OTHER });
+  await settle();
+  assert.equal(p.state.player, null);
+  assert.equal(p.seen.said, 'This radio is at 97.700 MHz now and you listened to 99.100 MHz, so the sound does not begin by itself here. It begins when 99.100 MHz can be heard. Stop ends the waiting.');
+  p.tuned(BACK);
+  await settle();
+  assert.deepEqual([!!p.state.player, p.state.waits, p.seen.said, p.shows()], [true, 0, '', ['Stop', false, 'playing WFM']]);
+  assert.deepEqual([p.seen.made, p.seen.stopped, p.seen.pressed], [2, 1, [true, false]]);
+});
+test('Stop ends the waiting, also while the player is being made, and a receiver of points leaves it in reach', async () => {
+  const p = await playing();
+  p.tuned({ mode: 'spectrum' });
+  await settle();
+  assert.deepEqual(p.shows(), ['Stop', false, 'waiting']);
+  await p.togglePlay();
+  assert.deepEqual([p.state.waits, p.seen.said, p.shows()], [0, '', ['Listen', true, 'stopped']]);
+  p.tuned({ mode: 'wfm' });
+  await settle();
+  assert.equal(p.state.player, null);
+  let release = null;
+  const slow = await playing({ make: (seen) => (seen.made > 1 ? new Promise((r) => { release = r; }) : null) });
+  slow.tuned(GONE);
+  await settle();
+  slow.tuned(BACK);
+  await settle();
+  assert.ok(release, 'its player is being made');
+  await slow.togglePlay();
+  release();
+  await settle();
+  assert.deepEqual([slow.state.player, slow.seen.made, slow.seen.stopped, slow.shows()], [null, 2, 2, ['Listen', false, 'stopped']]);
+});
+test('however fast the radio goes and comes, there is one player, and it is where the radio ends', async () => {
+  for (const [ends, plays] of [[BACK, true], [GONE, false]]) {
+    const p = await playing({ make: () => new Promise((r) => { setTimeout(r, 5); }) });
+    for (let i = 0; i < 40; i++) {
+      p.tuned(i % 2 ? BACK : GONE);
+      if (i % 5 === 0) await new Promise((r) => { setTimeout(r, 3); });
+      assert.ok(p.seen.made - p.seen.stopped <= 2, 'one that goes and one that is made, at most');
+    }
+    p.tuned(ends);
+    await new Promise((r) => { setTimeout(r, 60); });
+    assert.deepEqual([!!p.state.player, p.seen.made - p.seen.stopped], [plays, Number(plays)]);
+    const { made } = p.seen;
+    for (let i = 0; i < 20; i++) p.tuned(ends); // the same status again
+    await new Promise((r) => { setTimeout(r, 30); });
+    assert.equal(p.seen.made, made, 'nothing starts anew');
+  }
+});
+test('the player before is let go of whole before the next one is made', async () => {
+  let gone = null;
+  const p = await playing({ leave: () => new Promise((r) => { gone = r; }) });
+  p.tuned(GONE);
+  p.tuned(BACK);
+  await settle();
+  assert.deepEqual([p.seen.made, p.seen.stopped], [1, 1]);
+  gone();
+  await settle();
+  assert.deepEqual([p.seen.made, p.shows()], [2, ['Stop', false, 'playing WFM']], 'and what the first one says at its end does not stand');
+});
+test('a browser that wants a press is asked once, and Listen is offered', async () => {
+  const p = await playing({ make: async (seen) => { if (seen.made === 2) throw Object.assign(new Error('no'), { needsPress: true }); } });
+  p.tuned(GONE);
+  await settle();
+  p.tuned(BACK);
+  await settle();
+  assert.deepEqual([p.seen.said, p.state.waits, p.shows()], ['This browser starts sound only after a press. Press Listen.', 0, ['Listen', false, 'stopped']]);
+  p.tuned({ ...BACK, gain: 1 });
+  await settle();
+  assert.equal(p.seen.made, 2, 'not tried again');
+  await p.togglePlay();
+  assert.ok(p.state.player);
+});
+test('a player that fails while the radio is gone again says nothing, and the waiting goes on', async () => {
+  let fail = null;
+  const p = await playing({ make: (seen) => (seen.made === 2 ? new Promise((_, no) => { fail = no; }) : null) });
+  p.tuned(GONE);
+  await settle();
+  p.tuned(BACK);
+  await settle();
+  p.tuned(GONE);
+  fail(new Error('gone'));
+  await settle();
+  assert.deepEqual([p.state.waits, p.seen.said.slice(0, 17)], [HIS, 'The sound stopped']);
+  p.tuned(BACK);
+  await settle();
+  assert.ok(p.state.player);
+});
+test('another connection to the same radio while the player is made gets a player of its own', async () => {
+  let go = null;
+  const p = await playing({ make: (seen) => (seen.made === 2 ? new Promise((r) => { go = r; }) : null) });
+  p.tuned(GONE);
+  await settle();
+  p.tuned(BACK);
+  await settle();
+  p.state.src = { audioSource: () => 'the new connection' };
+  go();
+  await settle();
+  assert.deepEqual([!!p.state.player, p.seen.made, p.seen.stopped], [true, 3, 2]);
+});
+test('a press of Listen elsewhere in the page ends the waiting and plays what the radio gives', async () => {
+  const p = await playing();
+  p.tuned(GONE);
+  await settle();
+  p.tuned({ freq: 98e6, listen: OTHER });
+  await p.startAudio();
+  assert.deepEqual([!!p.state.player, p.state.waits, p.seen.said], [true, 0, '']);
+});
+test('a page that was just loaded, and one whose listener went elsewhere, stay silent', async () => {
+  const p = page({ listen: 0 });
+  p.tuned(BACK);
+  p.tuned(GONE);
+  p.tuned(BACK);
+  await settle();
+  assert.equal(p.seen.made, 0);
+  const own = await playing();
+  own.tuned(GONE, true);
+  await settle();
+  assert.deepEqual([own.state.waits, own.seen.said, own.shows()], [0, '', ['Listen', false, 'stopped']]);
+  own.tuned(BACK);
+  await settle();
+  assert.equal(own.state.player, null);
+});

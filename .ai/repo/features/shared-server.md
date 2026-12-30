@@ -15,7 +15,7 @@ tags: [server]
 
 ## What it does
 
-It serves the page, the HTTP API and its OpenAPI document, and the station card says which device and revision it runs. When another viewer or an agent retunes the radio, every open page follows; when the server sets an access token, the page asks for it and keeps it in that browser. When the radio is missing or its cable is pulled, every open page says so with the cause and what to check, the server tries again every two seconds, and the spectrum returns without a reload.
+It serves the page, the HTTP API and its OpenAPI document, and the station card says which device and revision it runs. When another viewer or an agent retunes the radio, every open page follows; when the server sets an access token, the page asks for it and keeps it in that browser. When the radio is missing or its cable is pulled, every open page says so with the cause and what to check, the server tries again every two seconds, and the spectrum returns without a reload. When somebody retunes the radio to where there is nothing to hear, the page stops the sound of whoever listened and says why. The sound begins again by itself once the same frequency can be heard, unless the listener pressed Stop meanwhile; at another frequency the page only says where the radio is.
 
 ## What it does not do
 
@@ -25,6 +25,7 @@ It does not transmit, and it does not record anything to disk.
 
 - test: station card names the device and the served revision
 - test: one radio for all: a page follows what another viewer tunes
+- test: a shared radio somebody else retunes: the page says why it is silent, and plays again when the station is back
 - test: a radio with an access token
 - test: a_bridge_and_a_web_server_are_two_programs
 - test: a_token_guards_the_tuning_and_the_admin_key_the_antennas_voltage

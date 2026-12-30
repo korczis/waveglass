@@ -292,6 +292,16 @@ def main : IO Unit := do
           let has := fun r => decide (r < 3)
           let band := some (AutoReceiver.Band.mk mode audible)
           IO.println s!"[\"receiver\",{hand},{now},{mode},{audible},{AutoReceiver.after has hand now band},{AutoReceiver.silent (fun r => decide (r < 2)) hand now band},{AutoReceiver.theirs has (if hand then 1 else 0) now band}]"
+  -- a listener's sound and a tuning of the shared radio, over no frequency and two of them
+  for waits in [0, 1, 2] do
+    for plays in [false, true] do
+      for (own, moved) in [(false, false), (false, true), (true, false), (true, true)] do
+        for was in [0, 1, 2] do
+          for (now, hears) in [(0, false), (1, false), (1, true), (2, true)] do
+            let a := ListeningAgain.next waits plays ⟨own, moved, was, now, hears⟩
+            let act := match a.act with | .none => "" | .start => "start" | .stop => "stop"
+            let told := match a.told with | .none => "" | .gone => "gone" | .elsewhere => "elsewhere"
+            IO.println s!"[\"again\",{waits},{plays},{own},{moved},{was},{now},{hears},{a.waits},\"{act}\",\"{told}\"]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]
