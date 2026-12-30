@@ -64,6 +64,19 @@ run.** Main went red at 48588aba over the line of `src/dsp.js` that lets a stati
 count went with its Worker, which the page ended before the next of the readings, 200 ms apart. While coverage is
 recorded a Worker is now read before it ends (`test/browser-coverage.cjs`, held by `test/browser-coverage.test.mjs`).
 
+**A suite that loads one page some 60 times broke its renderer, and the recorder of its lines was the cause.** Read on
+2026-12-30 after a red step of `test/remote.cjs` (62 loads): with `WG_COVERAGE` every document left behind stayed with
+its Wasm memories, without it they went; a visitor has no recorder. While V8 counts, it holds the counters of every
+function, and the literals in them hold the function's document. To end the counting and begin it again is not enough:
+the new beginning takes hold of all that is not collected yet. The recorder now collects the garbage between the two at
+each `goto` and `reload`, and begins again before the navigation, so what a page runs while it leaves still counts.
+Measured in a real browser over 80 loads of the app in one page: 9 to 13 large reservations, flat from the 10th load on
+(before: 128 at the 60th, then broken), and a renderer of about 300 MB instead of 1.6 GB, with no loss of time seen. From
+the 30th load on it refuses a page that has as many documents as loads ("the page keeps what it left"; the app has 10 at every load): look then for
+what holds them, never for a higher number. It was found and is held without a browser: Node's V8 answers the same words
+(`Profiler.startPreciseCoverage`, `HeapProfiler.collectGarbage`), and a `vm` context with a Wasm memory stands for a
+document (`test/browser-coverage.test.mjs`). A page that the page itself leaves, by a link, goes at the next `goto`.
+
 **A failure message carries the decisive part.** `assert` cuts the input it shows at 10 000
 characters; the coverage gate's self-test failed once on CI with the file it looked for sorting
 after the cut. It now prints what it asked, the gate's summary line and the tail of its stderr.

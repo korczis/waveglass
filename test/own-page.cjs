@@ -46,8 +46,8 @@ async function own(browser, { viewport, errors, readings = null, prepare = async
   if (fault) throw fault;
 }
 
-/** The page most steps of a suite share, and never the same one for long. While its lines are counted V8 lets no memory
- *  of an earlier load go, so a page that is loaded again and again has none left in the end. `afresh()` closes it and
+/** The page most steps of a suite share, and never the same one for long: what loads and steps leave in it ends with it.
+ *  (The recorder lets the memory of earlier loads go since 2026-12-30, test/browser-coverage.cjs.) `afresh()` closes it and
  *  opens another at its address, with its size, in the same context: what the browser keeps is there again, and what
  *  a tab keeps is not, as after a link opened in a new tab. Call it between two steps.
  *    most       loads one page may have; `bounded()` refuses more

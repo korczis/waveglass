@@ -116,7 +116,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   const readings = process.env.WG_COVERAGE ? [] : null;
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   // The page of the steps, opened afresh at fixed points: one page for all of them had no memory left after some 45
-  // loads. None comes near half of that, and where steps bring more loads the suite asks for one more point.
+  // loads, while the recorder of its lines still kept every document it left. None comes near half of that, and where steps bring more loads the suite asks for one more point.
   const suite = shared(context, { most: 20, readings, prepare: async (p) => { await furnish(p); listen(p); } });
   const listen = (p) => {
     p.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
