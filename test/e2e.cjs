@@ -2501,7 +2501,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await own(browser, { viewport: { width: 1280, height: 800 }, errors: consoleErrors, readings, prepare: furnish, there }, async (p) => {
         const choose = async (id) => { await pane(p, 'sound'); await p.check(`#delay-${id}`); };
         const held = () => p.evaluate(() => Object.keys(window.WaveglassDelays).find((k) => window.WaveglassDelays[k] === window.__sdr.player.depth()));
-        // what the player tells of itself, not only what it was asked: each choice has its own range (proofs/Waveglass/Cushion.lean)
+        // which choice the player has is what held() checks. This is that the sound it tells of stays in that choice's range
+        // (proofs/Waveglass/Cushion.lean); the ranges overlap, for each choice learns, so Auto's holds Steady's start too
         const behind = (id) => p.waitForFunction((k) => {
           const { audio } = window.__sdr; const { least, most, room } = window.WaveglassDelays[k];
           return audio.running && audio.buffered > least * 0.75 - 0.1 && audio.buffered <= most + room + 0.02;
@@ -2543,8 +2544,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     } finally {
       if (MODE === 'sim') await page.evaluate((x) => window.__sdr.src.tune({ freq: x.freq, rate: x.rate, listen: x.listen, mode: x.mode }), before);
     }
-    // both engines, fed the same: what waits is as deep as was asked, also just after a change of station, and a
-    // source that ends by itself is heard out
+    // both engines, fed the same: sound that plays becomes as deep as was asked, also just after a change of station,
+    // and a source that ends by itself is heard out
     const moves = (engine) => page.evaluate(async (which) => {
       const own = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'audioWorklet');
       if (which === 'buffers') Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { configurable: true, get: () => undefined });
@@ -2552,22 +2553,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const D = window.WaveglassDelays;
       let on = true;
       let player;
-      let over = false;
+      let over = 0;
       try {
-        player = await window.WaveglassAudio.createPlayer(async (push) => { // 20 ms of sound every 20 ms
-          for (let n = 0, t0 = performance.now(); on; await wait(20)) for (; t0 + 20 * n <= performance.now(); n++) push(new Float32Array(1920));
-        }, (x) => { if (!x.running) over = true; }, { depth: D.steady });
+        // 2 s of a tone at once and then 20 ms every 20 ms, so a stall of the machine leaves enough to give up
+        player = await window.WaveglassAudio.createPlayer(async (push) => {
+          for (let n = 0, t0 = performance.now() - 2000; on; await wait(20)) {
+            for (; t0 + 20 * n <= performance.now(); n++) push(Float32Array.from({ length: 1920 }, (_, i) => 0.5 * Math.sin((i >> 1) * 0.1309)));
+          }
+        }, (x) => { if (!x.running) over ||= performance.now(); }, { depth: D.steady });
+        const x = new Float32Array(2048);
+        const heard = () => { player.analyser.getFloatTimeDomainData(x); return Math.max(...x) > 0.3; };
         const comes = async (is) => { for (let i = 0; i < 400; i++) { if (is(player.stats.buffered)) return true; await wait(20); } return player.stats.buffered; };
-        const deep = await comes((s) => s > 0.9);
+        // before it is heard, another depth would only be noted
+        const deep = await comes((s) => s > D.steady.least && heard());
+        const { dropped } = player.stats;
         player.tuned('one'); player.tuned('two');
         player.keep(D.short);
         const shallow = await comes((s) => s > 0 && s < 0.4);
+        const gaveUp = player.stats.dropped - dropped > 0.3;
+        // over a second waits as the source ends, and no stall that is likely takes all but 0.3 s of it
+        player.keep(D.steady);
+        const full = await comes((s) => s > 1);
         on = false;
+        const ends = performance.now();
         for (let i = 0; i < 400 && !over; i++) await wait(20);
-        return { used: player.stats.engine, deep, shallow, dropped: player.stats.dropped > 0.3, over, failed: player.stats.error || '' };
+        return { used: player.stats.engine, deep, shallow, gaveUp, full, heardOut: over - ends > 300, failed: player.stats.error || '' };
       } finally { on = false; await player?.stop(); Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
     }, engine);
-    for (const engine of ['worklet', 'buffers']) assert.deepEqual(await moves(engine), { used: engine, deep: true, shallow: true, dropped: true, over: true, failed: '' });
+    for (const engine of ['worklet', 'buffers']) assert.deepEqual(await moves(engine), { used: engine, deep: true, shallow: true, gaveUp: true, full: true, heardOut: true, failed: '' });
   });
 
   if (MODE === 'sim') await step('a sound that the server ends is over for the page too: it says so, and Listen brings it back', async () => {
