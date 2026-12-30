@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 const HEAD_MAX: usize = 16 * 1024;
 const HEADERS_MAX: usize = 64;
 /// Connections at once; one more is closed unanswered.
-const CONNECTIONS_MAX: usize = 256;
+pub(crate) const CONNECTIONS_MAX: usize = 256;
 /// The time to send a whole request, and to take the answer.
 const SEND: Duration = Duration::from_secs(10);
 /// The time a reader gets to close first: closed under unread bytes, a connection loses its last answer.

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use waveglass::http::Server;
-use waveglass::rooms::{names, Callers, Rooms, HELD, HELD_CALLER, HELD_HOST, HELD_ROOM, ITEM, KEPT, ROOMS, ROOMS_CALLER, SAID};
+use waveglass::rooms::{names, Callers, Rooms, HELD, HELD_CALLER, HELD_GUEST, HELD_HOST, HELD_ROOM, ITEM, KEPT, ROOMS, ROOMS_CALLER, SAID};
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
 const MS: fn(u64) -> Duration = Duration::from_millis;
@@ -111,7 +111,8 @@ fn rooms_hold_only_so_many_requests() {
     let r = Arc::new(Rooms::new(MS(3000), MS(9000)));
     let name = |n: usize| format!("{n:032x}");
     let wait = |n: usize| { let (r, id) = (r.clone(), name(n)); spawn(move || ask(&r, &id, GUEST, json!(0), &[], true).0) };
-    let full = HELD.div_ceil(HELD_ROOM);
+    let more = HELD_ROOM - HELD_GUEST; // of the shared places, by one room
+    let full = HELD.div_ceil(more);
     for n in 0..=full + 1 {
         ask(&r, &name(n), HOST, Value::Null, &[], false);
     }
@@ -123,9 +124,15 @@ fn rooms_hold_only_so_many_requests() {
     sleep(MS(200));
     assert_eq!(ask(&r, &name(0), HOST, json!(0), &[], true).0, 429, "its host has places of its own, and not without end");
     assert!(hosts.iter().all(|h| !h.is_finished()), "which guests cannot take");
-    waiting.extend((HELD_ROOM..HELD).map(|n| wait(n / HELD_ROOM)));
+    for n in 1..full {
+        waiting.extend((0..HELD_GUEST + more.min(HELD - n * more)).map(|_| wait(n)));
+    }
     sleep(MS(400));
-    assert_eq!(ask(&r, &name(full + 1), GUEST, json!(0), &[], true).0, 429, "nor have all together");
+    // strangers have all that is shared; the guests of a room that was open before still come in
+    waiting.extend((0..HELD_GUEST).map(|_| wait(full + 1)));
+    sleep(MS(100));
+    assert!(waiting.iter().all(|w| !w.is_finished()), "each room has places of its own");
+    assert_eq!(ask(&r, &name(full + 1), GUEST, json!(0), &[], true).0, 429, "and no more while the others have the rest");
     let last = host(full + 1);
     sleep(MS(100));
     assert!(!last.is_finished(), "a host waits also when the guests of all rooms have filled theirs");
@@ -133,6 +140,18 @@ fn rooms_hold_only_so_many_requests() {
     assert!(hosts.into_iter().all(|h| h.join().unwrap() == 200) && last.join().unwrap() == 200);
     assert!(waiting.into_iter().all(|w| w.join().unwrap() == 200));
     assert_eq!(ask(&r, &name(0), HOST, json!(0), &[], true).0, 200, "and the places are free again");
+}
+
+#[test]
+fn who_waits_in_a_room_that_ends_waits_no_longer() {
+    let r = Arc::new(Rooms::new(MS(5000), MS(200)));
+    ask(&r, ID, HOST, Value::Null, &[], false);
+    let (began, other) = (std::time::Instant::now(), r.clone());
+    let waits = spawn(move || ask(&other, ID, GUEST, json!(0), &[], true).0);
+    sleep(MS(400));
+    ask(&r, &"b".repeat(32), HOST, Value::Null, &[], false); // whoever comes next finds that it is over
+    assert_eq!(waits.join().unwrap(), 404);
+    assert!(began.elapsed() < MS(4000), "and leaves its place");
 }
 
 #[test]

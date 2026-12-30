@@ -33,7 +33,7 @@ use crate::rooms::{self, Callers, Rooms};
 const ASK_MAX: usize = 32 * 1024;
 const SAID_MAX: usize = 256 * 1024;
 /// Requests held at once, and questions on their way home.
-const HELD_MAX: usize = 80;
+pub(crate) const HELD_MAX: usize = 80;
 const OPEN_MAX: usize = 32;
 /// Uplink workers. A call holds one for up to 20 s, and a radio takes four calls at once.
 pub const WORKERS: u64 = 8;

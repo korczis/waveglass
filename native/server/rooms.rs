@@ -11,8 +11,9 @@
 //! passes is live.
 //!
 //! Anybody can open rooms and leave requests waiting, so all of it is bounded: for all together, for one room, and
-//! for one caller where the gate knows who calls ([`Callers`]). A host waits in places of its own; who has the link could take
-//! those only by passing for the host, which the gate cannot tell and the other pages can: it signs nothing they believe.
+//! for one caller where the gate knows who calls ([`Callers`]). A host and two guests wait in places that are the room's
+//! own, whatever other rooms do; who has the link could take the host's
+//! only by passing for the host, which the gate cannot tell and the other pages can: it signs nothing they believe.
 use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, VecDeque};
 use std::hash::BuildHasher;
@@ -32,13 +33,17 @@ pub const KEPT: usize = 32;
 pub const SAID: usize = 8;
 /// Bytes of one item.
 pub const ITEM: usize = 4096;
-/// Requests of guests held at once by all rooms, so they leave the radios theirs.
-pub const HELD: usize = 64;
+/// Requests of guests held at once by all rooms, beyond the places each room has of its own ([`HELD_GUEST`]).
+pub const HELD: usize = 32;
+/// So many guests of a room that is open wait in places of its own: nobody without its link can take them.
+pub const HELD_GUEST: usize = 2;
 /// Requests of guests held at once by one room: eight, with one to spare for a page that was just loaded again. Who has
 /// one link takes no other link's place.
 pub const HELD_ROOM: usize = 9;
 /// The same of its host. They are counted apart, so a crowd of guests fills neither the room nor the gate against it.
 pub const HELD_HOST: usize = 2;
+/// All of it together leaves the radios theirs, and some connections for what does not wait.
+const _: () = assert!(ROOMS * (HELD_HOST + HELD_GUEST) + HELD + crate::gate::HELD_MAX < crate::http::CONNECTIONS_MAX);
 /// Rooms one caller has open at once. A link that is revoked leaves its room behind for a while, so two would refuse an
 /// owner who makes a new link twice in a minute; four of eight callers are what fills the gate.
 pub const ROOMS_CALLER: usize = 4;
@@ -127,10 +132,21 @@ impl Room {
 #[derive(Default)]
 struct All {
     open: HashMap<String, Room>,
-    /// Requests of guests that wait.
-    held: usize,
     /// Requests of each caller that wait.
     callers: HashMap<u64, usize>,
+}
+
+impl All {
+    /// Rooms that are over go. True when there were any: who waited in one is to be told.
+    fn sweep(&mut self, stays: Duration) -> bool {
+        let were = self.open.len();
+        self.open.retain(|_, r| r.stands(stays));
+        self.open.len() < were
+    }
+    /// Requests of guests that wait in the places all rooms share.
+    fn shared(&self) -> usize {
+        self.open.values().map(|r| r.held[1].saturating_sub(HELD_GUEST)).sum()
+    }
 }
 
 /// All rooms of a gate, in memory only.
@@ -167,7 +183,9 @@ impl Rooms {
         };
         let mut all = self.all.lock().unwrap_or_else(PoisonError::into_inner);
         let stays = self.stays;
-        all.open.retain(|_, r| r.stands(stays));
+        if all.sweep(stays) {
+            self.turn.notify_all();
+        }
         if !all.open.contains_key(id) {
             if side == 1 {
                 return refused(404, "nobody shares a device here now");
@@ -193,7 +211,7 @@ impl Rooms {
             self.turn.notify_all();
         }
         loop {
-            let (held, mine) = (all.held, caller.and_then(|c| all.callers.get(&c)).copied().unwrap_or(0));
+            let (shared, mine) = (all.shared(), caller.and_then(|c| all.callers.get(&c)).copied().unwrap_or(0));
             let Some(room) = all.open.get_mut(id) else { return refused(404, "nobody shares a device here now") };
             if side == 0 {
                 room.seen = Instant::now();
@@ -205,16 +223,14 @@ impl Rooms {
             if other.last != after || left.is_zero() {
                 return (200, Some(json!({ "at": other.last, "heard": other.after(after) }).to_string()));
             }
-            if room.held[side] >= [HELD_HOST, HELD_ROOM][side] || (side == 1 && held >= HELD) || mine >= HELD_CALLER {
+            if room.held[side] >= [HELD_HOST, HELD_ROOM][side] || (side == 1 && room.held[1] >= HELD_GUEST && shared >= HELD) || mine >= HELD_CALLER {
                 return refused(429, "too many requests at once");
             }
             room.held[side] += 1;
-            all.held += side;
             if let Some(c) = caller {
                 *all.callers.entry(c).or_default() += 1;
             }
             all = self.turn.wait_timeout(all, left).unwrap_or_else(PoisonError::into_inner).0;
-            all.held -= side;
             if let Some(c) = caller {
                 all.callers.entry(c).and_modify(|n| *n -= 1);
                 all.callers.retain(|_, n| *n > 0);
@@ -225,7 +241,9 @@ impl Rooms {
                     room.seen = Instant::now();
                 }
             }
-            all.open.retain(|_, r| r.stands(stays));
+            if all.sweep(stays) {
+                self.turn.notify_all();
+            }
         }
     }
 }
