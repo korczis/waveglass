@@ -616,6 +616,111 @@ function panel() {
     await says(owner, 'share-standing-ended', /^The link opens nothing any more\.$/);
     assert.deepEqual([await owner.isVisible('#share-standing'), await owner.evaluate(() => localStorage.getItem('waveglass.share'))], [false, null]);
   });
+  // Two tabs of one browser, with its own locks, storage events and channel. Each step waits for what a page shows, and
+  // holds the lock under which the link is written: what is seen meanwhile was not stored.
+  const [first, guest] = [await open('first tab', { viewport: { width: 1280, height: 900 } }), await open('the tabs\' friend', phone)];
+  const another = async () => { const tab = await first.context().newPage(); tab.on('pageerror', (e) => errors.push(`another tab: ${e.message}`)); return tab; };
+  let [answers, waits] = [first, await another()];
+  const comes = async (tab) => {
+    await tab.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
+    await tab.goto(`${at.url}app/`);
+    await ready(tab);
+    await add(tab, 'flipper');
+    await tab.waitForSelector('#share', { state: 'visible', timeout: 15000 });
+  };
+  const took = (tab) => tab.evaluate(() => window.__flipper.log.filter((l) => /^key \d 2/.test(l)));
+  const keeps = (tab) => tab.evaluate(() => JSON.parse(localStorage.getItem('waveglass.share')));
+  /** Nothing of the link is stored until the function given back is called. */
+  const nothingStored = async (tab) => {
+    await tab.evaluate(() => new Promise((has) => { navigator.locks.request('waveglass.share.write', () => { has(); return new Promise((go) => { window.__go = go; }); }); }));
+    return () => tab.evaluate(() => window.__go());
+  };
+  /** The friend hears nothing from the call on, so their buttons stay as they are, until the function given back is called. */
+  const deaf = async () => {
+    const all = `${door.url}/rooms/**`;
+    let go;
+    let is;
+    const [free, caught] = [new Promise((r) => { go = r; }), new Promise((r) => { is = r; })];
+    await guest.route(all, async (r) => { if (JSON.parse(r.request().postData()).hold) { is(); await free; } await r.continue().catch(() => {}); });
+    await caught; // the request that was on its way before has come back
+    return async () => { go(); await guest.unroute(all); };
+  };
+  /** One press of a friend who has not heard yet. Where the computer is so slow that their page gave the owner up, there is none to make. */
+  const presses = async (key) => {
+    const went = await guest.evaluate((k) => { const b = document.querySelector(`[data-unit-key="${k}"]`); const can = !b.disabled; b.click(); return can; }, key);
+    console.log(`     the friend ${went ? 'pressed before they knew' : 'could not press any more'}`);
+  };
+  await step('Stop in a tab that waits: the one that answers makes no press from then on, before it is stored', async () => {
+    await comes(answers);
+    await answers.click('#btn-share');
+    await guest.goto(here(await answers.inputValue('#share-link')));
+    await guest.waitForSelector('[data-unit-key="right"]:enabled', { timeout: 30000 });
+    await comes(waits);
+    await says(waits, 'share-who', /^Another tab of this browser answers for this link now/);
+    await guest.tap('[data-unit-key="right"]');
+    await saw(answers, 'the first press is made', () => window.__flipper.log.includes('key 2 2'));
+    const store = await nothingStored(waits);
+    const hears = await deaf();
+    await waits.click('#btn-share-stop');
+    await says(answers, 'share-live-said', /^Guests cannot press anything now\./);
+    await presses('ok');
+    assert.ok(!(await keeps(waits)).stopped, 'it is not stored yet');
+    await hears();
+    await saw(guest, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
+    console.log(`     and reads: ${await guest.textContent('#unit-word')}`);
+    await store();
+    await saw(waits, 'it is stored', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === true);
+    // presses are made in their order: when the next one is there, one before it would be too
+    await waits.click('#btn-share-resume:enabled');
+    await guest.waitForSelector('[data-unit-key="left"]:enabled');
+    await guest.tap('[data-unit-key="left"]');
+    await saw(answers, 'the next press is made', () => window.__flipper.log.includes('key 3 2'));
+    assert.deepEqual([await took(answers), await took(waits)], [['key 2 2', 'key 3 2'], []]);
+  });
+  await step('the tab that answers closes, and the one that waited goes on with the Stop that is stored', async () => {
+    await waits.click('#btn-share-stop');
+    await saw(waits, 'it is stored', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === true);
+    await answers.close();
+    [answers, waits] = [waits, await another()];
+    await says(answers, 'share-who', /^At least these watch now: /, 60000);
+    await says(answers, 'share-live-said', /^Guests cannot press anything now\./);
+    await guest.waitForSelector('#unit-screen', { state: 'visible', timeout: 60000 });
+    await says(guest, 'unit-may', /^The owner lets nobody press anything now\.$/, 60000);
+    assert.ok(await guest.isDisabled('[data-unit-key="ok"]'));
+    await answers.click('#btn-share-resume:enabled');
+    await guest.waitForSelector('[data-unit-key="right"]:enabled');
+    await guest.tap('[data-unit-key="right"]');
+    await saw(answers, 'the press is made', () => window.__flipper.log.includes('key 2 2'));
+    assert.deepEqual(await took(answers), ['key 2 2']);
+  });
+  await step('the link revoked in a tab that waits: no press is made from then on, and then it is no link in either', async () => {
+    await comes(waits);
+    await says(waits, 'share-who', /^Another tab of this browser answers for this link now/);
+    const store = await nothingStored(waits);
+    const hears = await deaf();
+    await waits.click('#btn-share-revoke');
+    await says(answers, 'share-live-said', /^The link is being revoked\./);
+    await presses('ok');
+    assert.ok(await keeps(waits), 'it is not stored yet');
+    await hears();
+    await saw(guest, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
+    await says(waits, 'share-who', /^Another tab of this browser answers for this link now/);
+    await store();
+    for (const tab of [waits, answers]) {
+      await says(tab, 'share-revoked', /^The link opens nothing any more\.$/);
+      assert.deepEqual([await tab.isVisible('#share-standing'), await keeps(tab)], [false, null]);
+    }
+    await away(guest);
+    assert.deepEqual([await took(answers), await took(waits)], [['key 2 2'], []]);
+    // the one that waited has nothing to take over
+    await answers.close();
+    await waits.click('#btn-share');
+    await says(waits, 'share-who', /^Nobody says that they watch now\.$/, 60000);
+    await says(guest, 'device-note', /^its owner does not share it now/);
+    assert.deepEqual(await took(waits), []);
+    await waits.context().close();
+    await guest.context().close();
+  });
   await step('the gate was shown no key, no name and no screen, and no page has an error', async () => {
     const all = passed.join('\n');
     const guestKey = new URLSearchParams(new URL(radioLink).hash.slice(1)).get('key');
