@@ -10,8 +10,9 @@ await import('../src/recording.js');
 
 const root = document.querySelector('main');
 const devices = Array.from({ length: 64 }, (_, k) => ({ protocol: `p${k}`, values: { a: k, b: k, c: k, d: k } }));
-const { read } = window.WaveglassRecording({ root, say: String, heard: String, protocol: (id) => ({ title: id, href: `/${id}/` }), order: Object.entries, recorded: async () => ({ status: 'valid', layers: ['iq'], report: { devices, unsure: [] } }) });
-Object.defineProperty(root.querySelector('fieldset').elements.file, 'files', { value: [{ name: 'a', size: 1, arrayBuffer: async () => new ArrayBuffer(1) }] });
+const reading = window.WaveglassReading({ recorded: async () => ({ status: 'valid', layers: ['iq'], report: { devices, unsure: [] } }) });
+const { read } = window.WaveglassRecording({ root, say: String, heard: String, protocol: (id) => ({ title: id, href: `/${id}/` }), order: Object.entries, reading });
+Object.defineProperty(root.querySelector('fieldset').elements.file, 'files', { value: [{ name: 'a', size: 1 }] });
 await figure('src/recording.js: 64 devices of a file shown', 200, read, { unit: 'ms', runs: 20 });
 if (root.querySelectorAll('[data-reading]').length !== 64) throw new Error('the devices were not drawn');
 judged();

@@ -192,6 +192,8 @@ pub struct Devices {
     unread: Vec<Unread>,
     /// How many kinds of unread burst there were, kept or not.
     kinds: u64,
+    /// How many of them the full list let go to take a new one.
+    crowded: u64,
     waiting: Vec<Waiting>,
     joint: Joint,
     /// Breaks in the stream while the radio stood still, and the samples known to be missing.
@@ -217,10 +219,20 @@ impl Devices {
         records.iter().any(|r| carrier::reads(r, rate, freq.round() as i64))
     }
 
+    /// How many devices were ever heard, those no longer in the list included.
+    pub fn named(&self) -> u64 {
+        self.named
+    }
+
+    /// How many kinds of unread burst its full list let go. One that a later burst completed is none of them: it was read.
+    pub fn crowded(&self) -> u64 {
+        self.crowded
+    }
+
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
-        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, partial: 0, ambiguous: 0, unsure: Vec::new(), unread: Vec::new(), kinds: 0, waiting: Vec::new(), joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, partial: 0, ambiguous: 0, unsure: Vec::new(), unread: Vec::new(), kinds: 0, crowded: 0, waiting: Vec::new(), joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
     }
 
     /// The receivers of the band around `centre`, by the records whose frequency it holds.
@@ -350,6 +362,7 @@ impl Devices {
             new.like = ranked.as_array().into_iter().flatten().filter(|r| r["fit"].as_f64() >= Some(LIKELY)).cloned().collect();
             if self.unread.len() == UNREAD {
                 self.unread.remove(0);
+                self.crowded += 1;
             }
         }
         self.unread.push(new);

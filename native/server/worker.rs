@@ -1,15 +1,15 @@
 //! One radio as a process of its own: native/radio behind the HTTP API, for the server that started it
 //! (the contract is in supervisor.rs). It answers nobody else, and lets its device go before it ends.
 use std::collections::BTreeMap;
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
-use waveglass_dsp::recording;
 pub use waveglass_dsp::recording::Given;
+use waveglass_dsp::recording::Reading;
 use sigmf::About;
 use waveglass_radio::crystal::{self, Kept, Nowhere};
 use waveglass_radio::engine::{Answers, CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
@@ -129,14 +129,35 @@ fn protocols(env: &dyn Fn(&str) -> String, root: &Path) -> Result<Vec<Value>, St
     all.left_out.iter().for_each(|why| crate::complain!("waveglass: a protocol is left out: {why}"));
     Ok(all.records)
 }
-/// What the recording in `file` holds (native/recording.rs): no radio, no server, nothing leaves the machine.
+/// Bytes of a recording read at once.
+const PIECE: usize = 1 << 20;
+/// A file that can be gone through twice: the one named, or a copy of what a pipe gives, which has no name and is
+/// gone with this program. `-` is what the program is given on its standard input.
+fn twice(file: &Path) -> io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut given = std::fs::File::open(if file == Path::new("-") { Path::new("/dev/stdin") } else { file })?;
+    if given.metadata()?.is_file() {
+        return Ok(given);
+    }
+    let at = std::env::temp_dir().join(format!("waveglass-read-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let mut copy = std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(&at)?;
+    std::fs::remove_file(&at)?;
+    io::copy(&mut given, &mut copy)?;
+    Ok(copy)
+}
+/// What the recording in `file` holds (native/recording.rs), read piece by piece, so it may be of any length: no
+/// radio, no server, nothing leaves the machine.
 pub fn recorded(file: &Path, given: Given, with: &Protocols) -> Result<Value, String> {
     let says = |e: io::Error| format!("{}: {e}", file.display());
-    let mut bytes = Vec::new();
-    // one byte past the longest is enough for the reader to refuse it
-    std::fs::File::open(file).and_then(|f| f.take(recording::LONGEST as u64 + 1).read_to_end(&mut bytes)).map_err(says)?;
+    let mut from = twice(file).map_err(says)?;
+    let len = from.metadata().map_err(says)?.len(); // of a file that still grows, what it has now
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(recording::read(&bytes, &name, given, &with.read()?.records))
+    let (mut reading, mut piece) = (Reading::new(len, &name, given, with.read()?.records), vec![0; PIECE]);
+    while let Some(at) = reading.wants() {
+        let n = from.seek(SeekFrom::Start(at)).and_then(|_| from.read(&mut piece)).map_err(says)?;
+        reading.take(&piece[..n]);
+    }
+    Ok(reading.answer())
 }
 
 /// Seconds of the channel kept, so that what is over can still be cut out: 1.6 MB each.

@@ -4,8 +4,10 @@
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
 //                                              { offer(i8, rate, freq), skip(n), heard(rate, freq),
 //                                                needs(rate, freq), close() }
-//   WaveglassDevices.recorded(module, records, bytes, said)  what a file holds, read in a Worker of its own:
-//                                              said = { name, format?, rate?, centre? } → the answer of native/recording.rs
+//   WaveglassDevices.recorded(module, records, file, said, { shares, signal })  what a file of any length holds, read
+//                                              piece by piece in a Worker of its own: said = { name, format?, rate?,
+//                                              centre? } → the answer of native/recording.rs; shares(0 to 1) says how
+//                                              much is read, and the signal ends the Worker
 //   WaveglassDevices.replay(wasm, archive, records)  what a saved cut says (native/replay.rs), with no radio
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
@@ -97,28 +99,39 @@
   /** The Worker that reads one file and is done. */
   // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
   function reader() {
-    const read = async (data) => {
-      const x = (await WebAssembly.instantiate(data.module, {})).exports;
-      [data.bytes, new TextEncoder().encode(data.said)].forEach((part, what) => {
-        const at = x.wg_recording_input(what, part.length);
-        new Uint8Array(x.memory.buffer, at, part.length).set(part);
-      });
+    const PIECE = 1024 * 1024;
+    const EVERY = 100; // ms between two words of how much is read
+    const read = async ({ module, file, said }) => {
+      const x = (await WebAssembly.instantiate(module, {})).exports;
+      const put = (what, part) => { const at = x.wg_recording_input(what, part.length); new Uint8Array(x.memory.buffer, at, part.length).set(part); };
+      put(1, new TextEncoder().encode(said));
+      let told = Date.now();
+      for (let at = x.wg_recording_open(file.size); at >= 0; at = x.wg_recording_take()) {
+        const piece = await file.slice(at, at + PIECE).arrayBuffer().catch(() => null); // refused by the browser once the file on disk is another
+        if (!piece) return { gone: true };
+        put(0, new Uint8Array(piece));
+        if (Date.now() - told >= EVERY) { told = Date.now(); postMessage({ share: x.wg_recording_share() }); }
+      }
       const n = x.wg_recording_read();
-      return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_recording_answer(), n)));
+      return { is: JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_recording_answer(), n))) };
     };
     // what fails after a wait is no error of the Worker: unsaid, the page would wait for ever
-    onmessage = ({ data }) => read(data).then(postMessage, () => postMessage(null));
+    onmessage = ({ data }) => read(data).then(postMessage, () => postMessage({}));
   }
   // untested-end
-  function recorded(module, records, bytes, said) {
+  function recorded(module, records, file, said, { shares = () => {}, signal = new AbortController().signal } = {}) {
     const url = URL.createObjectURL(new Blob([`(${reader})()`], { type: 'text/javascript' }));
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     return new Promise((done, fail) => {
       const failed = () => fail(new Error('the file could not be read'));
-      worker.onmessage = ({ data }) => (data ? done(data) : failed());
+      const gone = () => fail(new Error('the file can no longer be read: it may have been changed or moved, so choose it once more'));
+      const stopped = () => fail(new Error('the reading was stopped'));
+      worker.onmessage = ({ data }) => { if (data.is) done(data.is); else if (data.gone) gone(); else if (data.share === undefined) failed(); else shares(data.share); };
       worker.onerror = (e) => { e.preventDefault(); failed(); };
-      worker.postMessage({ module, bytes, said: JSON.stringify({ ...said, records }) }, [bytes.buffer]);
+      signal.addEventListener('abort', stopped);
+      if (signal.aborted) stopped(); // while the module was on its way
+      worker.postMessage({ module, file, said: JSON.stringify({ ...said, records }) });
     }).finally(() => worker.terminate());
   }
 

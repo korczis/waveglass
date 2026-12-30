@@ -45,8 +45,9 @@ enum What {
     /// The devices plugged in, as JSON
     Find,
     /// Reads a recording from a file: a Flipper's .sub, or the samples of a HackRF, rtl_433 or URH
-    #[command(after_help = "The answer is JSON. A name such as g001_433.92M_250k.cu8 says the format, the rate and the centre itself.")]
+    #[command(after_help = "The answer is JSON. A name such as g001_433.92M_250k.cu8 says the format, the rate and the centre itself. A SigMF recording is not read here: give its samples alone, with --format, --rate and --centre.")]
     Read {
+        /// The file, of any length, or - for what comes on the standard input
         file: PathBuf,
         /// How its samples lie: cs8, cu8, cs16, cu16 or cf32
         #[arg(long)]

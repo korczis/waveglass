@@ -7,6 +7,8 @@
 //   const scan = WaveglassScan({ $, say, word, heard, tools, ask, jobs })
 //   scan.show(job)    the job of the radio the page shows, as the server says it, or null; without a scan its view closes
 //   scan.paint(dial)  with every frame; the panel paints once a second
+//   scan.moves()      whether a scan moves the radio by itself now
+//   scan.leave()      shows the band's own view, as its button does
 (function () {
   const EVERY_MS = 2000;
 
@@ -49,9 +51,10 @@
       }
       jobs.show(job, now === 'job');
     }
+    const choose = (one) => { chosen = one; arrange(); };
     choice.addEventListener('click', (e) => {
       const b = e.target.closest('[data-view]');
-      if (b) { chosen = b.dataset.view; arrange(); }
+      if (b) choose(b.dataset.view);
     });
 
     function show(now) {
@@ -77,7 +80,7 @@
       arrange();
     }
     const paint = (dial, now = Date.now()) => { if (view() === 'scan') panel.paint({ dial, now }); };
-    return { show, paint };
+    return { show, paint, moves: () => Boolean(job) && job.kind === 'scan' && job.state === 'running', leave: () => choose('band') };
   };
   window.WaveglassScan.far = far;
 })();
