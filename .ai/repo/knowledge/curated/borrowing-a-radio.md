@@ -104,6 +104,10 @@ provenance:
   own limits, since another tuner has another.
 - **Aviation's beacons may not be received at all.** Another steady carrier can then prove AFC and the
   sidebands, and cannot blame them: nobody knows that it is clean.
+- **Not every counted tuning is a person's.** As it first opens the device the program learns the correction kept for
+  its crystal, and counts one tuning for it. Number 1 with the correction known before, and all else as the program
+  starts, is nobody's; the driver's record (`/api/drivers`) and the first profile say how it starts. Where that is not
+  told it is a person's. The correction itself is the device's and is never sent.
 - **A test that a mend is needed is run once without the mend.** Three of this suite's tests passed without it,
   because the made radio ended by itself before the mend could matter.
 - **Stations may send neither stereo nor RDS.** Read the pilot (19 kHz) and the data (57 kHz) from the

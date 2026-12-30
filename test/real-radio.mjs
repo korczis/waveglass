@@ -339,8 +339,9 @@ export class Radio {
   constructor(url, { driver = 'rtlsdr', token = '', signal, wait = 15_000, settle = 500, away = 60_000, looks = 1000, lingers = LINGERS, gain, keep = () => {} } = {}) {
     // `speech`: a channel was listened to, and the program may still have it. `sent`: the tunings without an answer.
     // `wishes`: what the owner had chosen, also of receivers other than the one in force.
+    // `knows`: a frame came, so the program has learnt the correction that is kept for its crystal.
     // `ppm`: how far its own clock is off, once broadcasting has told. Every frequency here is the one on the air.
-    Object.assign(this, { url, driver, token, wait, settle, away, looks, lingers, gain, keep, ppm: 0, configuration: null, shown: null, sent: [],
+    Object.assign(this, { url, driver, token, wait, settle, away, looks, lingers, gain, keep, ppm: 0, configuration: null, shown: null, knows: false, sent: [],
       freed: false, strong: [], quiet: new Map(), wishes: {}, touched: false, speech: false, watching: false, seen: [], waiting: null, over: null, open: [], halted: new AbortController() });
     this.named = new URL(url).searchParams.get('bridge') ?? '';
     this.id = this.named;
@@ -397,19 +398,36 @@ export class Radio {
   }
 
   /** Whose the tuning in force is: `ours`, or `landed` (ours too: no answer came to one that was `sent`), or `fresh`
-   *  (the program began again and nobody has tuned it since), or `theirs`. */
+   *  (the program began again and nobody has tuned it since), or `theirs`. As it first opens the device the program
+   *  learns the correction kept for its crystal, and counts one tuning for it where that is not 0: nobody made that one.
+   *  So number 1 is nobody's where it has the correction we knew and all else is as the program starts. It is learnt
+   *  before the first frame, so once one came, whoever names a correction is a person. In doubt it is theirs. */
   async whose() {
     for (;;) {
-      const at = (await this.get('/api/plan')).configuration;
+      const { configuration: at, wishes } = await this.get('/api/plan');
       const now = await this.get('/api/params');
       if ((await this.get('/api/plan')).configuration !== at) continue;
       if (at === this.configuration && same(now, this.shown)) return 'ours';
+      const learnt = !this.knows && Boolean(now.ppm) && !this.shown.ppm;
       // one that was given up may land after the next one was sent, so each without an answer counts
-      const landed = at === this.configuration + 1 && this.sent.some((one) => holds(now, one));
-      if (!landed && at !== 0) return 'theirs';
-      Object.assign(this, { configuration: at, shown: now, sent: [] });
-      return landed ? 'landed' : 'fresh';
+      const landed = at === this.configuration + 1 + Number(learnt) && this.sent.some((one) => holds(now, one));
+      const stands = learnt && at === this.configuration + 1 && same({ ...now, ppm: 0 }, { ...this.shown, ppm: 0 });
+      const fresh = at === 0 || (at === 1 && Boolean(now.ppm) && now.ppm === this.shown.ppm && same(wishes, {}) && await this.starts(now));
+      if (!landed && !stands && !fresh) return 'theirs';
+      Object.assign(this, { configuration: at, shown: now, sent: [], knows: this.knows && !fresh });
+      return landed ? 'landed' : stands ? 'ours' : 'fresh';
     }
+  }
+  /** Whether `now` is what the program starts with, by what it tells of its driver and its profiles: `Record::defaults` in
+   *  native/radio/tuning.rs, whose frequency and block are the same for every driver. */
+  async starts(now) {
+    const record = (await this.ask('/api/drivers')).said.drivers?.[this.driver];
+    const first = (await this.get('/api/status')).limits?.profiles?.[0]?.id;
+    if (!record || !first) return false;
+    const usual = (all) => Object.fromEntries(all.map((one) => [one.id, one.default]));
+    const start = { freq: Math.min(Math.max(98_000_000, record.freq.min), record.freq.max), listen: 0, fft: 4096, rate: record.default_rate, profile: first, ...usual(record.gains), ...usual(record.switches) };
+    const is = { ...now, ...now.gains, ...now.switches };
+    return Object.entries(start).every(([k, v]) => is[k] === v);
   }
 
   /** Tunes it, if the tuning in force is still its own; the number of the new one. An answer that is lost is looked for,
@@ -540,9 +558,10 @@ export class Radio {
     for (;;) {
       this.halted.signal.throwIfAborted();
       for (const f of this.seen.splice(0)) {
-        if (f.configuration > this.configuration) throw new Taken(TAKEN);
+        if (f.configuration > this.configuration && (await this.whose() === 'theirs' || f.configuration > this.configuration)) throw new Taken(TAKEN);
         if (f.configuration < this.configuration) continue; // sent before the tuning
         if (f.error) throw new Told('the radio reports an error');
+        this.knows = true;
         if (is(f)) got.push(f);
       }
       if (got.length >= count) return got;
@@ -831,7 +850,8 @@ async function fm(radio, on) {
   if (good.length * 2 < stations.length) return { verdict: WRONG, numbers, why: `${stations.length} stations stand in the spectrum and ${good.length} are heard` };
   if (radio.driver !== 'sim' && good.every((s) => s.line > 0.9)) broken.add('it is one tone at every station');
   if (good.filter((s) => s.full > 0.01).length * 2 >= good.length) broken.add('it is cut off at its highest level');
-  if (broken.size) return { verdict: WRONG, numbers, why: `sound arrives and is not what the stations send: ${[...broken].join('; ')}` };
+  const loud = `; at full scale, station by station: ${stations.map((s) => `${round(100 * s.full)} %`).join(', ')} of the sound`;
+  if (broken.size) return { verdict: WRONG, numbers, why: `sound arrives and is not what the stations send: ${[...broken].join('; ')}${loud}` };
   // the receiver has to find what the samples hold; what no station sends proves nothing against it
   const missed = good.filter((s) => (s.pilot_db >= empty.pilot + 15 && !stereo.includes(s)) || (s.rds_db >= empty.rds + 10 && !s.rds));
   if (!stereo.length || !count('rds')) return { verdict: missed.length ? WRONG : NOTHING, numbers,
@@ -839,7 +859,7 @@ async function fm(radio, on) {
   if (Math.abs(numbers.ppm) > 100) return { verdict: WRONG, numbers, why: 'the carriers lie more than 100 ppm off' };
   const best = stereo[0];
   return { verdict: HEARD, numbers, why: `There is sound, and it is a signal and not noise, at ${good.length} of ${stations.length} stations (told by ${good.map((s) => s.witnesses.join(' + ') || 'the sound alone').join(', ')}). The best one stands ${best.above} dB over the noise, an empty channel ${numbers.empty.above} dB at most; its pilot tone at 19 kHz stands ${best.pilot_db} dB out, on the empty channel ${empty.pilot} dB; its sound is ${best.unlike} dB unlike the hiss of the empty channel, with ${Math.round(100 * best.low)} % of it below 3.4 kHz and ${Math.round(100 * empty.sound.low)} % of the hiss`
-    + `${next ? `, and beside it ${next.unlike} dB (${next.sound ? 'another station' : 'hiss again'})` : ''}. ${stereo.length} in stereo, ${count('rds')} with RDS, ${count('name')} with a name (separation told: ${good.map((s) => s.separation).join(', ')}); ${count('voice')} sound like a voice (speech or singing); ${radio.driver === 'sim' ? 'the simulated radio sends tones, so whether the sound is the right one is not judged' : 'how the sound is distorted is not judged beyond that it is no single tone, does not repeat and is not cut off'}; the radio's clock is ${numbers.ppm === null ? 'not known: fewer than three stations agree about it' : `${numbers.ppm} ppm off`}${on.input.near_limit ? `; the input was near its limit at gain ${on.input.tried[0].gain}: heard at gain ${on.input.gain}` : ''}` };
+    + `${next ? `, and beside it ${next.unlike} dB (${next.sound ? 'another station' : 'hiss again'})` : ''}. ${stereo.length} in stereo, ${count('rds')} with RDS, ${count('name')} with a name (separation told: ${good.map((s) => s.separation).join(', ')}); ${count('voice')} sound like a voice (speech or singing); ${radio.driver === 'sim' ? 'the simulated radio sends tones, so whether the sound is the right one is not judged' : 'how the sound is distorted is not judged beyond that it is no single tone, does not repeat and is not cut off'}; the radio's clock is ${numbers.ppm === null ? 'not known: fewer than three stations agree about it' : `${numbers.ppm} ppm off`}${on.input.near_limit ? `; the input was near its limit at gain ${on.input.tried[0].gain}: heard at gain ${on.input.gain}` : ''}${loud}` };
 }
 
 /** Fifty times from the strongest station to an empty place and back: whose samples does the first frame hold? */
@@ -1128,7 +1148,7 @@ const NARROW = ['carrier', ...Object.keys(VOICES), 'ssb', 'points'];
 // ---- the run
 
 /** The tuning as it can be sent back: no switch, for none was touched, and nothing the receiver does not have (null). */
-export const kept = ({ switches = {}, ...params }) => {
+export const kept = ({ switches = {}, ppm, ...params }) => {
   const known = (all) => Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== null && !(k in switches))
     .map(([k, v]) => [k, typeof v === 'object' ? known(v) : v]));
   return known(params);
@@ -1218,8 +1238,8 @@ async function strays(radio, before) {
 async function putBack(radio, before, say, patience) {
   const own = () => radio.tune(kept(before), until);
   const until = performance.now() + patience;
-  // a switch was never sent, so one that stands otherwise now is somebody's
-  const switched = (k) => k === 'switches' || k in (before.switches ?? {});
+  // a switch and the correction were never sent, so one that stands otherwise now is somebody's or the program's own
+  const unsent = (k) => k === 'switches' || k === 'ppm' || k in (before.switches ?? {});
   let whole = true;
   for (let pause = 200; ; pause = Math.min(pause * 2, 5000)) {
     try {
@@ -1234,7 +1254,7 @@ async function putBack(radio, before, say, patience) {
         await radio.tune({ profile: radio.profiles.find((p) => p.parameters?.[k])?.id, parameters: { [k]: was } }, until).catch((why) => { if (!why.final) throw why; });
       }
       if (astray.length) await own();
-      const other = [...Object.keys(before).filter((k) => !switched(k) && !same(before[k], radio.shown[k])), ...(astray.length ? await strays(radio, before) : []).map(([k]) => k)];
+      const other = [...Object.keys(before).filter((k) => !unsent(k) && !same(before[k], radio.shown[k])), ...(astray.length ? await strays(radio, before) : []).map(([k]) => k)];
       say(other.length ? `its tuning is back, but for: ${other.join(', ')}` : 'its tuning is back');
       return other.length ? other.join(', ') : true;
     } catch (why) {
@@ -1261,8 +1281,8 @@ async function leave(radio, before, { say, signal, hurry, patience, guest, their
 }
 
 /** Writes the tuning of before, and what is needed to know our own again, into a file: whole or not at all. */
-const written = (file, before) => ({ url, driver, id, named, who, configuration, shown, sent, speech, touched, wishes }) => {
-  writeFileSync(`${file}.part`, JSON.stringify({ url, driver, id, named, who, configuration, shown, sent, speech, touched, wishes, before }));
+const written = (file, before) => ({ url, driver, id, named, who, configuration, shown, knows, sent, speech, touched, wishes }) => {
+  writeFileSync(`${file}.part`, JSON.stringify({ url, driver, id, named, who, configuration, shown, knows, sent, speech, touched, wishes, before }));
   renameSync(`${file}.part`, file);
 };
 /** What becomes of that file: gone once the tuning is back whole; there for one more try where the radio did not take
@@ -1356,14 +1376,14 @@ export async function run({ url, sim = false, steps = Object.keys(STEPS), minute
   const done = { radio: sim ? 'Simulated radio' : 'RTL-SDR', revision: /^([0-9a-f]{40}|dev)$/.test(status.revision) ? status.revision : 'not known', minutes, steps: [], stopped: null };
   let before;
   try {
-    // it is watched before its tuning is read, so of two runs at once each sees the other, and neither tunes
+    // it is watched before its tuning is taken for its owner's, so of two runs at once each sees the other, and neither tunes
+    radio.shown = await radio.get('/api/params');
     await radio.watch();
     await radio.frames(1);
     await usable();
-    before = await radio.get('/api/params');
-    radio.shown = before;
     radio.wishes = (await radio.get('/api/plan')).wishes ?? {};
-    if (await radio.whose() !== 'ours') throw new Taken(TAKEN);
+    if (await radio.whose() === 'theirs') throw new Taken(TAKEN);
+    before = radio.shown;
     const back = await radio.ask('/api/plan', kept(before));
     if (back.code !== 200) throw new Refused(`the radio would not take its own tuning back (${back.code}): it is not touched`);
     if (file) {

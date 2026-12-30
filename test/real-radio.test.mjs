@@ -80,6 +80,10 @@ const AIR = () => [
 ];
 const SENSORS = [{ protocol: 'nexus-th', integrity: 'none', readings: 3 }, { protocol: 'mode-s', integrity: 'passed' }];
 
+/** What the program tells of its driver, and the tuning that it starts with: `Record::defaults` in native/radio/tuning.rs. */
+const RECORD = { default_rate: 2.4e6, freq: { min: 24e6, max: 1766e6 }, gains: [{ id: 'tuner', default: 30 }], switches: [{ id: 'biastee', default: false }] };
+const BORN = { freq: 98e6, listen: 0, rate: 2.4e6, fft: 4096, mode: 'wfm', profile: 'wfm', parameters: { stereo: true }, gains: { tuner: 30 }, switches: { biastee: false } };
+
 /** A radio's program as far as the suite asks it; `how` is what this one does otherwise. */
 async function radio(how = {}) {
   const it = {
@@ -88,6 +92,18 @@ async function radio(how = {}) {
     params: { freq: 51e6, listen: 50e6, rate: 2.4e6, fft: 16384, mode: 'am', profile: 'am', parameters: { squelch: 9 }, gains: { tuner: 30 }, biastee: false, switches: { biastee: false } }, ...how,
   };
   let count = 0;
+  // `crystal`: the correction kept for this device, ppm. The program asks for it as it first opens the device, `slow` ms
+  // after somebody begins to read and before the first frame, and counts one tuning for it; but where somebody said one
+  // since, that one stands and is kept
+  if (it.crystal) it.params = { ppm: 0, ...it.params };
+  const opens = (then = () => {}) => {
+    const learns = () => {
+      if (it.crystal && !it.learnt && !it.said) Object.assign(it, { params: { ...it.params, ppm: it.crystal }, configuration: it.configuration + 1 });
+      it.learnt = true;
+      then();
+    };
+    if (it.slow && !it.learnt) setTimeout(learns, it.slow); else learns();
+  };
   // `drift`: how far beside its frequency the tuner stands with this centre
   const shown = (c) => c.hz * (1 + it.ppm / 1e6) + (it.drift?.(it.params.freq) ?? 0);
   const at = () => it.air.find((c) => Math.abs(shown(c) - it.params.listen) < (c.wide ?? 7000) / 2 + 3000);
@@ -132,7 +148,7 @@ async function radio(how = {}) {
     return sound(seconds, squelch && !it.leaks ? () => 0 : hiss);
   };
   const status = () => ({ driver: it.driver, revision: 'r1', params: it.params, radio: { viewers: it.viewers + it.others, listeners: it.listeners, iq_listeners: 0, overflows: it.overflows, since: it.since, iq_seconds: it.received },
-    limits: { rates: [1.2e6, 2e6, 2.4e6], gains: [{ id: 'tuner', max: it.most }], dc_spike: it.spike, switches: [{ id: 'biastee', label: 'Bias tee', powers_antenna: true }] }, ...it.status });
+    limits: { profiles: PROFILES, rates: [1.2e6, 2e6, 2.4e6], gains: [{ id: 'tuner', max: it.most }], dc_spike: it.spike, switches: [{ id: 'biastee', label: 'Bias tee', powers_antenna: true }] }, ...it.status });
   const server = createServer(async (q, r) => {
     const say = (said, status_ = 200) => { r.statusCode = status_; r.end(JSON.stringify(said)); };
     const { pathname, searchParams } = new URL(q.url, 'http://x');
@@ -154,6 +170,7 @@ async function radio(how = {}) {
     } else if (q.path === '/api/plan' && q.method === 'POST') { it.asked = JSON.parse((await q.toArray()).join('')); say(it.refuses ? { error: 'no width here' } : {}, it.refuses ? 400 : 200); } else if (q.path === '/api/plan') say(it.plan === 200 ? { configuration: it.configuration, wishes: it.wishes } : { error: 'not found' }, it.plan);
     else if (q.path === '/api/params') say(it.params);
     else if (q.path === '/api/profiles') say({ profiles: PROFILES });
+    else if (q.path === '/api/drivers') say(it.drivers === null ? { error: 'not found' } : { drivers: { rtlsdr: RECORD } }, it.drivers === null ? 404 : 200);
     else if (q.path === '/api/tune') {
       const update = JSON.parse((await q.toArray()).join(''));
       it.tunes.push({ ...update, by: q.headers.authorization });
@@ -166,13 +183,15 @@ async function radio(how = {}) {
       const stays = Object.entries(it.wishes).filter(([k]) => !receiver || receiver === it.before.profile || k === 'ctcss' || k === 'stereo');
       it.wishes = { ...Object.fromEntries(stays), ...tuned.parameters };
       it.configuration++;
+      it.said ||= 'ppm' in update;
       it.tuned?.(it);
       if (it.loses?.(it)) q.socket.destroy(); else say(it.params);
     } else if (q.path === '/api/stream') {
       it.viewers++;
       r.write(': hello\n\n');
       it.streams = (it.streams ?? 0) + 1;
-      const beat = setInterval(() => r.write(`data: ${JSON.stringify(frame())}\n\n`), it.every);
+      let beat;
+      opens(() => { beat = setInterval(() => r.write(`data: ${JSON.stringify(frame())}\n\n`), it.every); });
       r.on('close', () => { clearInterval(beat); it.viewers--; });
       it.stream = r;
     } else if (q.path === '/api/audio') {
@@ -190,8 +209,9 @@ async function radio(how = {}) {
   await once(server, 'listening');
   it.url = `http://127.0.0.1:${server.address().port}`;
   /** The program ends and begins again: another id, the numbers from 0, the tuning of its beginning. */
-  it.restart = () => { Object.assign(it, { id: 'b2', configuration: 0, params: structuredClone(born), memory: [], wishes: {} }); it.stream?.destroy(); };
-  const born = { ...structuredClone(it.params), freq: 98e6, listen: 0 };
+  it.restart = () => { Object.assign(it, { id: 'b2', configuration: 0, params: structuredClone(born), memory: [], wishes: {}, learnt: false, said: false }); it.stream?.destroy(); };
+  it.opens = opens;
+  const born = { ...structuredClone(it.params), ...structuredClone(BORN) };
   it.close = () => { server.closeAllConnections(); server.close(); };
   after(it.close);
   return it;
@@ -228,6 +248,7 @@ test('everything on the air is heard, by a clock 20 ppm off, and the tuning is p
   const done = await on(it, Object.keys(STEPS), { say: (t) => said.push(t), token: 'hush' });
   assert.deepEqual(verdicts(done), Object.fromEntries(Object.keys(STEPS).map((k) => [k, 'heard'])), JSON.stringify(done.steps, null, 1));
   assert.deepEqual([code(done), done.restored, done.stopped, done.reopened, it.params], [0, true, null, 0, was]);
+  assert.match(done.steps[0].why, /; at full scale, station by station: 0 %, 0 %, 0 % of the sound$/);
   const by = Object.fromEntries(done.steps.map((s) => [s.id, s.numbers]));
   assert.ok(Math.abs(by.fm.ppm - 20) < 0.5 && Math.abs(by.carrier.carriers[0].ppm - 20) < 1 && Math.abs(by.carrier.carriers[0].followed - 2000) < 5, JSON.stringify([by.fm.ppm, by.carrier]));
   assert.deepEqual([by.retune.retunes, by.retune.stale, by.nfm.PMR446.tones, by.ism.kinds, by.adsb.kinds], [50, 0, 1, { 'nexus-th': 1 }, { 'mode-s': 1 }]);
@@ -265,7 +286,7 @@ const tuned = (says) => ({ air: AIR().slice(0, 3).map((c, i) => ({ ...c, says: s
 wrong('one tone at every station', 'fm', tuned(() => tone(1000)), /not what the stations send: it is one tone at every station/);
 wrong('a hum at every station', 'fm', tuned(() => tone(50)), /it is one tone at every station/);
 wrong('blocks that come twice', 'fm', { exact: true, ...tuned((i) => (t) => programme(Math.floor(t * 5) / 5 + (t % 0.1) + 0.2 * i)) }, /a piece of it comes again, number by number/);
-wrong('sound that is cut off at its highest level', 'fm', tuned(() => (t) => Math.max(-1, Math.min(1, 10 * programme(t)))), /it is cut off at its highest level$/);
+wrong('sound that is cut off at its highest level', 'fm', tuned(() => (t) => Math.max(-1, Math.min(1, 10 * programme(t)))), /it is cut off at its highest level; at full scale, station by station: (\d[\d.]* %, ){2}[1-9][\d.]* % of the sound$/);
 wrong('the same sound at two stations', 'fm', { exact: true }, /two stations have the same sound/);
 wrong('a clock far off', 'fm', { ppm: 150 }, /more than 100 ppm off/);
 wrong('samples of the old frequency after a retune', 'retune', { stale: 1 }, /50 of 50 first frames with samples of the frequency before/);
@@ -549,6 +570,13 @@ test('the clock is known when three stations agree about it, and one that does n
     assert.equal(step1.numbers.ppm, null);
     assert.match(step1.why, /clock is not known: fewer than three stations agree/);
   }
+  // three agree, and as many do not: which of them are right is not known
+  const mute = (mhz, off) => ({ ...one(mhz, off), pilot: 0, rds: null });
+  const split = [mute(89.1), mute(91.1), mute(93.7), mute(95.9, 7000), mute(98.1, 14_000), mute(101.1, 21_000)];
+  const even = await step(split);
+  assert.deepEqual([even.numbers.stations.length, even.numbers.ppm], [6, null], JSON.stringify(even.numbers.stations.map((s) => s.ppm)));
+  const most = await step([...split, mute(103.5)]);
+  assert.ok(most.numbers.stations.length === 7 && Math.abs(most.numbers.ppm + 8.7) < 0.5, String(most.numbers.ppm));
   // so a beacon that is met beside its place blames nobody, and the step says why
   const lost = await step([one(91.1), one(95.9, 7000), beacon], 'carrier', { lazy: true });
   assert.equal(lost.verdict, 'nothing on the air');
@@ -743,6 +771,76 @@ test('a program that began again is met again: its numbers, its id and its strea
   const done = await on(it, ['t', 'again', 't'], { table });
   assert.deepEqual([verdicts(done), done.restored, it.params.freq, it.streams], [{ t: 'heard', again: 'heard' }, true, 51e6, 2], JSON.stringify(done));
 });
+test('the correction a program learns as it opens the device is nobody\'s tuning', async () => {
+  // the first run after the program's start: the device is opened by the run itself, or was by a page a while ago
+  for (const how of [{ configuration: 0 }, { configuration: 0, slow: 60 }]) {
+    const it = await radio({ crystal: -9.4, ...how });
+    const done = await on(it, ['t', 't'], { table: tunes(async (r) => { await r.frames(2); }) });
+    assert.deepEqual([done.stopped, done.steps.length, done.restored, it.params.freq, it.params.ppm], [null, 2, true, 51e6, -9.4], JSON.stringify([how, done]));
+    assert.ok(it.tunes.every((t) => !('ppm' in t)), 'the correction is the device\'s, and is never sent');
+  }
+  // it begins again between two steps, and learns it at once or after the next tuning, whose answer may be lost too
+  for (const [slow, loses] of [[0], [60], [60, true]]) {
+    const it = await radio({ crystal: -9.4 });
+    if (loses) it.loses = (me) => me.configuration === 1 && !me.params.ppm;
+    const table = { ...tunes(async (r) => { await pause(100); await r.frames(2); }), again: ['Again', async () => { it.slow = slow; it.restart(); await pause(50); return { verdict: 'heard', why: '' }; }] };
+    const done = await on(it, ['t', 'again', 't'], { table });
+    assert.deepEqual([done.stopped, done.steps.length, done.restored, it.params.freq], [null, 3, true, 51e6], JSON.stringify([slow, loses, done]));
+  }
+  // before the first frame the correction may still be learnt; what comes with a frequency is a person's
+  for (const [more, whose] of [[{ ppm: -9.4 }, 'ours'], [{ ppm: -9.4, freq: 7e6 }, 'theirs']]) {
+    const it = await radio({ configuration: 5, crystal: -9.4 });
+    const r = Object.assign(new Radio(it.url), { configuration: 5, shown: it.params });
+    Object.assign(it, { params: { ...it.params, ...more }, configuration: 6 });
+    assert.equal(await r.whose(), whose);
+  }
+  // whoever names a correction in the middle of a run has tuned, with a frequency or alone, as the page's own field does
+  for (const said of [{ freq: 7e6, ppm: 3 }, { ppm: 3 }]) {
+    const it = await radio();
+    it.params = { ppm: 0, ...it.params };
+    let theirs;
+    const taken = await on(it, ['t'], { table: tunes(() => { theirs = it.params = { ...it.params, ...said }; it.configuration++; }) });
+    assert.deepEqual([taken.restored, it.params], [null, theirs]);
+  }
+});
+test('after a run that was killed and a program that began again, its kept correction is no person, and a person is', async () => {
+  const file = join(dir, 'crystal.json');
+  // the record of a run that was killed in the middle, by a program that is then begun again
+  const killed = async (after, how = { crystal: -9.4 }) => {
+    const it = await radio(how);
+    let record;
+    await on(it, ['t'], { file, table: tunes(() => { record = readFileSync(file, 'utf8'); }) });
+    writeFileSync(file, record);
+    it.restart();
+    await after(it);
+    const n = it.tunes.length;
+    const back = await restore(file, { settle: 10, leaves: 10, lingers: 60, patience: 1500, wait: 2000 });
+    const names = readdirSync(dir).filter((x) => x.startsWith('crystal'));
+    names.forEach((x) => rmSync(join(dir, x)));
+    return [back, it.params, it.tunes.length > n, names.length];
+  };
+  // `says`: the request of a page or of anybody else, over the API
+  const says = (update) => async (it) => {
+    const res = await fetch(`${it.url}/api/tune`, { method: 'POST', body: JSON.stringify({ expect: it.configuration, ...update }) });
+    assert.equal(res.status, 200);
+  };
+  const back = ([is, { freq, listen }, tuned, files]) => [is, freq, listen, tuned, files];
+  assert.deepEqual(back(await killed(() => {})), [true, 51e6, 50e6, true, 0], 'nobody has opened it yet');
+  assert.deepEqual(back(await killed((it) => it.opens())), [true, 51e6, 50e6, true, 0], 'a page has, and it has learnt its correction');
+  // whose first tuning names the very correction that is kept as well has tuned, whatever else it names
+  for (const update of [{ freq: 7e7 }, { ppm: 3 }, { freq: 7e7, ppm: 3 }, { freq: 7e7, ppm: -9.4 }, { rate: 2e6, ppm: -9.4 }, { fft: 1024, ppm: -9.4 }, { listen: 98.1e6, ppm: -9.4 },
+    { gains: { tuner: 40 }, ppm: -9.4 }, { switches: { biastee: true }, ppm: -9.4 }, { mode: 'nfm', ppm: -9.4 }, { parameters: { stereo: false }, ppm: -9.4 }]) {
+    for (const when of [[says(update)], [says(update), (it) => it.opens()], [(it) => it.opens(), says(update)]]) {
+      let theirs;
+      const [is, params, tuned, files] = await killed(async (it) => { for (const one of when) await one(it); theirs = structuredClone(it.params); });
+      assert.deepEqual([is, params, tuned, files], [null, theirs, false, 1], JSON.stringify(update));
+    }
+  }
+  // where no correction is kept every tuning counted is a person's, also one to where the program starts
+  assert.deepEqual(back(await killed(says({ freq: 98e6 }), { params: { ...BORN, freq: 51e6, ppm: 0 } })), [null, 98e6, 0, false, 1]);
+  // a program that does not tell what it starts with leaves a doubt, and then it is a person's
+  assert.deepEqual(back(await killed((it) => { it.opens(); it.drivers = null; })), [null, 98e6, 0, false, 1]);
+});
 test('a program that is away is waited for, and given up in time', async () => {
   const it = await radio();
   const goes = (ms) => tunes(() => { it.away = true; if (ms) setTimeout(() => { it.away = false; }, ms); });
@@ -787,17 +885,20 @@ test('a radio that would not take its own tuning back is not touched, and nothin
   const wrongKey = await radio({ on: (q, r) => q.path === '/api/tune' && (r.statusCode = 401, r.end('{"error":"no"}')) });
   assert.match((await on(wrongKey, ['t'], { table: tunes(), token: 'x' })).stopped, /wants its key \(WAVEGLASS_TOKEN\)/);
 });
-test('a stream of our own that the program still counts is no guest, and whoever comes in its place is', async () => {
+test('a stream of our own that the program still counts is no guest, and whoever comes in its place is', (t) => {
+  // by a clock of its own: a busy machine takes longer than any pause
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
   const r = new Radio('http://x', { lingers: 80 });
   const count = (listeners) => r.own({ listeners }).listeners;
   const [stands, first, second] = [r.opens('listeners'), r.opens('listeners'), r.opens('listeners')];
   first();
-  await pause(50);
+  now += 50;
   second();
   assert.equal(count(3), 3, 'all three are still counted by the program');
   assert.equal(count(2), 2, 'one is gone from its count, and with it what is allowed for');
   assert.equal(count(3), 2, 'so the third is somebody else');
-  await pause(50);
+  now += 50;
   assert.equal(count(3), 1, 'the one that ended first ran out');
   stands();
   assert.equal(count(0), 0);
