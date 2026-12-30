@@ -93,3 +93,7 @@ leaves a page open.
 
 **A check through a helper names the page it reads.** The same step drew the figures in one page and measured
 another, so it passed whatever they looked like, from 24 to 30 December 2026.
+
+**A suite behind a red one is judged by nobody.** `test/site.cjs` runs after `test/entities.cjs` in one job. Three
+runs of #177 stopped in the first, and only the fourth showed that the navbar's new link had left the search field
+133 px of the 160 it needs. The second suite now runs whatever the first said, and the job is red all the same.
