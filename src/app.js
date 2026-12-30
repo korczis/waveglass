@@ -2318,9 +2318,10 @@
       if (!its && !locked() && !goesOn) await takeOwn(); // a radio left with another receiver than its band has
       if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
       await Promise.allSettled([stopping]);
-      const player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid, { pressed: !goesOn });
+      const player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid, { pressed: !goesOn, depth: delay.depth() });
       if (!still()) { stopping = player.stop(); return; }
       state.player = player;
+      player.keep(delay.depth()); // it may have been chosen while the player was made
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
       applyVolume();
       $('radio-state').textContent = say('playing {1}', profile().short);
@@ -2341,16 +2342,16 @@
     }
     if (state.player) playerSaid(state.player.stats); // its source may have failed while the player was still made
   }
-  /** What the player says of itself. One whose source failed plays no more, so it goes: the next press makes another. */
+  /** What the player says of itself. One whose source failed, or ended, plays no more, so it goes: the next press makes another. */
   function playerSaid(s) {
     state.audio = s;
     $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
     $('audio-underruns').textContent = String(s.underruns || 0);
-    if (!s.error || state.player?.stats !== s) return;
+    if (s.running || state.player?.stats !== s) return;
     // the browser's receiver lost the server's channel for good: back to the server's
-    if (state.rxWhere === 'browser' && serverRadio()) { fallBack(s.error); return; }
+    if (s.error && state.rxWhere === 'browser' && serverRadio()) { fallBack(s.error); return; }
     stopAudio();
-    silent(say('audio stopped: {1}', heard(s.error)));
+    silent(s.error ? say('audio stopped: {1}', heard(s.error)) : say('The sound ended: the server closed its stream. Press Listen to hear it again.'));
   }
   async function stopAudio() {
     if (!state.player) return;
@@ -2365,6 +2366,7 @@
     paintReceiverCost();
     $('radio-state').textContent = state.waits ? say('waiting') : say('stopped');
   }
+  const delay = window.WaveglassSoundDelay({ rows: document.querySelectorAll('input[name="sound-delay"]'), board, player: () => state.player });
   // ---- clips: record what you hear, in the format of your choice (src/clip.js) ---------------------
   const clip = window.WaveglassClip({ $, say, board, rate: window.WaveglassAudio.RATE, channels: window.WaveglassAudio.CHANNELS,
     player: () => state.player, facts: () => ({ freq: state.params.listen || state.dial, mode: mode(), label: profile().short }) });

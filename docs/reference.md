@@ -514,6 +514,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
 | `node --test test/signals.test.mjs` | test | The signals in view (src/signals.js): the level of a channel, and its rows in jsdom, kept in place while frames come. |
 | `node test/site.cjs` | entities-1 | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |
+| `node --test test/sound-delay.test.mjs` | build, test | How far the sound runs behind, as the listener chooses (src/sound-delay.js), every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/sources.test.mjs` | build | The list of the decoders other projects have (scripts/sources.mjs): the upstreams here are small repositories made for the test, so nothing of theirs is kept in this one and no network is needed. |
 | `node test/static-waveform.test.mjs` | demo | The static burst on a device's entity page (scripts/pages.mjs + site/templates/components.html + styles/app.css + src/entity.js): every OOK protocol draws its own waveform from example.runs at build… |
 | `node test/stations.test.mjs` | test | src/stations.js: the one reading of the air every part of the page shows, with no DOM and a clock the test holds. |

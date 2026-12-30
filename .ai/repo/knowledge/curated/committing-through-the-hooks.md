@@ -34,3 +34,7 @@ provenance:
   is given a clock it turns itself, never a longer wait. A figure "past its bound" is not the load: `bench/measure.mjs`
   counts the processor's time, so look at the code.
 - **The site audit starts Chrome**, so no hook runs it; CI does, before each deploy.
+- **`lake build` does not read `proofs/Cases.lean`.** Its errors came first out of the hook, minutes into a commit. Ask
+  it alone in seconds: `cd proofs && lake env lean --run Cases.lean > /dev/null`.
+- **A conflict may carry a third marker.** Where git shows the base too, a line `||||||| <commit>` stays behind when only
+  the other three are taken out. `git diff --check HEAD` names it.

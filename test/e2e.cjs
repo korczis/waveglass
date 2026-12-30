@@ -2466,7 +2466,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   await step('the player keeps deeper audio in hand after a pause, on the page\'s two engines alike', async () => {
     const seen = await page.evaluate(() => {
-      const c = window.WaveglassCushion(48000);
+      const c = window.WaveglassCushion(48000, { least: 0.6, most: 1.5, room: 0.5 });
       const before = c.target();
       c.dry();
       c.played(48000 * 60);
@@ -2492,6 +2492,115 @@ const audioProbe = async (page) => page.evaluate(async () => {
       } finally { Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
     }, engine);
     for (const engine of ['worklet', 'buffers']) assert.deepEqual(await pause(engine), { used: engine, underruns: 1 });
+  });
+
+  if (simulated) await step('the sound runs as far behind as the listener chooses: while it plays, over another station, a new player and a reload, and on the page\'s two engines alike', async () => {
+    const before = await page.evaluate(() => window.__sdr.src.status().then((s) => s.params));
+    const there = () => ({ audio: window.__sdr?.audio, listen: window.__sdr?.params?.listen, plays: !!window.__sdr?.player });
+    try {
+      await own(browser, { viewport: { width: 1280, height: 800 }, errors: consoleErrors, readings, prepare: furnish, there }, async (p) => {
+        const choose = async (id) => { await pane(p, 'sound'); await p.check(`#delay-${id}`); };
+        const held = () => p.evaluate(() => Object.keys(window.WaveglassDelays).find((k) => window.WaveglassDelays[k] === window.__sdr.player.depth()));
+        // which choice the player has is what held() checks. This is that the sound it tells of stays in that choice's range
+        // (proofs/Waveglass/Cushion.lean); the ranges overlap, for each choice learns, so Auto's holds Steady's start too
+        const behind = (id) => p.waitForFunction((k) => {
+          const { audio } = window.__sdr; const { least, most, room } = window.WaveglassDelays[k];
+          return audio.running && audio.buffered > least * 0.75 - 0.1 && audio.buffered <= most + room + 0.02;
+        }, id, { timeout: 20000 });
+        const listens = async () => { await p.click('#btn-play'); await p.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 }); };
+        await p.goto(`${URL}?f=98.000&m=wfm&listen=99.1`);
+        await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.listen === 99.1e6);
+        await pane(p, 'sound');
+        assert.equal(await p.isChecked('#delay-auto'), true, 'as before there was a choice');
+        // each row is as tall as a finger
+        for (const id of ['auto', 'short', 'steady']) assert.ok((await p.locator(`label[for="delay-${id}"]`).boundingBox()).height >= 44, id);
+        await listens();
+        assert.equal(await held(), 'auto');
+        await choose('steady');
+        assert.equal(await held(), 'steady');
+        await behind('steady');
+        await choose('short');
+        assert.equal(await held(), 'short');
+        await behind('short');
+        await p.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 97.7, mode: 'wfm' }));
+        await p.waitForFunction(() => window.__sdr.params.listen === 97.7e6);
+        assert.equal(await held(), 'short', 'another station');
+        await p.click('#btn-play');
+        await p.waitForFunction(() => !window.__sdr.player);
+        await choose('steady');
+        await listens();
+        assert.equal(await held(), 'steady', 'chosen in silence, for the player that comes');
+        await behind('steady');
+        await p.reload();
+        await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+        await pane(p, 'sound');
+        assert.equal(await p.isChecked('#delay-steady'), true, 'after a reload');
+        await listens();
+        assert.equal(await held(), 'steady');
+        await choose('auto');
+        assert.equal(await held(), 'auto', 'and back to what it was before any choice');
+        await behind('auto');
+      });
+    } finally {
+      if (MODE === 'sim') await page.evaluate((x) => window.__sdr.src.tune({ freq: x.freq, rate: x.rate, listen: x.listen, mode: x.mode }), before);
+    }
+    // both engines, fed the same: sound that plays becomes as deep as was asked, also just after a change of station,
+    // and a source that ends by itself is heard out
+    const moves = (engine) => page.evaluate(async (which) => {
+      const own = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'audioWorklet');
+      if (which === 'buffers') Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { configurable: true, get: () => undefined });
+      const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+      const D = window.WaveglassDelays;
+      let on = true;
+      let player;
+      let over = 0;
+      try {
+        // 2 s of a tone at once and then 20 ms every 20 ms, so a stall of the machine leaves enough to give up
+        player = await window.WaveglassAudio.createPlayer(async (push) => {
+          for (let n = 0, t0 = performance.now() - 2000; on; await wait(20)) {
+            for (; t0 + 20 * n <= performance.now(); n++) push(Float32Array.from({ length: 1920 }, (_, i) => 0.5 * Math.sin((i >> 1) * 0.1309)));
+          }
+        }, (x) => { if (!x.running) over ||= performance.now(); }, { depth: D.steady });
+        const x = new Float32Array(2048);
+        const heard = () => { player.analyser.getFloatTimeDomainData(x); return Math.max(...x) > 0.3; };
+        const comes = async (is) => { for (let i = 0; i < 400; i++) { if (is(player.stats.buffered)) return true; await wait(20); } return player.stats.buffered; };
+        // before it is heard, another depth would only be noted
+        const deep = await comes((s) => s > D.steady.least && heard());
+        const { dropped } = player.stats;
+        player.tuned('one'); player.tuned('two');
+        player.keep(D.short);
+        const shallow = await comes((s) => s > 0 && s < 0.4);
+        const gaveUp = player.stats.dropped - dropped > 0.3;
+        // over a second waits as the source ends, and no stall that is likely takes all but 0.3 s of it
+        player.keep(D.steady);
+        const full = await comes((s) => s > 1);
+        on = false;
+        const ends = performance.now();
+        for (let i = 0; i < 400 && !over; i++) await wait(20);
+        return { used: player.stats.engine, deep, shallow, gaveUp, full, heardOut: over - ends > 300, failed: player.stats.error || '' };
+      } finally { on = false; await player?.stop(); Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
+    }, engine);
+    for (const engine of ['worklet', 'buffers']) assert.deepEqual(await moves(engine), { used: engine, deep: true, shallow: true, gaveUp: true, full: true, heardOut: true, failed: '' });
+  });
+
+  if (MODE === 'sim') await step('a sound that the server ends is over for the page too: it says so, and Listen brings it back', async () => {
+    const before = await page.evaluate(() => window.__sdr.src.status().then((x) => x.params));
+    const there = () => ({ audio: window.__sdr?.audio, plays: !!window.__sdr?.player, said: document.getElementById('tune-error')?.textContent });
+    await own(browser, { viewport: { width: 1280, height: 800 }, errors: consoleErrors, readings, prepare: furnish, there }, async (p) => {
+      await p.goto(`${URL}?f=98.000&m=wfm&listen=99.1`);
+      await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.listen === 99.1e6);
+      // one second of sound, and the answer is whole: nothing failed
+      await p.route('**/api/audio*', (r) => r.fulfill({ status: 200, contentType: 'audio/L16; rate=48000; channels=2', body: Buffer.alloc(192000) }), { times: 1 });
+      await p.click('#btn-play');
+      await p.waitForFunction(() => window.__sdr.player);
+      const plays = Date.now();
+      await p.locator('#tune-error', { hasText: 'The sound ended: the server closed its stream. Press Listen to hear it again.' }).waitFor();
+      assert.ok(Date.now() - plays > 700, 'the second that came was heard first');
+      assert.deepEqual(await p.evaluate(() => [!!window.__sdr.player, document.getElementById('play-label').textContent, document.getElementById('radio-state').textContent]), [false, 'Listen', 'stopped']);
+      await p.click('#btn-play');
+      await p.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+      assert.equal(await p.isVisible('#tune-error'), false);
+    }).finally(() => page.evaluate((x) => window.__sdr.src.tune({ freq: x.freq, rate: x.rate, listen: x.listen, mode: x.mode }), before));
   });
 
   await step('a change of station silences what waits to be played at once, on the page\'s two engines alike, and the new one is heard', async () => {
@@ -5174,8 +5283,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
           return player;
         };
       });
+      await pane(a, 'sound');
+      await a.check('#delay-short');
       await a.click('#btn-play');
       await plays();
+      const short = () => a.evaluate(() => window.__sdr.player.depth() === window.WaveglassDelays.short);
+      assert.equal(await short(), true);
       await away();
       await said(/^The sound stopped because somebody else changed this radio: at 105\.000 MHz there is nothing to hear now\. It begins again when 99\.100 MHz can be heard\. Stop ends the waiting\.$/);
       assert.deepEqual(await button(), ['Stop', 'true', false]);
@@ -5186,6 +5299,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await tune(HIS);
       await plays();
       assert.equal(await a.isVisible('#tune-error'), false, 'the reason goes with the silence');
+      assert.equal(await short(), true, 'the sound that comes back is as far behind as was chosen');
       assert.deepEqual(await button(), ['Stop', 'true', false]);
       // a receiver that gives points and no sound leaves Stop in reach
       await tune({ freq: 1295.7e6, listen: 1296.2e6, mode: 'qpsk' });
