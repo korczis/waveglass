@@ -178,7 +178,8 @@
       way.gain.setValueAtTime(1, t);
       way.gain.linearRampToValueAtTime(0, t + FADE);
       way = another();
-      // the silence of a choice just before may still last: it rises with the sound, not within that silence
+      // the silence of a choice just before may still last: it rises with the sound, not within that silence; and there
+      // may be no sound at all, when what waits is only what `fill` put there
       const begins = Math.max(first, ...waits.slice(0, 1).map((w) => w.from)) + by;
       way.gain.setValueAtTime(0, begins);
       way.gain.linearRampToValueAtTime(1, begins + FADE);

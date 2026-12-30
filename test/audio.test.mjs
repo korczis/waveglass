@@ -377,6 +377,30 @@ test('without an AudioWorklet a choice within the silence of the one before, and
   const [ramp] = two.ctx.buffers[0].to[0].did.filter(([k]) => k === 'linearRampToValueAtTime');
   assert.ok(veil.did.at(-1)[2] >= ramp[2], `the veil goes at ${veil.did.at(-1)[2]}, the old one is silent at ${ramp[2]}`);
 });
+test('without an AudioWorklet a choice may come while only silence waits: after a retune, a shallower one gave up all the sound there was', async () => {
+  const { short, steady, auto } = window.WaveglassDelays;
+  const { give, player: p, ctx } = await fed({}, null, { depth: steady });
+  p.tuned('a');
+  p.heard('a');
+  for (let i = 0; i < 12; i++) give(block(100, 1)); // from 1.2 s to 2.4 s
+  ctx.currentTime = 1.4;
+  p.tuned('b');
+  ctx.currentTime = 1.6; // the radio settled, and nothing came: 0.8 s wait, and silence is put behind them
+  p.heard('b');
+  p.keep(short); // the newest 0.15 s of what waits are silence
+  const { length } = ctx.buffers;
+  ctx.currentTime = 1.65;
+  p.keep(auto);
+  assert.equal(ctx.buffers.length, length, 'there is no sound to move');
+  assert.ok(Math.abs(p.stats.buffered - 0.6) < 1e-9, String(p.stats.buffered));
+  give(block(150, 0.5)); // of the old station yet, so silent
+  assert.ok(Math.abs(ctx.buffers.at(-1).at - 2.25) < 1e-9, String(ctx.buffers.at(-1).at));
+  await new Promise((r) => { setTimeout(r, 160); }); // src/hush.js: the station has settled
+  give(block(100, 0.5));
+  const x = heardOf(ctx, 1.7, 2.49);
+  assert.deepEqual([x[0], x.at(-1), p.stats.underruns], [0, 0.5, 0], 'and the sound that comes is heard');
+  assert.ok(step(x) < 0.01, `${step(x)}`);
+});
 test('a source that ends is heard to its end, on both engines, and only then it is said', async () => {
   let node;
   const Made = globalThis.AudioWorkletNode;
