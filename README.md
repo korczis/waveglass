@@ -798,6 +798,8 @@ the page it is under *Radio*, *Radios over the internet*; once you are connected
 with the key* gives the link that carries it. The rendezvous is `waveglass rendezvous`: run it on a public
 https host with the line above in `WAVEGLASS_RADIOS`, name it in `server/remote.json` and build the page. The
 published page asks the project's own, which takes only the radios enrolled there.
+If the page's own simulated radio does not load, the page says why and still calls the radio of the link; *Simulated
+radio* asks for it again.
 `GET /radios?covers=98&mode=wfm` lists the radios that receive a frequency.
 
 The rendezvous can stay at home too, with no port open

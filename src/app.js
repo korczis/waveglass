@@ -218,6 +218,14 @@
     const stations = JSON.parse($('stations').textContent).stations;
     return window.WaveglassDemo.createDemo(stations, DEVICES.protocols, await ownProfiles());
   }
+  /** In the place of the simulated radio when it did not load: the page stands without it, so that a link's radio is
+   *  still called, and whoever comes back to this one has it asked for again (takeHome). */
+  function unloaded(why) {
+    const e = new Error(say('The simulated radio of this page did not start: {1}', heard(why.message)));
+    const none = async () => { throw e; };
+    return { simulated: true, unloaded: e.message, status: none, tune: none, plan: none, audioSource: () => none,
+      connect(_, said) { said(e.message, true); return () => {}; } };
+  }
 
   // ---- theme tokens -------------------------------------------------------------------------------
   function tokens() {
@@ -2014,7 +2022,8 @@
   window.WaveglassProfileEditor({ $, say, word, heard, esc, start: $('profile-example').textContent.trim(), target: () => (state.src === live
     ? { where: say('For everybody who uses this server\'s radio.'), own: added, ...onServer }
     : state.src.remote || state.src.address ? { where: say('This radio stands elsewhere: who runs it adds its receivers.'), own: added, install: elsewhereOnly, remove: elsewhereOnly }
-      : { where: say('Kept in this browser, for the simulated radio and one plugged into this computer.'), own: () => mine.own().map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })), install: mine.install, remove: mine.remove }) });
+      : { where: say('Kept in this browser, for the simulated radio and one plugged into this computer.'), own: () => (mine ? mine.own() : []).map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })),
+        install: async (...a) => (await ownProfiles()).install(...a), remove: async (id) => (await ownProfiles()).remove(id) }) });
   async function elsewhereOnly() { throw new Error(say('This radio stands elsewhere: who runs it adds its receivers.')); }
   const signalList = window.WaveglassSignals({ list: $('signals-list'), tally: (all) => tallyOf($('signals-count'), all), genre, name: (hz) => nameAt(hz), line: (s) => { const n = lineAt(s); return n && { words: lineWords(n), why: lineWhy(n) }; },
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
@@ -3049,7 +3058,7 @@
     state.demo = src.simulated;
     if (survey) survey.begin();
     if (old !== src || again) taken.leave();
-    $('demo-banner').classList.toggle('hidden', !state.demo);
+    $('demo-banner').classList.toggle('hidden', !state.demo || !!src.unloaded);
     await stopped;
     // chosen again meanwhile, the one before is the page's once more and stays open
     if (old !== src && old !== state.src && old.close) await old.close();
@@ -3076,9 +3085,19 @@
   }
   // What the page began with: this server's radio, or the simulator where there is no server.
   async function goHome() {
-    selectRadio();
+    const chosen = selectRadio();
     await ready;
-    if (await take(state.home)) radios.close();
+    if (await takeHome(chosen)) radios.close();
+  }
+  /** Shows the page's own radio. The one shown before is let go of at once, and a simulated radio that did not load is
+   *  asked for again; `chosen` is aborted by who chooses another meanwhile. */
+  async function takeHome(chosen) {
+    if (!state.home.unloaded) return take(state.home);
+    await take(state.home);
+    state.home = await demoSource().catch(unloaded);
+    if (chosen.aborted) return false;
+    if (state.home.unloaded) silent(state.home.unloaded); else sounds();
+    return take(state.home);
   }
   function paintRadios() {
     const own = state.home === live;
@@ -3275,9 +3294,9 @@
     return simulated(board.get('tuning'));
   } });
   async function simulated(tuning) {
-    selectRadio();
+    const chosen = selectRadio();
     await ready;
-    if (!await take(state.home.simulated ? state.home : await demoSource())) return false;
+    if (!await (state.home.simulated ? takeHome(chosen) : take(await demoSource()))) return false;
     if (tuning) {
       const { hand, ...last } = tuning;
       state.hand = !!hand;
@@ -3463,14 +3482,12 @@
     state.rxWhere = url.rxWhere;
     let first = null; // what its server has said already
     try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) {
-      $('tune-error').textContent = e.message;
-      $('tune-error').classList.remove('hidden');
-      begin();
-      return;
+      state.src = unloaded(e);
+      silent(state.src.unloaded);
     }
     state.home = state.src;
     state.demo = state.src.simulated;
-    $('demo-banner').classList.toggle('hidden', !state.demo);
+    $('demo-banner').classList.toggle('hidden', !state.demo || !!state.src.unloaded);
     paintRadios();
     onPage();
     const said = refreshStatus(first); // the answer it began with: a second one could come late, and the link needs it

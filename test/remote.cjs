@@ -480,6 +480,28 @@ const pages = () => new Promise((resolve) => {
     } finally { await page.unroute('**/app/api/status*'); }
   });
 
+  await step('a link opens its radio though the simulated one of the page does not load, and that one is asked for again', async () => {
+    const gone = (route) => route.fulfill({ status: 503, body: '' });
+    const FAILED = /^The simulated radio of this page did not start: .*\(profile\.wasm: 503\)/;
+    const failed = (visible = true) => page.locator('#tune-error', { hasText: FAILED }).waitFor({ state: visible ? 'visible' : 'hidden', timeout: 25000 });
+    await page.route('**/profile.wasm', gone);
+    try {
+      await page.goto(`${APP}?remote=attic`);
+      await failed();
+      await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+      await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+      await radios(page);
+      await page.click('#btn-remote-leave');
+      await page.waitForFunction(() => window.__sdr.src?.unloaded);
+      await failed();
+      assert.equal(await page.isVisible('#demo-banner'), false, 'nothing is simulated');
+    } finally { await page.unroute('**/profile.wasm', gone); }
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await page.waitForFunction(() => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated);
+    await failed(false);
+  });
+
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
     await stop(attic);
     await page.goto(`${APP}?remote=attic`);

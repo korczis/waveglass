@@ -1,5 +1,6 @@
 // What becomes of a listener's sound when somebody else retunes the shared radio (src/listening-again.js), and the
-// part of src/app.js that carries it out, with a player and a page made up here.
+// part of src/app.js that carries it out, with a player and a page made up here. And the start of the page whose own
+// simulated radio does not load: the radio of a link is called all the same.
 // Run: node --test test/listening-again.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -256,4 +257,75 @@ test('a page that was just loaded, and one whose listener went elsewhere, stay s
   own.tuned(BACK);
   await settle();
   assert.equal(own.state.player, null);
+});
+
+// ---- the start of the page -------------------------------------------------------------------------
+const START = part('  function unloaded(why)', '  // ---- theme tokens') + part('  async function goHome()', '  function paintRadios()') + part('  const boot = ()', '  window.WaveglassApp =');
+/** src/app.js's start with a page made up around it: what is not named here does nothing and answers nothing. */
+function starts({ url, demo, link = {} }) {
+  let choice = null; // as src/radios.js: another choice ends the one before
+  const choose = () => { choice?.abort(); choice = new AbortController(); return choice.signal; };
+  const seen = { said: '', hidden: {}, called: [], took: [], gear: [], begun: 0 };
+  const state = { params: null, src: null, paused: false };
+  const nothing = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => '' : nothing()), apply: () => undefined, set: () => true });
+  const env = { state, say: (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: String, demoSource: demo, live: {},
+    silent: (s) => { seen.said = s; }, sounds: () => { seen.said = ''; }, begin: () => { seen.begun += 1; }, ready: null, selectRadio: choose, takeKey: () => 'k',
+    readUrl: () => ({ tune: {}, ...url }), pickSource: async () => ({ src: await demo(), status: null }), $: (id) => ({ classList: { toggle(_, on) { seen.hidden[id] = on; }, add() {}, remove() {} }, addEventListener() {} }),
+    refreshStatus: () => state.src.status().catch(() => null), profile: () => ({ presentation: { step: 1 } }), SHIPPED: [], idOf: () => 'home:sim', gear: { send: (e) => { seen.gear.push(e.type); } },
+    connect: () => { state.src.connect(null, (why, over) => seen.gear.push([why, over])); }, openRemote: async (...a) => { seen.called.push(a); }, remotes: { wanted: () => '' },
+    take: async (src) => { seen.took.push(src); state.src = src; return !src.unloaded; }, initWebmcp: async () => {}, setInterval() {}, setTimeout: (f, ms) => { if (ms === 30) f(); },
+    window: { WaveglassDemo: { LIMITS: {} }, WaveglassOffer: { asked: () => link }, addEventListener() {} }, location: { search: '', hash: '' }, performance: { getEntriesByType: () => [] },
+    Promise, Object, Error, URLSearchParams, String };
+  const its = new Function('env', `with (env) { ${START}; return { boot, goHome }; }`)(new Proxy(env, { has: (_, k) => k !== 'env' && typeof k === 'string', get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : (o[k] = nothing())) }));
+  return { ...its, state, seen, choose };
+}
+const OUT = 'WebAssembly.instantiate(): Out of memory: Cannot allocate Wasm memory for new instance';
+const SAID = `The simulated radio of this page did not start: ${OUT}`;
+test('a link to a real radio is called though the simulated radio of the page does not load, and the page says what failed', async () => {
+  const p = starts({ url: { remote: 'attic' }, demo: async () => { throw new RangeError(OUT); } });
+  await p.boot();
+  assert.deepEqual(p.seen.called, [['attic', 'k']]);
+  assert.deepEqual([p.seen.said, p.seen.begun, p.seen.hidden['demo-banner']], [SAID, 1, true], 'and no banner speaks of a simulation');
+  assert.deepEqual(p.seen.gear, ['lost', [SAID, true]]);
+  for (const ask of ['status', 'tune', 'plan']) await assert.rejects(p.state.src[ask](), { message: SAID });
+  await assert.rejects(p.state.src.audioSource()(), { message: SAID });
+});
+test('without a link the page begins too, and whoever comes back to its simulated radio has it asked for again', async () => {
+  let fails = true;
+  const good = { simulated: true, status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {} };
+  const p = starts({ url: {}, demo: async () => { if (fails) throw new Error(OUT); return good; } });
+  await p.boot();
+  assert.deepEqual([p.seen.called, p.seen.said, p.seen.begun], [[], SAID, 1]);
+  await p.goHome();
+  assert.deepEqual([p.seen.took.at(-1).unloaded, p.seen.said], [SAID, SAID], 'it fails again');
+  fails = false;
+  await p.goHome();
+  assert.deepEqual([p.seen.took.at(-1) === good, p.state.home === good, p.seen.said], [true, true, '']);
+  await p.goHome();
+  assert.equal(p.seen.took.length, 5, 'one that is there is asked for once');
+});
+test('a radio chosen while the page starts wins over the link, and one chosen while the simulated radio is asked for again stays', async () => {
+  let fail;
+  const p = starts({ url: { remote: 'attic' }, demo: () => new Promise((_, reject) => { fail = () => reject(new Error(OUT)); }) });
+  const begins = p.boot();
+  await settle();
+  p.choose();
+  fail();
+  await begins;
+  assert.deepEqual([p.seen.called, p.seen.begun], [[], 1], 'the link calls nothing, and the page begins for the radio that was chosen');
+  p.seen.said = '';
+  const back = p.goHome();
+  await settle();
+  p.choose();
+  fail();
+  await back;
+  assert.deepEqual([p.seen.took.map((s) => s.unloaded), p.seen.said], [[SAID], ''], 'the radio that was left is let go of, and nothing takes the place of the one chosen');
+});
+test('a page whose simulated radio loads begins as before, with a link and without one', async () => {
+  const good = { simulated: true, status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {} };
+  for (const url of [{}, { remote: 'attic' }]) {
+    const p = starts({ url, demo: async () => good });
+    await p.boot();
+    assert.deepEqual([p.state.src === good, p.seen.said, p.seen.begun, p.seen.called.length, p.seen.hidden['demo-banner']], [true, '', 1, url.remote ? 1 : 0, false]);
+  }
 });

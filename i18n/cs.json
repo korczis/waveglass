@@ -1370,6 +1370,7 @@
   "The view runs your version. It stays in this browser.": "Pohled běží podle vaší verze. Zůstává v tomto prohlížeči.",
   "The original is back.": "Původní verze je zpět.",
   "The interpreter did not load: {1}": "Interpret se nenačetl: {1}",
+  "The simulated radio of this page did not start: {1}": "Simulované rádio této stránky se nespustilo: {1}",
   "Outside the bands": "Mimo pásma",
   "From the frequency to the view": "Od frekvence k pohledu",
   "The address names this module. Press to let the frequency choose.": "Tento modul určuje adresa stránky. Stisknutím necháte vybrat frekvenci.",
