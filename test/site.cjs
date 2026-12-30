@@ -234,9 +234,13 @@ function measure(within) {
         const folds = n === count;
         if (n < count) {
           await only(n);
-          await page.waitForFunction((k) => document.querySelectorAll('.opblock.is-open').length === 1 && document.querySelectorAll('.opblock')[k].matches('.is-open'), n);
+          // it is open before Swagger has resolved and drawn what is in it: on a slow machine long before
+          await page.waitForFunction((k) => {
+            const open = document.querySelectorAll('.opblock.is-open');
+            return open.length === 1 && open[0] === document.querySelectorAll('.opblock')[k] && open[0].querySelector('.responses-wrapper') && !open[0].querySelector('.loading, .opblock-loading-animation');
+          }, n);
         }
-        for (;;) {
+        for (let quiet = 0; quiet < 2;) {
           // the next one a reader can press, in the dialog if one is open; what closes a part comes last
           const next = await L(([box, had, folding]) => {
             const last = (key) => /try-out|control-arrow|summary-control|expand-operation/.test(key);
@@ -247,7 +251,8 @@ function measure(within) {
             return window.__uiControls().filter((c) => c.key.includes(box) && c.kind in rank && (folding || !last(c.key)) && !had.includes(c.key) && free(c.key).length)
               .sort((a, b) => /close-modal/.test(a.key) - /close-modal/.test(b.key) || fold(a.key) - fold(b.key) || rank[a.kind] - rank[b.kind])[0] || (dialog ? { key: '', kind: 'dialog' } : null);
           }, [within, done, folds]);
-          if (!next) break;
+          if (!next) { quiet += 1; await page.waitForTimeout(250); continue; } // nothing twice: nothing is still being drawn
+          quiet = 0;
           if (next.kind === 'dialog') { await page.click('.close-modal'); continue; }
           done.push(next.key);
           const el = (await page.evaluateHandle((key) => {
