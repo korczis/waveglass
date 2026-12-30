@@ -497,6 +497,7 @@
     let taken = 0; // the newest item of this run of the host
     let heard = 0;
     let asked = null; // the wish nobody has answered, { d, key, n, until }
+    let past = 0; // the newest wish that got old here: what its host said before it knew does not raise it again
     let sent = null; // the newest press made at once that nothing is known of, { d, key, n }
     let held = []; // presses that wait for a new word of the host, { d, key, long, over, since }
     let word = null; // the host's last one, { k, got: when it came }
@@ -573,7 +574,7 @@
       if (has.includes(m.d)) {
         units.set(m.d, { facts: factsOf(m.about), p: m.p });
         const stands = mineOf(m.wishes, id);
-        if (!asked && stands) asked = { d: m.d, key: plain(stands[2], 12), n: stands[1], until: now() + WISH_MS }; // this page lost its way meanwhile, and its wish still stands
+        if (!asked && stands && stands[1] > past) asked = { d: m.d, key: plain(stands[2], 12), n: stands[1], until: now() + WISH_MS }; // this page lost its way meanwhile, and its wish still stands
         const over = mineOf(m.ended, id);
         if (over) heardOf(over);
       }
@@ -583,7 +584,7 @@
       set(has.length > 0, units, has.length ? '' : 'nobody');
       if (units.has(m.d) && typeof m.screen === 'string') onFrame(m.d, from64(m.screen));
     } });
-    const beat = every(() => { if (asked && now() >= asked.until) { finish('old'); set(state.here, state.units, state.why); } if ((state.here || !heard) && now() - heard > GONE_MS) away('nobody'); greet(); }, HERE_MS);
+    const beat = every(() => { if (asked && now() >= asked.until) { past = asked.n; finish('old'); set(state.here, state.units, state.why); } if ((state.here || !heard) && now() - heard > GONE_MS) away('nobody'); greet(); }, HERE_MS);
     return { id: mine.then((v) => v.id),
       /** What this page saw goes with it: the picture, and the host's last word; a press made at once waits for a new one where
        *  that is old. A wish is one at a time; presses made at once follow each other. */

@@ -52,7 +52,7 @@ const minute = async (t, seen) => { for (let i = 0; i <= S.WISH_MS / S.HERE_MS; 
 const yes = async (h) => { const w = await next(h); return h.confirm(w.id); };
 async function visiting(at, t, k, name) {
   const seen = { told: 0, frames: [], state: { units: new Map() }, ended: () => (seen.state.ended || {}).how, of: (d = 'a') => seen.state.units.get(d) || {} };
-  const g = S.guest({ key: k, post: at.post, name, now: t.now, every: t.every, onFrame: (d, f) => seen.frames.push([d, f]), onState: (s) => { seen.state = s; seen.told += 1; }, ...calm });
+  const g = S.guest({ key: k, post: at.post, name, now: t.now, every: t.every, onFrame: (d, f) => seen.frames.push([d, f]), onState: (s) => { seen.state = s; seen.told += 1; if (seen.on) seen.on(s); }, ...calm });
   ends.push(g);
   return { g, seen, id: await g.id };
 }
@@ -1202,4 +1202,31 @@ test('a press said to another run of the host is none', async () => {
   assert.deepEqual(pressed, []);
   await jan.say(press);
   await until(() => pressed.length === 1, 'the same one said to this run is');
+});
+test('a wish that got old is not raised again by what the host said before, so the next one can be made', async () => {
+  const [at, t] = [place(), clock()];
+  const { post } = at;
+  let hold = null;
+  at.post = async (id, side, what) => { if (hold && side === 'host' && what.say.length) await hold; return post(id, side, what); };
+  const { h, a, k } = await sharing(at, t);
+  const { g, seen } = await visiting(at, t, k, 'Petr');
+  await until(() => seen.state.here && seen.frames.length && h.guests().length, 'here');
+  await g.wish('a', 'ok');
+  await next(h);
+  for (let i = 0; i < 3; i++) { const n = seen.told; await t.pass(S.HERE_MS); await until(() => seen.told > n, 'the host is heard'); }
+  let go = null;
+  hold = new Promise((r) => { go = r; });
+  a.frame(new Uint8Array(1024).fill(9)); // said while the wish stands, and slow on its way
+  await later(30);
+  await t.pass(S.HERE_MS);
+  assert.deepEqual([seen.ended(), seen.state.wish], ['old', null]);
+  const raised = [];
+  const was = at.items.length;
+  seen.on = (s) => raised.push(s.wish);
+  hold = null;
+  go();
+  await until(() => at.items.slice(was).some((x) => x.side === 'host') && raised.length > 1, 'what was held back is heard');
+  assert.deepEqual(raised.filter(Boolean), []);
+  assert.notEqual(g.wish('a', 'ok'), null, 'the next one is taken');
+  await next(h);
 });
