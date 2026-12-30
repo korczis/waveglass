@@ -76,14 +76,22 @@ try {
   tool('date', 'echo "$DAY"');
   let late = '';
   let told = '';
+  let put = ''; // the workflow's own file, where it gives one
   const due = (green, day, ...how) => new Promise((resolve) => {
     writeFileSync(join(dir, 'asked'), '');
-    execFile(join(ROOT, 'scripts/gate-due.sh'), how, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: '', GREEN: green.join(' '), DAY: String(day), LATE: late, ASKED: join(dir, 'asked'), GATE_WAIT: '0',
-      GATE_REPOSITORY: tree, GATE_URL: `http://127.0.0.1:${gate.address().port}` } }, (e, out) => { told = out; resolve([e ? e.code : 0, (/^commit=(.*)$/m.exec(out) || [])[1], /^yes=1$/m.test(out)]); });
+    execFile(join(ROOT, 'scripts/gate-due.sh'), how, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: put, GREEN: green.join(' '), DAY: String(day), LATE: late, ASKED: join(dir, 'asked'), GATE_WAIT: '0',
+      GATE_REPOSITORY: tree, GATE_URL: `http://127.0.0.1:${gate.address().port}` } }, (e, out, err) => { told = out + err; if (put) out = readFileSync(put, 'utf8'); resolve([e ? e.code : 0, (/^commit=(.*)$/m.exec(out) || [])[1], /^yes=1$/m.test(out)]); });
   });
   served = first;
   assert.deepEqual(await due([page, first], 2, 'push', server), [1, undefined, false], 'a commit whose run is not green is never deployed');
-  assert.deepEqual(await due([server, page, first], 2, 'push', server), [0, server, true], 'the server changed');
+  assert.deepEqual(await due([server, page, first], 2, 'push', server), [0, server, true], `the server changed: ${told}`);
+  // a program's output may be a socket, which Linux opens by no path: this test was red there and green on a Mac
+  assert.ok(!readFileSync(join(ROOT, 'scripts/gate-due.sh'), 'utf8').includes('/dev/stdout'));
+  put = join(dir, 'output');
+  writeFileSync(put, 'before=1\n');
+  assert.deepEqual(await due([server, page, first], 2, 'push', server), [0, server, true], told);
+  assert.equal(readFileSync(put, 'utf8'), `before=1\ncommit=${server}\nyes=1\n`, 'beside what other steps have written');
+  put = '';
   late = 'yes';
   assert.deepEqual(await due([server, first], 2, 'push', server), [0, server, true], 'a run that is not in the list at first is asked for again');
   late = '';

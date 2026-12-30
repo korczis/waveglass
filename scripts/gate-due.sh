@@ -17,7 +17,6 @@ set -euo pipefail
 how=${1:?usage: scripts/gate-due.sh push <commit> | day | hand}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "${GATE_REPOSITORY:-$root}"
-out=${GITHUB_OUTPUT:-/dev/stdout}
 is() { echo "gate-due: $1"; }
 
 # the runs of main itself: a pull request's green run says nothing of what was merged
@@ -67,4 +66,5 @@ if [ "$how" != hand ] && { [ "$how" != day ] || [ "$(date -u +%u)" != 1 ]; } && 
   is "nothing the gate is made of changed from $served to $commit, the newest green one"; exit 0
 fi
 is "$commit is due"
-{ echo "commit=$commit"; echo 'yes=1'; } >> "$out"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then exec >> "$GITHUB_OUTPUT"; fi
+printf 'commit=%s\nyes=1\n' "$commit"
