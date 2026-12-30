@@ -2,9 +2,10 @@
 // not matter: one on this computer (a driver) and one shared from another (src/gear/share.js) put
 // theirs here alike, and the pane shows that of the device which is open.
 //
-//   const face = WaveglassFace({ $, say, open, failed })    `open()` is the id of the device whose pane it is
+//   const face = WaveglassFace({ $, say, heard, name, open, failed })    `open()` is the id of the device whose pane it is, `name(id)` what it is called
 //   const own = face.put(id, { width, height, keys, press(key, long, still), shown() })    `shown()`: its pane is painted now;
-//            `still()` is asked right before a button goes down: false, and it does not, and press() gives false
+//            `still()` is asked right before a button goes down: false, and it does not, and press() gives false.
+//            An error of it with `held` says that the button may still be down: that stands over every pane until it is dismissed
 //     keys   its buttons, plain data: [{ key, label, on, at }]
 //            key    what press() is given       label   English words of ours, said in the reader's language
 //            on     the key of a keyboard that is it, by its KeyboardEvent.key: 'ArrowUp', 'Enter', 'a'
@@ -39,7 +40,7 @@
     pen.putImageData(image, 0, 0);
   }
 
-  g.WaveglassFace = ({ $, say, open, failed }) => {
+  g.WaveglassFace = ({ $, say, heard = (t) => t, name, open, failed }) => {
     const faces = new Map();
     const NONE = { keys: [], reach: '', width: 0, height: 0, rests: true, press() { throw new Error(say('the device is not connected any more')); } };
     const canvas = $('unit-screen');
@@ -63,6 +64,14 @@
       b.addEventListener('click', (e) => { const long = since > 0 && e.timeStamp - since >= LONG_MS; since = 0; return pressed(key, long); });
       return b;
     }
+    /** Whoever pressed, and whatever pane is open: a button that may still be down is told until somebody has read it. */
+    const watched = (id, keys, press) => async (key, ...how) => {
+      try { return await press(key, ...how); } catch (e) {
+        if (e.held) { $('unit-held-said').textContent = say('{1} on {2} may still be down: {3}', say(keys.find((k) => k.key === key).label), name(id), heard(e.message)); $('unit-held').classList.toggle('hidden', false); }
+        throw e;
+      }
+    };
+    $('btn-unit-held').addEventListener('click', () => { $('unit-held').classList.toggle('hidden', true); });
     function paint() {
       seen = open();
       const f = faces.get(seen);
@@ -90,7 +99,7 @@
 
     return { paint, open, follow() { if (open() !== seen) paint(); },
       put(id, { width, height, keys = [], reach = '', press, shown, lets = true }) {
-        const f = { width, height, keys, reach, press, shown, lets, rests: false, last: null, eyes: new Set(), ears: new Set() };
+        const f = { width, height, keys, reach, press: watched(id, keys, press), shown, lets, rests: false, last: null, eyes: new Set(), ears: new Set() };
         faces.set(id, f);
         paint();
         const change = (more) => { Object.assign(f, more); paint(); };

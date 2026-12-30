@@ -3061,7 +3061,7 @@
   const tellUnit = (text, bad = false) => { $('unit-state').textContent = text; danger($('unit-state'), bad); };
   // the screen and the buttons of the device whose pane is open, wherever it is
   const fault = (e, id) => { if (id === face.open()) tellUnit(heard(e.message), true); };
-  const face = window.WaveglassFace({ $, say, open: () => (window.WaveglassGear.opened(gear.get()) || {}).id, failed: fault });
+  const face = window.WaveglassFace({ $, say, heard, name: (id) => { const d = gear.get().devices.find((x) => x.id === id); return d.title || d.name; }, open: () => (window.WaveglassGear.opened(gear.get()) || {}).id, failed: fault });
   gear.on(() => face.follow());
   const unit = window.WaveglassFrontEnd({ box: $('unit-params'), esc, word, say, prefix: 'unit', onSet: async (u, d) => {
     const link = nearby.link(gear.get().inspected);

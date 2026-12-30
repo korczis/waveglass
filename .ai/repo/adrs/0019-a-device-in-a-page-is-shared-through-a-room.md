@@ -47,8 +47,9 @@ The link has no end until it is revoked (ADR 0018).
 1. **The owner's page is the host.** It has the devices, and the owner decides there. No new program.
 2. **They meet in a room at the gate** (`native/server/rooms.rs`): two short lists in memory, asked by HTTPS requests
    that wait. It works wherever a page opens, also where UDP is blocked. The rooms, their items, sizes and waiting
-   requests are bounded, and a room ends 90 s after its host left, or after 30 s when no guest ever came. A host waits in
-   places of its own, so a crowd of guests does not fill the room or the gate against it. One caller has at most 4 rooms and 11 waiting
+   requests are bounded, and a room ends 90 s after its host left, or after 30 s when no guest ever came. Each open
+   room has places of its own to wait in, two for its host and two for guests, which nothing in another room takes. Further
+   guests, nine in a room at most, share 32 with all rooms. All of it together leaves the radios theirs. One caller has at most 4 rooms and 11 waiting
    requests, where the gate can know who calls (`WAVEGLASS_GATE_CALLERS`): an address the host in front vouches for,
    kept in memory only as a digest under a key made at the start, of IPv6 its /64. Four and not two, because a link that is
    revoked leaves its room behind for a while, and an owner who renews it twice in a minute must not be refused.
@@ -60,10 +61,13 @@ The link has no end until it is revoked (ADR 0018).
      and 9), for a button the device has and a picture the owner's page has sent to that very guest. A press is down and
      up, both made in the owner's page, so a guest who is lost holds no button down, and what waited of theirs is let go.
    - **It is one unit in the device's own line.** Nothing of the owner's comes between down and up, and Start listening and
-     Disconnect wait for the up. An up that fails is tried once more; then the page says that the button may be down.
+     Disconnect wait for the up. An up that fails is tried once more; then the page says over every
+     pane that the button may be down, until the owner dismisses it. When what the device says cannot be read any more, or
+     cannot be shown, the up is still sent before the port is let go. A press that waits when the owner disconnects is not made.
    - **It is young.** A press more than 5 s old is dropped. Every item of the owner's page carries a word made by chance; the
      press names the last one the guest had and how long it had waited then. The page knows when it gave that word, by its own
-     clock, so a guest can make a press older and never younger, and a wrong clock of theirs does not matter. A guest that
+     clock, so a guest can make a press older and never younger, and a wrong clock of theirs does not matter. Nor does the owner's: the time never goes back when
+     their clock is set back, and counts the sleep of the computer. A guest that
      had no word for 2 s asks for one first.
    - **It was meant for what holds now.** The word also tells which choice was in force when it was given. A press or a wish from
      before a Stop, its end, or a change of the setting is not made.
@@ -160,15 +164,22 @@ The link has no end until it is revoked (ADR 0018).
 - After the link is revoked, up to 32 of the last items stay at the gate for about 90 s. Who has the link can still
   read those, the last screens among them, and nothing newer.
 - Who runs the gate learns that a room is in use, when, how much passes and from which addresses. It can hold back or
-  delay what passes: a wish it delays is old by the owner's clock.
+  delay what passes: a wish it delays is old by the owner's clock. One
+  gap is known and stays: a gate that holds back the pictures alone, which it can tell by their size, and lets the small items
+  through, has a guest press on an old picture without knowing. The owner still sees each press and can stop them.
+- Two more are known and stay. A gate can give an old greeting again, so a guest who left stands in the list for up to 40 s
+  more, and for as long as a hostile gate goes on repeating it. Eight such take all places for guests. They can press
+  nothing. And while the owner sends a recording, a guest's press can come between the steps of that send
+  and reach the app that is open on the Flipper: a press is one unit, a send is not.
 - Who has the link sees every screen and the names of the others who opened it. They can fill the room with rubbish or
   take all eight places in it, or the host's places to wait, by asking the gate as the host does: it knows nobody and cannot
   tell. That ends with **Revoke the link**. They can press buttons, or with confirming on wish for
   them, one at a time. They cannot pass for anybody else, and cannot make the line of presses longer than four of theirs.
 - The gate knows no accounts, and the public one runs with no bound for one caller (point 2), so a stranger can open empty
-  rooms until all 32 are taken, and then nobody new can share. The owner's page then says that the meeting place is full and
-  tries again by itself; rooms that are open go on, and the radios are not touched. One room holds at most nine waiting
-  requests of guests and two of its host, so one link takes no other's place.
+  rooms until all 32 are taken, and then nobody new can share. The owner's page then says that there is no free place and
+  tries again by itself; rooms that are open keep their places, and the radios theirs. A stranger who fills the 32 shared places
+  keeps the third to eighth guest of a room from waiting there. Who floods the gate with connections (256 at once) shuts
+  everybody out for as long.
 - A new gate begins with no rooms. Each owner's page opens its own again by itself, under the same link.
 - A gate older than this one has no rooms. The owner's page says that sharing is not available there.
 - Who has the link and says nothing is not counted: the page calls those it names the least there are.

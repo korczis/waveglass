@@ -809,7 +809,9 @@ WAVEGLASS_GATE_UPLINK=... PORT=8076 waveglass gate      # with nothing before it
 curl -s https://gate.example/healthz     # "home": true while the uplink is there
 ```
 
-`scripts/gate-deploy.sh` puts the gate on Gigalixir, and `.github/workflows/gate.yml` runs it.
+`scripts/gate-deploy.sh` puts the gate on Gigalixir, and `.github/workflows/gate.yml` runs it: after a change of the gate on
+`main` (asked again each day), each Monday, and by hand, and always for a commit whose whole run of **CI and Pages** is green
+(`scripts/gate-due.sh`).
 
 What it opens: with `all`, anybody sees and hears what the radio receives, which says roughly where
 it stands, and learns the public address of its network. It opens no other thing of that network.
@@ -1032,13 +1034,14 @@ again** stands apart, where the link is.
 **Whoever has this link can press everything on the device.** On a Flipper that includes sending on the air and typing
 into the computer it hangs on. Send it to people you trust, and revoke it when that ends.
 
+- When the device does not say that a button went up again, a notice over every pane tells you to press it on the device
+  itself, and stays until you dismiss it.
 - Presses are made in their order, a tenth of a second apart, and a guest has at most four that wait. One that is more
   than 5 seconds old, one too many, or one after a press that got lost is not made, nor what that friend had waiting, and
   they read which one and why. The age is told by your clock, not by theirs.
 - What was sent before you stopped the presses, or changed what a press does, is not made after it.
 - A press is made whole, down and up, by your page, and nothing else reaches the device in between. A friend whose
-  connection breaks leaves no button down. When the device does not confirm the up, it is sent once more, and if that
-  fails too, your page says which button to press on the device itself.
+  connection breaks leaves no button down. An up that the device does not confirm is sent once more.
 
 **Confirm each press** is a box in the same pane, off at first, and you can change it while a friend is there. The
 program that serves the page can turn it on for browsers that have not chosen: `WAVEGLASS_GUEST_PRESSES=confirm`. The
@@ -1062,7 +1065,8 @@ The two pages meet in a room at the public gate (`native/server/rooms.rs`), whic
 stand after the `#` and reach no server. Everybody in the room signs what they say, so who has the link can pass
 neither for you nor for another guest. They can see the screens and the names of the others who opened it, and can
 disturb the room until you revoke the link: give it to people you trust. The gate has 32 rooms and no accounts, so a
-stranger can fill it (`WAVEGLASS_GATE_CALLERS` bounds one caller, where the gate can know who calls). Then your page says that the meeting place is full and tries again; links already open go on.
+stranger can fill it (`WAVEGLASS_GATE_CALLERS` bounds one caller, where the gate can know who calls). Then your page says
+that there is no free place and tries again. Rooms already open keep their places.
 A gate that is older than this has no rooms, and the page says that sharing is not available
 ([ADR 0019](.ai/repo/adrs/0019-a-device-in-a-page-is-shared-through-a-room.md);
 [proven](proofs/Waveglass/Share.lean): no press without your word, one word one press).

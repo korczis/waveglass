@@ -60,6 +60,7 @@ The machine at home has no public address. Gigalixir passes HTTP only, so STUN c
   that is worth anything on another connection (ADR 0007).
 - The free tier stops an application without a deploy for 30 days, so `gate.yml` deploys every week, and
   after each change of the gate on `main`, always a commit whose whole run of `CI and Pages` is green
-  (`scripts/gate-due.sh`; since 2026-12-30, a push deployed before its tests had run). It
+  (`scripts/gate-due.sh`; since 2026-12-30, a push deployed before its tests had run). Only the newest green commit is
+  ever deployed, never one older than what answers, and each day a deploy that was lost is made up for. It
   asks every day whether the gate, home and a radio answer.
 - One gate serves one home. A second home needs its own.

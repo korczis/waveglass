@@ -366,7 +366,7 @@
                 <button id="btn-share-radio-out" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden w-full mt-2">Take the radio out</button>
                 <p id="share-radio-state" role="status" class="mt-2 text-xs font-medium text-heading empty:hidden"></p>
               </details>
-              <p class="text-xs text-body">It has no end: it works until you revoke it. A device is shown while this page is open and the device is connected; the radio also without this page.</p>
+              <p class="text-xs text-body">It has no end: it works until you revoke it. A device is shown while this page is open and the device is connected; the radio also without this page. The meeting place is public: somebody who floods it with connections can keep everybody out for as long as that goes on.</p>
             </div>
           </section>
           <section id="unit-card" aria-labelledby="unit-card-title" class="hidden px-2" x-show="$store.gear.can('files')">
@@ -784,6 +784,10 @@
           <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
           <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
           <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
+        </div>
+        <div id="unit-held" class="hidden pointer-events-auto w-full p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-danger-subtle sm:max-w-sm">
+          <p id="unit-held-said" role="alert" class="font-medium text-fg-danger-strong break-words"></p>
+          <button id="btn-unit-held" type="button" class="mt-2 min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Dismiss</button>
         </div>
         <div id="share-live" role="group" aria-labelledby="share-live-said" class="hidden pointer-events-auto w-full flex flex-wrap items-center gap-2 p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-default-medium sm:max-w-sm">
           <p id="share-live-said" role="status" class="min-w-0 basis-full break-words text-heading"></p>

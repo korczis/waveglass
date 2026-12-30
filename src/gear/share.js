@@ -39,7 +39,7 @@
     } catch (_) { return null; }
   }
 
-  g.WaveglassShare = ({ $, say, heard: inWords, danger, gear, face, identity, locks = null, put, post, link, whose, opened, preset, now = Date.now, every = setInterval }) => {
+  g.WaveglassShare = ({ $, say, heard: inWords, danger, gear, face, identity, locks = null, put, post, link, whose, opened, preset, now = g.WaveglassRoom.steady(), every = setInterval }) => {
     const { host, guest, room, create, good, sign } = g.WaveglassRoom;
     const { nap, pause, chance } = g.WaveglassPatience;
     const { picture } = g.WaveglassFace;
@@ -166,10 +166,10 @@
       return [k ? say(k.label) : key, of.title || of.name];
     }
     /** A guest's press went to the device: one line of the list, the newest first. It stays when the guest, the device or the link is gone. */
-    function pressed({ id, name, d, long, how: is, why, at }) {
+    function pressed({ id, name, d, long, how: is, why }) {
       if (asks() && is !== 'failed') return; // the owner has pressed that one themselves
       const said = [`${nameOf({ name })} (${sign(id)})`, ...called.get(d)];
-      log.unshift({ at: new Date(at).toLocaleTimeString(), said: is === 'failed' ? say('{1} pressed {2} on {3}, and that went wrong: {4}', ...said, inWords(why))
+      log.unshift({ at: new Date().toLocaleTimeString(), said: is === 'failed' ? say('{1} pressed {2} on {3}, and that went wrong: {4}', ...said, inWords(why))
         : long ? say('{1} pressed {2}, held, on {3}', ...said) : say('{1} pressed {2} on {3}', ...said) });
       log.splice(LOG);
       hidden = false;
@@ -194,11 +194,11 @@
       if (!live) return say('None of its devices is connected in this page, so it shows none now.');
       const door = live.gate();
       if (door === 'asking') return say('Opening the meeting place…');
-      if (door === 'full') return say('The meeting place is full, so nobody can open the link now. This page tries again.');
+      if (door === 'full') return say('There is no free place at the meeting place now, so it may be that nobody can open the link. This page tries again.');
       if (door === 'none') return say('Sharing is not available now: the meeting place this page uses has no rooms for it. Nobody can open the link.');
       if (door !== 'up') return say('This page does not reach the meeting place, so nobody can open the link now. It tries again.');
       const guests = live.guests();
-      return guests.length ? say('At least these watch now: {1}', guests.map((x) => (x.twin ? `${nameOf(x)} (${sign(x.id)})` : nameOf(x))).join(', ')) : say('Nobody says that they watch now.');
+      return guests.length ? say('At least these watch now: {1}', guests.map((x) => `${nameOf(x)} (${sign(x.id)})`).join(', ')) : say('Nobody says that they watch now.');
     }
     function paint() {
       const on = entry();
@@ -329,7 +329,7 @@
       const first = refused && r.here && refused.d === r.d && now() - refused.at < TOLD_MS ? over({ ...refused, direct: true }) : '';
       text('unit-word', first && first !== is ? `${first} ${is}` : is);
     }
-    const WHY = { nobody: say('its owner does not share it now: waiting'), away: say('this page does not reach the meeting place: is it online? It tries again'), full: say('as many guests have it open as the link takes: it opens when one leaves') };
+    const WHY = { nobody: say('its owner does not share it now: waiting'), away: say('this page does not reach the meeting place: is it online? It tries again'), full: say('there is no free place now. This page tries again') };
     const lost = (r, why) => { Object.assign(r, { here: false, up: false }); if (r.own) r.own.lets(false); gear.send({ type: 'lost', id: whole(r), why: WHY[why] }); };
     /** One of the devices as its owner says it is now. */
     function told(r, unit) {

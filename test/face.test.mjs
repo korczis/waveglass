@@ -11,7 +11,7 @@ function made() {
   const dom = page();
   globalThis.document = dom.document;
   const at = { open: 'a', failed: [] };
-  const face = Face({ $: dom.$, say: (t) => t, open: () => at.open, failed: (e) => at.failed.push(e.message) });
+  const face = Face({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), name: (id) => `the lamp ${id}`, open: () => at.open, failed: (e) => at.failed.push(e.message) });
   return { ...dom, at, face, hidden: () => dom.$('unit-device').classList.contains('hidden') };
 }
 const frame = (at) => { const f = new Uint8Array(1024); f[at] = 1; return f; };
@@ -53,6 +53,28 @@ test('one that may not be pressed is not, by the pointer or by a key; a failure 
   p.$('unit-screen').fire('keydown', { key: 'Enter' });
   await later();
   assert.deepEqual([pressed, p.at.failed], [1, ['gone']]);
+});
+test('a button that may still be down is told over every pane, whoever pressed it, until that is dismissed', async () => {
+  const p = made();
+  let wrong = Object.assign(new Error('it may be down'), { held: true });
+  p.face.put('a', { width: 128, height: 64, keys: KEYS, press: async () => { if (wrong) throw wrong; } });
+  p.$('unit-held').classList.toggle('hidden', true); // as the page has it at first
+  const told = () => [!p.$('unit-held').classList.contains('hidden'), p.$('unit-held-said').textContent];
+  p.at.open = 'b'; // another pane
+  await assert.rejects(p.face.press('a', 'ok'), /may be down/);
+  assert.deepEqual(told(), [true, 'OK on the lamp a may still be down: it may be down']);
+  wrong = null;
+  await p.face.press('a', 'ok');
+  assert.deepEqual(told()[0], true, 'a good press since is no news against that');
+  p.$('btn-unit-held').fire('click');
+  assert.equal(told()[0], false);
+  wrong = new Error('the card is not there');
+  await assert.rejects(p.face.press('a', 'ok'));
+  assert.equal(told()[0], false, 'another failure is not that');
+  wrong = Object.assign(new Error('again'), { held: true });
+  p.at.open = 'a';
+  await p.button('ok').fire('click');
+  assert.deepEqual([told(), p.at.failed], [[true, 'OK on the lamp a may still be down: again'], ['again']]);
 });
 test('who watches has the last frame at once and each new one until they stop; what is no frame is left out', () => {
   const p = made();

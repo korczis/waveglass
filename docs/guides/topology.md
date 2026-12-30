@@ -378,10 +378,13 @@ With **Confirm each press** a button is a wish: it waits in your page beside the
 press. You turn it on in the sharing pane, or start the program that serves the page with `WAVEGLASS_GUEST_PRESSES=confirm`.
 Nothing the friend or the gate sends can change it. The link works until you revoke it.
 
-The gate has 32 rooms and knows no accounts. Rooms already open go on whatever happens, and so do the radios. When all are
-taken your page says that the meeting place is full and asks again by itself. A room its host has left is free after 90
-seconds, one no guest came to after 30. The host waits in places of its own, so many guests do not
-keep it out.
+The gate has 32 rooms and knows no accounts. When all are
+taken your page says that there is no free place and asks again by itself. A room its host has left is free after 90
+seconds, one no guest came to after 30.
+A room that is open keeps places of its own for the requests that wait: two for its host and two for guests. What other
+rooms do takes none of them. Further guests share 32 places with all rooms, so while strangers fill those, the third to
+eighth guest of a room see its screen late or not at all. Radios have places of their own too. Somebody who floods the gate
+with connections can still shut everybody out for as long as that goes on.
 
 One caller can have 4 rooms open and 11 requests waiting, where the gate knows who calls. That is a setting,
 `WAVEGLASS_GATE_CALLERS`: `peer` where nothing stands before the gate, or the name of a header that the proxy before it sets

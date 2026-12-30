@@ -5,7 +5,8 @@
 //   link = await WaveglassFlipperLink(port, { onFrame, onGone })
 //     link.info(), link.power()       { key: value }
 //     link.press('ok', long, still)   a button of the device, down and up as one: nothing else is asked between them. `still()` is asked
-//                                     when the device is free for it; false, and it is not made and press() gives false
+//                                     when the device is free for it; false, and it is not made and press() gives false.
+//                                     An error with `held`: the button may still be down
 //     link.list(path), link.read(path)
 //     link.listen(hz, onText)         its receiver, as the command line prints it; nothing else is asked meanwhile
 //     link.session()                  back from listening to requests
@@ -36,19 +37,24 @@
     let asked = null; // the request under way: { id, bodies, done, fail }
     let last = Promise.resolve();
     let id = 0;
+    const key = (which, type) => [...W.number(1, KEYS[which]), ...W.number(2, type)];
     let closing = false;
 
     function take(bytes) {
       if (talk !== null) { talk += String.fromCharCode(...bytes); if (hear) hear(); return; }
       for (const m of frames(bytes)) {
         const to = route(m.kind, m.id, asked ? asked.id : 0);
-        if (to === 'frame') onFrame(W.value(m.body, 1, new Uint8Array(0)), W.value(m.body, 2, 0));
+        if (to === 'frame') { // a picture that cannot be shown ends no session: a button may be down
+          try { onFrame(W.value(m.body, 1, new Uint8Array(0)), W.value(m.body, 2, 0)); } catch (e) { console.error(e); }
+        }
         else if (to === 'reply') {
           if (m.status) asked.fail(Object.assign(new Error(REFUSED[m.status] || say('the Flipper refused it')), { status: m.status }));
           else { asked.bodies.push(m.body); if (!m.more) asked.done(asked.bodies); }
         }
       }
     }
+    let down = null; // the button that is down, until the device says that it is up
+    const unplugged = new Error(say('the Flipper was unplugged'));
     let ended = null;
     const pump = (async () => {
       try {
@@ -58,10 +64,12 @@
           take(value);
         }
       } catch (e) { if (e.name !== 'NetworkError') ended = e; } // that one is the browser's word for a cable pulled out
-      ended = ended || new Error(say('the Flipper was unplugged'));
+      ended = ended || unplugged;
       if (asked) asked.fail(ended);
       if (interrupted) interrupted(ended);
       if (closing) return;
+      // what it says cannot be read any more, but it still hears: nothing holds its button down after this
+      if (down !== null && ended !== unplugged) { id += 1; await within(writer.write(W.main(id, W.KIND.key, key(down, UP))), '').catch(() => {}); }
       reader.releaseLock(); // a port still held refuses to close, and then to open again
       writer.releaseLock();
       onGone(ended);
@@ -88,10 +96,14 @@
         interrupted = null;
       }
     }
-    /** One request; only for `work` whose turn it is. */
-    async function request(kind, body) {
+    /** Whether it can be asked anything now. */
+    function able() {
       if (ended) throw ended;
       if (talk !== null) throw new Error(say('the Flipper is listening: stop that first')); // the command line would take it as typing
+    }
+    /** One request; only for `work` whose turn it is. */
+    async function request(kind, body) {
+      able();
       id += 1;
       const answer = new Promise((done, fail) => { asked = { id, bodies: [], done, fail }; });
       try {
@@ -138,15 +150,17 @@
       power: () => pairs(W.KIND.power),
       watch: () => ask(W.KIND.stream),
       /** The button is let go also when the rest failed, and that is tried twice: one that stays down may transmit. */
-      press: (key, long = false, still = () => true) => alone(async () => {
+      press: (which, long = false, still = () => true) => alone(async () => {
         if (!still()) return false;
-        const send = (type) => request(W.KIND.key, [...W.number(1, KEYS[key]), ...W.number(2, type)]);
+        able(); // else nothing is sent, and nothing is down
+        const send = (type) => request(W.KIND.key, key(which, type));
         let broke = null;
-        try { await send(DOWN); } catch (e) { if (e.status) throw e; broke = e; } // refused, it is not down; not answered, it may be
+        down = which;
+        try { await send(DOWN); } catch (e) { if (e.status) { down = null; throw e; } broke = e; } // refused, it is not down; not answered, it may be
         try { if (!broke) await send(long ? LONG : SHORT); } catch (e) { broke = e; }
         try { await send(UP).catch(() => send(UP)); } catch (_) {
-          throw ended || new Error(say('the Flipper did not say that it let the button go: press the same button on the Flipper itself'));
-        }
+          throw ended === unplugged ? ended : Object.assign(new Error(say('the Flipper did not say that it let the button go: press the same button on the Flipper itself')), { held: true });
+        } finally { down = null; }
         if (broke) throw broke;
         return true;
       }),

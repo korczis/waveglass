@@ -8,7 +8,7 @@
 //                                      'none': nothing is pressed for a guest. What waited is let go
 //     press(d, key, long, still)       carries one out. `still()` is asked once more right before the button goes down: false, and it is
 //                                      not made, and press() gives false
-//     onPress({ id, name, d, key, long, how: 'pressed' | 'failed', why, at })   each press that went to the device, as it is over
+//     onPress({ id, name, d, key, long, how: 'pressed' | 'failed', why })   each press that went to the device, as it is over
 //     .unit(d, facts) → { frame(bytes), facts({ name, about, width, height, keys, rest }), end() }   one device, by a short name
 //     .wishes()                        the presses wished for, the oldest first: [{ id, guest, d, key, long, until, moved }]; `moved`: the
 //                                      picture is one the owner has not looked at since the wish was made
@@ -81,6 +81,17 @@
     const bits = from64(id).slice(0, 5).reduce((n, b) => n * 256 + b, 0);
     const all = Array.from({ length: 8 }, (_, i) => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[Math.floor(bits / 32 ** (7 - i)) % 32]).join('');
     return `${all.slice(0, 4)}-${all.slice(4)}`;
+  }
+  /** The time in ms by which a press gets old. It never goes back, whatever the computer's clock is set to; and when the
+   *  computer slept, or its clock was set forward, that time is counted too: a press may look older for it, and never younger. */
+  function steady(date = Date.now, run = () => performance.now()) {
+    let off = date() - run();
+    let more = off;
+    return () => {
+      const is = date() - run();
+      if (Math.abs(is - off) > 1000) { more += Math.max(0, is - off); off = is; }
+      return Math.round(run() + more);
+    };
   }
   const same = (name) => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
   const digest = async (bytes) => to64(new Uint8Array(await subtle.digest('SHA-256', bytes)));
@@ -288,7 +299,7 @@
     };
   }
 
-  function host({ key: k, secret, post, press, how = 'ask', onChange = () => {}, onPress = () => {}, nap, pause, now = Date.now, every = setInterval, timer = setTimeout }) {
+  function host({ key: k, secret, post, press, how = 'ask', onChange = () => {}, onPress = () => {}, nap, pause, now = steady(), every = setInterval, timer = setTimeout }) {
     const me = hex(chance(8)); // this run: what was said to an earlier one is not taken again
     const here = new Map(); // guest → { name, seen, c: its challenge, until it knows this run, ended: how its last wish ended }
     const turned = new Map(); // guest → its challenge: who came when all places were taken, until they are told
@@ -360,8 +371,8 @@
       let why = null;
       const still = () => { const u = units.get(w.d); why = !u || u.rest || !u.keys.has(w.key) ? 'dropped' : not(); return !why; };
       let [is, what] = ['pressed', ''];
-      try { if (await press(w.d, w.key, w.long, still) === false) return why; } catch (e) { is = 'failed'; what = e.message; }
-      onPress({ id: w.guest, name, d: w.d, key: w.key, long: w.long, how: is, ...(what && { why: what }), at: now() });
+      try { if (await press(w.d, w.key, w.long, still) === false) return why || 'dropped'; } catch (e) { is = 'failed'; what = e.message; }
+      onPress({ id: w.guest, name, d: w.d, key: w.key, long: w.long, how: is, ...(what && { why: what }) });
       return is;
     }
     async function one({ w, how: old }) {
@@ -477,7 +488,7 @@
   }
 
   const mineOf = (list, id) => (Array.isArray(list) ? list : []).find((w) => Array.isArray(w) && w[0] === short(id));
-  function guest({ key: k, post, name = '', onFrame, onState, nap, pause, now = Date.now, every = setInterval }) {
+  function guest({ key: k, post, name = '', onFrame, onState, nap, pause, now = steady(), every = setInterval }) {
     const mine = voice();
     let to = ''; // the run of the host that answered this page
     let c = fresh();
@@ -600,5 +611,5 @@
     if (!res.ok) throw Object.assign(new Error(said.error), { status: res.status });
     return said;
   };
-  g.WaveglassRoom = { create, good, sign, voice, room, may, desk, host, guest, gate, ENDS, HOW, LATE_MS, FRESH_MS, WAITING, FRAME_MS, HERE_MS, GONE_MS, WISH_MS };
+  g.WaveglassRoom = { create, good, sign, steady, voice, room, may, desk, host, guest, gate, ENDS, HOW, LATE_MS, FRESH_MS, WAITING, FRAME_MS, HERE_MS, GONE_MS, WISH_MS };
 })(globalThis);

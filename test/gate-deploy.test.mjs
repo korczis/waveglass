@@ -15,7 +15,8 @@ const COMMIT = 'c'.repeat(40);
 const dir = mkdtempSync(join(tmpdir(), 'gate-deploy-'));
 const git = (...args) => execFileSync('git', ['--git-dir', join(dir, 'provider'), ...args], { encoding: 'utf8' }).trim();
 let served = COMMIT;
-const gate = createServer((_req, res) => res.end(JSON.stringify({ ok: true, revision: served })));
+let away = 0; // so many questions get no answer of the gate's
+const gate = createServer((_req, res) => { if (away > 0) { away -= 1; res.statusCode = 503; res.end(); } else res.end(JSON.stringify({ ok: true, revision: served })); });
 await new Promise((r) => { gate.listen(0, '127.0.0.1', r); });
 /** One deploy: its exit code and what it said. */
 const deploy = (program, provider = join(dir, 'provider')) => new Promise((resolve) => {
@@ -71,25 +72,44 @@ try {
   mkdirSync(bin);
   // GitHub, as far as it is asked: the green runs of main, and the day
   const tool = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
-  tool('gh', 'case "$*" in "run list --workflow ci.yml --branch main --event push --status success "*) printf "%s\\n" $GREEN ;; *) exit 9 ;; esac');
+  tool('gh', 'case "$*" in "run list --workflow ci.yml --branch main --event push --status success "*) [ -s "$ASKED" ] || [ -z "$LATE" ] || GREEN=; echo x >> "$ASKED"; printf "%s\\n" $GREEN ;; *) exit 9 ;; esac');
   tool('date', 'echo "$DAY"');
+  let late = '';
+  let told = '';
   const due = (green, day, ...how) => new Promise((resolve) => {
-    execFile(join(ROOT, 'scripts/gate-due.sh'), how, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: '', GREEN: green.join(' '), DAY: String(day),
-      GATE_REPOSITORY: tree, GATE_URL: `http://127.0.0.1:${gate.address().port}` } }, (e, out) => resolve([e ? e.code : 0, (/^commit=(.*)$/m.exec(out) || [])[1], /^yes=1$/m.test(out)]));
+    writeFileSync(join(dir, 'asked'), '');
+    execFile(join(ROOT, 'scripts/gate-due.sh'), how, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: '', GREEN: green.join(' '), DAY: String(day), LATE: late, ASKED: join(dir, 'asked'), GATE_WAIT: '0',
+      GATE_REPOSITORY: tree, GATE_URL: `http://127.0.0.1:${gate.address().port}` } }, (e, out) => { told = out; resolve([e ? e.code : 0, (/^commit=(.*)$/m.exec(out) || [])[1], /^yes=1$/m.test(out)]); });
   });
   served = first;
   assert.deepEqual(await due([page, first], 2, 'push', server), [1, undefined, false], 'a commit whose run is not green is never deployed');
   assert.deepEqual(await due([server, page, first], 2, 'push', server), [0, server, true], 'the server changed');
-  assert.deepEqual(await due([page, first], 2, 'push', page), [0, page, false], 'nothing of the gate changed');
+  late = 'yes';
+  assert.deepEqual(await due([server, first], 2, 'push', server), [0, server, true], 'a run that is not in the list at first is asked for again');
+  late = '';
+  assert.deepEqual(await due([page, first], 2, 'push', page), [0, undefined, false], 'nothing of the gate changed');
+  assert.ok(told.includes(`${server} changes the gate and waits: its run on main is not green`), told);
   served = server;
-  assert.deepEqual(await due([server, first], 2, 'push', first), [0, first, false], 'a late run does not put an older gate back');
-  assert.deepEqual(await due([server], 2, 'push', server), [0, server, false], 'it is there already');
+  assert.deepEqual(await due([server], 2, 'push', server), [0, undefined, false], 'it is there already');
+  assert.ok(!told.includes('waits'), told);
+  away = 6;
+  assert.deepEqual(await due([server], 2, 'push', server), [0, undefined, false], 'a gate that is being replaced is asked again');
+  away = 7;
+  assert.deepEqual(await due([server], 2, 'push', server), [0, server, true], 'and one that stays away is put there');
+  for (const way of [['push', page], ['day'], ['hand']]) assert.deepEqual(await due([page, first], 1, ...way), [0, undefined, false], `${way[0]}: the gate that answers is newer`);
+  for (const way of [['day'], ['hand']]) assert.deepEqual(await due([server], 1, ...way), [0, server, true], `${way[0]}: the same one again`);
   served = 'd'.repeat(40);
   assert.deepEqual(await due([page], 2, 'push', page), [0, page, true], 'nobody knows what answers there');
-  assert.deepEqual(await due([page, first], 1, 'week'), [0, page, true], 'the newest green one, on Monday');
-  assert.deepEqual(await due([page, first], 2, 'week'), [0, undefined, false]);
+  for (const all of [[server, page, first], [first, page, server]]) { // an old run repeated is the last in time
+    assert.deepEqual(await due(all, 2, 'push', first), [0, undefined, false], 'an old one is not put there because nobody answers');
+    assert.deepEqual(await due(all, 2, 'hand'), [0, server, true], 'the newest is the one that has the others');
+  }
+  assert.deepEqual(await due([page, first], 1, 'day'), [0, page, true], 'the newest green one, on Monday');
+  served = first;
+  assert.deepEqual(await due([page, first], 2, 'day'), [0, undefined, false], 'on another day only what changed');
+  assert.deepEqual(await due([server, page, first], 2, 'day'), [0, server, true], 'so a deploy that was lost is made up for');
   assert.deepEqual(await due([page, first], 2, 'hand'), [0, page, true], 'by hand, the newest green one too');
-  assert.deepEqual(await due([], 1, 'week'), [1, undefined, false], 'none is green');
+  assert.deepEqual(await due([], 1, 'day'), [1, undefined, false], 'none is green');
   assert.equal((await due([page], 1, 'now'))[0], 2);
 
   // the workflow asks it, and nothing starts a deploy past it
@@ -100,6 +120,7 @@ try {
   assert.ok(on.includes(`workflows: [${name}]`), 'it waits for the run that has the tests');
   const job = flow.slice(flow.indexOf('\n  deploy:'), flow.indexOf('\n  check:'));
   for (const held of ["github.event_name != 'pull_request'", "workflow_run.conclusion == 'success'", "workflow_run.event == 'push'", 'head_repository.full_name == github.repository']) assert.ok(job.includes(held), held);
+  assert.ok(!/^concurrency:/m.test(flow) && /\n {4}concurrency:\n {6}group: gate-deploy\n {6}cancel-in-progress: false\n/.test(job), 'a run that deploys nothing takes no place in the line');
   const [, ...steps] = job.split(/\n {6}- /);
   const asks = steps.findIndex((s) => s.includes('id: due'));
   assert.ok(asks > 0 && steps.length > asks + 3);

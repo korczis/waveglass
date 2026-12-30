@@ -52,7 +52,7 @@ function side(post, now = clock, name = '', more = {}) {
   const gear = Gear.create();
   const at = { opened: [], failed: [], bad: {}, whose: () => 'guest', is: new Map() };
   const say = (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]);
-  const face = Face({ $: dom.$, say, open: () => (Gear.opened(gear.get()) || {}).id, failed: (e) => at.failed.push(e.message) });
+  const face = Face({ $: dom.$, say, name: (id) => id, open: () => (Gear.opened(gear.get()) || {}).id, failed: (e) => at.failed.push(e.message) });
   gear.on(() => face.follow());
   const share = Share({ $: dom.$, say, heard: (t) => t, danger(el, on) { el.bad = on; }, gear, face, post, now, ...more, identity: (id) => at.is.get(id) || null, link: (key, radio) => `page#${key}${radio ? ` ${radio.remote} ${radio.key}` : ''}`, whose: async (...of) => at.whose(...of), opened: (id) => at.opened.push(id),
     put: (found) => gear.send({ type: 'seen', way: 'room', devices: found.map((d) => ({ ...d, id: `room:${d.id}`, reach: d.here, can: ['screen', 'buttons', 'asks'] })) }) });
@@ -99,7 +99,7 @@ test('a link is made, a friend sees the screen and wishes a button, and the owne
   await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'the screen is there');
   assert.deepEqual([f.device().name, f.device().about, f.at.opened.length], ['Thing', 'full', 1]);
   assert.match(f.text('unit-word'), /^Press a button, and its owner/);
-  await until(() => o.text('share-who') === 'At least these watch now: A guest', 'the owner sees who watches');
+  await until(() => o.text('share-who') .startsWith('At least these watch now: A guest ('), 'the owner sees who watches');
   f.$('in-unit-name').value = ' Petr ';
   f.$('in-unit-name').fire('change');
   await f.button('ok').fire('click');
@@ -268,6 +268,14 @@ test('a link revoked in another tab of the owner opens nothing here either', asy
   changed('waveglass.share');
   assert.equal(o.hidden('share-on'), true);
   await until(() => f.device().phase === 'lost', 'its guests are let go');
+  // another link took its place there in one step: the friends of the old one do not stay with the device
+  await o.does('btn-share');
+  const old = side(gate.post);
+  await old.share.join(key(o));
+  await until(() => old.device().phase === 'on', 'here');
+  o.kept[0].setItem('waveglass.share', JSON.stringify({ ...JSON.parse(o.kept[0].getItem('waveglass.share')), ...await Room.create() }));
+  changed('waveglass.share');
+  await until(() => old.device().phase === 'lost', 'and those neither');
   changed(null);
 });
 test('a radio is in the same link by a guest\'s key, and never by its main one', async () => {
@@ -564,7 +572,7 @@ test('each side reads why nobody is there', async () => {
   status = undefined;
   await until(() => /^This page does not reach/.test(o.text('share-who')) && /is it online/.test(f.device().why), 'the network is away');
   status = 429;
-  await until(() => /^The meeting place is full/.test(o.text('share-who')) && /as many guests/.test(f.device().why), 'it is full');
+  await until(() => /no free place at the meeting place now.*tries again/.test(o.text('share-who')) && /^there is no free place now/.test(f.device().why), 'it is full');
   status = 404;
   await until(() => /^Sharing is not available now: the meeting place this page uses has no rooms/.test(o.text('share-who')), 'an older gate');
   assert.equal(o.text('share-standing-who'), o.text('share-who'), 'the list of devices says it too');
@@ -630,6 +638,8 @@ const confirms = (o, on) => { o.$('share-confirm').checked = on; return o.does('
 
 test('a friend presses at once, the owner reads who pressed what, and one control stops it and lets it go on', async () => {
   const { o, f, sign } = await letting();
+  o.wait(); // the clock of the ages is ahead of the one on the wall by now, as after that one was set back
+  const began = Math.floor(Date.now() / 1000);
   assert.deepEqual([o.$('share-confirm').checked, o.text('share-from')], [false, 'A press goes to the device at once. It is so until you choose.']);
   assert.equal(o.text('share-reach'), 'Whoever has this link can press everything on this device.');
   assert.deepEqual([o.hidden('share-live'), f.text('unit-word'), f.text('unit-may')], [true, 'Press a button.', 'A button you press here is pressed on the device at once.']);
@@ -645,6 +655,8 @@ test('a friend presses at once, the owner reads who pressed what, and one contro
   await until(() => o.text('share-live-said') === `Petr (${sign}) pressed OK, held, on Thing`, 'held');
   assert.deepEqual([o.hidden('share-live-list'), o.$('share-live-list').kids.length], [false, 2], 'each press has its line');
   assert.match(o.$('share-live-list').kids[1].textContent, new RegExp(`^\\d.* · Petr .${sign}. pressed OK on Thing$`));
+  const seconds = Array.from({ length: Math.floor(Date.now() / 1000) - began + 1 }, (_, i) => new Date((began + i) * 1000).toLocaleTimeString());
+  assert.ok(seconds.includes(o.$('share-live-list').kids[1].textContent.split(' · ')[0]), 'and the time on the wall');
   // a double click on it stops, and nothing else
   await o.does('btn-share-live-stop');
   assert.equal(o.$('btn-share-live-stop').disabled, true);
@@ -908,4 +920,23 @@ test('a tab that has not heard yet neither brings a revoked key back nor undoes 
   await Promise.all([x.does('btn-share'), y.does('btn-share')]);
   assert.equal(key(x), key(y));
   assert.ok(locks.log.includes('waveglass.share.write'), 'read, changed and written under one lock');
+});
+test('Stop holds at once, whatever keeps this page from storing it', async () => {
+  const gate = place();
+  const locks = manyLocks();
+  const o = owner(gate.post, clock, null, { locks, preset: 'at-once' });
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'here');
+  let done = null;
+  const busy = locks.request('waveglass.share.write', () => new Promise((r) => { done = r; })); // another tab writes, and is slow
+  await until(() => done, 'it has the lock');
+  const stored = o.does('btn-share-stop');
+  assert.equal(o.$('btn-share-stop').disabled, true);
+  await until(() => f.$('unit-keys').kids.every((b) => b.disabled), 'its friend can press nothing any more');
+  assert.equal(JSON.parse(o.kept[0].getItem('waveglass.share')).stopped, undefined, 'though it is not stored yet');
+  done();
+  await Promise.all([busy, stored]);
+  assert.equal(JSON.parse(o.kept[0].getItem('waveglass.share')).stopped, true);
 });

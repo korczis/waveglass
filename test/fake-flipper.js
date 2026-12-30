@@ -4,7 +4,7 @@
 // takes the place of navigator.serial; sessionStorage 'fake-serial' = 'absent' gives the browser none.
 //
 // Knobs: device.set({ cancel, silent, late: <loads the app misses while it starts>, refuse: { <kind>: <status> },
-// drop: <the kind of request it is unplugged at>, keyFails: <which of the next key requests is refused>, keysTaken: <so many are taken, and every one after them refused>, mute: <openings it stays silent for>, held: <openings another program
+// drop: <the kind of request it is unplugged at>, keyFails: <which of the next key requests is refused>, deaf: nothing it is sent arrives, mumbles: <it answers none from that key request on>, keysTaken: <so many are taken, and every one after them refused>, mute: <openings it stays silent for>, held: <openings another program
 // spoils>, known: is it allowed already, forbidden }); device.unplug(), device.plug(), unplug(), end(), garbage(on), jam(); device.log lists what it did.
 ((g) => {
   const W = () => g.WaveglassFlipperWire;
@@ -28,7 +28,7 @@
     let shift = 0;
     let garbled = false;
     let port = null;
-    const say = (bytes) => { if (out && !knobs.silent && !quiet) out.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes); };
+    const say = (bytes) => { if (out && !knobs.silent && knobs.mumbles !== 0 && !quiet) out.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes); };
     function answer(id, kind = 4, body = [], { status = 0, more = false } = {}) {
       const w = W();
       const m = [...w.number(1, id), ...w.number(2, status), ...w.number(3, more ? 1 : 0), ...w.block(kind, body)];
@@ -59,6 +59,7 @@
         case K.streamOff: watching = false; answer(id); break;
         case K.key: { if (knobs.keyFails && (knobs.keyFails -= 1) === 0) { answer(id, 4, [], { status: 22 }); break; }
           if (Number.isInteger(knobs.keysTaken) && (knobs.keysTaken -= 1) < 0) { answer(id, 4, [], { status: 22 }); break; }
+          if (knobs.mumbles) knobs.mumbles -= 1;
           const type = w.value(body, 2, 0); log.push(`key ${w.value(body, 1, 0)} ${type}`); if (type === 2) { shift += 1; } answer(id); show(); break; }
         case K.start: app = { name: `${w.text(body, 1)} ${w.text(body, 2)}`, late: knobs.late }; log.push(`start ${app.name}`); answer(id); break;
         case K.load: needsApp(() => { if (app.late > 0) { app.late -= 1; answer(id, 4, [], { status: 21 }); return; } log.push(`load ${w.text(body, 1)}`); answer(id); }); break;
@@ -70,6 +71,7 @@
       }
     }
     function hear(bytes) {
+      if (knobs.deaf) throw new Error('the cable is loose');
       if (frames) { for (const m of frames(bytes)) serve(m); return; }
       const text = new TextDecoder().decode(bytes);
       const rx = /^subghz rx (\d+) 0\r$/.exec(text);

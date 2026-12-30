@@ -19,10 +19,6 @@ permissions:
   contents: read
   actions: read # which runs are green
 
-concurrency:
-  group: gate-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   deploy:
     name: Deploy the gate
@@ -31,6 +27,11 @@ jobs:
       github.event_name != 'pull_request' && (github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository))
+    # one after another. The newest that waits takes the place of another one: each asks for the newest green commit
+    # itself, and a run of CI that was red is skipped before it gets here
+    concurrency:
+      group: gate-deploy
+      cancel-in-progress: false
     outputs:
       due: ${{ steps.due.outputs.yes }}
     runs-on: ubuntu-24.04
@@ -49,7 +50,7 @@ jobs:
         run: |
           case "$EVENT" in
             workflow_run) scripts/gate-due.sh push "$COMMIT" ;;
-            schedule) scripts/gate-due.sh week ;;
+            schedule) scripts/gate-due.sh day ;;
             *) scripts/gate-due.sh hand ;;
           esac
       - name: That commit, and no other
@@ -82,6 +83,9 @@ jobs:
     name: A visitor gets the radio
     needs: deploy
     if: always() && (github.event_name != 'workflow_run' || needs.deploy.outputs.due)
+    concurrency:
+      group: gate-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

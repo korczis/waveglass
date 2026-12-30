@@ -13,7 +13,7 @@ import { page } from './fake-dom.mjs';
 
 const { WaveglassFlipperWire: W, WaveglassFlipperLink: open, WaveglassFlipperAir: Air, WaveglassDrivers: [Driver], WaveglassFace: Face, fakeFlipper } = globalThis;
 const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
-const until = async (is, what) => { for (let i = 0; i < 400; i++) { if (is()) return; await later(5); } throw new Error(`never: ${what}`); };
+const until = async (is, what) => { const end = Date.now() + 20_000; while (Date.now() < end) { if (is()) return; await later(3); } throw new Error(`never: ${what}`); };
 async function linked(options = {}) {
   const device = fakeFlipper();
   await device.port.open({ baudRate: 230400 });
@@ -112,6 +112,53 @@ test('letting a button go is tried once more, and when that fails too it is said
   assert.deepEqual(types(), ['4 0', '4 1'], 'so the button is let go, and not pressed');
   await link.close();
 });
+test('whatever breaks while a button is down, it is let go: a picture that cannot be shown, and words that cannot be read', async () => {
+  const errors = [];
+  const { error } = console;
+  console.error = (e) => errors.push(e.message);
+  try {
+    let bad = false;
+    const { device, link } = await linked({ onFrame() { if (bad) throw new Error('no canvas'); } });
+    const keys = () => device.log.filter((l) => l.startsWith('key')).map((l) => l.slice(4));
+    await link.watch();
+    bad = true;
+    assert.equal(await link.press('ok'), true, 'the session goes on');
+    assert.deepEqual([keys(), errors.length > 0], [['4 0', '4 2', '4 1'], true]);
+    await link.close();
+  } finally { console.error = error; }
+  for (const [at, deaf] of [['4 0'], ['4 2'], ['4 2', true]]) {
+    let over = null;
+    const { device, link } = await linked({ wait: 2000, onGone: (e) => { over = e; } });
+    const keys = () => device.log.filter((l) => l.startsWith('key')).map((l) => l.slice(4));
+    device.set(at === '4 0' ? { silent: true } : { mumbles: 2 });
+    const press = link.press('ok');
+    press.catch(() => {});
+    await until(() => keys().at(-1) === at, 'it is down');
+    device.set({ silent: false, mumbles: null, deaf });
+    device.say(Uint8Array.from([255, 255, 255, 1]));
+    await assert.rejects(press, (e) => e.held === true && /did not say that it let the button go/.test(e.message));
+    await until(() => over, 'the session is over');
+    assert.match(over.message, /cannot read/);
+    assert.equal(keys().at(-1), deaf ? at : '4 1', `after ${at} the button is let go before the port is`);
+    if (!deaf) await device.port.close(); // which a port still held refuses
+  }
+});
+test('an unplugged one says so, and holds nobody up for its button', async () => {
+  const { device, link } = await linked({ wait: 2000 });
+  device.set({ silent: true });
+  const press = link.press('ok');
+  setTimeout(() => device.unplug(), 10);
+  await assert.rejects(press, (e) => !e.held && /unplugged/.test(e.message));
+});
+test('a press that comes when the session is over was never sent, so nothing is said to be down', async () => {
+  let over = null;
+  const { device, link } = await linked({ onGone: (e) => { over = e; } });
+  device.log.length = 0;
+  device.say(Uint8Array.from([255, 255, 255, 1]));
+  await until(() => over, 'the session is over');
+  await assert.rejects(link.press('ok'), (e) => !e.held && /cannot read/.test(e.message));
+  assert.deepEqual(device.log, []);
+});
 test('a refusal and a silence are told apart, and the next request is answered', async () => {
   const { device, link } = await linked();
   device.set({ refuse: { [W.KIND.list]: 7 } });
@@ -204,7 +251,7 @@ function pane() {
   globalThis.document = dom.document;
   let open = 'it';
   const fault = (e, id) => { if (id === open) dom.$('unit-state').textContent = e.message; };
-  const face = Face({ $: dom.$, say: (t) => t, open: () => open, failed: fault });
+  const face = Face({ $: dom.$, say: (t) => t, name: (id) => id, open: () => open, failed: fault });
   const driver = Driver.make({ face, fault, $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: (t) => t, danger: (el, on) => { el.bad = on; }, wait: 60 });
   const at = { link: null, said: '' };
   const connect = async (knobs = {}) => {
@@ -213,7 +260,7 @@ function pane() {
     return at.said;
   };
   const rows = () => dom.$('unit-files').kids.map((li) => li.kids[0]);
-  return { ...dom, device, driver, look(id) { open = id; face.follow(); }, connect, disconnect: () => at.link.close(), said: () => at.said, linked: () => !!at.link, hidden: (id) => dom.$(id).classList.contains('hidden'),
+  return { ...dom, device, driver, face, look(id) { open = id; face.follow(); }, connect, disconnect: () => at.link.close(), said: () => at.said, linked: () => !!at.link, hidden: (id) => dom.$(id).classList.contains('hidden'),
     rows, choose: (name) => rows().find((b) => b.kids[0].textContent === name).fire('click') };
 }
 test('the pane: connect, see, press, choose, agree, send, disconnect', async () => {
@@ -325,6 +372,21 @@ test('two at once: each has its own connection, card, packets and words, and the
   await until(() => lost.length, 'the loss is told');
   assert.deepEqual(lost.map(([i]) => i), [1]);
   for (const id of ['btn-unit-listen', 'btn-unit-send', 'btn-unit-now', 'btn-unit-stop', 'unit-mhz']) p.$(id).fire(id === 'unit-mhz' ? 'input' : 'click'); // nobody is there
+});
+test('a press that is not to be made is not made by the pane either, and one that waits when it is disconnected neither', async () => {
+  const p = pane();
+  await p.connect();
+  const keys = () => p.device.log.filter((l) => l.startsWith('key'));
+  assert.equal(await p.face.press('it', 'ok', false, () => false), false);
+  assert.deepEqual(keys(), []);
+  const asked = [];
+  const file = p.choose('gate.sub');
+  const mine = p.face.press('it', 'up');
+  const theirs = p.face.press('it', 'ok', false, () => { asked.push(1); return true; });
+  const bye = p.disconnect();
+  assert.deepEqual([await mine, await theirs], [false, false]);
+  await Promise.allSettled([file, bye]);
+  assert.deepEqual([keys(), asked], [[], [1]]);
 });
 test('it says why it cannot, and the next try works', async () => {
   const p = pane();
@@ -463,6 +525,7 @@ test('nothing is typed into a Flipper that listens', async () => {
   const got = [];
   await link.listen(433920000, (x) => got.push(x));
   await assert.rejects(link.info(), /listening: stop that first/);
+  await assert.rejects(link.press('ok'), (e) => !e.held && /listening: stop that first/.test(e.message));
   device.hears(GATE);
   await later();
   assert.equal(got.join(''), GATE);

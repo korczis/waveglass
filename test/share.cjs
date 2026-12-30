@@ -162,7 +162,7 @@ function panel() {
     await says(friend, 'unit-word', /^Stiskněte tlačítko/);
     assert.equal(await friend.isVisible('#share'), false, 'a guest does not share it further');
     assert.equal(await friend.isVisible('#unit-card'), false);
-    await says(owner, 'share-who', /^At least these watch now: A guest$/);
+    await says(owner, 'share-who', /^At least these watch now: A guest \(\S{4}-\S{4}\)$/);
     assert.deepEqual(await keys(), []);
   });
   /** The owner's own choice, in the pane where the link is. */
@@ -243,6 +243,23 @@ function panel() {
     await owner.waitForTimeout(1000);
     const [down, up] = await downs();
     assert.ok(down === up && down > 0, `${down} went down and ${up} up`);
+  });
+  await step('a button that may still be down is told in whatever pane the owner is, until they dismiss it', async () => {
+    const n = (await keys()).length;
+    await pane(owner, 'sound');
+    await owner.evaluate(() => window.__flipper.set({ keysTaken: 2 })); // the down and the press, and no up
+    await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    await friend.tap('[data-unit-key="right"]');
+    await owner.waitForSelector('#unit-held', { state: 'visible' });
+    await says(owner, 'unit-held-said', /^Right on Flipper Zero may still be down: .+ press the same button on the Flipper itself$/);
+    await owner.evaluate(() => window.__flipper.set({ keysTaken: null }));
+    await friend.waitForTimeout(500);
+    await friend.tap('[data-unit-key="right"]');
+    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 2);
+    assert.ok(await owner.isVisible('#unit-held'), 'a good press since is no news against that');
+    await well(owner, 'owner-held', '#unit-held');
+    await owner.click('#btn-unit-held');
+    await owner.waitForSelector('#unit-held', { state: 'hidden' });
   });
   await step('the program that serves the page says what a press does until its owner chooses', async () => {
     const program = await run(['web', '--port', '0', '--bridges', radio.url, '--page', path.join(DIST, 'app/index.html'), '--guest-presses', 'confirm'], {});
@@ -375,7 +392,7 @@ function panel() {
     await add(tab, 'flipper');
     await says(tab, 'share-who', /^Another tab of this browser answers for this link now/);
     await owner.goto(at.url);
-    await says(tab, 'share-who', /^At least these watch now: Petr$/, 40000);
+    await says(tab, 'share-who', /^At least these watch now: Petr \(\S{4}-\S{4}\)$/, 40000);
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 40000 });
     if (reading) { const ran = await reading.stop(); readings.push({ stop: async () => ran }); }
     await tab.close();

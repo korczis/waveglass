@@ -653,7 +653,7 @@ test('where the owner lets them, a guest presses at once, in order, and the owne
   await until(() => seen.ended() === 'pressed', 'told');
   assert.deepEqual([seen.state.ended, seen.state.sent, seen.state.wish, h.wishes()], [{ d: 'a', key: 'ok', how: 'pressed', direct: true }, null, null, []]);
   assert.deepEqual(made.map((p) => p.key), ['up', 'up', 'ok'], 'each of them, not the last one alone');
-  assert.deepEqual(made[2], { id, name: 'Petr', d: 'a', key: 'ok', long: true, how: 'pressed', at: t.ms });
+  assert.deepEqual(made[2], { id, name: 'Petr', d: 'a', key: 'ok', long: true, how: 'pressed' });
 });
 
 test('a flood is not worked off: one too many, and those that wait are let go too; the guest reads which was the first not made', async () => {
@@ -1161,6 +1161,26 @@ test('a guest remembers the last presses alone, and an ending it does not know i
   await says(1e6 + 1, [[short, 1, 'late', 1]]);
   await until(() => !seen.state.sent, 'refused, though this page no longer knows which it was');
   assert.equal(seen.state.ended, null);
+});
+test('the time a press gets old by never goes back, and counts the sleep of the computer', () => {
+  let [date, run] = [50_000, 7];
+  const t = S.steady(() => date, () => run);
+  const from = t();
+  const pass = (d, r = d) => { date += d; run += r; return t() - from; };
+  assert.deepEqual([from, pass(400)], [50_000, 400]);
+  assert.equal(pass(-61_000, 60_000), 60_400, 'the clock was set back meanwhile');
+  assert.equal(pass(30_000, 0), 90_400, 'it slept, and only the clock went on');
+  assert.equal(pass(1000), 91_400);
+  assert.ok(Math.abs(S.steady()() - Date.now()) < 5000);
+});
+test('a device that makes no press of its own accord says so to the guest', async () => {
+  const [at, t] = [place(), clock()];
+  const { h, k } = await sharing(at, t, null, 'a', { keys: KEYS }, { how: 'press', press: async () => false });
+  const { g, seen } = await visiting(at, t, k, 'Eva');
+  await until(() => seen.state.here && seen.state.may === 'press', 'here');
+  await g.wish('a', 'ok');
+  await until(() => seen.ended() === 'dropped', 'told');
+  assert.equal(h.guests().length > 0, true);
 });
 test('a wish that stands is dropped as its owner turns confirming off, and stopped as they stop all', async () => {
   for (const [way, is] of [['press', 'dropped'], ['none', 'stopped']]) {
