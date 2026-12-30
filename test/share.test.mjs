@@ -964,6 +964,23 @@ test('a link is said to be revoked when that is stored, and not before', async (
   await o.does('btn-share');
   for (const id of SAID) assert.equal(o.text(id), '', 'words about the last link are no words about this one');
 });
+test('a revoked link is nowhere to be seen or copied until the next one is stored', async () => {
+  const { o, slow, fails } = await shared();
+  const first = key(o);
+  await o.does('btn-share-revoke');
+  assert.equal(o.hidden('share-on'), true);
+  fails();
+  await o.does('btn-share');
+  assert.equal(o.hidden('share-on'), true, 'nor where the next one could not be stored');
+  fails(false);
+  const go = await slow();
+  const made = o.does('btn-share');
+  await later(20);
+  assert.equal(o.hidden('share-on'), true, 'not while it is being stored');
+  await go();
+  await made;
+  assert.deepEqual([o.hidden('share-on'), key(o) === first, key(o)], [false, false, stands(o).key]);
+});
 test('a link that could not be revoked is said to be good, nobody presses anything by it here, and the next click revokes it', async () => {
   const { locks, o, f, fails } = await shared({ preset: 'at-once' });
   const no = () => f.$('unit-keys').kids.every((b) => b.disabled);

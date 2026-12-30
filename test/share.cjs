@@ -125,6 +125,12 @@ function panel() {
     await p.screenshot({ path: path.join(OUT, `share-${what}.png`) });
   };
   let link;
+  /** The link the owner can copy, once it is the one that is stored: a click on Make a link comes back before that, and the
+   *  field, hidden meanwhile, still has the last one. */
+  const linkOf = async (p) => {
+    await saw(p, 'the link that is stored is shown', () => { const [field, kept] = [document.getElementById('share-link'), JSON.parse(localStorage.getItem('waveglass.share'))]; return field.offsetParent !== null && !!kept && new URLSearchParams(new URL(field.value).hash.slice(1)).get('shared') === kept.key; });
+    return p.inputValue('#share-link');
+  };
   const pickOwn = async (name) => { await radios(owner); await owner.click(`#radio-panel button:has-text("${name}")`); await says(owner, 'device-name', new RegExp(`^${name}$`)); };
   const here = (to, lang = '') => `${at.url}${lang}app/${new URL(to).search}${new URL(to).hash}`;
   const visit = (to) => friend.goto(here(to, 'cs/'));
@@ -137,7 +143,7 @@ function panel() {
     assert.equal(await owner.isVisible('#share-on'), false, 'nothing is shared by itself');
     assert.ok(!passed.some((x) => x.includes('/rooms/')), 'and no room is opened');
     await owner.click('#btn-share');
-    link = await owner.inputValue('#share-link');
+    link = await linkOf(owner);
     assert.match(link, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#shared=[\w-]{43}$/);
     await owner.press('#share-link', 'End');
     assert.equal(await owner.inputValue('#share-link'), link, 'it is there to be copied by hand too');
@@ -422,7 +428,7 @@ function panel() {
     await owner.evaluate(() => sessionStorage.removeItem('flipper-uid'));
     await connect();
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 40000 });
-    assert.equal(await owner.inputValue('#share-link'), link);
+    assert.equal(await linkOf(owner), link);
   });
   await step('the friend loads the page again, and the owner too: the same link goes on', async () => {
     await friend.reload();
@@ -431,7 +437,7 @@ function panel() {
     await away(friend);
     await says(friend, 'device-note', /^majitel ho teď nesdílí/);
     await connect();
-    assert.equal(await owner.inputValue('#share-link'), link, 'it has no end by itself');
+    assert.equal(await linkOf(owner), link, 'it has no end by itself');
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 30000 });
   });
   await step('a gate that starts again is found again by both', async () => {
@@ -448,7 +454,7 @@ function panel() {
     assert.equal(await owner.isVisible('#share-on'), false, 'it is not shared by itself');
     assert.equal(await owner.textContent('#btn-share'), 'Add it to your link');
     await owner.click('#btn-share');
-    assert.equal(await owner.inputValue('#share-link'), link, 'the link sent before is good for it');
+    assert.equal(await linkOf(owner), link, 'the link sent before is good for it');
     await says(owner, 'share-opens', /^It opens: Flipper Zero, Pocket Panel$/);
     await pick(friend, 'Pocket Panel');
     await friend.waitForSelector('#unit-screen', { state: 'visible' });
@@ -583,7 +589,7 @@ function panel() {
     await owner.locator('#share').scrollIntoViewIfNeeded();
     await well(owner, 'owner-revoked', '#share');
     await owner.click('#btn-share');
-    const next = await owner.inputValue('#share-link');
+    const next = await linkOf(owner);
     assert.ok(next !== link && !next.includes('remote'));
     const late = await open('late', phone);
     await late.goto(here(link));
@@ -654,7 +660,7 @@ function panel() {
   await step('Stop in a tab that waits: the one that answers makes no press from then on, before it is stored', async () => {
     await comes(answers);
     await answers.click('#btn-share');
-    await guest.goto(here(await answers.inputValue('#share-link')));
+    await guest.goto(here(await linkOf(answers)));
     await guest.waitForSelector('[data-unit-key="right"]:enabled', { timeout: 30000 });
     await comes(waits);
     await says(waits, 'share-who', /^Another tab of this browser answers for this link now/);
