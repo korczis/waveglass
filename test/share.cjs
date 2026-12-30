@@ -247,6 +247,51 @@ function panel() {
     await friend.tap('[data-unit-key="right"]');
     await pressed(n + 1);
   });
+  /** What passes between the friend's page and the gate goes through here until `end()`. `wish` has the request that carries a
+   *  press or a wish, and no other: what is sealed looks alike, so the page says which it is, and it sends one after another.
+   *  From `shut()` to `open()` the page hears nothing of what the gate answers. */
+  const between = async () => {
+    const all = `${door.url}/rooms/**`;
+    await friend.evaluate(() => {
+      const was = JSON.stringify;
+      JSON.stringify = (x, ...more) => { if (x && typeof x.do === 'string') window.__says = x.do; return was(x, ...more); };
+      window.__plain = () => { JSON.stringify = was; };
+    });
+    let is;
+    const heard = new Promise((r) => { is = r; });
+    const at = { wish: null, ears: null, open() {},
+      shut() { at.ears = new Promise((r) => { at.open = r; }); },
+      async end() { at.open(); await friend.unroute(all); await friend.evaluate(() => window.__plain()); } };
+    await friend.route(all, async (r) => {
+      const { hold, say } = JSON.parse(r.request().postData());
+      try {
+        if (hold) { is(); const response = await r.fetch({ timeout: 40000 }); await at.ears; await r.fulfill({ response }); } else if (say.length && at.wish && await friend.evaluate(() => window.__says) === 'wish') await at.wish(r); else await r.continue();
+      } catch (_) { await r.abort().catch(() => {}); } // the page gave that one up
+    });
+    await heard; // from here on nothing is heard past this
+    return at;
+  };
+  await step('a press the gate did not take is said not to have been made, and is said to be made once that is known after all', async () => {
+    const n = (await keys()).length;
+    const way = await between();
+    // the gate has it, and only its answer is lost; what the owner's page says of it is heard later
+    way.wish = async (r) => { way.shut(); await r.fetch(); await r.abort(); };
+    await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    await friend.tap('[data-unit-key="right"]');
+    await says(friend, 'unit-word', /^Tlačítko Vpravo nedošlo na místo setkání, takže se nestisklo\./);
+    await pressed(n + 1);
+    way.open();
+    await says(friend, 'unit-word', /^Tlačítko Vpravo bylo stisknuto\.$/); // and no word more: what was said before is taken back
+    // this one goes nowhere, and the next one is not taken for one after a lost one
+    way.wish = (r) => r.abort();
+    await friend.tap('[data-unit-key="right"]');
+    await says(friend, 'unit-word', /^Tlačítko Vpravo nedošlo na místo setkání, takže se nestisklo\./);
+    way.wish = null;
+    await friend.tap('[data-unit-key="left"]');
+    await pressed(n + 2);
+    assert.deepEqual((await keys()).slice(n), ['key 2 2', 'key 3 2']);
+    await way.end();
+  });
   await step('a guest who is lost in the middle of a press leaves no button down', async () => {
     const n = (await keys()).length;
     const lost = await open('lost', phone);
@@ -288,6 +333,32 @@ function panel() {
     program.child.kill();
     children.delete(program.child);
   });
+  /** The owner's browser stores nothing of the sharing until the function given back is called. */
+  const full = async () => {
+    await owner.evaluate(() => {
+      const was = Storage.prototype.setItem;
+      Storage.prototype.setItem = function setItem(key, ...more) { if (/^waveglass\.(share|presses)$/.test(key)) throw new DOMException('full', 'QuotaExceededError'); return was.call(this, key, ...more); };
+      window.__room = () => { Storage.prototype.setItem = was; };
+    });
+    return () => owner.evaluate(() => window.__room());
+  };
+  await step('that each press waits holds in the page also when the browser cannot store it; that none does holds once it is stored', async () => {
+    await pane(owner, 'radio');
+    const room = await full();
+    await owner.click('#share-confirm');
+    await says(owner, 'share-copied', /^Each press waits for you for as long as this page is open\. This browser did not store it, so after that it is as it was before\.$/);
+    await says(owner, 'share-from', /^Each press waits for you\. It is so for as long as this page is open\.$/);
+    assert.equal(await owner.isChecked('#share-confirm'), true);
+    await says(friend, 'unit-may', /je přání/);
+    await owner.click('#share-confirm');
+    await says(owner, 'share-copied', /^This browser did not store the change, so nothing has changed\.$/);
+    assert.deepEqual([await owner.isChecked('#share-confirm'), await owner.evaluate(() => localStorage.getItem('waveglass.presses'))], [true, null], 'the box shows what holds');
+    await room();
+    await owner.click('#share-confirm');
+    await says(owner, 'share-from', /^A press goes to the device at once\. You chose that in this browser\.$/);
+    assert.equal(await owner.isChecked('#share-confirm'), false);
+    await says(friend, 'unit-may', /^Tlačítko, které tu stisknete, se na zařízení stiskne hned\.$/);
+  });
   await step('Confirm each press is turned on while the friend is here, and the page keeps it', async () => {
     await confirms(true);
     await says(owner, 'share-from', /^Each press waits for you\. You chose that in this browser\.$/);
@@ -321,6 +392,23 @@ function panel() {
     await gone();
     await says(friend, 'unit-word', /^Majitel nestiskl/);
     assert.deepEqual(await keys(), []);
+  });
+  await step('a wish the gate did not take is over at once: the friend reads so, and the next one reaches the owner', async () => {
+    const way = await between();
+    way.wish = (r) => r.abort();
+    await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    await friend.tap('[data-unit-key="right"]');
+    await says(friend, 'unit-word', /^Tlačítko Vpravo nedošlo na místo setkání, takže se nestisklo\.$/);
+    way.wish = null;
+    await friend.waitForSelector('[data-unit-key="left"]:enabled');
+    await friend.tap('[data-unit-key="left"]');
+    await wished(/ wishes the button Left on Flipper Zero$/); // the first and only one that waits
+    assert.equal(await owner.textContent('#share-more'), '');
+    await owner.click('#btn-share-drop');
+    await gone();
+    await says(friend, 'unit-word', /^Majitel nestiskl/);
+    assert.deepEqual(await keys(), []);
+    await way.end();
   });
   await step('confirmed, a wish is pressed once, and both see what it did', async () => {
     const was = await dark(friend);
@@ -396,6 +484,27 @@ function panel() {
     await says(friend, 'unit-word', /^Majitel ho teď používá k něčemu jinému/);
     await owner.click('#btn-unit-listen');
     await says(friend, 'unit-word', /^(?!Majitel ho teď)./);
+  });
+  await step('a wish made as the owner began to listen with the device is dropped, and its friend reads that', async () => {
+    const n = (await keys()).length;
+    const way = await between();
+    await friend.waitForSelector('[data-unit-key="ok"]:enabled');
+    way.shut(); // the friend does not know yet
+    await owner.click('#btn-unit-listen');
+    await owner.waitForSelector('#unit-device', { state: 'hidden' });
+    // what they say from here on comes with another name: the owner's page has the wish when it shows it
+    await friend.evaluate(() => { const name = document.getElementById('in-unit-name'); name.value = 'Eva'; name.dispatchEvent(new Event('change')); document.querySelector('[data-unit-key="ok"]').click(); });
+    await says(friend, 'unit-word', /^Přejete si OK\. Majitel to vidí a rozhodne/);
+    await says(owner, 'share-who', /^At least these watch now: Eva \(\S{4}-\S{4}\)$/);
+    assert.equal(await owner.isVisible('#share-bar'), false, 'the owner is not asked about a device that takes none');
+    way.open();
+    await says(friend, 'unit-word', /^Majitel ho teď používá k něčemu jinému/);
+    await owner.click('#btn-unit-listen');
+    await says(friend, 'unit-word', /^Majitel nestiskl OK\.$/);
+    assert.equal((await keys()).length, n);
+    await friend.fill('#in-unit-name', 'Petr');
+    await friend.press('#in-unit-name', 'Tab');
+    await way.end();
   });
   await step('a second tab of the owner waits for the first, says so, and takes over', async () => {
     const tab = await owner.context().newPage();
@@ -594,6 +703,11 @@ function panel() {
     await cheat.context().close();
   });
   await step('the radio is taken out of the link, and put back', async () => {
+    const room = await full();
+    await owner.click('#btn-share-radio-out');
+    await says(owner, 'share-radio-state', /^This browser did not store the change, so nothing has changed\.$/);
+    assert.equal(await linkOf(owner), whole, 'it is still in it');
+    await room();
     await owner.click('#btn-share-radio-out');
     await says(owner, 'share-radio-state', /^The link you copy now opens no radio/);
     assert.equal(await owner.inputValue('#share-link'), link);

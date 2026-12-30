@@ -144,3 +144,9 @@ other side says, wait for a mark of that very message: "something was heard" is 
 suite green: on main it took 27, and the sharing suite had added 6 to it. Before a suite gets its line, read how long
 the parts take (`gh run view <id> --json jobs`), and put it where there is room; the limit stays, it is for a check
 that hangs. The sharing suite stands with the bridges now, which took 8.
+
+**The last gate's answer can be had before it runs.** "Changed lines ran under tests" is skipped when any part is red,
+so a line no test runs shows only a round later. The parts leave their readings all the same: `gh run download <run>`
+of `readings-*` and `rust-coverage`, the runner's path replaced by the worktree's, then `scripts/coverage.mjs` with
+each `cov-*.json` as `--browser`, each lcov as `--rust` and the `nodecov` folders as `--node`. #183 was 17 lines short
+that way, with three parts red for other reasons.
