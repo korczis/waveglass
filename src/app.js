@@ -1952,7 +1952,7 @@
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), receiver: () => profile(), chart: panelChart, survey: () => survey,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
-    heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
+    heard, recorded: async (file, said, how) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, file, said, how),
     kinds: DEVICES.kinds, protocol: protocolOf } });
   // What a radio that scans has found, over its whole range; its server remembers it.
   const protocolPage = (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e) }; };

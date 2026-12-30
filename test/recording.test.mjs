@@ -18,12 +18,13 @@ function panel(answer) {
   const root = document.createElement('div');
   const asked = [];
   window.WaveglassRecording({ root, say, heard: (t) => t, protocol: (id) => ({ title: `T-${id}`, href: `https://x/${id}/` }),
-    recorded: async (bytes, said) => { asked.push({ bytes: bytes.length, ...said }); return answer(said); }, order: (values) => Object.entries(values).map(([k, v]) => [k, String(v)]) });
+    recorded: async (file, said, how) => { asked.push({ bytes: file.size, ...said }); return answer(said, how); }, order: (values) => Object.entries(values).map(([k, v]) => [k, String(v)]) });
   const form = root.querySelector('fieldset');
   const out = root.querySelector('[data-out]');
-  return { asked, form, out, async choose(file, fields = {}) {
+  const reads = root.querySelector('[data-reads]');
+  return { asked, form, out, reads, async choose(file, fields = {}) {
     for (const [k, v] of Object.entries(fields)) form.elements[k].value = v;
-    Object.defineProperty(form.elements.file, 'files', { configurable: true, value: file ? [{ size: 3, arrayBuffer: async () => new ArrayBuffer(3), ...file }] : [] });
+    Object.defineProperty(form.elements.file, 'files', { configurable: true, value: file ? [{ size: 3, ...file }] : [] });
     form.dispatchEvent(new window.Event('change'));
     await settled();
     return out.textContent;
@@ -54,17 +55,43 @@ test('pulses are not called samples, and a claim is not called a reading', async
   }
 });
 
-test('a file too long is not loaded, a failure is said, and the last file chosen is the one shown', async () => {
+test('a file of any length is asked about, a failure is said, and the last file chosen is the one shown', async () => {
   const p = panel(() => { throw new Error('the file could not be read'); });
-  assert.match(await p.choose({ name: 'a', size: 2 ** 28 + 1 }), /longer than 256 MiB/);
-  assert.equal(p.asked.length, 0);
-  assert.match(await p.choose({ name: 'a' }), /wrongthe file could not be read/);
-  let late;
-  const q = panel((said) => (said.name === 'slow' ? new Promise((done) => { late = done; }) : { status: 'no_match' }));
+  assert.match(await p.choose({ name: 'a', size: 2 ** 40 }), /wrongthe file could not be read/);
+  assert.equal(p.asked[0].bytes, 2 ** 40);
+  assert.ok(p.reads.classList.contains('hidden'));
+  let late; let slow;
+  const q = panel((said, how) => (said.name === 'slow' ? new Promise((done) => { late = done; slow = how; }) : { status: 'no_match' }));
   await q.choose({ name: 'slow' });
   assert.match(q.out.textContent, /Reading/);
   await q.choose({ name: 'quick' });
+  assert.ok(slow.signal.aborted, 'nobody waits for the file before');
   late({ status: 'error', why: 'late' });
   await settled();
   assert.match(q.out.textContent, /^No device/);
+});
+
+test('it is shown how much is read, and the reading can be stopped', async () => {
+  let how; let late;
+  const p = panel((_, given) => { how = given; return new Promise((done) => { late = done; }); });
+  await p.choose({ name: 'long' });
+  const bar = p.reads.querySelector('[role=progressbar]');
+  const is = () => [p.reads.classList.contains('hidden'), bar.getAttribute('aria-valuenow'), bar.firstElementChild.style.width, p.reads.querySelector('[data-share]').textContent];
+  assert.deepEqual(is(), [false, '0', '0%', '0 % read']);
+  how.shares(0.429);
+  assert.deepEqual(is(), [false, '42', '42%', '42 % read']);
+  p.reads.querySelector('[data-stop]').click();
+  assert.ok(how.signal.aborted && p.reads.classList.contains('hidden'));
+  how.shares(0.9);
+  late({ status: 'valid' });
+  await settled();
+  assert.deepEqual([is()[1], p.out.textContent, p.out.dataset.status], ['42', 'Reading was stopped.', undefined]);
+});
+
+test('devices heard earlier stand with the others, and what has no room is counted', async () => {
+  const device = (protocol) => ({ protocol, values: {} });
+  const p = panel(() => ({ status: 'valid', layers: ['iq'], left_out: { devices: 7, unsure: 2 }, earlier: [device('gone')], report: { devices: [device('last')], unsure: [] } }));
+  assert.match(await p.choose({ name: 'a.cu8' }), /^It was readT-lastT-goneDevices heard with no room for them here: 7More bursts that several protocols read, not listed: 2Read from samples/);
+  const q = panel(() => ({ status: 'no_match', layers: ['pulses'], left_out: { bursts: 3 }, heard: [] }));
+  assert.match(await q.choose({ name: 'a.sub' }), /Bursts with no room for them here: 3/);
 });

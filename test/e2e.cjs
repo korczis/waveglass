@@ -17,6 +17,7 @@
 // 446.05625 MHz) and 700 Hz (AM, 124.45 MHz). Exit 0 pass, 1 fail, 4 disk guard.
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
@@ -3322,8 +3323,43 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // a Worker that fails while it reads says so: without an answer the page would say "Reading…" for ever
     assert.equal(await page.evaluate(async () => {
       const empty = await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
-      return Promise.race([window.WaveglassDevices.recorded(empty, [], new Uint8Array(1), {}).then(() => 'read', (e) => e.message), new Promise((r) => { setTimeout(r, 10000, 'no answer'); })]);
+      return Promise.race([window.WaveglassDevices.recorded(empty, [], new File(['x'], 'x'), {}).then(() => 'read', (e) => e.message), new Promise((r) => { setTimeout(r, 10000, 'no answer'); })]);
     }), 'the file could not be read');
+    // longer than the 256 MiB that were once the most, with the device in its last second: read to its end, piece by piece
+    const long = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-long-')), 'g_433.92M_2000k.cf32');
+    const [fast, size] = [2000000, 272 * 1024 * 1024];
+    const tail = new Float32Array(2 * Math.round(runs.reduce((a, b) => a + b, 60000) * fast / 1e6));
+    let into = 0;
+    runs.forEach((us, k) => {
+      const to = into + (us * fast) / 1e6;
+      if (k % 2 === 0) for (let i = Math.round(into); i < Math.round(to); i += 1) { tail[2 * i] = 0.5 * Math.cos(i / 16); tail[2 * i + 1] = 0.5 * Math.sin(i / 16); }
+      into = to;
+    });
+    const fd = fs.openSync(long, 'w');
+    fs.writeSync(fd, Buffer.from(tail.buffer), 0, tail.byteLength, size - tail.byteLength); // what is before it is a hole: silence
+    fs.closeSync(fd);
+    await box.locator('input[name="rate"]').fill('');
+    await box.locator('input[name="centre"]').fill('');
+    await box.locator('input[type="file"]').setInputFiles(long);
+    const shares = new Set();
+    for (const until = Date.now() + 180000; Date.now() < until && !await box.locator('[data-out][data-status]').count();) {
+      shares.add(await box.locator('[role="progressbar"]').getAttribute('aria-valuenow'));
+      assert.equal(await page.evaluate(() => new Promise((r) => { const at = performance.now(); setTimeout(() => r(performance.now() - at < 2000), 0); })), true, 'the page answers while it reads');
+    }
+    await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 5000 });
+    assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C/);
+    assert.ok(shares.size > 3, `how much is read is shown: ${[...shares]}`);
+    // and once more, stopped: nothing is shown after that
+    await box.locator('input[type="file"]').setInputFiles([]);
+    await box.locator('input[type="file"]').setInputFiles(long);
+    await box.locator('[data-stop]').click();
+    assert.equal(await box.locator('[data-out]').innerText(), 'Reading was stopped.');
+    assert.equal(await box.locator('[data-reads]').isVisible(), false);
+    // one whose reading was given up before its Worker began
+    assert.equal(await page.evaluate(async () => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), [], new File(['x'], 'x'), {}, { signal: AbortSignal.abort() }).then(() => 'read', (e) => e.message)), 'the reading was stopped');
+    fs.rmSync(path.dirname(long), { recursive: true });
+    await box.locator('input[name="rate"]').fill('250');
+    await box.locator('input[name="centre"]').fill('433.92');
     // a name that says no format: the reader chooses it
     assert.match(await give('capture.bin', iq, 'unsupported'), /say the format/);
     await box.locator('select[name="format"]').selectOption('cu8');

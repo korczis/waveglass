@@ -35,7 +35,7 @@ The receiver of aircraft needs 1 MHz of the span on each side of 1090 MHz. The b
 
 The Map tab places the same aircraft on a real map, which you can enlarge; a click on one opens all it said and lights the way it came. An aircraft that says nothing for a minute leaves the list and the map. Where there is none, the tabs say why, with a button where a tune puts it right. The map library is loaded when the tab opens, and the map itself comes from tiles.openfreemap.org.
 
-A recording from a file goes the same way: a Flipper Zero's raw `.sub`, or the samples of HackRF, rtl_433 or URH. Open it in the Devices tab, where it stays in the page, or run `waveglass read`. What a file only claims is shown as a claim.
+A recording from a file goes the same way: a Flipper Zero's raw `.sub`, or the samples of HackRF, rtl_433 or URH. Open it in the Devices tab, where it stays in the page, or run `waveglass read`. It may be of any length: it is read piece by piece, the tab shows how much is read and can stop, and the answer counts what it has no room for. What a file only claims is shown as a claim.
 
 ## What it does not do
 
@@ -55,6 +55,8 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: the Devices tab lists what the simulated devices said, and never their own number
 - test: the ADS-B view lists the simulated aircraft and draws them on the sky
 - test: a recording from a file is read in this page, from pulses and from samples
+- test: pieces_of_any_size_give_the_answer_of_the_whole
+- test: a_long_recording_takes_no_more_memory_than_a_short_one
 - test: the ADS-B band shows a Map tab
 - test: test/map.test.mjs
 - test: test/carrier.test.mjs

@@ -217,6 +217,11 @@ impl Devices {
         records.iter().any(|r| carrier::reads(r, rate, freq.round() as i64))
     }
 
+    /// How many devices were ever heard, those no longer in the list included.
+    pub fn named(&self) -> u64 {
+        self.named
+    }
+
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;

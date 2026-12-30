@@ -9,7 +9,7 @@ use spectrum_core::block::{Block, Format};
 
 use crate::devices::Devices;
 use crate::symbols::{self, Message};
-use crate::recording::{self, Given};
+use crate::recording::{Given, Reading};
 
 struct Slot {
     devices: Option<Devices>,
@@ -226,39 +226,72 @@ pub extern "C" fn wg_symbols_free(handle: u32) {
     });
 }
 
+struct File {
+    room: [Vec<u8>; 2],
+    reading: Option<Reading>,
+}
 thread_local! {
-    static FILE: RefCell<[Vec<u8>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
+    static FILE: RefCell<File> = const { RefCell::new(File { room: [Vec::new(), Vec::new()], reading: None }) };
+}
+/// Where the next piece begins, or -1 where no more is wanted. JavaScript has no whole number as large as a file may be.
+fn wanted(reading: &Option<Reading>) -> f64 {
+    reading.as_ref().and_then(Reading::wants).map_or(-1.0, |at| at as f64)
 }
 
-/// Room for `len` bytes of a recording (`what` 0) or of what is said of it (1): JSON with its `name`,
+/// Room for `len` bytes: the next piece of a recording (`what` 0) or what is said of it (1), JSON with its `name`,
 /// the `records`, and the `format`, `rate` and `centre` where they are known. Null for anything else.
 #[no_mangle]
 pub extern "C" fn wg_recording_input(what: usize, len: usize) -> *mut u8 {
-    FILE.with_borrow_mut(|f| f.get_mut(what).map_or(std::ptr::null_mut(), |part| {
-        *part = vec![0; len];
+    FILE.with_borrow_mut(|f| f.room.get_mut(what).map_or(std::ptr::null_mut(), |part| {
+        part.resize(len, 0);
         part.as_mut_ptr()
     }))
 }
 
-/// Reads the recording (native/recording.rs), gives its bytes up and writes the answer as JSON; its
-/// length, to be read at `wg_recording_answer`, or 0 when what is said of it is none.
+/// Begins to read a recording `len` bytes long (native/recording.rs), of which was said what stands in its room. Where
+/// in the file the first piece begins, or -1 where none is wanted: the answer is there, or what was said is none.
+#[no_mangle]
+pub extern "C" fn wg_recording_open(len: f64) -> f64 {
+    FILE.with_borrow_mut(|f| {
+        f.reading = serde_json::from_slice::<Value>(&std::mem::take(&mut f.room[1])).ok().and_then(|mut s| {
+            let given = Given::of(&s).ok()?;
+            let Value::Array(records) = s["records"].take() else { return None };
+            Some(Reading::new(len as u64, s["name"].as_str().unwrap_or(""), given, records))
+        });
+        wanted(&f.reading)
+    })
+}
+
+/// Takes the piece in its room, an empty one where the file ended before its length. Where the next one begins, or
+/// -1 once the answer is there.
+#[no_mangle]
+pub extern "C" fn wg_recording_take() -> f64 {
+    FILE.with_borrow_mut(|f| {
+        f.reading.iter_mut().for_each(|r| r.take(&f.room[0]));
+        wanted(&f.reading)
+    })
+}
+
+/// How much of the recording is read, 0 to 1.
+#[no_mangle]
+pub extern "C" fn wg_recording_share() -> f64 {
+    FILE.with_borrow(|f| f.reading.as_ref().map_or(0.0, Reading::share))
+}
+
+/// Gives the recording up and writes what it holds as JSON; its length, to be read at `wg_recording_answer`, or 0
+/// when what was said of it is none.
 #[no_mangle]
 pub extern "C" fn wg_recording_read() -> usize {
-    FILE.with_borrow_mut(|[file, said]| {
-        let bytes = std::mem::take(file);
-        let answer = serde_json::from_slice::<Value>(said).ok().and_then(|s| {
-            let given = Given::of(&s).ok()?;
-            Some(recording::read(&bytes, s["name"].as_str().unwrap_or(""), given, s["records"].as_array()?).to_string())
-        });
-        *said = answer.unwrap_or_default().into_bytes();
-        said.len()
+    FILE.with_borrow_mut(|f| {
+        f.room = [Vec::new(), f.reading.take().map(|r| r.answer().to_string().into_bytes()).unwrap_or_default()];
+        f.room[1].len()
     })
 }
 
 /// Where the last answer stands, until the next `wg_recording_input`.
 #[no_mangle]
 pub extern "C" fn wg_recording_answer() -> *const u8 {
-    FILE.with_borrow(|f| f[1].as_ptr())
+    FILE.with_borrow(|f| f.room[1].as_ptr())
 }
 
 #[cfg(test)]
@@ -346,11 +379,20 @@ mod tests {
 
     #[test]
     fn a_recording_goes_in_and_its_answer_comes_out() {
+        let put = |what: usize, part: &[u8]| {
+            let at = wg_recording_input(what, part.len());
+            // SAFETY: `at` has room for exactly `part.len()` bytes until the next call
+            unsafe { std::ptr::copy_nonoverlapping(part.as_ptr(), at, part.len()) };
+        };
         let ask = |file: &[u8], said: &str| {
-            for (what, part) in [file, said.as_bytes()].into_iter().enumerate() {
-                let at = wg_recording_input(what, part.len());
-                // SAFETY: `at` has room for exactly `part.len()` bytes until the next call
-                unsafe { std::ptr::copy_nonoverlapping(part.as_ptr(), at, part.len()) };
+            put(1, said.as_bytes());
+            let (mut at, mut before) = (wg_recording_open(file.len() as f64), 0.0);
+            while at >= 0.0 {
+                let rest = &file[at as usize..];
+                put(0, &rest[..rest.len().min(9)]);
+                at = wg_recording_take();
+                assert!((before..=1.0).contains(&wg_recording_share()));
+                before = wg_recording_share();
             }
             let n = wg_recording_read();
             // SAFETY: the answer stands there with that length until the next call
@@ -361,6 +403,7 @@ mod tests {
         assert_eq!(ask(b"", r#"{"name":"a.cs8","records":[]}"#).unwrap()["status"], "error");
         assert_eq!((ask(b"x", "{"), ask(b"x", r#"{"format":"wav","records":[]}"#), ask(b"x", "{}")), (None, None, None));
         assert!(wg_recording_input(2, 1).is_null());
+        assert_eq!((wg_recording_take(), wg_recording_share(), wg_recording_read()), (-1.0, 0.0, 0), "there is none");
     }
 
     #[test]

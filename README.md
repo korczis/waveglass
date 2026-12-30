@@ -259,7 +259,11 @@ bar says what each part is.
   rate and the centre; what is missing is asked for, not guessed. A Flipper's file of an already decoded key
   is shown as a claim, not as a reading. Where several records read one frame, a switch turns between their
   readings and none is taken for the right one. The page reads the file itself and sends it nowhere
-  (`native/recording.rs`).
+  (`native/recording.rs`). A file may be of any length: it is read piece by piece, twice from its beginning to its
+  end, and a longer one takes more time but no more memory. The page shows how much is read and can stop.
+  `waveglass read -` takes the recording from a pipe and keeps a copy of it in the folder for temporary files while
+  it reads. What the answer has no room for is counted in its `left_out`. A SigMF recording is not read this way:
+  give its samples alone, with their format, rate and centre.
 - **Shows the aircraft in sight.** At 1090 MHz the ADS-B band lists each aircraft with its flight, height,
   speed and course, and draws them twice: **Sky** is a plain plot around the middle of them, **Map** is a map
   of the ground (MapLibre GL). Its tiles come from OpenFreeMap when the tab is first opened, so that server

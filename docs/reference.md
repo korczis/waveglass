@@ -378,6 +378,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/Cargo.toml --test proven` | rust | Rust answers the cases of the proven definitions as they do (proofs/Cases.lean writes them, scripts/proven.mjs refuses a file that is not the newest). |
 | `cargo test --manifest-path native/Cargo.toml --test receiver` | rust | The receiver on the simulated radio: every mode, the wire's forms, and what it refuses. |
 | `cargo test --manifest-path native/Cargo.toml --test recording` | rust | A recording from a file (native/recording.rs): what a Flipper and the programs of a receiver write. |
+| `cargo test --manifest-path native/Cargo.toml --test recording_memory` | rust | What reading a recording holds in memory (native/recording.rs): no more for a long file than for a short one. |
 | `cargo test --manifest-path native/Cargo.toml --test replay` | rust | What a radio's channel kept says, saved and opened again, what the band said while it was on the air. |
 | `cargo test --manifest-path native/Cargo.toml --test sim` | rust | The simulated radio against the Python one it replaced, and against what it says of itself. |
 | `cargo test --manifest-path native/Cargo.toml --test spectrum` | rust | The spectrum of a frame, against a transform written out from its definition. |

@@ -5,6 +5,11 @@ A Flipper writes a recording as signed lengths, a pulse above zero and a gap bel
 lines. A length cut in two by the end of a line stands there as two of one sign; `runs` adds such
 neighbours up. Proven here: no microsecond is lost by it, and what is left alternates, so the
 decoder can take every second one for a gap.
+
+A file is read in pieces that end anywhere, and what is begun in one goes on in the next: a sample, a
+look of samples, a burst too long for the decoder. Each is cut from the front as soon as enough stands
+there. Proven here: whatever the pieces are, the parts and what is left over are those of the whole file
+(`pieces_are_the_whole`), and nothing is lost between them (`cuts_lose_nothing`).
 -/
 namespace Waveglass.Recording
 
@@ -64,5 +69,65 @@ theorem join_alternates (xs : List Int) : Alternates (join xs) := by
   induction xs with
   | nil => exact fun _ h => h
   | cons x xs ih => exact fun l h => ih _ (put_alternates l x h)
+
+/-- Cuts from the front of `l` as long as `m` things stand there; how many, `k` says by these `m` alone. For a
+sample of `n` bytes `m` and `k` are `n` (`Cut::take`); for a burst `m` is one more than the decoder takes, and
+`k` ends at its longest gap (`Runs::cut`). -/
+def cuts {α : Type} (m : Nat) (k : List α → Nat) (l : List α) : List (List α) × List α :=
+  if _h : m ≤ l.length ∧ 0 < m ∧ 0 < k (l.take m) then
+    (l.take (k (l.take m)) :: (cuts m k (l.drop (k (l.take m)))).1, (cuts m k (l.drop (k (l.take m)))).2)
+  else ([], l)
+termination_by l.length
+decreasing_by all_goals (simp only [List.length_drop]; omega)
+
+/-- What was cut off so far and what is left over, with one more piece of the file. -/
+def feed {α : Type} (m : Nat) (k : List α → Nat) (s : List (List α) × List α) (piece : List α) : List (List α) × List α :=
+  (s.1 ++ (cuts m k (s.2 ++ piece)).1, (cuts m k (s.2 ++ piece)).2)
+
+theorem cuts_whole {α : Type} {m : Nat} {k : List α → Nat} {l : List α} (h : m ≤ l.length ∧ 0 < m ∧ 0 < k (l.take m)) :
+    cuts m k l = (l.take (k (l.take m)) :: (cuts m k (l.drop (k (l.take m)))).1, (cuts m k (l.drop (k (l.take m)))).2) := by
+  rw [cuts]; exact dite_eq_left h
+
+theorem cuts_short {α : Type} {m : Nat} {k : List α → Nat} {l : List α} (h : ¬(m ≤ l.length ∧ 0 < m ∧ 0 < k (l.take m))) :
+    cuts m k l = ([], l) := by
+  rw [cuts]; exact dite_eq_right h
+
+theorem cuts_append {α : Type} (m : Nat) (k : List α → Nat) (hk : ∀ x, k x ≤ m) (b : List α) (n : Nat) :
+    ∀ a : List α, a.length = n → cuts m k (a ++ b) = feed m k (cuts m k a) b := by
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro a len
+    by_cases h : m ≤ a.length ∧ 0 < m ∧ 0 < k (a.take m)
+    · have same : (a ++ b).take m = a.take m := List.take_append_of_le_length h.1
+      have within : k (a.take m) ≤ a.length := Nat.le_trans (hk _) h.1
+      have more : m ≤ (a ++ b).length ∧ 0 < m ∧ 0 < k ((a ++ b).take m) := by
+        rw [same, List.length_append]; exact ⟨by omega, h.2⟩
+      have rest := ih (a.drop (k (a.take m))).length (by rw [List.length_drop]; omega) _ rfl
+      rw [cuts_whole more, cuts_whole h, same, List.take_append_of_le_length within, List.drop_append_of_le_length within, rest]
+      simp [feed]
+    · rw [cuts_short h]; simp [feed]
+
+/-- Whatever the pieces of a file are, what is cut from them is what is cut from the whole. -/
+theorem pieces_are_the_whole {α : Type} (m : Nat) (k : List α → Nat) (hk : ∀ x, k x ≤ m) (pieces : List (List α)) :
+    pieces.foldl (feed m k) ([], []) = cuts m k pieces.flatten := by
+  suffices ∀ a, pieces.foldl (feed m k) (cuts m k a) = cuts m k (a ++ pieces.flatten) by
+    have none : cuts m k [] = ([], []) := cuts_short (by simp only [List.length_nil]; omega)
+    simpa [none] using this []
+  induction pieces with
+  | nil => simp
+  | cons p ps ih =>
+    intro a
+    rw [List.foldl_cons, ← cuts_append m k hk p _ a rfl, ih, List.flatten_cons, List.append_assoc]
+
+/-- The parts and what is left over, put together, are the file. -/
+theorem cuts_lose_nothing {α : Type} (m : Nat) (k : List α → Nat) (n : Nat) :
+    ∀ l : List α, l.length = n → (cuts m k l).1.flatten ++ (cuts m k l).2 = l := by
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro l len
+    by_cases h : m ≤ l.length ∧ 0 < m ∧ 0 < k (l.take m)
+    · have rest := ih (l.drop (k (l.take m))).length (by rw [List.length_drop]; omega) _ rfl
+      rw [cuts_whole h, List.flatten_cons, List.append_assoc, rest, List.take_append_drop]
+    · rw [cuts_short h]; simp
 
 end Waveglass.Recording
