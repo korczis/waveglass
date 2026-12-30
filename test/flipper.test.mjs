@@ -20,6 +20,15 @@ async function linked(options = {}) {
   return { device, link: await open(device.port, { wait: 60, ...options }) };
 }
 
+test('the model shows each press by its cursor in the first line, also after many', async () => {
+  const seen = [];
+  const { link } = await linked({ onFrame: (f) => seen.push(f) });
+  await link.watch();
+  await until(() => seen.length, 'a screen');
+  const first = () => [...seen.at(-1).slice(0, 128)].findIndex((x) => x);
+  for (let i = 0; i < 40; i++) { const was = first(); await link.press('right'); await later(1); assert.ok(first() >= 0 && first() !== was, `press ${i + 1}: from ${was} to ${first()}`); }
+  await link.close();
+});
 test('a request has the bytes the firmware reads', () => {
   assert.deepEqual([...W.main(1, W.KIND.ping)], [4, 8, 1, 42, 0]);
   // PB.Main{ command_id: 300, storage_list_request: { path: "/ext" } }

@@ -36,7 +36,7 @@
       say(bytes.slice(0, 1)); // a message comes in pieces
       say(bytes.slice(1));
     }
-    const screen = () => { const f = new Uint8Array(1024); f.fill(255, shift * 8, shift * 8 + 8); return f; };
+    const screen = () => { const f = new Uint8Array(1024); const x = (shift % 16) * 8; f.fill(255, x, x + 8); return f; }; // the cursor stays in the first line, however many presses there were
     const show = () => { if (watching) answer(0, W().KIND.frame, [...W().block(1, screen()), ...W().number(2, 0)]); };
     function serve({ id, kind, body }) {
       const w = W();

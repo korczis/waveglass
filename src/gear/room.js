@@ -33,7 +33,8 @@
 // Whether a guest's press goes to the device at once is the owner's choice, made in their page; nothing a guest or the
 // gate says changes it. Presses made at once wait in one line. Each guest counts theirs, so one that is late, too many
 // or lost on the way is not pressed, and nothing that guest sent after it either: in a menu the button after a missing one
-// does something else. A press is whole, down and up, made here, so a guest who is lost holds no button down.
+// does something else. A press is whole, down and up, made here, so a guest who is lost holds no button down. The guest's
+// page sends them one after another, and has no more on the way to the gate than may wait here: the rest would get old there.
 //
 // How old a press is, the host judges by what it knows itself. With all it says goes a word made by chance; a guest's press
 // carries the last one it heard, and is as old as that word, whatever the guest says and however wrong its clock is. A guest
@@ -496,10 +497,12 @@
     let n = 0;
     let taken = 0; // the newest item of this run of the host
     let heard = 0;
-    let asked = null; // the wish nobody has answered, { d, key, n, until }
+    let asked = null; // the wish nobody has answered, { d, key, n, until, miss: refused presses this page knew of as it was made }
     let past = 0; // the newest wish that got old here: what its host said before it knew does not raise it again
     let sent = null; // the newest press made at once that nothing is known of, { d, key, n }
     let held = []; // presses that wait for a new word of the host, { d, key, long, over, since }
+    let going = 0; // presses on their way to the gate
+    let flooded = false; // one was too many for that way: none is made until those before it are there
     let word = null; // the host's last one, { k, got: when it came }
     let ended = null;
     let refused = null; // the first press that was not made, { d, key, how, at }
@@ -531,10 +534,13 @@
     /** One press goes out, after the word it answers. */
     async function send({ since, ...press }) {
       turn += 1;
+      going += 1;
       const its = { d: press.d, key: press.key, n: n + 1, turn, miss, run };
-      if (may === 'ask') asked = { d: its.d, key: its.key, n: its.n, until: now() + WISH_MS };
+      if (may === 'ask') asked = { d: its.d, key: its.key, n: its.n, until: now() + WISH_MS, miss };
       else { sent = { d: its.d, key: its.key, n: its.n }; made.set(its.n, { d: its.d, key: its.key }); if (made.size > MADE) made.delete(made.keys().next().value); }
-      if (await say({ do: 'wish', ...press, k: word.k, s: Math.max(0, word.got - since), miss, turn })) return;
+      const went = await say({ do: 'wish', ...press, k: word.k, s: Math.max(0, word.got - since), miss, turn });
+      going -= 1;
+      if (went) return;
       const wished = asked && asked.n === its.n;
       if (!wished && !(sent && sent.n >= its.n)) return; // the host has answered it by now
       // where it was the last one the next press takes its number, and is not taken for one after a lost one
@@ -574,9 +580,11 @@
       if (has.includes(m.d)) {
         units.set(m.d, { facts: factsOf(m.about), p: m.p });
         const stands = mineOf(m.wishes, id);
-        if (!asked && stands && stands[1] > past) asked = { d: m.d, key: plain(stands[2], 12), n: stands[1], until: now() + WISH_MS }; // this page lost its way meanwhile, and its wish still stands
+        if (!asked && stands && stands[1] > past) asked = { d: m.d, key: plain(stands[2], 12), n: stands[1], until: now() + WISH_MS, miss }; // this page lost its way meanwhile, and its wish still stands
         const over = mineOf(m.ended, id);
         if (over) heardOf(over);
+        // made before this page heard of a refusal, a wish is not looked at: where it does not stand there, nobody will answer it
+        if (asked && asked.d === m.d && miss > asked.miss && !(stands && stands[1] === asked.n)) asked = null;
       }
       if (asked && !units.has(asked.d)) finish('dropped');
       if (sent && !units.has(sent.d)) sent = null;
@@ -591,6 +599,15 @@
       wish(d, which, long = false) {
         const u = state.units.get(d);
         if (!state.here || !u || asked || may === 'none') return null;
+        // each waits for the one before it to reach the gate: more of them than the host lets wait would get old on the way
+        const waits = held.length + going;
+        const was = flooded;
+        flooded = waits >= WAITING || (was && waits > 0);
+        if (flooded) {
+          if (!was) refused = { d, key: which, how: 'many', at: now() };
+          set(true, state.units);
+          return null;
+        }
         ended = null;
         const press = { d, key: which, long, over: u.p, since: now() };
         let said;

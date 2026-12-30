@@ -14,12 +14,13 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { alone } = require('./no-radio.cjs');
 const { pane, radios, add, APART, nobodyWaits } = require('./panes.cjs');
+const { awaited } = require('./own-page.cjs');
+const { served } = require('./served-page.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -34,17 +35,6 @@ let failures = 0;
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 5).join(' ')}`); }
 }
-/** The built page as Pages serves it, whose meeting place is the gate of this test. */
-const site = (meet) => new Promise((resolve) => {
-  const spec = JSON.stringify({ schema: 'waveglass-remote/1', rendezvous: meet, stun: [] });
-  const s = http.createServer((req, res) => {
-    const f = path.join(DIST, new URL(req.url, 'http://x').pathname, 'index.html');
-    if (!fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(fs.readFileSync(f, 'utf8').replace(/(<script id="remote-spec"[^>]*>)[^<]*/, (_, tag) => tag + spec).replace(/(<script id="drivers"[^>]*>)\{/, (_, tag) => `${tag}"panel":${JSON.stringify(PANEL)},`));
-  });
-  s.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${s.address().port}/`, close: () => s.close() }));
-});
 const SECRET = 's'.repeat(40);
 const KEY = 'the key of the owner alone';
 const sha = (of) => createHash('sha256').update(of).digest('hex');
@@ -81,7 +71,7 @@ function panel() {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   let door = await gate();
-  const at = await site(door.url);
+  const at = await served(DIST, { remote: { schema: 'waveglass-remote/1', rendezvous: door.url, stun: [] }, drivers: { panel: PANEL } });
   const radio = await run(['bridge', '--port', '0', '--device', 'driver=sim'], {});
   const desk = await run(['rendezvous'], { WAVEGLASS_ADDR: '127.0.0.1', PORT: '0', WAVEGLASS_RADIOS: `attic:${sha(SECRET)}` });
   await run(['uplink'], { WAVEGLASS_GATE: door.url, WAVEGLASS_GATE_SECRET: SECRET, WAVEGLASS_GATE_HOME: desk.url }, /connected to/);
@@ -107,13 +97,17 @@ function panel() {
   // each side runs what the other never does
   const readings = [];
   if (process.env.WG_COVERAGE) for (const p of [owner, friend]) readings.push(await require('./browser-coverage.cjs').record(p));
-  const ready = (p) => p.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+  const there = () => ({ word: document.getElementById('unit-word')?.textContent, may: document.getElementById('unit-may')?.textContent, bar: document.getElementById('share-said')?.textContent, took: window.__flipper?.log.filter((l) => /^key \d 2/.test(l)).length });
+  /** Waits until `is` holds in the page; a wait that ran out says what it was for and what stood there. */
+  const saw = (p, what, is, timeout = 30000, arg = null) => awaited(p, what, there, p.waitForFunction(is, arg, { timeout }));
+  const ready = (p) => saw(p, 'the page runs', () => window.__sdr && window.__sdr.frames > 1, 20000);
+  const pressed = (n, more = '') => saw(owner, `the device took ${n} presses ${more}`, ([x, m]) => { const took = window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length; return m ? took >= x : took === x; }, 30000, [n, more]);
   const says = (p, id, re, timeout = 15000) => p.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source], { timeout })
     .catch(async () => { throw new Error(`${id} reads "${await p.textContent(`#${id}`)}", expected ${re}`); });
   const keys = () => owner.evaluate(() => window.__flipper.log.filter((l) => /^key \d 2/.test(l)));
   /** Which columns of the first line are dark: the model's cursor. */
   const dark = (p) => p.evaluate(() => { const c = document.getElementById('unit-screen'); const d = c.getContext('2d').getImageData(0, 0, c.width, 8).data; return Array.from({ length: c.width }, (_, x) => x).filter((x) => d[x * 4 + 3] === 255 && d[x * 4] === 0).join(); });
-  const changes = (p, was) => p.waitForFunction((w) => { const c = document.getElementById('unit-screen'); const d = c.getContext('2d').getImageData(0, 0, c.width, 8).data; return Array.from({ length: c.width }, (_, x) => x).filter((x) => d[x * 4 + 3] === 255 && d[x * 4] === 0).join() !== w; }, was, { timeout: 8000 });
+  const changes = (p, was) => saw(p, `the screen shows something else than ${was || 'nothing'}`, (w) => { const c = document.getElementById('unit-screen'); const d = c.getContext('2d').getImageData(0, 0, c.width, 8).data; return Array.from({ length: c.width }, (_, x) => x).filter((x) => d[x * 4 + 3] === 255 && d[x * 4] === 0).join() !== w; }, 8000, was);
   const connect = async () => {
     await owner.goto(`${at.url}app/`);
     await ready(owner);
@@ -134,7 +128,7 @@ function panel() {
   const pickOwn = async (name) => { await radios(owner); await owner.click(`#radio-panel button:has-text("${name}")`); await says(owner, 'device-name', new RegExp(`^${name}$`)); };
   const here = (to, lang = '') => `${at.url}${lang}app/${new URL(to).search}${new URL(to).hash}`;
   const visit = (to) => friend.goto(here(to, 'cs/'));
-  const away = (p) => p.waitForFunction(() => document.getElementById('unit-screen').offsetParent === null, null, { timeout: 60000 });
+  const away = (p) => saw(p, 'the screen is gone', () => document.getElementById('unit-screen').offsetParent === null, 60000);
   /** One of the devices a guest has by the link, by its name. */
   const pick = async (p, name) => { await radios(p); await p.click(`#radio-panel [data-room]:has-text("${name}")`); await says(p, 'device-name', new RegExp(`^${name}$`)); };
 
@@ -188,7 +182,7 @@ function panel() {
     await says(friend, 'unit-word', /bylo stisknuto\.$/);
     assert.deepEqual([await keys(), await owner.isVisible('#share-bar')], [['key 2 2'], false]);
     for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) { await friend.focus('#unit-screen'); await friend.keyboard.press(key); }
-    await owner.waitForFunction(() => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === 4);
+    await pressed(4);
     assert.deepEqual(await keys(), ['key 2 2', 'key 3 2', 'key 0 2', 'key 2 2'], 'in their order');
     const list = await owner.$$eval('#share-live-list li', (all) => all.map((li) => li.textContent));
     assert.deepEqual(list.map((x) => /pressed (\w+) on/.exec(x)[1]), ['Right', 'Up', 'Left', 'Right'], 'each press has its line, the last one first');
@@ -200,7 +194,7 @@ function panel() {
     await owner.dblclick('#btn-share-live-stop'); // the second click of a hurried hand lets nobody press again
     await says(owner, 'share-live-said', /^Guests cannot press anything now\./);
     assert.ok(await owner.isDisabled('#btn-share-live-stop'));
-    await friend.waitForFunction(() => document.querySelector('[data-unit-key="ok"]').disabled);
+    await saw(friend, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
     await says(friend, 'unit-may', /^Majitel teď nikomu nedovoluje nic stisknout\.$/);
     await friend.focus('#unit-screen');
     await friend.keyboard.press('ArrowRight');
@@ -210,11 +204,11 @@ function panel() {
     await owner.click('#btn-share-resume:enabled'); // a control of its own, where the link is
     await friend.waitForSelector('[data-unit-key="ok"]:enabled');
     await friend.tap('[data-unit-key="right"]');
-    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
+    await pressed(n + 1);
     // where the link is they are stopped as well
     await owner.click('#btn-share-stop');
     assert.ok(await owner.isDisabled('#btn-share-stop'));
-    await friend.waitForFunction(() => document.querySelector('[data-unit-key="ok"]').disabled);
+    await saw(friend, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
     await owner.click('#btn-share-resume:enabled');
     await friend.waitForSelector('[data-unit-key="ok"]:enabled');
     // what stands over the panes is put away until the next press
@@ -222,15 +216,16 @@ function panel() {
     await owner.waitForSelector('#share-live', { state: 'hidden' });
     await friend.tap('[data-unit-key="right"]');
     await owner.waitForSelector('#share-live', { state: 'visible' });
-    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 2);
+    await pressed(n + 2);
   });
   await step('presses too fast or kept back are not made, and the friend reads why', async () => {
     let n = (await keys()).length;
     await friend.evaluate(() => { for (let i = 0; i < 40; i++) document.querySelector('[data-unit-key="right"]').click(); });
     await says(friend, 'unit-word', /^To bylo moc rychle/);
+    await pressed(n + 4); // as many as may be on their way, however slow that is
     await friend.waitForTimeout(1500);
     const made = (await keys()).length - n;
-    assert.ok(made > 0 && made < 20, `${made} of 40 were pressed`);
+    assert.equal(made, 4, `${made} of 40 were pressed`);
     n += made;
     // the way there holds what the friend says for longer than a press is good for
     const slow = `${door.url}/rooms/**`;
@@ -244,7 +239,7 @@ function panel() {
     assert.equal((await keys()).length, n);
     await friend.waitForTimeout(500);
     await friend.tap('[data-unit-key="right"]');
-    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
+    await pressed(n + 1);
   });
   await step('a guest who is lost in the middle of a press leaves no button down', async () => {
     const n = (await keys()).length;
@@ -252,7 +247,7 @@ function panel() {
     await lost.goto(here(link));
     await lost.waitForSelector('[data-unit-key="ok"]:enabled', { timeout: 20000 });
     await lost.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector('[data-unit-key="right"]').click(); });
-    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length > x, n);
+    await pressed(n + 1, 'or more');
     await lost.context().close();
     await owner.waitForTimeout(1000);
     const [down, up] = await downs();
@@ -269,7 +264,7 @@ function panel() {
     await owner.evaluate(() => window.__flipper.set({ keysTaken: null }));
     await friend.waitForTimeout(500);
     await friend.tap('[data-unit-key="right"]');
-    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 2);
+    await pressed(n + 2);
     assert.ok(await owner.isVisible('#unit-held'), 'a good press since is no news against that');
     await well(owner, 'owner-held', '#unit-held');
     await owner.click('#btn-unit-held');
@@ -337,7 +332,7 @@ function panel() {
     await wished(/the button Left on/);
     assert.equal((await keys()).length, 1);
     await owner.click('#btn-share-press');
-    await owner.waitForFunction(() => window.__flipper.log.includes('key 3 2'));
+    await saw(owner, 'Left was pressed on the device', () => window.__flipper.log.includes('key 3 2'));
     await friend.waitForSelector('[data-unit-key="ok"]:enabled');
     await friend.locator('#unit-device').scrollIntoViewIfNeeded();
     await well(friend, 'guest-device-390', '#unit-device');
@@ -358,7 +353,7 @@ function panel() {
     assert.equal(await owner.isVisible('#btn-share-looked'), false);
     await owner.click('#btn-share-press');
     await gone();
-    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 2);
+    await pressed(n + 2);
   });
   await step('a wish that nobody answers for a minute is over and cannot be confirmed any more', async () => {
     const n = (await keys()).length;
@@ -380,13 +375,13 @@ function panel() {
     await owner.waitForTimeout(1000);
     assert.equal((await keys()).length, n);
     await friend.tap('[data-unit-key="right"]');
-    await owner.waitForFunction((x) => window.__flipper.log.filter((l) => /^key \d 2/.test(l)).length === x, n + 1);
+    await pressed(n + 1);
     await confirms(true);
     await says(friend, 'unit-may', /je přání/);
   });
   await step('Full screen shows the friend the device\'s screen alone', async () => {
     await friend.click('#unit-large');
-    await friend.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.id === 'unit-stage');
+    await saw(friend, 'the screen is alone', () => document.fullscreenElement && document.fullscreenElement.id === 'unit-stage');
     await friend.evaluate(() => document.exitFullscreen());
   });
   await step('while the owner listens with the device, the friend reads that it waits', async () => {
@@ -462,7 +457,7 @@ function panel() {
     await wished(/^Petr \(\S{9}\) wishes the button Shine on Pocket Panel$/);
     assert.equal(await owner.evaluate(() => window.__panel.length), 0);
     await owner.click('#btn-share-press');
-    await owner.waitForFunction(() => window.__panel.join() === 'ok');
+    await saw(owner, 'the panel took OK', () => window.__panel.join() === 'ok');
     await friend.waitForSelector('[data-unit-key="ok"]:enabled');
     const n = (await keys()).length;
     await friend.tap('[data-unit-key="ok"]');
@@ -476,7 +471,7 @@ function panel() {
     assert.deepEqual([(await keys()).length, await owner.evaluate(() => window.__panel.length)], [n, 1]);
     await owner.click('#btn-share-end');
     await gone(); // the wish goes with the device
-    await friend.waitForFunction(() => /nesdílí/.test(document.getElementById('radio-panel').textContent));
+    await saw(friend, 'the list says that it is not shared', () => /nesdílí/.test(document.getElementById('radio-panel').textContent));
     assert.ok(await friend.isVisible('#unit-screen'), 'the other device stays');
   });
   let radioLink;
@@ -500,7 +495,7 @@ function panel() {
     const both = await open('both', phone);
     await both.goto(here(whole));
     await both.waitForSelector('#unit-screen', { state: 'visible', timeout: 25000 });
-    await both.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1', null, { timeout: 25000 });
+    await saw(both, 'the radio of the link is heard', () => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1', 25000);
     assert.deepEqual(await both.evaluate(() => [location.hash, new URLSearchParams(location.search).get('remote')]), ['', 'attic']);
     await says(both, 'remote-state', /you may tune it$/);
     assert.equal(await both.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99.1, listen_mhz: 99.1, mode: 'wfm' }).then(() => 'tuned', (e) => e.message)), 'tuned');
@@ -509,7 +504,7 @@ function panel() {
     await both.screenshot({ path: path.join(OUT, 'share-guest-both.png') });
     await both.reload();
     await both.waitForSelector('#unit-screen', { state: 'visible', timeout: 25000 });
-    await both.waitForFunction(() => window.__sdr.src.remote === 'attic', null, { timeout: 25000 });
+    await saw(both, 'the radio of the link is heard', () => window.__sdr.src.remote === 'attic', 25000);
     await both.context().close();
   });
   await step('a key cut short says so, and a made-up one finds nobody', async () => {
@@ -610,7 +605,7 @@ function panel() {
     await radios(friend);
     await friend.click('#radio-panel li:has([data-room]) [data-act="disconnect"]');
     await friend.click('#radio-panel li:has([data-room]) [data-act="forget"]');
-    await friend.waitForFunction(() => !document.querySelector('[data-room]'));
+    await saw(friend, 'the shared device is out of the list', () => !document.querySelector('[data-room]'));
   });
   await step('the link is seen and revoked in the list when no device of it is connected', async () => {
     await owner.goto(`${at.url}app/`);

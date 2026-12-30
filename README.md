@@ -1036,7 +1036,8 @@ into the computer it hangs on. Send it to people you trust, and revoke it when t
 
 - When the device does not say that a button went up again, a notice over every pane tells you to press it on the device
   itself, and stays until you dismiss it.
-- Presses are made in their order, a tenth of a second apart, and a guest has at most four that wait. One that is more
+- Presses are made in their order, a tenth of a second apart, and a guest has at most four that wait, and
+  four on their way: a fifth is refused at once, also on a slow connection. One that is more
   than 5 seconds old, one too many, or one after a press that got lost is not made, nor what that friend had waiting, and
   they read which one and why. The age is told by your clock, not by theirs.
 - What was sent before you stopped the presses, or changed what a press does, is not made after it.

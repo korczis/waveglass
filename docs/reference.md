@@ -515,6 +515,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/scan-view.test.mjs` | test | A radio that scans, on the page (src/scan-view.js), in jsdom: over the panel Found and the engine it ships with. |
 | `node test/scanner.test.mjs` | build, test | The scan (src/scanner.js) without a page: a band, readings of it, and a clock the test moves. |
 | `node test/serve.test.mjs` | build | node test/serve.test.mjs: the static server of the browser tests (scripts/serve.mjs). |
+| `node --test test/served-page.test.mjs` | pages | What a browser suite's own server answers (test/served-page.cjs), read without a browser: the data it puts into the page parses, and the parts the page asks for are there. |
 | `node --test test/setup-model.test.mjs` | test | What the set-up view decides about radios (src/setup-model.js). |
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
 | `node test/share.cjs` | test | Devices shared between two people, in the built page: the owner's browser has the modelled Flipper of test/fake-flipper.js on Web Serial and an invented device with a screen on USB, beside it a… |

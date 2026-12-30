@@ -761,6 +761,8 @@ test('a friend who presses too fast, too late or into a stop reads which press w
   go(); go = null;
   await later(30);
   assert.match(f.text('unit-word'), /^That was too fast: OK was not pressed/, 'the first one was made, and hides nothing');
+  for (let i = 1; i < Room.WAITING; i++) { await until(() => go, 'those before the one too many are made'); go(); go = null; }
+  await until(() => o.text('share-live-list') !== null && o.$('share-live-list').kids.length === Room.WAITING, 'all of them');
   f.button('ok').fire('click'); f.button('ok').fire('click');
   await until(() => go, 'being made');
   await later(20);

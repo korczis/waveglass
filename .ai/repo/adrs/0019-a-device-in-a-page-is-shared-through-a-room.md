@@ -76,6 +76,8 @@ The link has no end until it is revoked (ADR 0018).
      has at most four that wait. Each guest numbers theirs, and when one is refused, too many, too late or lost on the
      way, none sent before the guest was told is made, those that wait among them: the next button was meant for a screen that
      did not come. The guest reads which was the first not made, and no later success takes that away before it was read.
+     Their page has at most four on their way to the gate. On a slow line the rest would wait there until they are old, and
+     the guest would read "too late" where "too fast" is the reason.
    - **It can be stopped.** The owner's page lists who pressed which button on which device and when, also after they left, and
      one control beside that stops every guest's presses, also over a reload. It only stops: letting them go on is another
      control in another place, which waits for a second, so a double click does not undo the stop.
