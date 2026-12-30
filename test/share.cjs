@@ -249,7 +249,7 @@ function panel() {
   });
   /** What passes between the friend's page and the gate goes through here until `end()`. `wish` has the request that carries a
    *  press or a wish, and no other: what is sealed looks alike, so the page says which it is, and it sends one after another.
-   *  From `shut()` to `open()` the page hears nothing of what the gate answers. */
+   *  From `shut()` to `open()` the page hears nothing of what the gate answers, and while it is `broken` it does not reach it. */
   const between = async () => {
     const all = `${door.url}/rooms/**`;
     await friend.evaluate(() => {
@@ -259,13 +259,20 @@ function panel() {
     });
     let is;
     const heard = new Promise((r) => { is = r; });
-    const at = { wish: null, ears: null, open() {},
+    const at = { wish: null, ears: null, broken: false, open() {},
       shut() { at.ears = new Promise((r) => { at.open = r; }); },
       async end() { at.open(); await friend.unroute(all); await friend.evaluate(() => window.__plain()); } };
     await friend.route(all, async (r) => {
       const { hold, say } = JSON.parse(r.request().postData());
       try {
-        if (hold) { is(); const response = await r.fetch({ timeout: 40000 }); await at.ears; await r.fulfill({ response }); } else if (say.length && at.wish && await friend.evaluate(() => window.__says) === 'wish') await at.wish(r); else await r.continue();
+        if (hold) {
+          is();
+          if (at.broken) throw new Error('broken');
+          const response = await r.fetch({ timeout: 40000 });
+          await at.ears;
+          if (at.broken) throw new Error('broken');
+          await r.fulfill({ response });
+        } else if (say.length && at.wish && await friend.evaluate(() => window.__says) === 'wish') await at.wish(r); else await r.continue();
       } catch (_) { await r.abort().catch(() => {}); } // the page gave that one up
     });
     await heard; // from here on nothing is heard past this
@@ -290,6 +297,22 @@ function panel() {
     await friend.tap('[data-unit-key="left"]');
     await pressed(n + 2);
     assert.deepEqual((await keys()).slice(n), ['key 2 2', 'key 3 2']);
+    await way.end();
+  });
+  await step('a press is made and the friend loses the gate before they hear of it: they read it when they are back', async () => {
+    const n = (await keys()).length;
+    const way = await between();
+    await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    way.wish = async (r) => { way.shut(); await r.continue(); }; // not before: the page may ask for a new word first
+    await friend.tap('[data-unit-key="right"]');
+    await pressed(n + 1);
+    way.wish = null;
+    way.broken = true;
+    way.open();
+    await away(friend);
+    way.broken = false;
+    await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 40000 });
+    await says(friend, 'unit-word', /^Tlačítko Vpravo bylo stisknuto\.$/);
     await way.end();
   });
   await step('a guest who is lost in the middle of a press leaves no button down', async () => {
@@ -333,14 +356,15 @@ function panel() {
     program.child.kill();
     children.delete(program.child);
   });
-  /** The owner's browser stores nothing of the sharing until the function given back is called. */
-  const full = async () => {
-    await owner.evaluate(() => {
-      const was = Storage.prototype.setItem;
-      Storage.prototype.setItem = function setItem(key, ...more) { if (/^waveglass\.(share|presses)$/.test(key)) throw new DOMException('full', 'QuotaExceededError'); return was.call(this, key, ...more); };
-      window.__room = () => { Storage.prototype.setItem = was; };
+  /** The page of the owner stores nothing of the sharing, nor takes it out, until the function given back is called. */
+  const full = async (p = owner) => {
+    await p.evaluate(() => {
+      const { setItem, removeItem } = Storage.prototype;
+      const but = (was) => function changes(key, ...more) { if (/^waveglass\.(share|presses)$/.test(key)) throw new DOMException('full', 'QuotaExceededError'); return was.call(this, key, ...more); };
+      Object.assign(Storage.prototype, { setItem: but(setItem), removeItem: but(removeItem) });
+      window.__room = () => { Object.assign(Storage.prototype, { setItem, removeItem }); };
     });
-    return () => owner.evaluate(() => window.__room());
+    return () => p.evaluate(() => window.__room());
   };
   await step('that each press waits holds in the page also when the browser cannot store it; that none does holds once it is stored', async () => {
     await pane(owner, 'radio');
@@ -358,6 +382,23 @@ function panel() {
     await says(owner, 'share-from', /^A press goes to the device at once\. You chose that in this browser\.$/);
     assert.equal(await owner.isChecked('#share-confirm'), false);
     await says(friend, 'unit-may', /^Tlačítko, které tu stisknete, se na zařízení stiskne hned\.$/);
+  });
+  await step('a Stop or a revoke that the browser does not store holds in the page, until it is lifted there', async () => {
+    const n = (await keys()).length;
+    const stopped = () => saw(friend, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
+    for (const [button, where, said] of [['#btn-share-stop', 'share-live-said', /^Guests cannot press anything for as long as this page is open\. This browser did not store it/], ['#btn-share-revoke', 'share-revoked', /^Nobody can press anything here for as long as this page is open\. The link itself is still good/]]) {
+      const room = await full();
+      await owner.click(button);
+      await says(owner, where, said);
+      await stopped();
+      await room();
+      await owner.click('#btn-share-resume:enabled');
+      await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    }
+    assert.equal(await linkOf(owner), link, 'the link is still good');
+    await friend.waitForTimeout(2500); // the last word of the owner's page is old by now: the friend's asks for a new one, and the press goes with it
+    await friend.tap('[data-unit-key="right"]');
+    await pressed(n + 1);
   });
   await step('Confirm each press is turned on while the friend is here, and the page keeps it', async () => {
     await confirms(true);
@@ -515,6 +556,15 @@ function panel() {
     await ready(tab);
     await add(tab, 'flipper');
     await says(tab, 'share-who', /^Another tab of this browser answers for this link now/);
+    // a Stop that this one cannot store holds nothing here: the one that answers has heard of it, and stores it
+    const room = await full(tab);
+    await tab.click('#btn-share-stop');
+    await says(tab, 'share-copied', /^This browser did not store the change\. The tab that answers your guests may hold to it/);
+    await saw(owner, 'the other tab stores it', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === true);
+    await room();
+    await pane(owner, 'radio');
+    await owner.click('#btn-share-resume:enabled');
+    await saw(tab, 'it is lifted here too', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === false && document.getElementById('btn-share-resume').classList.contains('hidden'));
     await owner.goto(at.url);
     await says(tab, 'share-who', /^At least these watch now: Petr \(\S{4}-\S{4}\)$/, 40000);
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 40000 });
@@ -836,7 +886,7 @@ function panel() {
     await guest.waitForSelector('[data-unit-key="left"]:enabled');
     await guest.tap('[data-unit-key="left"]');
     await saw(answers, 'the next press is made', () => window.__flipper.log.includes('key 3 2'))
-      .catch(async (e) => { throw new Error(`${e.message}; the friend reads "${await guest.textContent('#unit-word')}"`); });
+      .catch(async (e) => { throw new Error(`${e.message}; the friend reads "${await guest.textContent('#unit-word')}", and the device was sent ${(await answers.evaluate(() => window.__flipper.log.filter((l) => l.startsWith('key ')))).join(', ')}`); });
     assert.deepEqual([await took(answers), await took(waits)], [['key 2 2', 'key 3 2'], []]);
   });
   await step('the tab that answers closes, and the one that waited goes on with the Stop that is stored', async () => {

@@ -22,8 +22,11 @@
   'use strict';
   const QUIET_MS = 1000; // a wish is before the owner's eyes this long before it can be confirmed, and the next one comes this long after
   const OWN = 'waveglass.share'; // the owner's: for as long as the link is good, { key, secret, on: [{ is: which device, d: its name in
-  // the room, made by chance, name }], radio: { remote, key } | null, ever: [every radio it had: their keys outlive it], stopped: no guest presses anything now }
+  // the room, made by chance, name }], radio: { remote, key } | null, ever: [every radio it had: their keys outlive it], stopped: no guest presses anything now,
+  // stops: the marks of the Stops that stand, lifted: of those that were lifted, the last ones of each }
   const WRITES = 'waveglass.share.write'; // the lock under which the link is read, changed and written
+  const ENDING = ['stop', 'revoke'];
+  const MARKS = 32; // of each that are kept
   const LOG = 100; // presses that are listed
   const TOLD_MS = 10000; // a friend reads for so long which press was not made, whatever is pressed after it
   const PRESSES = 'waveglass.presses'; // the owner's choice, for every link of this browser
@@ -64,7 +67,7 @@
     const log = []; // the presses of guests, the newest first, { at, said }
     let hidden = false; // the owner has put the list away: the next press brings it back
     let stoppedAt = -Infinity;
-    let halted = null; // the link whose guests press nothing here whatever the store says, since a Stop or a revoke of this page, { key, revoked, lost: it could not be stored }
+    let halts = []; // each Stop and revoke that is not stored, the newest last, { id: its mark, key: the link whose guests press nothing here, revoked, lost: it could not be stored }
     let strict = false; // each press waits here, though the browser could not store that
     const out = new Map(); // a device's name in the room → whether it could not be stored that it is out of the link: this page shows it to nobody
     const units = new Map(); // a device's name in the room → { id, unit, about, rests, last: its picture, stop }
@@ -77,13 +80,20 @@
     /** What becomes of a guest's press now. A word that this page does not know may have meant to hold it, whoever said it. */
     const waits = () => { const is = chosen() || preset; return !!is && is !== 'at-once'; };
     const asks = () => strict || waits();
-    const revokes = () => stops() && !!halted && halted.key === own.key && !!halted.revoked && !halted.lost; // it is being stored
-    const stops = () => !!own && (!!own.stopped || (!!halted && halted.key === own.key));
+    const mark = () => crypto.randomUUID().slice(0, 8);
+    const held_ = () => halts.filter((h) => !!own && h.key === own.key);
+    /** The one the page speaks of: a revoke that is being stored, or else the last. */
+    const halt = () => held_().find((h) => h.revoked && !h.lost) || held_().at(-1) || {};
+    const revokes = () => !!halt().revoked && !halt().lost; // it is being stored
+    const stops = () => !!own && (!!own.stopped || held_().length > 0);
     const how = () => (!own || stops() ? 'none' : asks() ? 'ask' : 'press');
     function settle() { if (live) live.choose(how()); paint(); }
+    /** Whether a Resume that is stored knew this Stop: it stops nobody any more, however late this page hears of either. */
+    const lifted = (id, by = own) => ((by && by.lifted) || []).includes(id);
     /** The link is this one from now on, or there is none. */
     function be(next) {
       own = next;
+      halts = halts.filter((h) => !lifted(h.id)); // another tab may have let the guests press again
       if (live) live.choose(how()); // at once, before anything else
       follow();
       paint();
@@ -113,8 +123,8 @@
      *  another tab that takes over goes by what is stored. */
     function holds() {
       if (!own) return '';
-      const lost = !!halted && halted.key === own.key && halted.lost;
-      if (lost && halted.revoked) return live ? unrevoked() : stillGood();
+      const { lost, revoked } = halt();
+      if (lost && revoked) return live ? unrevoked() : stillGood();
       const e = own.on.find((x) => out.get(x.d));
       if (!live) return lost || e || strict ? unheld() : '';
       if (e) return say('Guests do not see {1} for as long as this page is open. The link still opens it: this browser did not store that it is out. Take it out again.', e.name);
@@ -220,7 +230,7 @@
     /** What stands over all panes: the last press, and those before it, until the owner puts it away. */
     function overAll() {
       const stopped = stops() && (!!own.stopped || !!live); // a page that does not answer the guests stops nobody by itself
-      const mine = stopped && !own.stopped ? halted : {};
+      const mine = stopped && !own.stopped ? halt() : {};
       const loose = !!mine.lost;
       show('share-live', !hidden && (log.length > 0 || (stopped && !!live && live.guests().length > 0)));
       text('share-live-said', mine.revoked ? (loose ? unrevoked() : revoking()) : loose ? say('Guests cannot press anything for as long as this page is open. This browser did not store it, so after that they can again: stop them once more, or revoke the link.')
@@ -303,8 +313,9 @@
     $('btn-share-copy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText($('share-link').value); text('share-copied', say('link copied')); } catch (_) { $('share-link').select(); text('share-copied', say('copy the selected link yourself: the browser did not')); }
     });
-    /** The tab that answers the guests does the same as this one does, before it hears that anything was stored. */
-    const ask = (what, d) => { if (tabs && own && !live) tabs.postMessage({ what, d, key: own.key }); };
+    /** The tab that answers the guests does the same as this one does, before it hears that anything was stored. What stops the
+     *  guests is told by the one that answers too: another may take over before it is stored. */
+    const ask = (what, d, id) => { if (tabs && own && (!live || ENDING.includes(what))) tabs.postMessage({ what, d, id, key: own.key }); };
     async function takeOut({ d, name }, gone) {
       ask('out', d);
       out.set(d, false);
@@ -321,23 +332,23 @@
      *  that took over sooner would open the link again. */
     async function revoke() {
       const { key, ever } = own;
-      const mine = { key, revoked: true, lost: false };
-      ask('revoke');
-      halted = mine;
+      const mine = { id: mark(), key, revoked: true, lost: false };
+      halts.push(mine);
       stoppedAt = now();
       settle();
       // the radio's key lives at the radio: only there can it be taken back, also when the radio was taken out of the link
       const said = ever.length ? say('The link shows no device any more. The key of the radio {1} is good until you revoke it there: waveglass guest revoke <name>', ever.join(', ')) : say('The link opens nothing any more.');
       news(revoking());
       const is = await through(keep(() => null, false));
-      if (!is) { mine.lost = true; halted = mine; hidden = false; }
+      if (is) halts = halts.filter((h) => h.key !== key); else { mine.lost = true; hidden = false; }
       news(is ? said : holds());
-      paint();
+      settle();
       return is;
     }
+    const revokeAll = () => { ask('revoke'); return revoke(); }; // each tab holds it by a mark of its own: a Resume in one lifts it in no other
     // the buttons go when the link does, and not before
-    $('btn-share-revoke').addEventListener('click', async () => $(await revoke() ? 'btn-share' : 'btn-share-revoke').focus());
-    $('btn-share-standing-revoke').addEventListener('click', async () => $(await revoke() ? 'radio-panel' : 'btn-share-standing-revoke').focus());
+    $('btn-share-revoke').addEventListener('click', async () => $(await revokeAll() ? 'btn-share' : 'btn-share-revoke').focus());
+    $('btn-share-standing-revoke').addEventListener('click', async () => $(await revokeAll() ? 'radio-panel' : 'btn-share-standing-revoke').focus());
     const tell = (said, bad = false) => { text('share-radio-state', said); danger($('share-radio-state'), bad); };
     $('share-radio-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -369,28 +380,37 @@
       settle(); // the box shows what holds
     }
     $('share-confirm').addEventListener('change', () => choosePresses($('share-confirm').checked));
-    async function stop() {
-      ask('stop');
+    /** Each Stop holds in this page from the click until it is stored, whether or not the page answers the guests yet. */
+    async function stop(id = mark()) {
+      if (lifted(id) || lifted(id, stored())) return;
+      const mine = { id, key: own.key, lost: false };
+      const here = !!live;
+      halts.push(mine);
       stoppedAt = now();
       hidden = false;
-      const mine = live ? { key: own.key, lost: false } : null; // a page that does not answer the guests stops them by what it stores and by the tab that does
-      const mark = mine || halted;
-      halted = mark;
-      if (await through(keep((o) => ({ ...o, stopped: true }), !!mine))) { if (halted === mark) halted = null; news(''); } // a later Stop or revoke holds until it is stored itself
-      else if (mine) { mine.lost = true; halted = mine; news(live ? '' : unheld()); } else news(unheld());
-      settle(); // another tab may have let them press again before this one heard that it is stored
+      settle();
+      const is = await through(keep((o) => (lifted(id, o) ? o : { ...o, stopped: true, stops: [...(o.stops || []).filter((x) => x !== id), id].slice(-MARKS) }), false));
+      const at = halts.indexOf(mine);
+      if (is) halts = halts.filter((h, i) => i > at || h.revoked); // what is stored holds in the place of the Stops before it, and of no revoke
+      else if (here || live) mine.lost = true;
+      else halts = halts.filter((h) => h !== mine); // this page answers nobody, so it holds nobody
+      news(is || live ? '' : unheld());
+      settle();
     }
     if (tabs) {
-      const does = { stop, revoke, confirm: () => choosePresses(true), out: (d) => { const e = own.on.find((x) => x.d === d); return e && takeOut(e, (x) => x.d === d); } }; // a late word means that entry: shared again, the device has another one
-      tabs.onmessage = ({ data }) => (live && own && Object.hasOwn(does, data?.what) && own.key === data.key ? does[data.what](data.d) : null); // a tab of another version may say more
+      const does = { stop: (d, id) => stop(id), revoke, confirm: () => choosePresses(true), out: (d) => { const e = own.on.find((x) => x.d === d); return e && takeOut(e, (x) => x.d === d); } }; // a late word means that entry: shared again, the device has another one
+      tabs.onmessage = ({ data }) => (own && (live || ENDING.includes(data?.what)) && Object.hasOwn(does, data?.what) && own.key === data.key ? does[data.what](data.d, data.id) : null); // a tab of another version may say more, or no mark
     }
     for (const id of ['btn-share-stop', 'btn-share-live-stop']) {
-      $(id).addEventListener('click', stop);
+      $(id).addEventListener('click', () => { const its = mark(); ask('stop', undefined, its); return stop(its); });
     }
     $('btn-share-resume').addEventListener('click', async () => {
       if (revokes() || now() - stoppedAt < QUIET_MS) return;
-      const from = stoppedAt;
-      if (await stores(keep((o) => ({ ...o, stopped: false }), false)) && from === stoppedAt) { halted = null; settle(); }
+      const known = [...(own.stops || []), ...held_().map((h) => h.id)]; // it lifts these: a Stop its owner did not see here holds
+      await stores(keep((o) => {
+        const stops_ = (o.stops || []).filter((id) => !known.includes(id));
+        return { ...o, stopped: stops_.length > 0, stops: stops_, lifted: [...(o.lifted || []), ...known].slice(-MARKS) };
+      }, false));
     });
     $('btn-share-live-hide').addEventListener('click', () => { hidden = true; paint(); });
     $('btn-share-press').addEventListener('click', () => (stood(shown) ? shown.live.confirm(shown.id) : null));
@@ -421,10 +441,10 @@
       text('unit-may', may === 'ask' ? say('A button you press here is a wish. The owner sees it beside the live picture and presses it, or does not.')
         : may === 'none' ? say('The owner lets nobody press anything now.') : say('A button you press here is pressed on the device at once.'));
       const button = (key) => { const k = face.keys(whole(r)).find((x) => x.key === key); return k ? say(k.label) : key; };
-      const over = (e) => ((e.direct && DIRECT[e.how]) || ENDED[e.how] || DIRECT[e.how])(button(e.key));
+      const over = (e) => { const is = ((e.direct && DIRECT[e.how]) || ENDED[e.how] || DIRECT[e.how])(button(e.key)); return e.later && ['stopped', 'dropped', 'unsent'].includes(e.how) ? `${is} ${say('What you pressed after it was not pressed either.')}` : is; };
       const is = !r.here ? '' : r.rest ? say('Its owner uses it for something else now: its screen and its buttons wait.')
         : wish ? wish.d === r.d ? say('You wish {1}. Its owner sees it, and decides.', button(wish.key)) : say('One wish at a time: its owner has not answered the last one yet.')
-          : sent && sent.d === r.d ? say('On its way: {1}', button(sent.key))
+          : sent && sent.d === r.d ? sent.quiet ? say('No word came back about {1}: it may not have been pressed.', button(sent.key)) : say('On its way: {1}', button(sent.key))
             : ended && ended.d === r.d ? over(ended)
               : may === 'press' ? say('Press a button.') : may === 'none' ? say('The owner lets nobody press anything now.') : say('Press a button, and its owner is asked.');
       // the first one not made stays told while others are made after it

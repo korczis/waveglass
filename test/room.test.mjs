@@ -769,7 +769,7 @@ test('presses that wait for a new word of the host are counted too, and when non
   at.fails = null;
   at.held = null;
   speaks();
-  await g.wish('a', 'back');
+  await until(() => !!g.wish('a', 'back'), 'none of them is on its way any more');
   await until(() => keysOf(pressed) === 'back', 'pressed');
 });
 
@@ -1102,22 +1102,24 @@ test('where the press before a refused one fails after it, that is the first not
   const [, first, is] = await how('failed');
   assert.deepEqual([first < second, is], [true, 'failed']);
 });
-test('two who ask for a new word are given one answer', async () => {
+test('who asks for a new word while one is on its way is given another, one for all of them', async () => {
   const { at, h, k } = await letting();
   const jan = await stranger(at, k, h);
   let go = null;
   at.held = new Promise((r) => { go = r; });
   await jan.say({ do: 'time' });
+  await jan.say({ do: 'time' });
   await jan.say({ do: 'time', name: 'Jan again' });
-  await until(() => h.guests().some((x) => x.name === 'Jan again'), 'the host has heard both');
+  await until(() => h.guests().some((x) => x.name === 'Jan again'), 'the host has heard all three');
   const before = at.items.length;
-  h.unit('b', { keys: KEYS }); // said after the answers
   at.held = null;
   go();
   const r = await S.room(k);
   const said = async () => Promise.all(at.items.slice(before).filter((i) => i.side === 'host').map(async (i) => (await r.open('host', i.item)).what.d));
-  await until(async () => (await said()).includes('b'), 'all is said');
-  assert.equal((await said()).filter((d) => d === undefined).length, 1); // an answer names no device
+  const answers = async () => (await said()).filter((d) => d === undefined).length; // an answer names no device
+  await until(async () => await answers() === 2, 'the one on its way, and one more');
+  await later(30);
+  assert.equal(await answers(), 2);
 });
 test('a press the device could not take yet is judged once more right before the button goes down', async () => {
   for (const [what, how] of [['stopped', (s) => s.h.choose('none')], ['changed', (s) => { s.h.choose('none'); s.h.choose('press'); }], ['late', (s) => { s.t.ms += S.LATE_MS + 1; }], ['dropped', (s) => s.a.facts({ keys: KEYS, rest: true })], ['dropped', (s) => s.a.facts({ keys: KEYS.slice(0, 1) })]]) {
@@ -1371,4 +1373,123 @@ test('a wish that got old is not raised again by what the host said before, so t
   assert.deepEqual(raised.filter(Boolean), []);
   assert.notEqual(g.wish('a', 'ok'), null, 'the next one is taken');
   await next(h);
+});
+test('a guest whose host has forgotten them reads that nothing is known of the press they made', async () => {
+  const { at, t, k, h, pressed } = await letting();
+  const { g, seen } = await visiting(at, t, k, 'Petr');
+  await until(() => h.guests().some((x) => x.name === 'Petr') && seen.of().p, 'here');
+  await g.wish('a', 'up'); // what a guest says goes out one by one, so the greetings before this are out
+  await until(() => seen.ended() === 'pressed', 'one is made while they are known');
+  let failed = 0;
+  at.fails = (say) => { failed += say.length; return say.length > 0; }; // nothing the guest says arrives, and they still hear
+  const petr = () => h.guests().some((x) => x.name === 'Petr');
+  for (let i = 0; i < 4 || petr(); i++) {
+    const [was, { told }] = [failed, seen];
+    await t.pass(S.HERE_MS);
+    h.unit('b', {});
+    // their greeting has failed before the next one: a late one would arrive below, and the press be made
+    await until(() => failed > was && seen.told > told, 'greeted in vain, and heard');
+  }
+  at.fails = null;
+  assert.equal(seen.state.here, true, 'they were told nothing of that');
+  await g.wish('a', 'ok');
+  await later(30);
+  assert.deepEqual([pressed.length, seen.state.sent && seen.state.sent.key, !!seen.state.sent.quiet], [1, 'ok', false]);
+  const quiet = [];
+  seen.on = ({ sent }) => quiet.push([sent && sent.key, !!sent && !!sent.quiet]);
+  await t.pass(10_001);
+  assert.deepEqual(quiet[0], ['ok', true]); // their greeting arrives now, and may bring another word
+});
+test('a guest who loses the gate before the word of the host reads it when they are back, or that none came', async () => {
+  for (const how of ['press', 'ask']) {
+    for (const forgotten of [false, true]) {
+      const { at, t, h, g, seen, pressed } = await letting(null, how);
+      const { gate } = at;
+      let cut = false;
+      at.wire = async (id, side, what) => { const lost = () => { if (cut && side === 'guest') throw Object.assign(new Error('away'), { status: 0 }); }; lost(); const is = await gate(id, side, what); lost(); return is; };
+      await g.wish('a', 'ok');
+      cut = true;
+      await until(() => !seen.state.here, 'away');
+      if (how === 'press') await until(() => pressed.length === 1, 'made'); else { await yes(h); assert.equal(pressed.length, 1); }
+      if (forgotten) { await t.pass(S.GONE_MS + 1); await until(() => !h.guests().length, 'forgotten'); }
+      cut = false;
+      await until(() => seen.state.here && seen.of().p, 'back');
+      const { sent, ended, wish } = seen.state;
+      if (forgotten) assert.deepEqual([sent.key, sent.quiet, ended, wish], ['ok', true, null, null], how);
+      else assert.deepEqual([sent, ended.key, ended.how, wish], [null, 'ok', 'pressed', null], how);
+      // and the next one goes on
+      await g.wish('a', 'up');
+      if (how === 'ask') { assert.equal(seen.state.sent, null); await yes(h); }
+      await until(() => pressed.length === 2 && seen.ended() === 'pressed', 'the next one');
+    }
+  }
+});
+test('a wish that still stands when its guest is back stands for them too', async () => {
+  const { at, h, g, seen, pressed } = await letting(null, 'ask');
+  const { gate } = at;
+  let cut = false;
+  at.wire = async (id, side, what) => { if (cut && side === 'guest') throw Object.assign(new Error('away'), { status: 0 }); return gate(id, side, what); };
+  await g.wish('a', 'ok');
+  await until(() => h.wishes().length === 1, 'it stands');
+  cut = true;
+  await until(() => !seen.state.here, 'away');
+  cut = false;
+  await until(() => seen.state.here && seen.state.wish, 'back');
+  assert.deepEqual([seen.state.wish.key, seen.state.sent], ['ok', null]);
+  await yes(h);
+  await until(() => seen.ended() === 'pressed', 'told');
+  assert.equal(pressed.length, 1);
+});
+test('a press turned away while those before it fail is told with the first of them', async () => {
+  const { at, g, seen, pressed } = await letting();
+  const { gate } = at;
+  const fails = [];
+  await later(100); // a greeting is through
+  at.wire = (id, side, what) => (side === 'guest' && what.say.length ? new Promise((_, no) => { fails.push(() => no(new Error('lost'))); }) : gate(id, side, what));
+  for (let i = 0; i <= S.WAITING; i++) g.wish('a', 'up');
+  await until(() => fails.length === 1, 'the first is on its way');
+  fails[0]();
+  await until(() => seen.ended() === 'unsent', 'and gets nowhere');
+  assert.equal(seen.state.refused.later, undefined);
+  assert.equal(g.wish('a', 'ok'), null);
+  assert.deepEqual([seen.state.refused.key, seen.state.refused.how, seen.state.refused.later, pressed], ['up', 'unsent', true, []]);
+  at.wire = null;
+  for (let i = 1; i < S.WAITING; i++) { fails.at(-1)(); await later(5); }
+});
+test('a press that did not go out is still told as such after the friend was lost for long', async () => {
+  const { at, t, h, g, seen, pressed } = await letting();
+  const { gate } = at;
+  let cut = true;
+  at.wire = async (id, side, what) => { if (cut && side === 'guest') { if (!what.say.length) await until(() => seen.ended() === 'unsent' || !cut, 'told'); throw Object.assign(new Error('away'), { status: 0 }); } return gate(id, side, what); };
+  h.unit('b', { keys: KEYS }); // what the friend was waiting for is heard, and the next question is cut
+  g.wish('a', 'ok');
+  await until(() => !seen.state.here && seen.ended() === 'unsent', 'away');
+  t.ms += 12_000;
+  cut = false;
+  h.unit('c', { keys: KEYS });
+  await until(() => seen.state.here, 'back');
+  assert.deepEqual([seen.state.ended.key, seen.state.ended.how, pressed], ['ok', 'unsent', []]);
+});
+test('a wish of which nothing is known stays told so where an earlier press was refused', async () => {
+  const { at, t, h, g, seen, pressed } = await letting();
+  const { gate } = at;
+  let cut = false;
+  at.wire = async (id, side, what) => { const lost = () => { if (cut && side === 'guest') throw Object.assign(new Error('away'), { status: 0 }); }; lost(); const is = await gate(id, side, what); lost(); return is; };
+  h.choose('none');
+  await g.wish('a', 'up');
+  await until(() => seen.state.refused, 'one is refused');
+  h.choose('ask');
+  await until(() => seen.state.may === 'ask', 'each is asked for');
+  await g.wish('a', 'ok');
+  cut = true;
+  await until(() => !seen.state.here, 'away');
+  await t.pass(S.GONE_MS + 1);
+  await until(() => !h.guests().length, 'forgotten');
+  cut = false;
+  await until(() => seen.state.here && seen.of().p, 'back');
+  const { told } = seen;
+  h.unit('b', { keys: KEYS });
+  await t.pass(S.HERE_MS);
+  await until(() => seen.told > told + 1, 'and hears more');
+  assert.deepEqual([seen.state.sent && seen.state.sent.key, seen.state.sent && seen.state.sent.quiet, pressed], ['ok', true, []]);
 });
