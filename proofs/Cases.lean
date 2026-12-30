@@ -361,6 +361,80 @@ def main : IO Unit := do
       | none => "-" | some d => match d.phase with | .idle => "idle" | .opening n => s!"opening{n}" | .on => "on" | .lost => "lost" | .failed => "failed"
     let current := match s.current with | none => "-" | some i => toString i
     IO.println s!"[\"gear\",[{String.intercalate "," said}],\"{String.intercalate " " (phases ++ [current])}\"]"
+  -- wishes of three guests about two devices, and the owner's words about them: which buttons are pressed
+  for seed in List.range 300 do
+    let mut h : Share.Host := ⟨[], 0, fun _ => 0⟩
+    let mut said : List String := []
+    let mut out : List String := []
+    let mut x := seed * 7919 + 1
+    for n in List.range 40 do
+      x := x * 48271 % 2147483647
+      let (a, b, c) := (x / 16 % 3, x / 64 % 2, x / 256 % 3)
+      let i := if h.count = 0 then 0 else h.count - x / 1024 % 2
+      let e : Share.Event := match x % 16 with
+        | 0 | 1 | 2 | 3 => .wish a b c (n + x / 4096 % 20) (x / 256 % 4)
+        | 4 | 5 => .picture b (x / 256 % 4)
+        | 6 | 7 | 8 => .shown i
+        | 9 | 10 => .looked i
+        | 11 | 12 | 13 | 14 => .confirm i n
+        | _ => if x / 1024 % 8 = 0 then .revoke else .drop i
+      said := said ++ [match e with
+        | .wish g d k t o => s!"[\"wish\",{g},{d},{k},{t},{o}]"
+        | .picture d p => s!"[\"picture\",{d},{p}]"
+        | .shown j => s!"[\"shown\",{j}]"
+        | .looked j => s!"[\"looked\",{j}]"
+        | .confirm j t => s!"[\"confirm\",{j},{t}]"
+        | .drop j => s!"[\"drop\",{j}]"
+        | .revoke => "[\"revoke\"]"]
+      let (after, press) := Share.step h e
+      if let some (g, d, k, j) := press then out := out ++ [s!"[{g},{d},{k},{j}]"]
+      h := after
+    IO.println s!"[\"share\",[{String.intercalate "," said}],[{String.intercalate "," out}]]"
+  -- the same three guests, and an owner who changes between presses at once, each one confirmed, and none
+  for seed in List.range 300 do
+    let mut p : Share.Page := ⟨⟨[], 0, fun _ => 0⟩, .press, [], fun _ => 0, fun _ => 0, 1⟩
+    let mut had : Option Share.Sent := none -- the press that had its turn last
+    let mut said : List String := []
+    let mut out : List String := []
+    let mut x := seed * 6011 + 3
+    for n in List.range 60 do
+      x := x * 48271 % 2147483647
+      let (a, b, c) := (x / 16 % 3, x / 64 % 2, x / 256 % 3)
+      let i := if p.host.count = 0 then 0 else p.host.count - x / 1024 % 2
+      let odd := x / 4096 % 9 -- most guests count as they should
+      let s : Share.Sent := ⟨a, b, c, n - x / 65536 % 8, if odd = 0 then x / 1024 % 3 else p.miss a, if odd = 1 then x / 1024 % 4 else p.turn a + 1, if odd = 2 then p.era - 1 else p.era⟩
+      if let (15, some h) := (x % 16, had) then
+        said := said ++ [s!"[\"still\",{h.at'},{h.era},{n}]"]
+        out := out ++ [s!"[{if Share.still p h n then 1 else 0}]"]
+        continue
+      let e : Share.Act := match x % 16 with
+        | 0 | 1 | 2 | 3 | 4 | 5 => .sent s (n + x / 4096 % 20) (x / 256 % 4) n
+        | 6 | 7 | 8 => .next n
+        | 9 => if x / 1024 % 4 = 0 then .failed a else .next n
+        | 10 => if x / 1024 % 3 = 0 then .choose ([Share.Mode.press, .ask, .none].getD c .none) else .next n
+        | 11 => .owner (.picture b (x / 256 % 4))
+        | 12 => .owner (.shown i)
+        | 13 => .owner (.looked i)
+        | _ => .owner (.confirm i n)
+      said := said ++ [match e with
+        | .sent s t o _ => s!"[\"sent\",{s.guest},{s.device},{s.key},{s.at'},{s.miss},{s.turn},{s.era},{t},{o},{n}]"
+        | .next t => s!"[\"next\",{t}]"
+        | .failed g => s!"[\"failed\",{g}]"
+        | .choose m => s!"[\"choose\",\"{match m with | .press => "press" | .ask => "ask" | .none => "none"}\"]"
+        | .owner (.picture d q) => s!"[\"picture\",{d},{q}]"
+        | .owner (.shown j) => s!"[\"shown\",{j}]"
+        | .owner (.looked j) => s!"[\"looked\",{j}]"
+        | .owner (.confirm j t) => s!"[\"confirm\",{j},{t}]"
+        | .owner _ => "[]"]
+      let (after, o) := Share.act p e
+      match o with
+      | some (.direct s) =>
+        had := some s
+        out := out ++ [s!"[{s.guest},{s.device},{s.key}]"]
+      | some (.word (g, d, k, j)) => out := out ++ [s!"[{g},{d},{k},{j}]"]
+      | none => pure ()
+      p := after
+    IO.println s!"[\"presses\",[{String.intercalate "," said}],[{String.intercalate "," out}]]"
   -- All names below are fixed test symbols, including the empty (missing) value.
   for previous in ["", "A"] do
     for ticket in [1, 2, 3] do

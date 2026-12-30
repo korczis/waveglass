@@ -20,7 +20,7 @@ use http::{ask, raw, until, MS};
 const SECRET: &str = "a-secret-of-the-uplink-0123456789abcdef";
 
 fn quick() -> Times {
-    Times { hold: MS(400), grace: MS(300), list: MS(600), call: MS(900), pause: (MS(20), MS(100)) }
+    Times { hold: MS(400), grace: MS(300), list: MS(600), call: MS(900), pause: (MS(20), MS(100)), stays: MS(2000) }
 }
 
 /// A gate in this process, gone when dropped.
@@ -28,7 +28,7 @@ struct Door(Arc<Server>, String);
 impl Door {
     fn at(addr: &str, times: Times) -> Self {
         let server = Arc::new(Server::bind(addr).unwrap());
-        let gate = Arc::new(Gate::new(&digest(SECRET), times).unwrap());
+        let gate = Arc::new(Gate::new(&digest(SECRET), "x-caller", times).unwrap());
         let base = format!("http://{}", server.addr());
         let s = server.clone();
         spawn(move || serve(&s, &gate));
@@ -228,7 +228,7 @@ fn the_uplink_carries_out_nothing_but_a_page_s_questions_and_ends_when_it_is_ref
 #[test]
 fn settings_that_cannot_work_are_refused() {
     for bad in ["", "abc", &"G".repeat(64)] {
-        assert!(Gate::new(bad, Times::default()).is_err());
+        assert!(Gate::new(bad, "", Times::default()).is_err());
     }
     let new = |gate: &str, secret: &str| Uplink::new(gate, secret, "http://127.0.0.1:1", Times::default()).err();
     assert!(new("http://gate.example", SECRET).unwrap().contains("https")); // the secret would travel in the clear
@@ -355,4 +355,15 @@ fn a_gate_that_holds_all_it_can_says_so() {
     until("full", || status() == 429);
     drop(slow);
     until("free again", || status() == 200);
+}
+
+#[test]
+fn two_pages_meet_at_the_gate_though_nobody_is_home() {
+    let gate = Door::new();
+    let room = format!("{}/rooms/0123456789abcdef0123456789abcdef", gate.1);
+    let said = |side: &str, body: &str| ask("POST", &format!("{room}/{side}"), body, "");
+    assert_eq!(said("guest", r#"{"say":[]}"#).0, 404);
+    assert_eq!(said("host", r#"{"say":["sealed"]}"#).0, 200);
+    assert_eq!(said("guest", r#"{"after":0,"say":[]}"#).2, json!({ "at": 1, "heard": ["sealed"] }));
+    assert_eq!(ask("GET", &format!("{room}/host"), "", "").0, 404, "a room is not read by its address");
 }

@@ -122,6 +122,8 @@ pub struct Web {
     pub root: PathBuf,
     /// The sites whose pages may read this server's answers and tune from a browser.
     pub origins: Vec<String>,
+    /// What the page takes for a guest's press where its reader has not chosen (`front::PRESSES`).
+    pub presses: Option<&'static str>,
 }
 
 fn refuse(why: &Refused) -> Answer {
@@ -213,7 +215,7 @@ impl Web {
             _ => return Err((404, "not found".into())),
         }
         match (path, &self.page) {
-            ("/" | "/index.html", Some(at)) => return page(at, &query(&whole, "lang")),
+            ("/" | "/index.html", Some(at)) => return page(at, &query(&whole, "lang"), self.presses),
             ("/rhai.wasm" | "/profile.wasm", Some(at)) => return crate::front::file(&at.with_file_name(&path[1..]), "application/wasm"),
             ("/assets/maplibre-gl.js" | "/assets/maplibre-gl.css", Some(at)) =>
                 return crate::front::map_asset(at, path),

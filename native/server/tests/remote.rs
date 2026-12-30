@@ -247,6 +247,7 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     let sdp = said["sdp"].as_str().unwrap();
     assert!(!sdp.contains("typ host") && said["proof"] == "", "{sdp} {}", said["proof"]);
     let hello = page.ask("hello", Value::Null);
+    assert_eq!(hello["ok"]["key"], Value::Null, "it brought none");
     assert_eq!((&hello["ok"]["tune"], &hello["ok"]["radio"]), (&json!(false), &known[0]));
     let status = page.ask("status", Value::Null)["ok"].clone();
     for private in ["private-host", "kernel", "serial", "0001", "iq_rate", "active"] {
@@ -591,7 +592,8 @@ fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
     let (mut page, said) = Page::at(&at, &petr.key);
     let sdp = said["sdp"].as_str().unwrap();
     assert!(!sdp.contains("typ host") && said["proof"] == proof(&petr.key, "radio", sdp), "the radio proves the guest's key, and names nothing inside: {sdp}");
-    assert_eq!(page.ask("hello", Value::Null)["ok"]["tune"], true);
+    let hello = page.ask("hello", Value::Null)["ok"].clone();
+    assert_eq!((&hello["tune"], &hello["key"]), (&json!(true), &json!("guest")), "and says that it is no main key");
     assert_eq!(page.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
     // the voltage on an antenna is turned on at the radio alone, with the owner's key too; off is for who may tune
     let (mut owner, _) = Page::at(&at, KEY);
@@ -639,7 +641,8 @@ fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
     let api = listener.api.clone();
     listener.ends(&*api); // a list that cannot be read lets nobody stay
     let (mut owner, _) = Page::at(&at, KEY);
-    assert_eq!(owner.ask("hello", Value::Null)["ok"]["tune"], true, "the main key needs no list");
+    let hello = owner.ask("hello", Value::Null)["ok"].clone();
+    assert_eq!((&hello["tune"], &hello["key"]), (&json!(true), &json!("main")), "the main key needs no list");
     std::fs::remove_file(&file).unwrap();
 }
 

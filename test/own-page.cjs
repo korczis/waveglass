@@ -9,6 +9,16 @@ const within = (promise, what, ms) => {
   return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} did not come within ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(timer));
 };
 
+/** What a console error says. One of a request names what was asked, by the host and the first part of its path: the
+ *  browser's own words do not, and what follows may be the name of a room or a key, which no log may hold. */
+function said(m) {
+  const text = m.text().replace(/(\/rooms)\/[^\s'")]+/g, '$1');
+  const url = /^Failed to load resource/.test(text) && m.location().url;
+  if (!url) return text;
+  const { host, pathname } = new URL(url);
+  return `${text} (${host}/${pathname.split('/')[1]})`;
+}
+
 /** Waits for `wait`; one that fails says `what` was waited for, and what `there()` said of the page (it runs in it). */
 async function awaited(page, what, there, wait, patience = PATIENCE) {
   try { return await wait; } catch (e) {
@@ -26,7 +36,7 @@ async function own(browser, { viewport, errors, readings = null, prepare = async
   const page = await browser.newPage({ viewport });
   const mine = [];
   const heard = (text) => { mine.push(text); errors.push(text); };
-  page.on('console', (m) => { if (m.type() === 'error') heard(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') heard(said(m)); });
   page.on('pageerror', (e) => heard(e.message));
   let reader = null;
   let fault = null;
@@ -92,4 +102,4 @@ function shared(context, { most, readings = null, prepare = async () => {}, pati
   };
 }
 
-module.exports = { own, awaited, shared, join };
+module.exports = { said, own, awaited, shared, join };

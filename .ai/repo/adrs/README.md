@@ -44,6 +44,7 @@ The list is written by `node scripts/figures.mjs`:
 | [0016](0016-the-radio-is-bidirectional.md) The radio is bidirectional; a transmission is agreed to one at a time, bounded and always ended | accepted |
 | [0017](0017-the-radio-in-rust.md) A radio is a process of the one Rust program, and SoapySDR is loaded when it is needed | accepted |
 | [0018](0018-a-guest-has-a-key-of-its-own.md) A guest has a key of its own, which can be limited and revoked | accepted |
+| [0019](0019-a-device-in-a-page-is-shared-through-a-room.md) A device in one page is shown in another through a sealed room at the gate | accepted |
 | [0020](0020-a-reading-is-weighed-and-its-source-is-kept.md) A reading is weighed by its proof, what stays open is said, and every decoder of others has a kept fate | accepted |
 | [0021](0021-devices-are-data.md) Devices are data; one store, one list, and settings drawn from descriptors | accepted |
 | [0022](0022-a-recorded-experiment-comes-first.md) The next big step is a recorded experiment, from the samples to the decoded value and back | accepted |

@@ -219,6 +219,18 @@ test('a radio is reached without a key and listened to', async () => {
   await until(() => p.left === 1);
   assert.deepEqual([p.chosen(), state(), pc.closed], ['', 'disconnected', 1]);
 });
+test('whose key it is says the radio, and the page asks no more of it', async () => {
+  const p = pane();
+  const { radio } = world;
+  for (const says of ['guest', 'main', undefined]) {
+    world.radio = (q) => (q.do === 'hello' ? { ok: { radio: RADIO, tune: true, key: says } } : radio(q));
+    assert.equal(await run(p.whose('attic', KEY)), says);
+    assert.equal(pcs.at(-1).closed, 1, 'the connection is left');
+  }
+  world.call = () => answer({ error: 'no such radio here' }, { ok: false, status: 404 });
+  assert.match((await run(p.whose('attic', KEY))).message, /./, 'or why it could not be asked');
+  assert.deepEqual([p.sources, p.chosen()], [[], ''], 'none of it is a choice');
+});
 test('no STUN server, an offer with no way in from outside: it is waited for longer, and sent as it is', async () => {
   world.gathers = false;
   const p = pane({ config: { ...CONFIG, stun: [] } });

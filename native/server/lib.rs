@@ -20,6 +20,7 @@ pub mod modules;
 pub mod registry;
 pub mod remote;
 pub mod rendezvous;
+pub mod rooms;
 pub mod runner;
 pub mod supervisor;
 pub mod watch;

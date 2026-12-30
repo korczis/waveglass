@@ -243,7 +243,7 @@ function bench(options = {}) {
     { id: 'wave', api: 'usb', name: 'Invented receiver', about: 'a band', kind: 'radio', limits: { rates: [2] }, filters: [{ vendorId: 1, productId: 2 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
       async open(h, { settings, limits }) { knobs.given = { settings, limits }; if (knobs.waits) await knobs.waits(); if (knobs.fail) throw knobs.fail; log.push('open wave'); const source = { close() { log.push('close wave'); } }; return { source, note: 'wave 1.0', close: () => source.close(), left: () => knobs.left || '' }; } }) } },
     { id: 'box', api: 'serial', name: 'Invented box', about: 'a lamp', kind: 'device', may: ['screen'], back: true, filters: [{ usbVendorId: 3, usbProductId: 4 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
-      async open(h, hooks) { if (knobs.during) await knobs.during(); if (knobs.fail) throw knobs.fail; knobs.hooks = hooks; hooks.note('waking'); log.push('open box'); return { note: 'box 2.0', params: [RANGE], async close() { log.push('close box'); } }; } }) } },
+      async open(h, hooks) { if (knobs.during) await knobs.during(); if (knobs.fail) throw knobs.fail; knobs.hooks = hooks; hooks.note('waking'); log.push('open box'); return { note: 'box 2.0', identity: 'number 7', params: [RANGE], async close() { log.push('close box'); } }; } }) } },
     { id: 'other', api: 'usb', name: 'Another', about: 'x', kind: 'device', filters: [{ vendorId: 9, productId: 9 }], code: { make: () => ({}) } },
   ];
   drivers.push({ ...drivers[0], id: 'twin', name: 'Its twin' }); // another record for the same device
@@ -502,7 +502,9 @@ test('one that is worked in its pane comes back when it is plugged in again, if 
   const plug = async (h = b.handle()) => { b.serial.fire('connect', { target: h }); await new Promise(setImmediate); };
   await plug(); // never used: it stays where it is
   assert.equal(b.row('box-1').word, 'available');
+  assert.deepEqual([b.local.identity('local:box-1'), b.local.identity('none')], [null, null], 'nothing is known before it answers');
   await b.local.connect('local:box-1');
+  assert.equal(b.local.identity('local:box-1'), 'number 7', 'its own word for which one it is');
   b.serial.allowed.length = 0;
   await b.serial.fire('disconnect', { target: {} }); // another port
   b.knobs.hooks.gone('pulled out');

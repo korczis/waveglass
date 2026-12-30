@@ -296,7 +296,7 @@ function starts({ url = {}, last = {}, hash = '', views = async () => {}, server
     offer: { asks: (its) => { ask = its; }, open: () => ask, of: (id) => (ask && ask.id === id ? ask : null), end: () => { ask = null; } }, askedOf: (id) => { seen.shown.push(ask); return { its: env.offer.of(id) }; }, offerLinked() {},
     tune: async (t) => { seen.tuned.push([state.src.unloaded ? 'none' : idOf(state.src), t]); return !state.src.unloaded; }, ownViews: () => views(bands), initWebmcp: async () => {}, setInterval() {}, setTimeout: (f, ms) => { if (ms === 30) f(); else seen.timers.push([ms, f]); },
     addresses: { page: (x) => x, remote: () => false, choose: async (at) => { p.calls(at); } }, adding: { offer: (at) => seen.offered.push(at) }, initLocal: async () => {},
-    window: { WaveglassDemo: { LIMITS: {} }, WaveglassOffer: { asked: (id, { module, tune }, band) => (tune.freq ? { id, module, tune } : band ? { id, band } : null) }, addEventListener() {} }, location: { search: '', hash }, performance: { getEntriesByType: () => [] },
+    window: { WaveglassGear: globalThis.WaveglassGear, WaveglassDemo: { LIMITS: {} }, WaveglassOffer: { asked: (id, { module, tune }, band) => (tune.freq ? { id, module, tune } : band ? { id, band } : null) }, addEventListener() {} }, location: { search: '', hash }, performance: { getEntriesByType: () => [] },
     Promise, Object, Error, URLSearchParams, String, Set };
   const { idOf } = env;
   met('home:sim');
@@ -313,7 +313,7 @@ function starts({ url = {}, last = {}, hash = '', views = async () => {}, server
     },
     act(act, at) {
       return { starts: () => { p.over = p.boot(); }, link: () => { env.openRemote(at); }, plays: () => { p.startListening(); }, expires: () => { for (let i = 0; i < globalThis.WaveglassGear.LIMIT; i++) gear.send({ type: 'tick' }); }, loads: () => seen.loads.at(-1).load(good), fails: () => seen.loads.at(-1).fail(new Error(OUT)), soon: () => { for (const [ms, f] of seen.timers.splice(0)) if (ms === 3000) f(); else seen.timers.push([ms, f]); },
-        calls: () => p.calls(at), silent: () => gear.send({ type: 'failed', id: `address:${at}`, why: 'no answer' }), leaves: () => { p.goHome(); }, wants: () => { p.simulated(last.tuning || null); },
+        calls: () => p.calls(at), awaits: () => { gear.send({ type: 'met', id: `room:${at}`, way: 'room', name: at, can: ['screen'] }); gear.send({ type: 'open', id: `room:${at}` }); }, silent: () => gear.send({ type: 'failed', id: `address:${at}`, why: 'no answer' }), leaves: () => { p.goHome(); }, wants: () => { p.simulated(last.tuning || null); },
         answers: () => env.ready.then(() => p.take(answering(at === 'cellar' ? { address: at } : { remote: at }))) }[act]();
     },
     shows: () => (!state.src ? 'nothing' : state.src.unloaded ? 'none' : idOf(state.src)) };
@@ -359,6 +359,7 @@ const ORDERS = [
   ['Disconnect twice after it has come', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['loads', 'none', LOADED], ['leaves & leaves', SIM, ''], ['leaves', SIM, '']],
   ['Listen after Disconnect while it hangs', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['answers attic', ATTIC, ''], ['leaves', 'none', LOADING], ['plays', 'none', LOADING], ['loads', SIM, ''], ['plays', SIM, '']],
   ['the opening of one chosen while it loads runs out of time', BARE, ['starts', 'nothing', ''], ['calls cellar', 'none', LOADING], ['loads', 'none', LOADED], ['expires', SIM, '']],
+  ['a friend\'s device that gives no band is waited for', BARE, ['starts', 'nothing', ''], ['calls cellar', 'none', LOADING], ['awaits handheld', 'none', LOADING], ['silent cellar', 'none', LOADING], ['loads', SIM, '']],
   ['it comes as the time is over', BARE, ['starts', 'nothing', ''], ['loads & soon', SIM, '']],
   ['the time is over as it comes', BARE, ['starts', 'nothing', ''], ['soon & loads', SIM, '']],
   ['it comes as the time of a link is over', LINK, ['starts', 'nothing', ''], ['loads & soon', SIM, ''], ['answers attic', ATTIC, '']],

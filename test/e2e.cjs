@@ -22,7 +22,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { ours } = require('./request.cjs');
 const { meant, simulated: noRadio } = require('./no-radio.cjs');
-const { own, shared, join } = require('./own-page.cjs');
+const { own, said, shared, join } = require('./own-page.cjs');
 const { chooseBand, showBand, pane, forget, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -122,7 +122,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     p.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
     // a page that is left while it asks drops the request (net::ERR_ABORTED): nobody failed to answer
     p.on('requestfailed', (r) => { if (r.url().startsWith(MEETING) && r.failure().errorText !== 'net::ERR_ABORTED') gate.push(r.failure().errorText); });
-    p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+    p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(said(m)); });
     p.on('pageerror', (e) => consoleErrors.push(e.message));
     p.on('response', (r) => {
       if (r.url().includes('api/tune')) r.text().then((t) => tunes.push(`${r.status()} ${t.slice(0, 140)}`), () => {});
@@ -5059,6 +5059,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.id === 'unit-stage');
       await flipper(() => document.exitFullscreen());
       await page.locator('#pane-radio').screenshot({ path: path.join(OUT, `${TAG}-flipper.png`) });
+    });
+    await step('a link for a friend is made for the Flipper, and revoked', async () => {
+      // an empty room (nobodyWaits): this suite asks no public gate; two people and a real gate are in test/share.cjs
+      await page.click('#btn-share');
+      await page.waitForFunction(() => /#shared=[\w-]{43}$/.test(document.getElementById('share-link').value));
+      await page.click('#btn-share-revoke');
+      await reads('share-revoked', /^The link opens nothing any more\.$/); // said when it is stored: nothing more is waited for
+      assert.deepEqual(await flipper(() => [document.getElementById('share-on').classList.contains('hidden'), localStorage.getItem('waveglass.share')]), [true, null]);
     });
     await step('the Flipper listens on 433.92 MHz: what it hears is listed, repeats are counted, and its screen comes back', async () => {
       await pane(page, 'radio');

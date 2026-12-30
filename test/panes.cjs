@@ -106,7 +106,15 @@ const MEETING = require('../server/remote.json').rendezvous;
 exports.APART = [`--host-resolver-rules=MAP ${new URL(MEETING).host} ~NOTFOUND`];
 exports.MEETING = MEETING;
 // While the machine at home is off the public list answers 503: the outage's, and no error of the build under test.
-exports.nobodyWaits = (context, radios = []) => context.route(`${MEETING}/**`, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios } }));
+// A room for sharing is empty, and says so after a while, since a page that listens asks again at once. It is answered
+// here, for as long as the context lives, and by no route of a step: page.unroute sends a request that is still held to
+// the network, past every other route.
+exports.nobodyWaits = (context, radios = []) => context.route(`${MEETING}/**`, async (r) => {
+  const headers = { 'access-control-allow-origin': '*' };
+  if (!new URL(r.request().url()).pathname.includes('/rooms/')) return r.fulfill({ headers, json: { radios } });
+  await new Promise((done) => { setTimeout(done, 200); });
+  return r.fulfill({ headers, json: { at: 0, heard: [] } }).catch(() => {}); // the page may be closed by now
+});
 /** Chooses a type of radio, and how it is connected when it is said, in the open list. */
 exports.kind = async (page, type, way) => {
   await exports.radios(page);

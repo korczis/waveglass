@@ -1,0 +1,52 @@
+---
+schema: feature/v1
+id: guest-link
+kind: feature
+title: One link for a friend, to all the devices and the radio you share
+short_title: One link for a friend
+headline: Anyone with your link sees your devices live and presses their buttons at once. On a Flipper that can mean transmitting or typing into your computer. You see each press and can stop them all.
+summary: src/gear/share.js makes one link for every device you add to it, and for a radio by a guest's key. The pages meet in a room at the public gate, which reads nothing. A button a friend presses goes to the device at once, and your page says whose press it was; or you confirm each press beside the live picture.
+status: stable
+weight: 102
+rules: [project.new-code-tested, project.proven-and-measured, project.devices-are-data, fleet.capability-exists-on-every-surface]
+docs: [README.md, .ai/repo/adrs/0019-a-device-in-a-page-is-shared-through-a-room.md, .ai/repo/adrs/0018-a-guest-has-a-key-of-its-own.md]
+tags: [remote, security, ui]
+---
+
+## What it does
+
+You choose what the link opens, device by device, and the friend has all of it in one list, on a phone too. They see each screen as it changes. A button they press goes to the device at once: a list over your page says who pressed which button of which device and when, with a sign the friend sees too, and stays when they have left. One control there stops all of it; another one, where the link is, lets them press again. A press that comes too late, too fast, after a lost one, or was meant for what you have changed since is not made, and the friend is told which one and why. With Confirm each press on, a press is a wish instead: it stands beside the live picture, and you press it once or drop it. You turn that on in the pane, or the program that serves the page is set so. The link has no end until you revoke it, and it goes on after either page is loaded again or the gate was away. The radio's main key never gets into it: the radio itself says whose key it is given.
+
+## What it does not do
+
+A device is shown only while your page is open. The link opens the very device you added, never another of its kind. Files and Transmit are not shared, but the buttons work the device's own menus: whoever has the link can press everything on it, and on a Flipper that includes sending on the air and typing into the computer it hangs on. The page cannot tell which press does. Where the public gate has no rooms, or all of them are taken, the page says so and nothing is shared. Who has the link sees the screens and the other guests' names. A radio's key is revoked at the radio. A radio plugged in by USB is shared by `waveglass remote` beside it, not from the page.
+
+## Evidence
+
+- test: a friend with the link has the device in their list and sees its screen
+- test: a press of the friend goes to the device at once, and the owner reads who pressed what
+- test: the owner stops the presses with one control, and lets them go on
+- test: presses too fast or kept back are not made, and the friend reads why
+- test: a guest who is lost in the middle of a press leaves no button down
+- test: whether a press is confirmed changes while a friend is here, and a wish that waits is not pressed by that
+- test: the program that serves the page says what a press does until its owner chooses
+- test: a button of the friend is a wish: the owner sees it in whatever pane they are, and may drop it
+- test: confirmed, a wish is pressed once, and both see what it did
+- test: a picture that changed under a wish has to be looked at before the wish can be confirmed
+- test: a wish that nobody answers for a minute is over and cannot be confirmed any more
+- test: another Flipper on the same port is not what the link opens
+- test: a second tab of the owner waits for the first, says so, and takes over
+- test: the link is seen and revoked in the list when no device of it is connected
+- test: one link opens a radio too, by a guest's key, and refuses the main one
+- test: revoked by the owner, the link shows nothing any more, and the next one is another
+- test: a link for a friend is made for the Flipper, and revoked
+- test: test/room.test.mjs
+- test: test/share.test.mjs
+- doc: ### One link for a friend
+- explained: Anyone with your link sees your devices live
+- ui: btn-share
+- opens: ?f=433.920&m=nfm
+
+## Existence
+
+- api_mcp: not applicable, a button is pressed by a person, the guest or the owner, and no agent presses one (ADR 0016); the devices hang on the visitor's own computer

@@ -361,6 +361,42 @@ second. Sixteen random letters and digits of 64 kinds are 96 bits, and take over
 than {{key_min}} characters is refused. The count holds for random keys only: a sentence out of a song has sixteen
 characters and very few bits.
 
+## A device shown to a friend
+
+[One link](feature:guest-link) shows a device with a screen and buttons, plugged into your computer, in a friend's page.
+Your page is its host: it stays open, and it alone reaches the device. The two pages meet in a room at the gate, two
+short lists in memory asked by HTTPS requests that wait, so it works where UDP is blocked too. Every item is sealed with
+a key that stands behind the `#` of the link, so the gate passes on what it cannot read, and each side signs what it says.
+
+The friend sees each screen as it changes, and a button they press is pressed on the device at once. Your page makes the
+press, lists who made which, and stops all of them when you say so. Whoever has the link can press everything on the device;
+on a Flipper that includes sending on the air and typing into the computer it hangs on.
+[Proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Share.lean): presses are made in their order, none
+twice, none after one that is missing, none more than 5 seconds old, and none that was sent before you stopped them or changed
+what a press does. The age is told by your clock alone, from a word your page gave that guest.
+
+With **Confirm each press** a button is a wish: it waits in your page beside the live picture, and one word of yours is one
+press. You turn it on in the sharing pane, or start the program that serves the page with `WAVEGLASS_GUEST_PRESSES=confirm`.
+Nothing the friend or the gate sends can change it. The link works until you revoke it.
+
+The gate has 32 rooms and knows no accounts. When all are
+taken your page says that there is no free place and asks again by itself. A room its host has left is free after 90
+seconds, one no guest came to after 30.
+A room that is open keeps places of its own for the requests that wait: two for its host and two for guests. What other
+rooms do takes none of them. Further guests share 32 places with all rooms, so while strangers fill those, the third to
+eighth guest of a room see its screen late or not at all. Radios have places of their own too. Somebody who floods the gate
+with connections can still shut everybody out for as long as that goes on.
+
+One caller can have 4 rooms open and 11 requests waiting, where the gate knows who calls. That is a setting,
+`WAVEGLASS_GATE_CALLERS`: `peer` where nothing stands before the gate, or the name of a header that the proxy before it sets
+itself, whatever a client sent. The gate keeps no address, only a keyed digest of it in memory, and of IPv6 the network (/64).
+**The public gate has it off, so there only the bounds for all callers together hold, and a stranger can take all rooms.**
+It runs on Gigalixir, which
+[says](https://docs.gigalixir.com/faq/client-ip-address) in which headers the address is, but not that one a client sends is
+replaced. A made-up address would pass the bound, or use up somebody else's.
+
+A gate older than this one has no rooms at all, and the page says that sharing is not available there.
+
 ## Agents everywhere: WebMCP
 
 In every arrangement the page also offers its tools to an agent in the same browser, over

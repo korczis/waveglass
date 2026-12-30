@@ -195,6 +195,51 @@ fn preflights(at: &str) {
     assert_eq!(ask("https://b.example"), (403, None, "Origin".into()));
 }
 
+/// What the operator chose for the presses of a guest is written into the page, in each language, by the option or the
+/// environment; not chosen is not said, and a word nobody knows starts nothing.
+#[test]
+fn the_page_says_what_its_program_does_with_the_presses_of_a_guest() {
+    use waveglass::front::{PRESSES, PROGRAM, guest_presses};
+    let real = std::fs::read_to_string(Path::new(ROOT).join("src/index.html")).unwrap();
+    assert_eq!(real.matches(PROGRAM).count(), 1, "src/index.html leaves room for it once");
+    let dir = std::env::temp_dir().join(format!("waveglass-presses-{}", std::process::id()));
+    for (at, word) in [("app", "page"), ("cs/app", "stránka")] {
+        std::fs::create_dir_all(dir.join(at)).unwrap();
+        std::fs::write(dir.join(at).join("index.html"), format!("{word} {PROGRAM} {word}")).unwrap();
+    }
+    std::fs::write(dir.join("radios.json"), json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": [] }).to_string()).unwrap();
+    let page = dir.join("app/index.html").to_str().unwrap().to_owned();
+    let state = dir.to_str().unwrap();
+    let read = |at: &str, path: &str| agent().get(format!("{at}{path}")).call().unwrap().body_mut().read_to_string().unwrap();
+    let web = ["web", "--bridges", "http://127.0.0.1:9", "--port", "0", "--page", &page];
+    assert_eq!(read(&start(&web, "").1, "/"), format!("page {PROGRAM} page"));
+    for word in PRESSES {
+        assert_eq!(guest_presses(word), Ok(Some(word)));
+        let says = PROGRAM.replace("{}", &format!("{{\"guest_presses\":\"{word}\"}}"));
+        for all in [web.to_vec(), vec!["serve", "--state", state, "--port", "0", "--page", &page]] {
+            let server = start(&[&all[..], &["--guest-presses", word]].concat(), "");
+            assert_eq!([read(&server.1, "/"), read(&server.1, "/?lang=cs")], [format!("page {says} page"), format!("stránka {says} stránka")], "{all:?}");
+        }
+    }
+    // the environment says the same, the option goes over it, and both refuse what they do not know
+    let with = |args: &[&str], word: &str| {
+        let out = command(args).env("WAVEGLASS_GUEST_PRESSES", word).output().unwrap();
+        (out.status.code(), String::from_utf8(out.stderr).unwrap())
+    };
+    for word in ["Confirm", "yes"] {
+        let (code, told) = with(&["web"], word);
+        assert!(code == Some(2) && told.contains("at-once") && told.contains("confirm"), "{word}: {told}");
+        assert!(guest_presses(word).unwrap_err().contains("neither at-once nor confirm"));
+    }
+    assert_eq!(guest_presses(""), Ok(None));
+    // a setting that stands is found by what is wrong after it
+    assert!(with(&["web", "--guest-presses", "confirm"], "yes").1.contains("a web server needs radios"));
+    for word in ["confirm", ""] {
+        assert!(with(&["web"], word).1.contains("a web server needs radios"), "{word}: empty is not set, as with the other settings");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn a_setting_that_cannot_be_is_said_in_one_line() {
     let said = |args: &[&str]| {
@@ -240,7 +285,7 @@ fn a_radio_and_its_web_server_end_when_they_are_told() {
     let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let beacons = Beacons { port: udp, to: std::net::Ipv4Addr::LOCALHOST };
     let (far, hears) = elsewhere(&[], Some(beacons), Default::default()).unwrap();
-    let web = |radios, page| Arc::new(Web { radios, page, root: ROOT.into(), origins: origins(SITE).unwrap() });
+    let web = |radios, page| Arc::new(Web { radios, page, root: ROOT.into(), origins: origins(SITE).unwrap(), presses: None });
     // a token goes to a bridge of the settings alone, never to one that was only heard
     let (known, _) = elsewhere(&[format!("http://{}", at[0])], None, Default::default()).unwrap();
     let (there, set) = (Arc::new(listen("127.0.0.1", 0).unwrap()), Arc::new(listen("127.0.0.1", 0).unwrap()));
@@ -290,7 +335,7 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
         let own = Own::open("driver=sim", "", allowed, &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
         let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
         at.push(format!("http://{}", servers[0].addr()));
-        let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: ROOT.into(), origins: Vec::new() });
+        let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: ROOT.into(), origins: Vec::new(), presses: None });
         let runs = servers.clone();
         ends.push((servers, std::thread::spawn(move || run(web, &runs))));
     }
@@ -346,7 +391,7 @@ fn what_a_bridge_says_goes_on_as_it_came() {
     let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
     let far = format!("http://{}", servers[0].addr());
     let (radios, _) = elsewhere(&[at], None, Default::default()).unwrap();
-    let web = Arc::new(Web { radios, page: None, root: ROOT.into(), origins: origins(SITE).unwrap() });
+    let web = Arc::new(Web { radios, page: None, root: ROOT.into(), origins: origins(SITE).unwrap(), presses: None });
     let threads = { let servers = servers.clone(); std::thread::spawn(move || run(web, &servers)) };
     let (_, raw) = some(&far, "/api/stream", 28);
     assert_eq!(String::from_utf8(raw).unwrap(), ": keepalive\n\ndata: {\"n\":1}\n\n");

@@ -118,3 +118,19 @@ another, so it passed whatever they looked like, from 24 to 30 December 2026.
 **A suite behind a red one is judged by nobody.** `test/site.cjs` runs after `test/entities.cjs` in one job. Three
 runs of #177 stopped in the first, and only the fourth showed that the navbar's new link had left the search field
 133 px of the 160 it needs. The second suite now runs whatever the first said, and the job is red all the same.
+
+**`page.unroute` sends a held request to the network.** A request that a step's route still holds is not handed to the
+context's route, even where that one matches (playwright-core 1.65): it leaves for the real address. A step of
+`test/e2e.cjs` revoked a link and took its route away while the room said goodbye, and 4 minutes later "no console
+errors" was red with two addresses not found. What a page may ask at any time is answered on the context for as long as
+it lives (`nobodyWaits` in `test/panes.cjs`). A console error of a request now names the host and the first part of the path.
+
+**A page says "done" when it is stored.** The same step was red in the demo: the words "The link opens nothing any more"
+stood there while the write still waited for its lock, so a tab closed then kept a good link. Test each such word with a
+lock that comes late and with one that fails (`test/share.test.mjs`), and let a browser step wait for the word alone.
+
+**A suite with a line in CI may never have run.** `test/share.cjs` had its line, but its job was cancelled in one run and
+stopped at an earlier step in the next, so nobody saw that its own server broke the page's data and no step could pass.
+Its first real run then found a queue without a limit and a model whose cursor left the screen. Read whether the step
+ran, not only which step is red. What that suite serves is now read in Node (`test/served-page.test.mjs`), and the
+model too (`test/flipper.test.mjs`).
