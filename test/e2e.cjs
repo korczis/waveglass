@@ -5141,6 +5141,124 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await step('a shared radio somebody else retunes: the page says why it is silent, and plays again when the station is back', async () => {
+    const [a, other] = [await browser.newPage(), await browser.newPage()];
+    const tune = (u) => other.evaluate((x) => fetch('api/tune', { method: 'POST', body: JSON.stringify(x) }).then((r) => r.json()), u);
+    const [HIS, GONE] = [{ freq: 98e6, listen: 99.1e6, mode: 'wfm' }, { freq: 105e6, listen: 0, mode: 'wfm' }];
+    const until = (fn, arg) => a.waitForFunction(fn, arg, { timeout: 15000 });
+    const said = (re) => a.locator('#tune-error:visible', { hasText: re }).waitFor({ timeout: 15000 });
+    const button = () => a.evaluate(() => { const b = document.getElementById('btn-play'); return [document.getElementById('play-label').textContent, b.getAttribute('aria-pressed'), b.disabled]; });
+    const plays = () => until(() => !!window.__sdr.player && window.__sdr.audioRms > 0.01);
+    const away = async () => { await tune(GONE); await until(() => !window.__sdr.player && window.__sdr.waits === 99.1e6 && document.getElementById('radio-state').textContent === 'waiting'); };
+    const at = (hz) => until((x) => window.__sdr.params.listen === x, hz);
+    try {
+      await a.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
+      await a.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      await other.goto(URL);
+      await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      await a.evaluate(() => { // every player counted
+        const make = window.WaveglassAudio.createPlayer;
+        const seen = window.__players = { made: 0, now: 0, most: 0, refuse: false };
+        window.WaveglassAudio.createPlayer = async (source, onStats, how) => {
+          seen.made += 1;
+          if (seen.refuse && !how.pressed) { // as a browser that wants a press: its context never runs
+            const its = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state');
+            Object.defineProperty(BaseAudioContext.prototype, 'state', { ...its, get: () => 'suspended' });
+            try { return await make(source, onStats, how); } finally { Object.defineProperty(BaseAudioContext.prototype, 'state', its); }
+          }
+          const player = await make(source, onStats, how);
+          seen.now += 1; seen.most = Math.max(seen.most, seen.now);
+          const { stop } = player;
+          player.stop = () => { seen.now -= 1; return stop.call(player); };
+          return player;
+        };
+      });
+      await a.click('#btn-play');
+      await plays();
+      await away();
+      await said(/^The sound stopped because somebody else changed this radio: at 105\.000 MHz there is nothing to hear now\. It begins again when 99\.100 MHz can be heard\. Stop ends the waiting\.$/);
+      assert.deepEqual(await button(), ['Stop', 'true', false]);
+      // another station is not the one that was listened to
+      await tune({ ...HIS, listen: 97.7e6 });
+      await said(/^This radio is at 97\.700 MHz now and you listened to 99\.100 MHz/);
+      assert.equal(await a.evaluate(() => !!window.__sdr.player), false);
+      await tune(HIS);
+      await plays();
+      assert.equal(await a.isVisible('#tune-error'), false, 'the reason goes with the silence');
+      assert.deepEqual(await button(), ['Stop', 'true', false]);
+      // a receiver that gives points and no sound leaves Stop in reach
+      await tune({ freq: 1295.7e6, listen: 1296.2e6, mode: 'qpsk' });
+      await until(() => !window.__sdr.player && window.__sdr.waits === 99.1e6 && window.__sdr.params.mode === 'qpsk');
+      await tune(HIS);
+      await plays();
+      // fast there and back: one player, and it is where the radio ends
+      for (let i = 0; i < 6; i += 1) { await tune(i % 2 ? HIS : GONE); await a.waitForTimeout(250); }
+      await at(99.1e6);
+      await plays();
+      await a.waitForTimeout(1000);
+      const count = () => a.evaluate(() => ({ ...window.__players }));
+      const { made, now, most } = await count();
+      assert.deepEqual([now, most], [1, 1]);
+      await a.waitForTimeout(1000);
+      assert.equal((await count()).made, made, 'it does not go round');
+      // Stop meanwhile wins
+      await away();
+      await a.click('#btn-play');
+      assert.deepEqual([await button(), await a.isVisible('#tune-error'), await a.textContent('#radio-state')], [['Listen', 'false', false], false, 'stopped']);
+      await tune(HIS);
+      await at(99.1e6);
+      await a.waitForTimeout(1000);
+      assert.equal(await a.evaluate(() => !!window.__sdr.player), false, 'told to stop, it stays silent');
+      // a browser that lets no sound begin by itself
+      await a.click('#btn-play');
+      await plays();
+      await away();
+      await a.evaluate(() => { window.__players.refuse = true; });
+      await tune(HIS);
+      await said(/^This browser starts sound only after a press\. Press Listen\.$/);
+      assert.deepEqual(await button(), ['Listen', 'false', false]);
+      await a.click('#btn-play');
+      await plays();
+      // the listener's own way to a silent place is waited for by nobody
+      await a.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 0 }));
+      await until(() => !window.__sdr.player);
+      assert.deepEqual([await button(), await a.evaluate(() => window.__sdr.waits)], [['Listen', 'false', false], 0]);
+      // another radio chosen forgets it
+      await tune(HIS);
+      await at(99.1e6);
+      await a.click('#btn-play');
+      await plays();
+      await away();
+      await radios(a);
+      await a.click('[data-home="sim"]');
+      await until(() => window.__sdr.demo && window.__sdr.waits === 0);
+      assert.deepEqual([await button(), await a.evaluate(() => !!window.__sdr.player)], [['Listen', 'false', false], false]);
+      await radios(a);
+      await a.click('[data-home="server"]');
+      await until(() => !window.__sdr.demo && window.__sdr.params.listen === 0);
+      await tune(HIS);
+      await at(99.1e6);
+      await a.click('#btn-play');
+      await plays();
+      // a page loaded anew does not begin by itself
+      await away();
+      await a.goto(URL + '?lang=cs');
+      await a.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      await tune(HIS);
+      await at(99.1e6);
+      await a.waitForTimeout(1000);
+      assert.equal(await a.evaluate(() => !!window.__sdr.player), false);
+      await a.click('#btn-play');
+      await plays();
+      await tune(GONE);
+      await said(/^Zvuk se zastavil, protože někdo jiný změnil nastavení tohoto rádia: na 105\.000 MHz teď není co poslouchat\./);
+      assert.equal((await button())[0], 'Stop');
+    } finally {
+      await a.close();
+      await other.close();
+    }
+  });
+
   if (MODE === 'sim') await afresh('with two listeners');
   if (MODE === 'sim') await step('one radio for two listeners: the receiver one of them picks stays when the other plays, until Auto is pressed', async () => {
     const other = await browser.newPage();

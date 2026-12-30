@@ -49,7 +49,8 @@ point of the [shared server](feature:shared-server).
   ([the audio stream](operation:get-api-audio)), and tune with
   [a tuning request](operation:post-api-tune): the last change wins, and when the host sets
   `WAVEGLASS_TOKEN` a tuning request must carry it: the page asks for it once and keeps it. A page
-  follows what another viewer or an agent tunes.
+  follows what another viewer or an agent tunes. Where nothing can be heard there, it stops the
+  sound, says why, and begins again when the station is back.
 - **Demodulate in the browser** (`rx=browser`) moves the receiver into the page: the host sends
   the channel itself ([the IQ stream](operation:get-api-iq): {{dsp_rate_ks}} kS/s, 16-bit I and Q,
   {{iq_mbps}} MB/s) and a Web Worker demodulates it with algoglyph's receiver as wasm; after three
