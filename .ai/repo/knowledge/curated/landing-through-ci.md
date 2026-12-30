@@ -84,3 +84,12 @@ host reports its commit as `revision` in `api/status`; it serves no `revision.tx
 **The mesh declaration is public.** `.ai/repo/mesh/mesh.yaml` lives in a public repository: keys
 only, no address and no host name (45a9283). The leak scan with the private denylist runs before
 every push.
+
+**A step that only runs into its limit may crawl, not hang.** A browser draws a tab that lies behind another
+about once a second, though the page answers at once. `test/entities.cjs` left a blank page open in front of
+the one it judged, and a later step ran into 600 s twice, at the same place (runs 52659861051 and 52674856095).
+Time several frames (`requestAnimationFrame`) before looking for a loop. Each step there is now refused if it
+leaves a page open.
+
+**A check through a helper names the page it reads.** The same step drew the figures in one page and measured
+another, so it passed whatever they looked like, from 24 to 30 December 2026.
