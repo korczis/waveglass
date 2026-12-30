@@ -361,6 +361,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/server/Cargo.toml --test mcp` | rust | The MCP server as an agent drives it: the program itself over stdio, against the simulated radio's server, and against a stand-in for the answers a healthy radio never gives. |
 | `cargo test --manifest-path native/server/Cargo.toml --test modules` | rust | The module of a frequency: the server answers as the page does, and ranks as the proof says. |
 | `cargo test --manifest-path native/server/Cargo.toml --test protocols` | rust | Protocols of one's own: read from their folders while the server runs, held to the rules of the shipped ones, and left out with a reason when they do not hold. |
+| `cargo test --manifest-path native/server/Cargo.toml --test recorded_memory` | rust | What `waveglass read` holds in memory of a long file, and of a long pipe: a piece of it, never the whole. |
 | `cargo test --manifest-path native/server/Cargo.toml --test registry` | rust | The radios' file: what is refused, what survives, and that two operators never overwrite each other unseen. |
 | `cargo test --manifest-path native/server/Cargo.toml --test remote` | rust | The radio's side of a connection from anywhere, against a radio made of plain sockets, the real rendezvous and a WebRTC peer in the page's place. |
 | `cargo test --manifest-path native/server/Cargo.toml --test rendezvous` | rust | The rendezvous over real sockets: who may wait, what a page finds, how a call goes there and back, and what bounds it. |

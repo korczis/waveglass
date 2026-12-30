@@ -13,16 +13,22 @@ await import('../src/recording.js');
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
 const settled = () => new Promise((done) => { setTimeout(done, 5); });
 
+const order = (values) => Object.entries(values).map(([k, v]) => [k, String(v)]);
+/** A form over a reading, as each band's panel makes one. */
+function made(reading) {
+  const root = document.createElement('div');
+  const { destroy } = window.WaveglassRecording({ root, say, heard: (t) => t, protocol: (id) => ({ title: `T-${id}`, href: `https://x/${id}/` }), reading, order });
+  return { root, destroy };
+}
 /** The panel; `answer` is what the receiver says, `asked` what it was asked. */
 function panel(answer) {
-  const root = document.createElement('div');
   const asked = [];
-  window.WaveglassRecording({ root, say, heard: (t) => t, protocol: (id) => ({ title: `T-${id}`, href: `https://x/${id}/` }),
-    recorded: async (file, said, how) => { asked.push({ bytes: file.size, ...said }); return answer(said, how); }, order: (values) => Object.entries(values).map(([k, v]) => [k, String(v)]) });
+  const reading = window.WaveglassReading({ recorded: async (file, said, how) => { asked.push({ bytes: file.size, ...said }); return answer(said, how); } });
+  const { root, destroy } = made(reading);
   const form = root.querySelector('fieldset');
   const out = root.querySelector('[data-out]');
   const reads = root.querySelector('[data-reads]');
-  return { asked, form, out, reads, async choose(file, fields = {}) {
+  return { root, destroy, reading, asked, form, out, reads, async choose(file, fields = {}) {
     for (const [k, v] of Object.entries(fields)) form.elements[k].value = v;
     Object.defineProperty(form.elements.file, 'files', { configurable: true, value: file ? [{ size: 3, ...file }] : [] });
     form.dispatchEvent(new window.Event('change'));
@@ -94,4 +100,84 @@ test('devices heard earlier stand with the others, and what has no room is count
   assert.match(await p.choose({ name: 'a.cu8' }), /^It was readT-lastT-goneDevices heard with no room for them here: 7More bursts that several protocols read, not listed: 2Read from samples/);
   const q = panel(() => ({ status: 'no_match', layers: ['pulses'], left_out: { bursts: 3 }, heard: [] }));
   assert.match(await q.choose({ name: 'a.sub' }), /Bursts with no room for them here: 3/);
+});
+
+test('after a reading was stopped the field is empty, so the same file can be chosen again', async () => {
+  const p = panel(() => new Promise(() => {}));
+  await p.choose({ name: 'long' });
+  const emptied = [];
+  Object.defineProperty(p.form.elements.file, 'value', { configurable: true, set: (v) => emptied.push(v) });
+  p.reads.querySelector('[data-stop]').click();
+  assert.deepEqual(emptied, ['']);
+  // and nothing begins by itself when something else is said then
+  Object.defineProperty(p.form.elements.file, 'files', { configurable: true, value: [] });
+  p.form.elements.rate.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await settled();
+  assert.equal(p.asked.length, 1);
+});
+
+test('a panel made anew shows the reading that goes on, stops it, and shows its answer', async () => {
+  const runs = [];
+  const old = panel((said, how) => new Promise((done) => { runs.push({ said, how, done }); }));
+  old.root.querySelector('details').open = true;
+  old.root.querySelector('details').dispatchEvent(new window.Event('toggle'));
+  await old.choose({ name: 'hours.cu8' }, { format: 'cu8', rate: '250', centre: '433.92' });
+  runs[0].how.shares(0.3);
+  old.destroy();
+  const again = made(old.reading).root;
+  const of = (root) => [root.querySelector('details').open, root.querySelector('[data-reads]').classList.contains('hidden'), root.querySelector('[data-share]').textContent,
+    root.querySelector('[data-name]').textContent, root.querySelector('[data-out]').textContent, ...['format', 'rate', 'centre'].map((k) => root.querySelector('fieldset').elements[k].value)];
+  assert.deepEqual(of(again), [true, false, '30 % read', 'hours.cu8', 'Reading…', 'cu8', '250', '433.92']);
+  runs[0].how.shares(0.4);
+  assert.deepEqual([of(again)[2], of(old.root)[2]], ['40 % read', '30 % read'], 'the one that is gone hears no more');
+  // something else said of it reads the same file once more, and the first reading ends: never two
+  again.querySelector('fieldset').elements.rate.value = '1000';
+  again.querySelector('fieldset').elements.rate.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.deepEqual(runs.map((r) => [r.said.name, r.said.rate, r.how.signal.aborted]), [['hours.cu8', 250000, true], ['hours.cu8', 1000000, false]]);
+  // a field that was emptied asks for nothing, and what is read goes on
+  again.querySelector('fieldset').elements.file.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(runs.length, 2);
+  runs[1].done({ status: 'no_match' });
+  await settled();
+  const later = made(old.reading).root;
+  assert.deepEqual([of(later)[1], ...of(later).slice(3, 5), later.querySelector('[data-out]').dataset.status], [true, 'hours.cu8', 'No device of a known protocol in it', 'no_match']);
+});
+
+test('where no panel shows it, the page says that a file is read, stops it, and leads to its answer', async () => {
+  const root = document.createElement('div');
+  const runs = [];
+  const reading = window.WaveglassReading({ recorded: (file, said, how) => new Promise((done) => { runs.push({ how, done }); }) });
+  let at = null;
+  let shown = 0;
+  const { paint } = window.WaveglassRecordingNotice({ root, say, reading, where: () => at, show: () => { shown += 1; at = { ...at, open: true }; } });
+  root.classList.add('hidden'); // as the page has it before there is a band
+  const [stop, open] = root.querySelectorAll('button');
+  const is = () => { paint(); return root.classList.contains('hidden') ? null : [root.querySelector('[data-text]').textContent, root.querySelector('[data-share]').textContent, !stop.classList.contains('hidden'), !open.classList.contains('hidden')]; };
+  assert.equal(is(), null, 'there is no band yet');
+  at = { open: true, can: true, band: 'ISM' };
+  reading.open(true);
+  reading.open(true); // said again, it is no change
+  assert.equal(is(), null, 'nothing was read');
+  reading.read({ name: 'a.cu8' }, {});
+  assert.equal(is(), null, 'the panel shows it');
+  at = { open: false, can: false, band: 'Air' };
+  runs[0].how.shares(0.129);
+  assert.deepEqual(is(), ['The recording a.cu8 is being read', '12 % read', true, false]);
+  stop.click();
+  assert.deepEqual([is(), runs[0].how.signal.aborted], [null, true]);
+  reading.read({ name: 'b.cu8' }, {});
+  runs[1].done({ status: 'no_match' });
+  await settled();
+  const says = 'The recording b.cu8 is read. Its answer stands in the Devices tab of the band ISM.';
+  assert.deepEqual(is(), [says, '', false, false], 'this band has no such tab');
+  at = { open: false, can: true, band: 'ISM' };
+  assert.deepEqual(is(), [says, '', false, true]);
+  // the tab is open and the form in it is shut: the answer is still not before the reader
+  reading.open(false);
+  at.open = true;
+  assert.deepEqual(is(), [says, '', false, true]);
+  open.click();
+  assert.deepEqual([shown, reading.now().open, is()], [1, true, null]);
+  at.open = false;
+  assert.equal(is(), null, 'an answer that was seen is not told again');
 });

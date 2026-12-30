@@ -83,7 +83,7 @@ is not read: give its samples alone, with those three.
 | `partial` | nearly a reading: too few equal rows, or its check does not hold |
 | `no_match` | nothing a record knows |
 | `unsupported` | a format or a modulation nothing here reads; `why` says which |
-| `error` | the file is not what it says, or the rate or the centre is missing |
+| `error` | the file is not what it says, it changed while it was read, or the rate or the centre is missing |
 
 A device's own number is left out of the answer.
 

@@ -243,6 +243,51 @@ fn what_the_answer_has_no_room_for_is_counted_in_it() {
     assert!(is["heard"].as_array().unwrap().iter().all(|b| b["status"] == "valid"));
 }
 
+/// A kind of burst that a later one completed was read, so it leaves the list and nothing is left out. Each part is
+/// one row of a frame that takes three equal ones, so the third makes the reading; then comes one that nobody reads.
+#[test]
+fn a_burst_that_a_later_one_completed_is_not_counted_as_left_out() {
+    let whole = sent("nexus-th").0;
+    let part = whole[..75].to_vec();
+    let mut other = [400, 1400].repeat(20);
+    other.pop();
+    let mut air = keyed(&[(part.clone(), 0.3), (part.clone(), 0.3), (part, 0.3), (other, 0.3)]);
+    // noise as every band has it: over none at all the splatter of a keyed carrier is heard as bursts of its own
+    let mut noise = 7_u32;
+    for b in &mut air {
+        noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        *b = b.wrapping_add(((noise >> 16) % 9) as u8).wrapping_sub(4);
+    }
+    let is = read(&air, "x", AT, &records());
+    let report = &is["report"];
+    assert_eq!((&report["bursts"], &report["read"]), (&json!(4), &json!(1)), "four were sent, and three make one reading: {is}");
+    let unread: Vec<_> = report["unread"].as_array().unwrap().iter().map(|u| (&u["burst"], &u["count"])).collect();
+    assert_eq!(unread, [(&json!(2), &json!(1))], "the first kind was read in the end, the second never: {is}");
+    assert_eq!(is["left_out"], Value::Null, "{is}");
+}
+
+#[test]
+fn a_file_written_over_between_the_two_passes_is_refused() {
+    let (samples, text) = (keyed(&[(sent("nexus-th").0, 0.1)]), raw(&sent("nexus-th").0, OOK).into_bytes());
+    for (file, name, given) in [(samples, "x", AT), (text, "x.sub", Given::default())] {
+        let after = |changed: &dyn Fn(&mut Vec<u8>)| {
+            let mut second = file.clone();
+            changed(&mut second);
+            let mut reading = Reading::new(file.len() as u64, name, given, records());
+            // what it is, the first pass, the second
+            for bytes in [&file, &file, &second] { reading.take(bytes); }
+            reading.answer()
+        };
+        assert_eq!(after(&|_| {})["status"], "valid");
+        let at = file.len() - 9;
+        let changes: [&dyn Fn(&mut Vec<u8>); 3] = [&|f| f[at] ^= 1, &|f| f.rotate_left(1), &|f| f.fill(b'0')];
+        for changed in changes {
+            let is = after(changed);
+            assert_eq!((&is["status"], &is["why"]), (&json!("error"), &json!("the file changed while it was read: read it once more")), "{is}");
+        }
+    }
+}
+
 /// A silence shorter than its own burst takes a device from the list before anybody can look: it is counted all the same.
 #[test]
 fn a_device_let_go_before_it_was_looked_at_is_counted() {

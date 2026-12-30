@@ -141,6 +141,24 @@ test('a block its receiver cannot take is answered with the reason, and the ones
   ear.close();
   assert.equal(made[0].ended, true);
 });
+test('a file is read piece by piece in its Worker, and never asked for as a whole', async (t) => {
+  const made = worker(t);
+  const MIB = 2 ** 20;
+  const most = { bytes: 0, slices: 0 };
+  /** A file of silence, twenty-four times as long as a piece; only a part of it can be read. */
+  const file = { name: 'long.cs8', size: 24 * MIB, arrayBuffer() { throw new Error('the whole file was asked for'); }, stream() { throw new Error('the whole file was asked for'); },
+    slice(from = 0, to = this.size) {
+      const n = Math.min(to, this.size) - from;
+      [most.bytes, most.slices] = [Math.max(most.bytes, n), most.slices + 1];
+      return { size: n, arrayBuffer: async () => new ArrayBuffer(n) };
+    } };
+  const shares = [];
+  const is = await globalThis.WaveglassDevices.recorded(module, records, file, { format: 'cs8', rate: 8e6, centre: 433.92e6 }, { shares: (s) => shares.push(s) });
+  assert.deepEqual([is.status, is.seconds], ['no_match', 1.573]);
+  assert.deepEqual(most, { bytes: MIB, slices: 49 }, 'one piece to see what it is, then all of it twice');
+  assert.ok(shares.every((s, i) => s >= (shares[i - 1] || 0) && s <= 1));
+  assert.equal(made[0].ended, true);
+});
 test('a Worker that does not start is said, and the blocks it never takes are counted as lost', (t) => {
   const [made, at] = [worker(t), d.centre];
   const ear = globalThis.WaveglassDevices.apart(module, records);

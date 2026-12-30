@@ -2,7 +2,7 @@
 // drawn by the panel its protocol names (src/device-panel.js); what the panel does not show is listed under it.
 (function () {
   const { mhz, keyed, set, part, node, ago, reader, because, BUTTON } = window.WaveglassPanelKit;
-  window.WaveglassPanels.devices = { title: (say) => say('Devices'), make({ root, say, word, heard: told, listen, kinds, protocol, recorded, aircraft }) {
+  window.WaveglassPanels.devices = { title: (say) => say('Devices'), make({ root, say, word, heard: told, listen, kinds, protocol, reading, aircraft }) {
     const list = node('<ul class="space-y-1"></ul>');
     const empty = because(say, aircraft.mend);
     const open = node('<ul class="px-2 space-y-0.5 text-xs text-body" data-unsure></ul>');
@@ -11,7 +11,7 @@
     root.append(list, empty.root, open, missed, sum);
     set(missed.querySelector('h4'), say('Heard, but not read'));
     set(missed.querySelector('p'), say('Bursts no protocol here reads, by their shape alone. What they look like is a guess.'));
-    window.WaveglassRecording({ root, say, heard: told, protocol, recorded, order: (values) => order(Object.keys(values)).map((k) => [label(k), shown(k, values[k])]) });
+    const recording = window.WaveglassRecording({ root, say, heard: told, protocol, reading, order: (values) => order(Object.keys(values)).map((k) => [label(k), shown(k, values[k])]) });
     // what more than one kind of device sends alike: named, and never put among the devices
     const paintOpen = keyed(open, () => node('<li></li>'));
     // a burst nobody read: what can be seen of it, and which protocols have such pulses. Never a device.
@@ -57,7 +57,7 @@
       part(li, 'mhz').addEventListener('click', (e) => listen(Number(e.currentTarget.dataset.mhz)));
       return li;
     });
-    return { paint({ frame, now, band }) {
+    return { destroy: recording.destroy, paint({ frame, now, band }) {
       const heard = frame.devices;
       const devices = heard ? heard.devices : [];
       const text = () => (heard ? say('No device was heard yet. A thermometer sends about once a minute, a remote only when it is pressed, an aircraft twice a second.')

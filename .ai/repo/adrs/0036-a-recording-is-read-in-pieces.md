@@ -42,9 +42,18 @@ may stand after them.
 - **What has no room in the answer is counted in it** (`left_out`), and devices the receiver let go before the end are
   told under `earlier`. The receiver itself says how many devices it ever heard (`Devices::named`): one whose record
   allows a silence shorter than its own burst is gone before anybody can look.
+- **The page has one reading, outside its panels** (`WaveglassReading` in `src/recording.js`). The panels of a band are
+  made anew when the dial enters another one, and a reading held by a panel would go on with nobody able to see or stop
+  it. A new panel shows the one that stands; where no panel does, a line under the band's name says that a file is read,
+  stops it, and leads to the answer. Ending the reading at a retune was refused: hours of samples take minutes, and to
+  tune meanwhile is ordinary.
+- **A file that changed between the passes is refused.** Each pass adds up the bytes, and the sums on the way, so their
+  order counts too. The time a file was changed was refused as a sign: the page has none it can trust, and a tool can
+  set it back. The sum sees what was read, in the page as in the command.
 - **`waveglass-recording/1` stays.** Only fields were added, and only where they have something to say.
 - `proofs/Waveglass/Recording.lean` holds that whatever the pieces are, what is cut from them is what is cut from the
-  whole, and that nothing is lost between them.
+  whole, and that nothing is lost between them; that the sum of the pieces is the sum of the whole, and that one byte
+  that differs always changes it.
 
 ## How the old reader and the new were compared
 

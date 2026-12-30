@@ -1,14 +1,40 @@
 // A recording read from a file, under the devices heard: the raw pulses of a .sub or a receiver's samples, by the
 // decoder of the air (native/recording.rs), in this page, piece by piece, so of any length; the file goes nowhere.
 //
-//   WaveglassRecording({ root, say, heard, protocol, recorded, order })
-//     recorded(file, { name, format, rate, centre }, { shares, signal })
+//   WaveglassReading({ recorded })                 the page's one reading; it outlives the panels, which come and go
+//     recorded(file, { name, format, rate, centre }, { shares, signal })     with the band
 //                    the answer, in time; shares(0 to 1) says how much is read, and the signal ends it
+//   WaveglassRecording({ root, say, heard, protocol, reading, order })       its form, its bar and its answer
 //     order(values)  its values as [name, text], for the reader
+//   WaveglassRecordingNotice({ root, say, reading, where, show })            a line where no panel shows it
+//     where()        { open, can, band }: whether the Devices tab is open, whether this band has one, and the band's
+//                    name; null before there is a band. show() opens that tab
 (function () {
   const { set, part, node, mhz, BUTTON } = window.WaveglassPanelKit;
   const FIELD = 'block w-full h-11 px-2 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand lg:h-9';
-  window.WaveglassRecording = ({ root, say, heard, protocol, recorded, order }) => {
+  window.WaveglassReading = ({ recorded }) => {
+    const watchers = new Set();
+    // stage: '' nothing yet, 'reads', 'read' with what it `is`, 'stopped'; open: whether the reader has its form open
+    let now = { stage: '', file: null, said: {}, share: 0, is: null, open: false };
+    let control = new AbortController();
+    const put = (more) => { now = { ...now, ...more }; for (const watcher of watchers) watcher(now); };
+    /** Reads a file. One that is still read ends first: there are never two. */
+    async function read(file, said) {
+      control.abort();
+      control = new AbortController();
+      const { signal } = control;
+      put({ stage: 'reads', file, said, share: 0, is: null });
+      const is = await recorded(file, { name: file.name, ...said }, { signal, shares: (share) => { if (!signal.aborted) put({ share }); } })
+        .catch((e) => ({ status: 'error', why: e.message }));
+      if (!signal.aborted) put({ stage: 'read', is });
+    }
+    const stop = () => { control.abort(); put({ stage: 'stopped', file: null }); };
+    /** Calls `watcher` with what stands now and with every change; what it gives ends that. */
+    const watch = (watcher) => { watchers.add(watcher); watcher(now); return () => { watchers.delete(watcher); }; };
+    return { read, stop, watch, open: (open) => { if (open !== now.open) put({ open }); }, now: () => now };
+  };
+
+  window.WaveglassRecording = ({ root, say, heard, protocol, reading, order }) => {
     const box = node(`<details class="mt-2 px-2 border-t border-default"><summary class="flex min-h-11 items-center text-sm font-medium text-heading cursor-pointer lg:min-h-9"></summary>
       <p data-about class="text-xs text-body"></p>
       <fieldset class="min-w-0 grid grid-cols-2 gap-2 my-2 text-xs text-body">
@@ -21,6 +47,7 @@
         <div role="progressbar" aria-valuemin="0" aria-valuemax="100" class="w-full h-2 bg-neutral-tertiary rounded-full overflow-hidden"><div class="h-full bg-brand"></div></div>
         <div class="flex items-center justify-between gap-2 text-sm text-body"><span data-share class="tabular-nums"></span><button type="button" data-stop class="min-h-11 px-3 text-sm font-medium text-body lg:min-h-9 ${BUTTON}"></button></div>
       </div>
+      <p data-name class="hidden text-xs font-medium text-heading wrap-anywhere"></p>
       <div data-out role="status" class="pb-2 space-y-1 text-sm"></div></details>`);
     set(box.querySelector('summary'), say('Read a recording from a file'));
     set(part(box, 'about'), say('A .sub file of raw pulses, or samples as receivers write them. It may be of any length; it is read in this page and sent nowhere. A SigMF recording is not read here.'));
@@ -28,6 +55,7 @@
     for (const [k, text] of Object.entries(labels)) set(box.querySelector(`[data-l="${k}"]`), text);
     const form = box.querySelector('fieldset');
     const out = part(box, 'out');
+    const name = part(box, 'name');
     const reads = part(box, 'reads');
     const bar = reads.firstElementChild;
     set(part(reads, 'stop'), say('Stop reading'));
@@ -38,7 +66,7 @@
       no_match: say('No device of a known protocol in it'), unsupported: say('This cannot be read here'), error: say('Something is missing or wrong') };
 
     /** What was read, each device or burst as its protocol, a link to its page, and its values. */
-    function reading(r) {
+    function row(r) {
       const { title, href } = protocol(r.protocol);
       const el = node('<div data-reading class="p-2 rounded-base border border-default"><a class="inline-flex min-h-11 items-center text-sm font-semibold text-fg-brand hover:underline lg:min-h-6" target="_blank" rel="noopener"></a><dl class="grid grid-cols-2 gap-x-3 text-xs"></dl></div>');
       if (href) el.firstChild.href = href; // one's own protocol has no page
@@ -64,7 +92,7 @@
       });
       function turn(i) {
         buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
-        part(el, 'one').replaceChildren(reading(candidates[i]));
+        part(el, 'one').replaceChildren(row(candidates[i]));
       }
       el.firstChild.append(...buttons);
       turn(0);
@@ -81,7 +109,7 @@
       const more = [left.devices && say('Devices heard with no room for them here: {1}', left.devices), left.bursts && say('Bursts with no room for them here: {1}', left.bursts),
         left.unsure && say('More bursts that several protocols read, not listed: {1}', left.unsure)].filter(Boolean);
       out.dataset.status = is.status;
-      out.replaceChildren(line(VERDICT[is.status], 'font-semibold text-heading'), ...(is.why ? [line(heard(is.why))] : []), ...read.map(reading), ...[...kinds].map((k) => line(k)), ...[...open.values()].map(readings), ...more.map((m) => line(m)),
+      out.replaceChildren(line(VERDICT[is.status], 'font-semibold text-heading'), ...(is.why ? [line(heard(is.why))] : []), ...read.map(row), ...[...kinds].map((k) => line(k)), ...[...open.values()].map(readings), ...more.map((m) => line(m)),
         ...(is.claimed ? [line(say('The file says: {1}, {2} bits.', is.claimed.protocol, is.claimed.bits || '?'))] : []),
         ...(from ? [line(`${is.hz ? `${mhz(is.hz)} MHz · ` : ''}${from}`, 'text-xs text-body')] : []));
     }
@@ -91,33 +119,68 @@
       bar.firstElementChild.style.width = `${percent}%`;
       set(part(reads, 'share'), say('{1} % read', percent));
     }
-    let now = new AbortController();
-    const stop = () => {
-      now.abort();
-      reads.classList.add('hidden');
-      out.replaceChildren(line(say('Reading was stopped.')));
-    };
-    async function read() {
-      const file = form.elements.file.files[0];
-      if (!file) return;
-      now.abort(); // a file chosen meanwhile is the one that is read and shown
-      now = new AbortController();
-      const { signal } = now;
-      const number = (name, times) => (form.elements[name].value ? Math.round(Number(form.elements[name].value) * times) : null);
+    let drawn = { stage: '', file: null, is: null, open: false };
+    /** What stands now. A panel made while a file is read, or after, shows it as the one before did. */
+    function paint(now) {
+      shares(now.share);
+      if (now.open !== drawn.open) box.open = now.open;
+      const same = ['stage', 'file', 'is'].every((k) => now[k] === drawn[k]);
+      drawn = now;
+      if (same) return;
+      reads.classList.toggle('hidden', now.stage !== 'reads');
+      name.classList.toggle('hidden', !now.file);
+      set(name, now.file ? now.file.name : '');
       delete out.dataset.status;
-      out.replaceChildren(line(say('Reading…')));
-      shares(0);
-      reads.classList.remove('hidden');
-      const said = { name: file.name, format: form.elements.format.value, rate: number('rate', 1e3), centre: number('centre', 1e6) };
-      const is = await recorded(file, said, { signal, shares: (share) => { if (!signal.aborted) shares(share); } })
-        .catch((e) => ({ status: 'error', why: e.message }));
-      if (signal.aborted) return;
-      reads.classList.add('hidden');
-      show(is);
+      if (now.is) return show(now.is);
+      if (now.stage === 'stopped') form.elements.file.value = ''; // or the same file, chosen again, would be no change
+      out.replaceChildren(line(now.stage === 'reads' ? say('Reading…') : say('Reading was stopped.')));
     }
-    form.addEventListener('change', read);
-    part(reads, 'stop').addEventListener('click', stop);
+    /** Reads the file of the field, or the one read before when something else was said of it: a new panel's field is empty. */
+    function read(by) {
+      const field = form.elements.file;
+      const file = field.files[0] || (by === field ? null : reading.now().file);
+      const number = (key, times) => (form.elements[key].value ? Math.round(Number(form.elements[key].value) * times) : null);
+      return file && reading.read(file, { format: form.elements.format.value, rate: number('rate', 1e3), centre: number('centre', 1e6) });
+    }
+    const { said } = reading.now();
+    form.elements.format.value = said.format || '';
+    form.elements.rate.value = said.rate ? said.rate / 1e3 : '';
+    form.elements.centre.value = said.centre ? said.centre / 1e6 : '';
+    form.addEventListener('change', (e) => read(e.target));
+    box.addEventListener('toggle', () => reading.open(box.open));
+    part(reads, 'stop').addEventListener('click', reading.stop);
     root.append(box);
-    return { read };
+    return { read, destroy: reading.watch(paint) };
+  };
+
+  window.WaveglassRecordingNotice = ({ root, say, reading, where, show }) => {
+    root.append(...node(`<div><span data-text role="status" class="flex-1 min-w-0 wrap-anywhere"></span><span data-share class="tabular-nums"></span>
+      <button type="button" id="recording-stop" class="min-h-11 px-3 font-medium text-body lg:min-h-8 ${BUTTON}"></button><button type="button" id="recording-show" class="min-h-11 px-3 font-medium text-body lg:min-h-8 ${BUTTON}"></button></div>`).childNodes);
+    const [stop, open] = root.querySelectorAll('button');
+    set(stop, say('Stop reading'));
+    set(open, say('Show the answer'));
+    let seen = null; // the last answer that stood before the reader
+    let band = '';   // the last band whose Devices tab was open
+    function paint() {
+      const at = where();
+      if (!at) return;
+      const now = reading.now();
+      if (at.open) band = at.band;
+      const here = at.open && now.open;
+      if (here) seen = now.is;
+      const runs = now.stage === 'reads';
+      const away = !here && (runs || (now.is && now.is !== seen));
+      root.classList.toggle('hidden', !away);
+      root.classList.toggle('flex', Boolean(away));
+      if (!away) return;
+      set(part(root, 'text'), runs ? say('The recording {1} is being read', now.file.name) : say('The recording {1} is read. Its answer stands in the Devices tab of the band {2}.', now.file.name, band));
+      set(part(root, 'share'), runs ? say('{1} % read', Math.floor(100 * now.share)) : '');
+      stop.classList.toggle('hidden', !runs);
+      open.classList.toggle('hidden', runs || !at.can);
+    }
+    stop.addEventListener('click', reading.stop);
+    open.addEventListener('click', () => { reading.open(true); show(); paint(); });
+    reading.watch(paint);
+    return { paint };
   };
 })();

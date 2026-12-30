@@ -3349,14 +3349,42 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 5000 });
     assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C/);
     assert.ok(shares.size > 3, `how much is read is shown: ${[...shares]}`);
-    // and once more, stopped: nothing is shown after that
-    await box.locator('input[type="file"]').setInputFiles([]);
-    await box.locator('input[type="file"]').setInputFiles(long);
+    // one whose reading was given up before its Worker began
+    assert.equal(await page.evaluate(async () => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), [], new File(['x'], 'x'), {}, { signal: AbortSignal.abort() }).then(() => 'read', (e) => e.message)), 'the reading was stopped');
+    // 4 GiB of silence, which nobody waits for: stopped, and the same file chosen once more
+    const endless = path.join(path.dirname(long), 'endless_433.92M_2000k.cf32');
+    fs.closeSync(fs.openSync(endless, 'w'));
+    fs.truncateSync(endless, 2 ** 32);
+    await box.locator('input[type="file"]').setInputFiles(endless);
     await box.locator('[data-stop]').click();
     assert.equal(await box.locator('[data-out]').innerText(), 'Reading was stopped.');
     assert.equal(await box.locator('[data-reads]').isVisible(), false);
-    // one whose reading was given up before its Worker began
-    assert.equal(await page.evaluate(async () => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), [], new File(['x'], 'x'), {}, { signal: AbortSignal.abort() }).then(() => 'read', (e) => e.message)), 'the reading was stopped');
+    await box.locator('input[type="file"]').setInputFiles(endless); // the field was emptied, so it is a new choice
+    await box.locator('[data-reads]').waitFor();
+    // the dial moves into a band without devices: the reading goes on, the page says so, and it is found again
+    const notice = page.locator('#recording-notice');
+    await chooseBand(page, 'fm-broadcast');
+    await notice.waitFor();
+    assert.match(await notice.innerText(), /The recording endless_433\.92M_2000k\.cf32 is being read/);
+    assert.equal(await box.count(), 0);
+    await chooseBand(page, '433-mhz-ism');
+    await page.click('#tab-devices');
+    await box.locator('[data-reads]').waitFor(); // unfolded as it was left, with its bar
+    assert.equal(await box.locator('[data-name]').innerText(), 'endless_433.92M_2000k.cf32');
+    await notice.waitFor({ state: 'hidden' });
+    // and it is stopped from the other band
+    await chooseBand(page, 'fm-broadcast');
+    await page.click('#recording-stop');
+    await notice.waitFor({ state: 'hidden' });
+    await chooseBand(page, '433-mhz-ism');
+    await page.click('#tab-devices');
+    assert.equal(await box.locator('[data-out]').innerText(), 'Reading was stopped.');
+    // one that ends while another tab is open: the page leads to its answer
+    await box.locator('input[type="file"]').setInputFiles(long);
+    await page.locator('#band-tabs [role="tab"]:not(#tab-devices)').first().click();
+    await page.click('#recording-show', { timeout: 180000 });
+    await notice.waitFor({ state: 'hidden' });
+    assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C/);
     fs.rmSync(path.dirname(long), { recursive: true });
     await box.locator('input[name="rate"]').fill('250');
     await box.locator('input[name="centre"]').fill('433.92');

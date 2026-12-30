@@ -29,8 +29,8 @@ const BLOCK: usize = 32_768;
 const LOOK: usize = 256;
 /// The looks kept one by one, as many as a file of 256 MiB has; of a longer one they are counted by their level.
 const LOOKS: usize = 1 << 19;
-/// The share of the work that the first pass over a file of samples is.
-const FIRST: f64 = 0.05;
+/// The share of the time that the first pass over a file of samples takes: measured 15 to 22 % at 40, 60 and 160 MiB.
+const FIRST: f64 = 0.18;
 /// The most devices told that are no longer in the receiver's list when the recording ends.
 pub const EARLIER: usize = 256;
 /// The longest word of a Flipper's file, in bytes: a length or what a line says.
@@ -156,6 +156,8 @@ pub struct Reading {
     len: u64,
     /// The bytes taken in this pass over the file.
     at: u64,
+    /// What the bytes of the first pass and of the second come to.
+    sums: [Sum; 2],
     stage: Stage,
 }
 
@@ -177,7 +179,7 @@ enum Stage {
 impl Reading {
     /// A file `len` bytes long, called `name`, without where it lies.
     pub fn new(len: u64, name: &str, given: Given, records: Vec<Value>) -> Self {
-        let mut new = Self { name: name.to_owned(), given, records, len, at: 0, stage: Stage::Head(Vec::new()) };
+        let mut new = Self { name: name.to_owned(), given, records, len, at: 0, sums: Default::default(), stage: Stage::Head(Vec::new()) };
         if len == 0 {
             new.take(&[]);
         }
@@ -207,6 +209,17 @@ impl Reading {
         }
         self.at += piece.len() as u64;
         let last = self.at == self.len;
+        match self.stage {
+            Stage::Quiet(..) | Stage::Words(..) => self.sums[0].add(piece),
+            Stage::Air(..) | Stage::Pulses(..) => {
+                self.sums[1].add(piece);
+                if last && self.sums[0] != self.sums[1] {
+                    self.stage = Stage::Told(answer("error", "the file changed while it was read: read it once more", "", json!({})));
+                    return;
+                }
+            }
+            Stage::Head(_) | Stage::Told(_) => {}
+        }
         self.stage = match std::mem::replace(&mut self.stage, Stage::Told(Value::Null)) {
             Stage::Head(mut head) => {
                 head.extend(piece.iter().take(FLIPPER.len() - head.len()));
@@ -280,6 +293,19 @@ impl Reading {
         let Some(devices) = Devices::new(rate, std::mem::take(&mut self.records)) else { return no("unsupported", "a rate the receiver does not take", facts) };
         Stage::Quiet(Cut::new(LOOK * format.size()), Levels::default(), Box::new(Air { format, rate, centre, facts, devices, level: 0.0, seed: 11, heard: 0, block: Vec::with_capacity(BLOCK),
             every: (silent / 2.0 * f64::from(rate)) as u64, listed: 0, news: false, seen: BTreeMap::new() }))
+    }
+}
+
+/// What bytes come to, whatever the pieces they come in: their sum, and the sum of all the sums on the way, which
+/// also tells their order. A file written over between the two passes comes to another one.
+#[derive(Default, PartialEq)]
+struct Sum(u64, u64);
+impl Sum {
+    fn add(&mut self, piece: &[u8]) {
+        for b in piece {
+            self.0 = self.0.wrapping_add(u64::from(*b));
+            self.1 = self.1.wrapping_add(self.0);
+        }
     }
 }
 
@@ -427,7 +453,7 @@ impl Air {
             ("devices", self.devices.named() - (all("devices").count() + self.seen.len()) as u64),
             ("trends", all("devices").filter(|d| d["trend"][0]["at"].as_f64() > d["first"].as_f64()).count() as u64),
             ("unsure", count("ambiguous") - all("unsure").count() as u64),
-            ("unread", all("unread").filter_map(|u| u["burst"].as_u64()).max().unwrap_or(0) - all("unread").count() as u64),
+            ("unread", self.devices.crowded()),
         ];
         let mut facts = self.facts;
         facts["layers"] = json!(["iq", "burst", "pulses", "bits", "frame", "integrity", "fields"]);

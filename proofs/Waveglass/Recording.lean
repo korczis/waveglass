@@ -10,6 +10,10 @@ A file is read in pieces that end anywhere, and what is begun in one goes on in 
 look of samples, a burst too long for the decoder. Each is cut from the front as soon as enough stands
 there. Proven here: whatever the pieces are, the parts and what is left over are those of the whole file
 (`pieces_are_the_whole`), and nothing is lost between them (`cuts_lose_nothing`).
+
+The file is gone through twice, and a sum over its bytes tells whether it was the same file both times. Proven here:
+the sum is that of the whole, whatever the pieces are (`sum_of_pieces`), so the two passes may cut it differently, and
+one byte that differs always tells (`one_byte_tells`).
 -/
 namespace Waveglass.Recording
 
@@ -129,5 +133,29 @@ theorem cuts_lose_nothing {α : Type} (m : Nat) (k : List α → Nat) (n : Nat) 
     · have rest := ih (l.drop (k (l.take m))).length (by rw [List.length_drop]; omega) _ rfl
       rw [cuts_whole h, List.flatten_cons, List.append_assoc, rest, List.take_append_drop]
     · rw [cuts_short h]; simp
+
+/-- One more byte: the sum, and the sum of all the sums on the way (`Sum::add`, whose numbers go round at 2^64). -/
+def add (s : BitVec 64 × BitVec 64) (b : BitVec 64) : BitVec 64 × BitVec 64 := (s.1 + b, s.2 + (s.1 + b))
+
+/-- Adding piece by piece is adding the whole. -/
+theorem sum_of_pieces (pieces : List (List (BitVec 64))) : ∀ s, pieces.foldl (fun t p => p.foldl add t) s = pieces.flatten.foldl add s := by
+  induction pieces with
+  | nil => intro s; rfl
+  | cons p ps ih => intro s; rw [List.foldl_cons, ih, List.flatten_cons, List.foldl_append]
+
+theorem first_sum (xs : List (BitVec 64)) : ∀ s, (xs.foldl add s).1 = s.1 + xs.sum := by
+  induction xs with
+  | nil => intro s; simp
+  | cons x xs ih => intro s; rw [List.foldl_cons, ih, List.sum_cons]; simp only [add]; rw [BitVec.add_assoc]
+
+/-- Two files that differ in one byte come to two sums. -/
+theorem one_byte_tells (before after : List (BitVec 64)) (x y : BitVec 64) (s : BitVec 64 × BitVec 64) (h : x ≠ y) :
+    (before ++ x :: after).foldl add s ≠ (before ++ y :: after).foldl add s := by
+  intro same
+  have first := congrArg Prod.fst same
+  rw [first_sum, first_sum] at first
+  simp only [List.sum_append, List.sum_cons] at first
+  rw [BitVec.add_right_inj, BitVec.add_right_inj, BitVec.add_left_inj] at first
+  exact h first
 
 end Waveglass.Recording
