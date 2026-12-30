@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 47,
+   "count": 48,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -138,14 +138,14 @@
    "kind": "guide",
    "id": "principle",
    "title": "The principle: from radio waves to sound",
-   "summary": "What a software-defined radio samples and what waveglass does with the samples: IQ, the FFT behind the spectrum and the waterfall, the channel, FM and AM, stereo, de-emphasis and RDS.",
+   "summary": "What a software-defined radio samples and what waveglass does with the samples, with the equations, the measurements and labs you drive: IQ, the spectrum, the channel, FM and its noise, stereo, de-emphasis, AM, SSB and RDS.",
    "page": "https://korczis.github.io/waveglass/guides/principle/",
    "api": "https://korczis.github.io/waveglass/api/guides/principle.json",
    "app": "https://korczis.github.io/waveglass/app/?f=98.600&m=wfm&listen=99.1",
    "facts": {
     "audience": "listen, learn",
-    "sections": 8,
-    "cites": 27
+    "sections": 15,
+    "cites": 34
    },
    "relations": {
     "guide": [
@@ -166,6 +166,8 @@
      "de-emphasis",
      "high-blend",
      "am-envelope",
+     "sideband",
+     "symbols",
      "resampler"
     ],
     "operation": [
@@ -175,14 +177,19 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "usb",
+     "lsb",
+     "qpsk"
     ],
     "station": [
      "99-1-mhz"
     ],
     "feature": [
      "stereo-rds",
-     "high-blend"
+     "high-blend",
+     "voice-squelch",
+     "constellation"
     ],
     "band": [
      "pmr446",
@@ -201,14 +208,14 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 11,
-    "cites": 17
+    "sections": 22,
+    "cites": 18
    },
    "relations": {
     "guide": [
      "hardware",
-     "principle",
-     "architecture"
+     "architecture",
+     "principle"
     ],
     "feature": [
      "shared-server",
@@ -244,10 +251,16 @@
    "app": null,
    "facts": {
     "audience": "integrate, learn",
-    "sections": 9,
-    "cites": 17
+    "sections": 22,
+    "cites": 20
    },
    "relations": {
+    "guide": [
+     "principle",
+     "topology",
+     "bands",
+     "hardware"
+    ],
     "feature": [
      "sdr-bridges",
      "dsp-chain-plates",
@@ -256,15 +269,11 @@
      "frequency-plan",
      "knowledge-base",
      "survey",
+     "receiver-settings",
      "entity-pages",
      "landing-matrix",
      "site-bar",
      "done-gate"
-    ],
-    "guide": [
-     "topology",
-     "bands",
-     "principle"
     ],
     "tool": [
      "dsp-chain"
@@ -286,13 +295,15 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&step=100000",
    "facts": {
     "audience": "connect",
-    "sections": 7,
-    "cites": 4
+    "sections": 20,
+    "cites": 5
    },
    "relations": {
     "guide": [
      "topology",
-     "principle"
+     "principle",
+     "architecture",
+     "bands"
     ],
     "operation": [
      "post-api-tune"
@@ -315,8 +326,8 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
    "facts": {
     "audience": "listen, integrate",
-    "sections": 10,
-    "cites": 15
+    "sections": 22,
+    "cites": 18
    },
    "relations": {
     "band": [
@@ -331,6 +342,7 @@
      "wi-fi-2-4-ghz"
     ],
     "feature": [
+     "receiver-settings",
      "scan-presets",
      "device-protocols",
      "band-views"
@@ -345,7 +357,8 @@
      "presets"
     ],
     "guide": [
-     "architecture"
+     "architecture",
+     "hardware"
     ]
    }
   },
@@ -359,7 +372,7 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 9,
+    "sections": 15,
     "cites": 22
    },
    "relations": {
@@ -1436,8 +1449,16 @@
     "fields": 2
    },
    "relations": {
+    "protocol": [
+     "ht12e",
+     "nexus-th",
+     "ht6p20"
+    ],
     "band": [
      "433-mhz-ism"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },
@@ -1499,8 +1520,15 @@
     "fields": 2
    },
    "relations": {
+    "protocol": [
+     "ev1527",
+     "ht6p20"
+    ],
     "band": [
      "433-mhz-ism"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },
@@ -1541,8 +1569,15 @@
     "fields": 2
    },
    "relations": {
+    "protocol": [
+     "ht12e",
+     "ev1527"
+    ],
     "band": [
      "433-mhz-ism"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },
@@ -1670,6 +1705,16 @@
     "band": [
      "ads-b"
     ],
+    "protocol": [
+     "ev1527",
+     "nexus-th"
+    ],
+    "stage": [
+     "rds"
+    ],
+    "feature": [
+     "device-protocols"
+    ],
     "guide": [
      "bands"
     ]
@@ -1693,6 +1738,12 @@
    "relations": {
     "band": [
      "433-mhz-ism"
+    ],
+    "protocol": [
+     "ev1527"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },
@@ -7817,6 +7868,12 @@
     "step_hz": 10000
    },
    "relations": {
+    "band": [
+     "fm-broadcast"
+    ],
+    "mode": [
+     "nfm"
+    ],
     "stage": [
      "window",
      "fft",
@@ -7831,15 +7888,15 @@
      "high-blend",
      "resampler"
     ],
+    "feature": [
+     "stereo-rds"
+    ],
     "station": [
      "96-3-mhz",
      "97-7-mhz",
      "99-1-mhz",
      "101-5-mhz",
      "103-9-mhz"
-    ],
-    "band": [
-     "fm-broadcast"
     ],
     "guide": [
      "principle"
@@ -7864,6 +7921,15 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "2-m-amateur",
+     "marine-vhf",
+     "pmr446"
+    ],
+    "mode": [
+     "wfm",
+     "am"
+    ],
     "stage": [
      "window",
      "fft",
@@ -7874,13 +7940,12 @@
      "fm-discriminator",
      "resampler"
     ],
+    "feature": [
+     "receiver-settings",
+     "constellation"
+    ],
     "station": [
      "446-05625-mhz"
-    ],
-    "band": [
-     "2-m-amateur",
-     "marine-vhf",
-     "pmr446"
     ],
     "guide": [
      "principle"
@@ -7905,6 +7970,9 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "airband"
+    ],
     "stage": [
      "window",
      "fft",
@@ -7915,11 +7983,13 @@
      "am-envelope",
      "resampler"
     ],
+    "mode": [
+     "nfm",
+     "usb",
+     "lsb"
+    ],
     "station": [
      "124-45-mhz"
-    ],
-    "band": [
-     "airband"
     ],
     "guide": [
      "principle"
@@ -7944,6 +8014,14 @@
     "step_hz": 100
    },
    "relations": {
+    "mode": [
+     "lsb",
+     "am",
+     "nfm"
+    ],
+    "modulation": [
+     "ssb"
+    ],
     "stage": [
      "window",
      "fft",
@@ -7951,11 +8029,14 @@
      "nco",
      "decimation",
      "channel-filter",
-     "sideband",
-     "resampler"
+     "resampler",
+     "sideband"
     ],
+    "band": [],
     "station": [],
-    "band": []
+    "guide": [
+     "principle"
+    ]
    }
   },
   {
@@ -7976,6 +8057,10 @@
     "step_hz": 100
    },
    "relations": {
+    "mode": [
+     "usb",
+     "am"
+    ],
     "stage": [
      "window",
      "fft",
@@ -7983,11 +8068,17 @@
      "nco",
      "decimation",
      "channel-filter",
-     "sideband",
-     "resampler"
+     "resampler",
+     "sideband"
     ],
+    "modulation": [
+     "ssb"
+    ],
+    "band": [],
     "station": [],
-    "band": []
+    "guide": [
+     "principle"
+    ]
    }
   },
   {
@@ -8008,6 +8099,21 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "cb-radio"
+    ],
+    "signal": [
+     "cb-radio"
+    ],
+    "mode": [
+     "am",
+     "usb",
+     "lsb",
+     "nfm"
+    ],
+    "feature": [
+     "receiver-settings"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8018,10 +8124,7 @@
      "fm-discriminator",
      "resampler"
     ],
-    "station": [],
-    "band": [
-     "cb-radio"
-    ]
+    "station": []
    }
   },
   {
@@ -8042,21 +8145,39 @@
     "step_hz": null
    },
    "relations": {
-    "stage": [
-     "window",
-     "fft",
-     "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter"
+    "feature": [
+     "constellation",
+     "frequency-plan",
+     "device-protocols"
     ],
-    "station": [],
     "band": [
      "433-mhz-ism",
      "gsm-900",
      "ads-b",
      "wi-fi-2-4-ghz"
-    ]
+    ],
+    "stage": [
+     "window",
+     "fft",
+     "waterfall"
+    ],
+    "signal": [
+     "gsm",
+     "lora",
+     "ads-b"
+    ],
+    "modulation": [
+     "ook",
+     "fsk",
+     "psk",
+     "ofdm",
+     "css"
+    ],
+    "protocol": [
+     "mode-s",
+     "nexus-th"
+    ],
+    "station": []
    }
   },
   {
@@ -8081,9 +8202,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8112,9 +8230,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8143,9 +8258,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8174,9 +8286,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8205,9 +8314,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8236,9 +8342,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8267,9 +8370,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8298,9 +8398,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8329,9 +8426,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8360,9 +8454,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8391,9 +8482,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8422,9 +8510,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8453,9 +8538,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8484,9 +8566,6 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [],
@@ -8515,15 +8594,15 @@
      "window",
      "fft",
      "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
      "symbols"
     ],
     "station": [
      "1296-2-mhz"
     ],
-    "band": []
+    "band": [],
+    "guide": [
+     "principle"
+    ]
    }
   },
   {
@@ -8540,6 +8619,14 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "fft",
+     "waterfall",
+     "channel-filter"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ],
     "mode": [
      "wfm",
      "nfm",
@@ -8583,6 +8670,13 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "window",
+     "waterfall"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ],
     "mode": [
      "wfm",
      "nfm",
@@ -8626,6 +8720,15 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "nco"
+    ],
+    "band": [
+     "airband",
+     "433-mhz-ism"
+    ],
     "mode": [
      "wfm",
      "nfm",
@@ -8665,33 +8768,29 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am",
+     "usb",
+     "lsb"
+    ],
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "decimation",
+     "fm-discriminator",
+     "pilot-pll",
+     "rds"
+    ],
     "mode": [
      "wfm",
      "nfm",
      "am",
      "usb",
      "lsb",
-     "analog-fm-citizens-band",
-     "analysis-spectrum",
-     "apsk-16",
-     "apsk-32",
-     "bpsk",
-     "bpsk-pi2",
-     "d8psk",
-     "dbpsk",
-     "dqpsk",
-     "dqpsk-pi4",
-     "psk-8",
-     "psk-8-3pi8",
-     "qam-16",
-     "qam-32",
-     "qam-4",
-     "qam-64",
-     "qpsk"
+     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -8708,33 +8807,28 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am",
+     "usb",
+     "lsb"
+    ],
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "nco",
+     "channel-filter",
+     "resampler"
+    ],
     "mode": [
      "wfm",
      "nfm",
      "am",
      "usb",
      "lsb",
-     "analog-fm-citizens-band",
-     "analysis-spectrum",
-     "apsk-16",
-     "apsk-32",
-     "bpsk",
-     "bpsk-pi2",
-     "d8psk",
-     "dbpsk",
-     "dqpsk",
-     "dqpsk-pi4",
-     "psk-8",
-     "psk-8-3pi8",
-     "qam-16",
-     "qam-32",
-     "qam-4",
-     "qam-64",
-     "qpsk"
+     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -8751,33 +8845,35 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am",
+     "usb",
+     "lsb"
+    ],
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "nco",
+     "waterfall",
+     "fm-discriminator",
+     "am-envelope"
+    ],
     "mode": [
      "wfm",
      "nfm",
      "am",
      "usb",
      "lsb",
-     "analog-fm-citizens-band",
-     "analysis-spectrum",
-     "apsk-16",
-     "apsk-32",
-     "bpsk",
-     "bpsk-pi2",
-     "d8psk",
-     "dbpsk",
-     "dqpsk",
-     "dqpsk-pi4",
-     "psk-8",
-     "psk-8-3pi8",
-     "qam-16",
-     "qam-32",
-     "qam-4",
-     "qam-64",
-     "qpsk"
+     "analog-fm-citizens-band"
+    ],
+    "band": [
+     "airband"
+    ],
+    "feature": [
+     "voice-squelch"
     ],
     "guide": [
      "principle"
@@ -8801,6 +8897,13 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "nco",
+     "channel-filter",
+     "de-emphasis",
+     "pilot-pll",
+     "rds"
+    ],
     "mode": [
      "wfm",
      "nfm",
@@ -8827,8 +8930,180 @@
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "channel-filter",
+     "fm-discriminator",
+     "resampler"
+    ],
+    "band": [
+     "airband"
+    ],
     "mode": [
      "am"
+    ],
+    "guide": [
+     "principle"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "de-emphasis",
+   "title": "De-emphasis",
+   "summary": "A one-pole low-pass (50 or 75 µs) that undoes the broadcaster's treble boost and cuts the hiss with it.",
+   "page": "https://korczis.github.io/waveglass/stages/de-emphasis/",
+   "api": "https://korczis.github.io/waveglass/api/stages/de-emphasis.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "none"
+   },
+   "relations": {
+    "stage": [
+     "fm-discriminator",
+     "high-blend"
+    ],
+    "mode": [
+     "wfm"
+    ],
+    "guide": [
+     "principle"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "pilot-pll",
+   "title": "Stereo pilot PLL",
+   "summary": "A phase-locked loop on the 19 kHz pilot gives the 38 kHz carrier of L-R and the 57 kHz carrier of RDS.",
+   "page": "https://korczis.github.io/waveglass/stages/pilot-pll/",
+   "api": "https://korczis.github.io/waveglass/api/stages/pilot-pll.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "planned"
+   },
+   "relations": {
+    "stage": [
+     "fm-discriminator",
+     "de-emphasis",
+     "rds",
+     "channel-filter"
+    ],
+    "feature": [
+     "stereo-rds"
+    ],
+    "mode": [
+     "wfm"
+    ],
+    "guide": [
+     "principle"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "rds",
+   "title": "RDS decoder",
+   "summary": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name, RadioText, programme type and code.",
+   "page": "https://korczis.github.io/waveglass/stages/rds/",
+   "api": "https://korczis.github.io/waveglass/api/stages/rds.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "none"
+   },
+   "relations": {
+    "stage": [
+     "pilot-pll",
+     "fm-discriminator",
+     "de-emphasis"
+    ],
+    "feature": [
+     "stereo-rds"
+    ],
+    "mode": [
+     "wfm"
+    ],
+    "guide": [
+     "principle"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "high-blend",
+   "title": "High blend",
+   "summary": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR, but never below 3 kHz.",
+   "page": "https://korczis.github.io/waveglass/stages/high-blend/",
+   "api": "https://korczis.github.io/waveglass/api/stages/high-blend.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "live"
+   },
+   "relations": {
+    "stage": [
+     "de-emphasis",
+     "fm-discriminator",
+     "pilot-pll",
+     "channel-filter"
+    ],
+    "feature": [
+     "high-blend"
+    ],
+    "mode": [
+     "wfm"
+    ],
+    "guide": [
+     "principle"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "resampler",
+   "title": "Rational resampler",
+   "summary": "Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear.",
+   "page": "https://korczis.github.io/waveglass/stages/resampler/",
+   "api": "https://korczis.github.io/waveglass/api/stages/resampler.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am",
+     "usb",
+     "lsb"
+    ],
+    "plate": "planned"
+   },
+   "relations": {
+    "stage": [
+     "fm-discriminator",
+     "pilot-pll",
+     "high-blend"
+    ],
+    "mode": [
+     "wfm",
+     "nfm",
+     "am",
+     "usb",
+     "lsb",
+     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -8855,6 +9130,15 @@
     "mode": [
      "usb",
      "lsb"
+    ],
+    "stage": [
+     "nco",
+     "channel-filter",
+     "resampler",
+     "am-envelope"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -8904,132 +9188,6 @@
      "qam-4",
      "qam-64",
      "qpsk"
-    ]
-   }
-  },
-  {
-   "kind": "stage",
-   "id": "de-emphasis",
-   "title": "De-emphasis",
-   "summary": "A one-pole low-pass (50 or 75 µs) that undoes the broadcaster's treble boost and cuts the hiss with it.",
-   "page": "https://korczis.github.io/waveglass/stages/de-emphasis/",
-   "api": "https://korczis.github.io/waveglass/api/stages/de-emphasis.json",
-   "app": null,
-   "facts": {
-    "part": "receiver",
-    "modes": [
-     "wfm"
-    ],
-    "plate": "none"
-   },
-   "relations": {
-    "mode": [
-     "wfm"
-    ],
-    "guide": [
-     "principle"
-    ]
-   }
-  },
-  {
-   "kind": "stage",
-   "id": "pilot-pll",
-   "title": "Stereo pilot PLL",
-   "summary": "A phase-locked loop on the 19 kHz pilot gives the 38 kHz carrier of L-R and the 57 kHz carrier of RDS.",
-   "page": "https://korczis.github.io/waveglass/stages/pilot-pll/",
-   "api": "https://korczis.github.io/waveglass/api/stages/pilot-pll.json",
-   "app": null,
-   "facts": {
-    "part": "receiver",
-    "modes": [
-     "wfm"
-    ],
-    "plate": "planned"
-   },
-   "relations": {
-    "mode": [
-     "wfm"
-    ],
-    "guide": [
-     "principle"
-    ]
-   }
-  },
-  {
-   "kind": "stage",
-   "id": "rds",
-   "title": "RDS decoder",
-   "summary": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name, RadioText, programme type and code.",
-   "page": "https://korczis.github.io/waveglass/stages/rds/",
-   "api": "https://korczis.github.io/waveglass/api/stages/rds.json",
-   "app": null,
-   "facts": {
-    "part": "receiver",
-    "modes": [
-     "wfm"
-    ],
-    "plate": "none"
-   },
-   "relations": {
-    "mode": [
-     "wfm"
-    ],
-    "guide": [
-     "principle"
-    ]
-   }
-  },
-  {
-   "kind": "stage",
-   "id": "high-blend",
-   "title": "High blend",
-   "summary": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR, but never below 3 kHz.",
-   "page": "https://korczis.github.io/waveglass/stages/high-blend/",
-   "api": "https://korczis.github.io/waveglass/api/stages/high-blend.json",
-   "app": null,
-   "facts": {
-    "part": "receiver",
-    "modes": [
-     "wfm"
-    ],
-    "plate": "live"
-   },
-   "relations": {
-    "mode": [
-     "wfm"
-    ],
-    "guide": [
-     "principle"
-    ]
-   }
-  },
-  {
-   "kind": "stage",
-   "id": "resampler",
-   "title": "Rational resampler",
-   "summary": "Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear.",
-   "page": "https://korczis.github.io/waveglass/stages/resampler/",
-   "api": "https://korczis.github.io/waveglass/api/stages/resampler.json",
-   "app": null,
-   "facts": {
-    "part": "receiver",
-    "modes": [
-     "wfm",
-     "nfm",
-     "am",
-     "usb",
-     "lsb"
-    ],
-    "plate": "planned"
-   },
-   "relations": {
-    "mode": [
-     "wfm",
-     "nfm",
-     "am",
-     "usb",
-     "lsb",
-     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -9171,6 +9329,10 @@
     ],
     "operation": [
      "get-api-params"
+    ],
+    "guide": [
+     "architecture",
+     "bands"
     ]
    }
   },
@@ -9193,6 +9355,9 @@
     ],
     "operation": [
      "get-api-stream"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -9216,6 +9381,9 @@
     "operation": [
      "get-api-profiles",
      "post-api-profiles"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -9452,6 +9620,28 @@
     ],
     "guide": [
      "principle"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "crystal-correction",
+   "title": "Corrects a radio's crystal",
+   "summary": "A cheap receiver stands beside every station by the same share; one number puts it right for good.",
+   "page": "https://korczis.github.io/waveglass/features/crystal-correction/",
+   "api": "https://korczis.github.io/waveglass/api/features/crystal-correction.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "tune"
+    ],
+    "operation": [
+     "post-api-tune"
     ]
    }
   },
@@ -10160,10 +10350,11 @@
    "api": "https://korczis.github.io/waveglass/api/tools/tune.json",
    "app": null,
    "facts": {
-    "arguments": 16
+    "arguments": 17
    },
    "relations": {
     "feature": [
+     "crystal-correction",
      "channel-width",
      "tuning"
     ],
@@ -11171,6 +11362,7 @@
     "feature": [
      "stereo-rds",
      "high-blend",
+     "crystal-correction",
      "channel-width",
      "tuning"
     ],

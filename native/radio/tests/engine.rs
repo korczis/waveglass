@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use spectrum_core::block::Join;
 use waveglass_dsp::C32;
+use waveglass_radio::crystal::{self, Nowhere};
 use waveglass_radio::engine::{wrong, Kind, No, Radio, Settings, Times};
 use waveglass_radio::fan::Reader;
 use waveglass_radio::source::{Air, Got, Source};
@@ -24,7 +25,7 @@ fn set(name: &str, times: Times, open: impl Fn() -> Result<Box<dyn Source>, Stri
     let record = std::fs::read_to_string(format!("{}/../../drivers/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let protocols: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
     Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), profiles: waveglass_profile::Registry::shipped(), open: Box::new(open),
-        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, rules: |_| None, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
+        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), crystals: Box::new(Nowhere), scout: true, rules: |_| None, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
 }
 fn air(times: Times) -> Radio {
     Radio::new(set("sim", times, || Ok(Box::new(Air::shipped()?))))
@@ -338,7 +339,11 @@ fn the_switches_are_said_without_looking_anything_up() {
     let said = radio.switches();
     assert_eq!((looks.load(SeqCst), &said["driver"]["id"]), (0, &json!("rtlsdr")));
     assert!(said["limits"]["switches"].as_array().is_some_and(|all| !all.is_empty()), "{said}");
-    assert_eq!(said["limits"]["switches"], radio.status()["limits"]["switches"], "the same as the status says");
+    // and the settings it describes itself: a gate refuses one that stands in the status alone
+    let status = radio.status();
+    for at in ["/limits/switches", "/limits/params", "/params/switches", "/params/settings"] {
+        assert_eq!(said.pointer(at), status.pointer(at), "{at}: the same as the status says");
+    }
 }
 
 #[test]
@@ -699,4 +704,122 @@ fn a_row_of_bare_lines_is_told_from_stations() {
     tune(&radio, json!({ "rate": 8_000_000 }));
     let f = until(&frames, "a new band, not judged", |f| f["rate"] == 8_000_000);
     assert!(f["interference"].is_null());
+}
+
+/// What a test keeps: the correction by the device, and what is plugged in now; `Err` refuses to keep or to read.
+#[derive(Clone, Default)]
+struct Drawer(Arc<Mutex<(String, std::collections::BTreeMap<String, i64>, Option<String>)>>);
+impl crystal::Kept for Drawer {
+    fn which(&self, look: &dyn Fn() -> Value) -> String {
+        assert_eq!(look()[0]["driver"], "fake");
+        self.0.lock().unwrap().0.clone()
+    }
+    fn read(&self, which: &str) -> Result<i64, String> {
+        let d = self.0.lock().unwrap();
+        d.2.clone().map_or_else(|| Ok(d.1.get(which).copied().unwrap_or(0)), Err)
+    }
+    fn write(&self, which: &str, by: i64) -> Result<(), String> {
+        let mut d = self.0.lock().unwrap();
+        d.1.insert(which.to_owned(), by);
+        d.2.clone().map_or(Ok(()), Err)
+    }
+}
+/// A radio of the made up device whose corrections are kept in the drawer, and what the device was asked for.
+fn corrected(drawer: &Drawer) -> (Radio, Fake) {
+    let f = Fake::default();
+    f.gives.store(8192, SeqCst);
+    let one = f.clone();
+    let made = set("rtlsdr", quick(), move || {
+        one.opened.fetch_add(1, SeqCst);
+        let own = Fake { opened: one.opened.clone(), closed: one.closed.clone(), did: one.did.clone(), gives: one.gives.clone(), refuses: one.refuses.clone(), races: one.races.clone() };
+        Ok(Box::new(own))
+    });
+    (Radio::new(Settings { crystals: Box::new(drawer.clone()), ..made }), f)
+}
+fn centres(f: &Fake) -> Vec<String> {
+    f.did.lock().unwrap().iter().filter_map(|d| d.strip_prefix("freq ").map(str::to_owned)).collect()
+}
+
+#[test]
+fn the_correction_is_the_devices_and_only_what_the_device_is_asked_for_has_it() {
+    let drawer = Drawer::default();
+    { let mut d = drawer.0.lock().unwrap(); d.0 = "a".into(); d.1.insert("b".into(), -1_500); }
+    let (radio, dev) = corrected(&drawer);
+    assert_eq!((&radio.tuning()["ppm"], &radio.status()["limits"]["ppm"]["by"]), (&json!(0.0), &json!("waveglass")));
+    let frames = radio.read(Kind::Frames);
+    frame(&frames);
+    let said = tune(&radio, json!({ "ppm": 20 }));
+    assert_eq!((&said["ppm"], &said["freq"]), (&json!(20.0), &json!(98_000_000)));
+    soon("the device is asked anew", || centres(&dev) == ["98000000", "98001960"]);
+    soon("it is kept", || radio.state()["crystal"] == json!({ "kept": true, "error": null }));
+    assert_eq!(drawer.0.lock().unwrap().1["a"], 20_000);
+    // another centre is corrected too, once, and everything that is told has the true one
+    tune(&radio, json!({ "freq": 100_000_000 }));
+    let f = until(&frames, "the new centre", |f| f["freq"] == 100_000_000);
+    assert_eq!((centres(&dev).last().unwrap().as_str(), f["rate"].as_i64()), ("100002000", Some(2_400_000)));
+    // a gain asks for no centre; a job, which starts from the driver's defaults, leaves the device its correction
+    tune(&radio, json!({ "gains": { "tuner": 8 } }));
+    let job = radio.begin(&json!({}), &json!({ "freq": 200_000_000 })).unwrap();
+    assert_eq!(job["ppm"], json!(20.0));
+    until(&frames, "the job's centre", |f| f["freq"] == 200_000_000);
+    assert_eq!(centres(&dev), ["98000000", "98001960", "100002000", "200004000"]);
+    // a job may not bring one, and none that is no crystal's is taken
+    assert!(matches!(radio.begin(&json!({}), &json!({ "ppm": 3 })), Err(No::Wrong(_))));
+    for bad in [json!(201), json!(-200.6), json!("much"), json!(null)] {
+        assert!(matches!(radio.tune(&json!({ "ppm": bad })), Err(No::Wrong(no)) if no.field == "ppm"), "{bad}");
+        assert!(matches!(radio.preview(&json!({ "ppm": bad })), Err(No::Wrong(_))));
+    }
+    assert_eq!(radio.preview(&json!({ "ppm": 3 })).unwrap()["restarts"], false);
+    assert_eq!(radio.tuning()["ppm"], 20.0, "a look changes nothing");
+    drop(frames);
+    soon("it is let go of", || radio.health()["streaming"] == false && dev.closed.load(SeqCst) == 1);
+
+    // another device in its place has its own; the first has kept its
+    drawer.0.lock().unwrap().0 = "b".into();
+    frame(&radio.read(Kind::Frames));
+    assert_eq!((&radio.tuning()["ppm"], centres(&dev).last().unwrap().as_str()), (&json!(-1.5), "199999700"));
+    soon("it is let go of again", || radio.health()["streaming"] == false && dev.closed.load(SeqCst) == 2);
+    drawer.0.lock().unwrap().0 = "a".into();
+    frame(&radio.read(Kind::Frames));
+    assert_eq!(radio.tuning()["ppm"], 20.0);
+}
+
+#[test]
+fn a_correction_said_while_nobody_listens_is_kept_and_one_that_cannot_be_is_told() {
+    let drawer = Drawer::default();
+    let (radio, dev) = corrected(&drawer);
+    drawer.0.lock().unwrap().1.insert(String::new(), 7_000);
+    assert_eq!(radio.status()["params"]["ppm"], 7.0, "what is kept is told before the device is opened");
+    assert_eq!(dev.opened.load(SeqCst), 0);
+    tune(&radio, json!({ "ppm": -3.25 }));
+    soon("it is kept", || drawer.0.lock().unwrap().1[""] == -3_250);
+    soon("and the device let go of", || dev.closed.load(SeqCst) == 1 && radio.health()["streaming"] == false);
+    drawer.0.lock().unwrap().2 = Some("the disk is full".into());
+    tune(&radio, json!({ "ppm": 1 }));
+    soon("why it is not kept", || radio.state()["crystal"] == json!({ "kept": false, "error": "the disk is full" }));
+    assert_eq!(radio.tuning()["ppm"], 1.0, "it holds all the same");
+
+    // nobody knows what is kept of a new device: it goes uncorrected, and that is told
+    let (new, _dev) = corrected(&drawer);
+    let status = new.status();
+    assert_eq!((&status["params"]["ppm"], &status["radio"]["crystal"]["error"]), (&json!(0.0), &json!("the disk is full")));
+    // one said before anything was opened stands before the one kept
+    let (other, _dev) = corrected(&Drawer(Arc::new(Mutex::new((String::new(), [(String::new(), 9_000)].into(), None)))));
+    tune(&other, json!({ "ppm": 2 }));
+    soon("it is kept", || other.state()["crystal"]["kept"] == true);
+    assert_eq!(other.tuning()["ppm"], 2.0);
+}
+
+#[test]
+fn a_station_stands_beside_its_place_by_the_correction_of_a_radio_that_needs_none() {
+    let radio = air(quick());
+    let frames = radio.read(Kind::Frames);
+    // the beacon of 144.8 MHz, a carrier alone; the simulated air has a true crystal, so 50 ppm move it by 7240 Hz
+    let shown = |f: &Value, off: f64| f["freq"] == 144_500_000 && f["peaks"].as_array().unwrap().iter().any(|p| (p["hz"].as_f64().unwrap() - 144.8e6 - off).abs() < 2_000.0);
+    tune(&radio, json!({ "freq": 144_500_000, "rate": 2_000_000 }));
+    until(&frames, "the beacon in its place", |f| shown(f, 0.0));
+    tune(&radio, json!({ "ppm": 50 }));
+    until(&frames, "the beacon lower, as the device stands higher", |f| shown(f, -7_240.0) && !shown(f, 0.0));
+    tune(&radio, json!({ "ppm": -50 }));
+    until(&frames, "and higher the other way", |f| shown(f, 7_240.0));
 }

@@ -1,3 +1,4 @@
+//! How many samples are passed over after a retune, until those of the new frequency arrive.
 use spectrum_core::pace::HELD;
 use spectrum_core::settle::Settle;
 

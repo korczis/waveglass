@@ -17,13 +17,13 @@ Everything left out follows a convention:
 | --- | --- | --- |
 | `label` | the name in the list | required |
 | `mhz` | the centre the radio tunes to | required |
-| `mode` | what receives it: `wfm`, `nfm`, `am` or the id of a [profile](../profiles/README.md); `waveglass.profile.analysis.spectrum` for a band only looked at | required |
+| `mode` | what receives it: the short name (`wfm`, `nfm`, `am`, `usb`, `lsb`) or the id of a [receiver](../docs/reference.md#receivers); `waveglass.profile.analysis.spectrum` for a band only looked at | required |
 | `hear` | for a band only looked at: what **Listen anyway** receives it with | none |
 | `kind` | the branch of the tree it stands in, a kind of [`allocations/uses.rhai`](../allocations/uses.rhai) | that of the plan's use with the nearest limits |
 | `about` | one or two sentences for the view | none |
-| `step` | the tuning step, Hz | the mode's: 100 kHz, 12.5 kHz, 25 kHz |
+| `step` | the tuning step, Hz | the receiver's: 100 kHz in WFM, 12.5 kHz in NFM, 25 kHz in AM, 100 Hz in SSB |
 | `rate` | the span to open, Hz | 8 MHz |
-| `width` | how wide one signal is, Hz | what the profile says a signal occupies: 220 kHz, 12.5 kHz, 10 kHz |
+| `width` | how wide one signal is, Hz | what the profile says a signal occupies: 220 kHz in WFM, 12.5 kHz in NFM, 10 kHz in AM, 2.8 kHz in SSB |
 | `plan` | the band's channels, `[#{ name, mhz, about?, width? }]`, `width` in Hz where one differs from the band's | none: what is heard makes its own |
 | `parts` | named parts of the band, drawn over the spectrum | none |
 | `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log`; `found` joins them everywhere |

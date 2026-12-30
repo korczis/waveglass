@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { judge, SITE, REPO } from '../scripts/done.mjs';
+import { jobs } from '../scripts/readings.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HEAD = 'a'.repeat(40);
@@ -88,6 +89,12 @@ const cases = [
     /is failure, cancelled/],
   ['verify skipped', { jobs12: jobsOf(job('Receiver, page (one build)', 'completed', 'success'),
     job('Verify production', 'completed', 'skipped')) }, '', 10, /is failure, skipped/],
+  ['one part of verify red', { jobs12: jobsOf(job('Verify production', 'completed', 'success'),
+    job('Verify production (entity pages 2 of 2)', 'completed', 'failure')) }, '', 10, /is failure, failure/],
+  ['one part of verify running', { jobs12: jobsOf(job('Verify production (entity pages 2 of 2)', 'in_progress'),
+    job('Verify production', 'completed', 'success')) }, '', 10, /is failure, in_progress/],
+  ['verified in parts', { jobs12: jobsOf(job('Verify production', 'completed', 'success'),
+    job('Verify production (entity pages 2 of 2)', 'completed', 'success')) }, '', 0, /done: /],
   ['verify missing', { runs: api({ workflow_runs: [] }) }, '', 10, /is missing/],
   ['done, radio not judged', {}, '', 0, /done: .*not judged/],
   ['radio silent', { live: no }, 'https://radio.example', 12, /radio host gave no commit/],
@@ -140,7 +147,13 @@ assert.match(read('.ai/repo/policy.yaml'), /finish_requires:\n(?: {4}.*\n)*? {4}
 const ci = read('.github/workflows/ci.yml');
 const verify = ci.slice(ci.indexOf('  verify:'));
 assert.match(verify, /^ {4}name: Verify production$/m, 'the job is named Verify production');
-assert.doesNotMatch(verify.split(/\n {2}\S/)[0], /^ {4}if:/m, 'Verify production has no job-level if');
+// every job that waits for the deploy checks production, and its name begins so: done and release count it
+const checks = [...jobs(ci).values()].filter((text) => /^ {4}needs: deploy$/m.test(text));
+assert.ok(checks.length >= 2, 'the check on production runs in parts');
+for (const text of checks) {
+  assert.match(text, /^ {4}name: Verify production( \(|$)/m, 'a job after the deploy is named Verify production');
+  assert.doesNotMatch(text, /^ {4}(if|continue-on-error):/m, 'Verify production has no job-level if');
+}
 assert.match(verify, /node test\/e2e\.cjs --mode demo .*--tag production --url/, 'it opens the deployed page');
 assert.match(ci, /node test\/done\.test\.mjs/, 'CI runs this test');
 assert.match(ci, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/,

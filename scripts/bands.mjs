@@ -10,7 +10,7 @@
 //   node scripts/bands.mjs [--root <dir>]            write the three files
 //   node scripts/bands.mjs --check [--root <dir>]    1: it is not what the scripts say
 // Exit 2: a script does not run or breaks the contract; each finding is one line.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
@@ -18,6 +18,7 @@ import '../src/profiles.js';
 import '../src/band-list.js';
 import '../src/allocations.js';
 import '../src/modules.js';
+import { beside } from './listed.mjs';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check, complete } = globalThis.WaveglassBands;
@@ -29,10 +30,10 @@ export async function evaluate(root) {
   const schema = JSON.parse(readFileSync(join(here, 'server/band.schema.json'), 'utf8'));
   const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(here, 'server/profiles.json'), 'utf8')).registry.profiles);
   const { protocols } = JSON.parse(readFileSync(join(here, 'server/protocols.json'), 'utf8'));
-  const stages = readdirSync(join(here, 'drivers')).filter((n) => n.endsWith('.json')).flatMap((n) => JSON.parse(readFileSync(join(here, 'drivers', n), 'utf8')).gains || []).map((s) => s.id);
+  const stages = beside(here, 'drivers').filter((n) => n.endsWith('.json')).flatMap((n) => JSON.parse(readFileSync(join(here, 'drivers', n), 'utf8')).gains || []).map((s) => s.id);
   const findings = [];
   const bands = [];
-  for (const file of readdirSync(join(root, 'bands')).filter((n) => n.endsWith('.rhai')).sort()) {
+  for (const file of beside(root, 'bands').filter((n) => n.endsWith('.rhai')).sort()) {
     const id = file.slice(0, -'.rhai'.length);
     const { ok, error } = rhai(readFileSync(join(root, 'bands', file), 'utf8'));
     if (error) { findings.push(`bands/${file}:${error.line || 1}:${error.column || 1}: ${error.message}`); continue; }

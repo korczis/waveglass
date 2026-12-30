@@ -8,11 +8,12 @@ import { JSDOM } from 'jsdom';
 import '../src/floor.js';
 import '../src/activity.js';
 import '../src/order.js';
+import '../src/pan.js';
 import { cases } from './lean-cases.mjs';
 
 const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html>');
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
-Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
+Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder, WaveglassPan: globalThis.WaveglassPan });
 await import('../src/panels/kit.js');
 for (const kind of ['constellation', 'log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
 const { WaveglassPanels: panels, WaveglassPanelKit: kit } = window;
@@ -191,7 +192,8 @@ test('density: what is seen more is darker, and a click listens where it points'
   const seen = canvas();
   const { root, heard, panel, paint } = open('density');
   assert.equal(panels.density.title(say), 'Density');
-  const click = () => { const e = new window.MouseEvent('click'); Object.defineProperty(e, 'offsetX', { value: 60 }); root.querySelector('canvas').dispatchEvent(e); };
+  const send = (type) => root.querySelector('canvas').dispatchEvent(Object.assign(new window.MouseEvent(type, { clientX: 60 }), { isPrimary: true }));
+  const click = (between = () => {}) => { send('pointerdown'); between(); send('click'); };
   click();
   assert.deepEqual(heard, [], 'nothing was read yet');
   const frame = { freq: 98e6, rate: 8e6, bins: 256, floor: -90, db: Array(256).fill(-90) };
@@ -204,6 +206,14 @@ test('density: what is seen more is darker, and a click listens where it points'
   assert.deepEqual([dark(3, 64), dark(3, 65), dark(43, 65)], [255, 0, 255], 'the carrier high, the noise low');
   click();
   assert.deepEqual(heard, [96e6]);
+  const later = { ...frame, freq: 100e6 };
+  panel.read(later);
+  click();
+  assert.deepEqual(heard, [96e6, 96e6], 'the drawing still shows the span before');
+  click(() => paint({ frame: later }));
+  assert.deepEqual(heard, [96e6, 96e6, 96e6], 'drawn anew under the press');
+  click();
+  assert.equal(heard.at(-1), 98e6);
 });
 
 test('channels: the plan first, a lit tile, a bar in steps, and the dial\'s own scrolled to once', () => {

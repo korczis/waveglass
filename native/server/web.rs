@@ -14,12 +14,11 @@ use waveglass_radio::engine::Radio;
 use waveglass_radio::tuning::Record;
 
 use crate::discovery::{beacon, routes, Announcer, Listener, Table, EVERY, HERE};
-use crate::drivers::{may_switch, Drivers};
+use crate::drivers::{still, Drivers, Gate, JUDGED};
 use crate::front::{body, document, no, own_page, page, query, said, same, say, No, TUNE_MAX};
 use crate::gateway::{self, Bridge, Gateway, Kind, Refused, Stream};
 use crate::http::{Answer, Asked, Server};
 use crate::protocols::{self, Protocols};
-use crate::remote::kept_off;
 use crate::worker::{self, Host};
 
 /// One radio of this process.
@@ -33,19 +32,23 @@ pub struct Own {
 }
 impl Own {
     /// The radio of `device`, SoapySDR's arguments with the driver first; an empty `id` is one for this start.
-    pub fn open(device: &str, id: &str, drivers: &Drivers, env: &dyn Fn(&str) -> String, root: PathBuf) -> Result<Self, String> {
+    /// `antenna_power`: whether who may tune may also turn on a switch that puts a voltage on the antenna. Whoever starts
+    /// the program says so, and only with a token (`starts` in proofs/Waveglass/Drivers.lean): without one that would be
+    /// whoever reaches it, from this machine too, where a tunnel, a proxy or another program calls from. No radio is
+    /// opened before that is settled.
+    pub fn open(device: &str, id: &str, antenna_power: bool, drivers: &Drivers, env: &dyn Fn(&str) -> String, root: PathBuf) -> Result<Self, String> {
+        let token = env("WAVEGLASS_TOKEN"); // read once: what is checked is what then guards the radio
+        if antenna_power && token.trim().is_empty() {
+            return Err("--antenna-power needs a token: without one, whoever reaches this program could put a voltage on the antenna. Set one of your own in WAVEGLASS_TOKEN, such as the output of openssl rand -hex 16".into());
+        }
         let hardware = device.split(',').filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == "driver").map_or("", |(_, v)| v.trim());
         let known = drivers.of(hardware).ok_or_else(|| format!("no driver record reads driver={hardware}: `waveglass driver list` names those there are"))?;
         let record = drivers.record(&known)?.to_string();
         let id = if id.is_empty() { crate::supervisor::secret().map_err(|e| e.to_string())?[..12].to_owned() } else { id.to_owned() };
         let (radio, record) = worker::radio(&id, device, &|name| if name == worker::RECORD_ENV { record.clone() } else { env(name) }, &root)?;
-        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN"), protocols: Protocols::new(root, env(protocols::DIR_ENV).into()), antenna_power: false };
+        let own = Self { radio, record, host: Host::of(env, &root), token, protocols: Protocols::new(root, env(protocols::DIR_ENV).into()), antenna_power };
         beacon(&own.about(), 8073)?; // an id or a name no web server would take is refused here, not there
         Ok(own)
-    }
-    /// Whether who may tune may also turn on a switch that puts a voltage on the antenna: whoever starts the program says so.
-    pub fn antenna_power(self, allowed: bool) -> Self {
-        Self { antenna_power: allowed, ..self }
     }
     /// Who it is, as a beacon says it. `tune_needs_token` is this program's own rule.
     pub fn about(&self) -> Value {
@@ -57,6 +60,7 @@ impl Own {
         if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
             return Err((401, "tuning needs the bearer token".into()));
         }
+        let gate = Gate::Bridge { allowed: self.antenna_power };
         match (asked.method.as_str(), asked.path.split('?').next().unwrap_or_default()) {
             (_, "/api/status") => Ok(say(200, &self.status())),
             (_, "/api/protocols") => self.protocols.shown().map(|all| say(200, &all)).map_err(|why| (500, why)),
@@ -64,11 +68,13 @@ impl Own {
             (_, "/api/switches") => Err((404, "not found".into())),
             ("POST", "/api/tune") => match worker::wish(asked, worker::BODY) {
                 // who asks cannot be told: a tunnel or a proxy beside this program calls from this machine too
-                Ok(update) if may_switch(&update) && !self.antenna_power => {
+                Ok(mut update) if gate.asks(&update) || update.get(JUDGED).is_some() => {
                     let why = |label: &str| format!("{label}: off until this radio's program is started with --antenna-power, it can damage what is connected");
-                    let mut said = self.radio.switches(); // not the status: that one starts other programs
-                    said["params"] = self.radio.tuning();
-                    let update = kept_off(&said, &update, why).map_err(|no| (no.status, no.error))?;
+                    let said = self.radio.switches(); // not the status: that one starts other programs
+                    if let Some(on) = update.as_object_mut().and_then(|u| u.remove(JUDGED)) {
+                        still(&on, &said).map_err(|why| (409, why))?;
+                    }
+                    let update = gate.judge(&said, &update).map_err(|held| held.answer(403, why))?;
                     Ok(worker::tune(&self.radio, update))
                 }
                 Ok(update) => Ok(worker::tune(&self.radio, update)),

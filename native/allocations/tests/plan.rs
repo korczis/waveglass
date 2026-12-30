@@ -217,6 +217,17 @@ fn the_program_writes_checks_and_tells_news() {
     assert_eq!(run(&["--check", "."]).0, Some(0));
     assert_eq!(fs::read(&file).ok(), fs::read(root().join("server/allocations/cz.json")).ok(), "the repository's own file is current");
     assert_eq!(run(&["--news", "allocations/cz/spektrum.zip"]).0, Some(0));
+    // a plan git was never given stays out of what is published
+    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&at).env_remove("GIT_DIR").env_remove("GIT_INDEX_FILE").output().unwrap().status.success(), "{args:?}");
+    git(&["init", "-q"]);
+    git(&["add", "allocations"]);
+    fs::create_dir(at.join("allocations/xx")).expect("a folder");
+    let (code, said) = run(&["--check"]);
+    assert!(code == Some(0) && said.contains("left out: xx/"), "{said}");
+    fs::remove_dir(at.join("allocations/xx")).expect("gone");
+    fs::write(at.join(".git/HEAD"), "x").expect("a fault");
+    assert!(run(&["--check"]).1.contains("git: fatal"));
+    fs::remove_dir_all(at.join(".git")).expect("gone");
     fs::write(&file, "{}").expect("another plan");
     let (code, said) = run(&["--news", "allocations/cz/spektrum.zip", "."]);
     assert!(code == Some(1) && said.contains("has published a change"), "{said}");

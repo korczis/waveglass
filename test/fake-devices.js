@@ -18,8 +18,8 @@
       const { limits: known } = await inner.status();
       const own = { gains: { frob: 6, ...settings.gains }, switches: { hum: false }, settings: { taper: 'hann', trim: 0.5 } };
       const limits = { ...known, freq: told.freq, gains: told.gains, switches: [{ id: 'hum', label: 'Hum filter', default: false }],
-        params: [{ key: 'taper', name: 'Taper', kind: 'choice', options: [{ value: 'hann', name: 'Hann' }, { value: 'flat', name: 'Flat top' }], default: 'hann' },
-          { key: 'trim', name: 'Trim', kind: 'range', min: -2, max: 2, step: 0.25, unit: 'ppm', default: 0.5, advanced: true, needs: { key: 'taper', is: ['flat'] } }, { key: 'broken', name: 'Broken', kind: 'range', min: 5, max: 1, step: 1 }] };
+        params: [{ key: 'taper', name: 'Taper', kind: 'choice', powers: false, options: [{ value: 'hann', name: 'Hann' }, { value: 'flat', name: 'Flat top' }], default: 'hann' },
+          { key: 'trim', name: 'Trim', kind: 'range', powers: false, min: -2, max: 2, step: 0.25, unit: 'ppm', default: 0.5, advanced: true, needs: { key: 'taper', is: ['flat'] } }, { key: 'broken', name: 'Broken', kind: 'range', powers: false, min: 5, max: 1, step: 1 }] };
       const all = (p) => ({ ...p, ...own, gains: { ...own.gains }, switches: { ...own.switches }, settings: { ...own.settings } });
       let end = () => {};
       window.__zorp = { own, stop: (why) => end(why) };
@@ -34,8 +34,8 @@
       const at = { level: 40, on: true };
       window.__lamp = { at, gone };
       return { note: 'Glow Worm · 3 LEDs', async close() { log.push('dark'); }, values: () => at,
-        params: [{ key: 'on', name: 'Lit', kind: 'switch', default: true, via: 'settings' }, { key: 'level', name: 'Brightness', kind: 'range', min: 0, max: 100, step: 5, unit: '%', default: 40, via: 'settings', needs: { key: 'on', is: [true] } },
-          { key: 'blink', name: 'Blink once', kind: 'action', via: 'settings' }, { key: 'wipe', name: 'Wipe its memory', kind: 'action', confirm: 'This cannot be taken back.', via: 'settings' }],
+        params: [{ key: 'on', name: 'Lit', kind: 'switch', powers: false, default: true, via: 'settings' }, { key: 'level', name: 'Brightness', kind: 'range', powers: false, min: 0, max: 100, step: 5, unit: '%', default: 40, via: 'settings', needs: { key: 'on', is: [true] } },
+          { key: 'blink', name: 'Blink once', kind: 'action', powers: false, via: 'settings' }, { key: 'wipe', name: 'Wipe its memory', kind: 'action', powers: false, confirm: 'This cannot be taken back.', via: 'settings' }],
         async set({ settings }) { log.push(JSON.stringify(settings)); if (settings.level === 100) throw new Error('too bright'); const { blink, wipe, ...kept } = settings; return Object.assign(at, kept); } };
     } }) };
   window.__devices = { log };

@@ -26,16 +26,18 @@
 // The gate refuses, ratcheted against scripts/existence-baseline.json (the gaps it tolerates):
 // a gap the baseline does not list, a baseline entry that is no longer a gap (--shrink writes the
 // smaller one), a baseline that grew against the base commit (EXISTENCE_BASE, else COVERAGE_BASE,
-// else the merge base with origin/main), an anchor that resolves nowhere, a malformed record, a
+// else the merge base with origin/main), in CI a base it was given and cannot read, an anchor that resolves nowhere, a malformed record, a
 // "not applicable" without a reason or with evidence after all.
 //
 //   node scripts/existence.mjs [--root <dir>] [--json <file>] [--shrink | --init]
 //   exit 0 holds, 1 refused
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cardsHtml } from './landing.mjs';
+import { beside, listed } from './listed.mjs';
+import { lost } from './surface-baseline.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = 'scripts/existence-baseline.json';
@@ -49,11 +51,11 @@ const MODES = ['sim', 'live', 'demo'];
 const read = (root, p) => readFileSync(join(root, p), 'utf8');
 const lines = (text) => text.split('\n');
 const list = (root, dir, re) => (existsSync(join(root, dir))
-  ? readdirSync(join(root, dir)).filter((n) => re.test(n)).sort().map((n) => `${dir}/${n}`) : []);
+  ? beside(root, dir).filter((n) => re.test(n)).map((n) => `${dir}/${n}`) : []);
 
 /** The folders in `dir`. */
 const folders = (root, dir) => (existsSync(join(root, dir))
-  ? readdirSync(join(root, dir), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => `${dir}/${d.name}`) : []);
+  ? [...new Set(listed(root, dir).filter((n) => n.includes('/')).map((n) => `${dir}/${n.split('/')[0]}`))] : []);
 
 /** The front matter (one-line values and [a, b] lists) and the body's `- key: value` sections. */
 export function parseFeature(text, path) {
@@ -160,18 +162,12 @@ function find(root, file, needle) {
 /** The rules of the tree by id: { file, line, blocking }. */
 function rules(root) {
   const out = new Map();
-  const walk = (dir) => {
-    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
-      const p = `${dir}/${e.name}`;
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md')) {
-        const t = read(root, p);
-        const id = /^id: (\S+)$/m.exec(t);
-        if (id) out.set(id[1], { file: p, line: 1, blocking: /^class: blocking$/m.test(t) });
-      }
-    }
-  };
-  if (existsSync(join(root, '.ai/repo/rules'))) walk('.ai/repo/rules');
+  for (const n of listed(root, '.ai/repo/rules').filter((f) => f.endsWith('.md'))) {
+    const p = `.ai/repo/rules/${n}`;
+    const t = read(root, p);
+    const id = /^id: (\S+)$/m.exec(t);
+    if (id) out.set(id[1], { file: p, line: 1, blocking: /^class: blocking$/m.test(t) });
+  }
   return out;
 }
 
@@ -380,7 +376,7 @@ function main(argv) {
   for (const r of m.rows) {
     for (const c of COLUMNS) if (r.cells[c].state === 'na') console.log(`not applicable: ${r.id} ${c}: ${r.cells[c].reason}`);
   }
-  const findings = judge(m, readBaseline(root), baseBaseline(root));
+  const findings = [lost(root, process.env, 'EXISTENCE_BASE') || [], judge(m, readBaseline(root), baseBaseline(root))].flat();
   for (const f of findings) console.error(`refused ${f}`);
   const count = (s) => m.rows.reduce((a, r) => a + COLUMNS.filter((c) => r.cells[c].state === s).length, 0);
   console.log(`existence: ${m.rows.length} feature(s), ${count('yes')} cell(s) hold, ${count('na')} not applicable, `

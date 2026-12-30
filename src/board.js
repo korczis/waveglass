@@ -37,6 +37,8 @@
       ok: (v) => !!v && typeof v === 'object' && Object.keys(v).length <= 50 && Object.entries(v).every(([k, id]) => text(k) && text(id)) },
     tuning: { about: 'The tuning of the simulated radio', start: null,
       ok: (v) => v === null || (typeof v === 'object' && ['freq', 'rate', 'listen'].every((k) => Number.isFinite(v[k])) && text(v.mode)) },
+    crystals: { about: 'The correction of the crystal of each radio on USB, by its serial number', start: {},
+      ok: (v) => !!v && typeof v === 'object' && Object.keys(v).length <= 50 && Object.keys(v).every(text) && numbers(v) },
     gained: { about: 'The gain a band set on each radio, and what stood before it', start: {},
       ok: (v) => !!v && typeof v === 'object' && Object.entries(v).every(([k, x]) => text(k) && !!x && numbers(x.set) && numbers(x.was)) },
   };

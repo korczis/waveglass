@@ -60,19 +60,31 @@ test('the pause is what the turns took longer than the frames, and a click alway
   assert.deepEqual([[0, 28, 33], [0, 40, 33], [-20, 40, 33], [0, 5000, 33], [-90, 10, 100]].map((a) => [owes(...a), rest(owes(...a))]),
     [[-5, 1], [7, 7], [-13, 1], [MOST_MS, MOST_MS], [-MOST_MS, 1]]);
 });
-test('a turn that failed is over, and what waits for a stream that was left is dropped', async () => {
-  const took = []; let bad = true;
-  const pace = globalThis.WaveglassKeepUp((n) => { const t = performance.now(); while (performance.now() - t < 5); if (bad) { bad = false; throw new Error('no chart'); } took.push(n); });
+test('a turn that failed is over, and what waits for a stream that was left is dropped', () => {
+  let now = 0; let timer = null; let bad = true; const took = [];
+  const pace = globalThis.WaveglassKeepUp((n) => { now += 5; if (bad) { bad = false; throw new Error('no chart'); } took.push(n); },
+    { clock: () => now, later: (run, ms) => { timer = { run, at: now + ms }; return timer; }, cancel: () => { timer = null; } });
+  const pass = (ms) => { now += ms; if (timer && timer.at <= now) timer.run(); };
   assert.throws(() => pace.hear({ n: 1 }), /no chart/);
   pace.hear({ n: 2 });
   assert.deepEqual(took, []);
-  await new Promise((r) => setTimeout(r, 30));
-  assert.deepEqual(took, [{ n: 2 }], 'the page\'s own clock and timers');
+  pass(30);
+  assert.deepEqual(took, [{ n: 2 }]);
+  pass(30);
   pace.hear({ n: 3 }); // time enough has passed: at once
   pace.hear({ n: 4 });
   pace.stop();
-  await new Promise((r) => setTimeout(r, 30));
+  pass(30);
   assert.deepEqual(took, [{ n: 2 }, { n: 3 }]);
   pace.hear({ n: 5 });
   assert.deepEqual(took.at(-1), { n: 5 }, 'a stream that comes back after a loss is heard');
+});
+test('without a clock given it takes the page\'s own, and its timers', async () => {
+  const took = [];
+  await new Promise((done) => { // however slow the machine is: the end is that both were taken, not a time
+    const pace = globalThis.WaveglassKeepUp((n) => { took.push(n); if (took.length === 2) done(); });
+    pace.hear(1);
+    pace.hear(2);
+  });
+  assert.deepEqual(took, [1, 2]);
 });

@@ -157,6 +157,8 @@ fn an_agent_drives_the_simulated_radio() {
         "deemph": 50, "listen_mhz": 99.1, "blend": false })).unwrap();
     assert_eq!((&p["freq"], &p["listen"], &p["lna"], &p["blend"]), (&json!(98_500_000), &json!(99_100_000), &json!(16), &json!(false)));
     assert!(a.tool("tune", json!({ "freq_mhz": 0.001 })).unwrap_err().contains("freq"));
+    let p = a.tool("tune", json!({ "ppm": -1.5 })).unwrap();
+    assert_eq!((&p["ppm"], &p["freq"]), (&json!(-1.5), &json!(98_500_000)), "the correction is told, and the frequency stays the true one");
     let p = a.tool("tune", json!({ "mode": "nfm", "width_khz": 8.5 })).unwrap();
     assert_eq!((&p["mode"], &p["width"]), (&json!("nfm"), &json!(8500)));
     assert!(a.tool("tune", json!({ "width_khz": 100 })).unwrap_err().contains("width must be 4000..16000 Hz"), "{:?}", a.tool("tune", json!({ "width_khz": 100 })));

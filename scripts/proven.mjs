@@ -4,22 +4,31 @@
 // scripts/proven-baseline.json lists the modules older than the rule, and only shrinks.
 //
 //   node scripts/proven.mjs          exit 0 all hold, 1 refused
-//     each registered test runs with every line, branch and function of its module covered;
+//     each registered test runs once, with every line, branch and function of its modules covered;
 //     each benchmark holds its bounds; Lean accepts each proof, with no sorry and no axiom of its
 //     own; and the page's code answers what the proven definitions answer (proofs/Cases.lean)
+//     the tests run side by side, on the cores that others leave free and a quarter of them at least
+//     (PROVEN_JOBS=<n> says how many); the benchmarks run alone after them, or they would measure each other
 //   --list   the registry and the baseline alone, for a hook
-import { execFileSync, spawnSync } from 'node:child_process';
+//
+// The hook before a commit asks only for what the commit touches (scripts/touched.mjs) and for Lean only when a
+// proof changed. It says how many it left; PROVEN_NAMES=1 names them. No argument asks for that short form, and
+// before a push and in CI everything runs.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { imports, short, touched } from './touched.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
 const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring', 'server-even'],
-  'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'],
+  'native/radio/tests/data/proven.jsonl': ['fan', 'step', 'crystal'], 'native/server/tests/data/proven.jsonl': ['module'],
+  'native/server/tests/data/proven-gates.jsonl': ['described', 'switched'],
   'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps', 'leaves', 'setting'] };
 // what the page and the server both decide: held to in both
-const BOTH = ['module'];
+const BOTH = ['module', 'crystal'];
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
@@ -59,7 +68,7 @@ export function twice(text) {
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
-  gear, params, room, evenRow, jobs,
+  gear, params, room, evenRow, jobs, labs, crystal,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -80,6 +89,8 @@ export async function differs(lines, {
     } else if (kind === 'echo') {
       said = pan.accepted(c[0], c[1], c[2], c[3]);
       proven = c[4];
+    } else if (kind === 'crystal') {
+      said = crystal.hardware(c[0], c[1]); proven = c[2];
     } else if (kind === 'rows') {
       said = wall.of(c[0] / 1000); proven = c[1];
     } else if (kind === 'gain') {
@@ -152,6 +163,9 @@ export async function differs(lines, {
     } else if (kind === 'still') {
       const [d, was, now, counts] = c;
       said = order.hold(d, was, now); proven = counts;
+    } else if (kind === 'alias') {
+      const [f, rate, at] = c;
+      said = labs.alias(f, rate); proven = at;
     } else if (kind === 'band') {
       const [lo, hi, a, b, centre, ...answer] = c;
       const band = { mhz: centre / 1e6, plan: [], parts: [{ from: a / 1e6, to: b / 1e6 }] };
@@ -184,6 +198,10 @@ export async function differs(lines, {
       const blocks = ends.map(([from, to]) => ({ from, to }));
       const found = plan.ask({ blocks, places: [], channels: [] }, x);
       said = [found && blocks.indexOf(found.block)]; proven = [i];
+    } else if (kind === 'drawn') {
+      const [powers, isSwitch, answer] = c;
+      const { params: [d] } = params.of({ params: [{ key: 'feed', name: 'Feed', kind: isSwitch ? 'switch' : 'text', ...(powers !== null && { powers }) }] });
+      said = [d ? d.powers : null]; proven = [answer];
     } else if (kind === 'offered') {
       said = [jobs.offered(c[0].map((powers) => ({ powers_antenna: powers }))).map((s) => s.powers_antenna)]; proven = [c[1]];
     } else if (kind === 'setting') {
@@ -215,6 +233,54 @@ export async function differs(lines, {
 export const reported = (report, file) => report.split('start of coverage report').slice(1).join('')
   .split('\n').some((l) => l.split('|')[0].replace(/^\S+\s+/, '').trim() === file.split('/').pop());
 
+/** The modules of the page each test covers: a test runs once, whatever the number of its modules. */
+export function byTest(registry) {
+  const tests = {};
+  for (const [f, { test }] of Object.entries(registry)) if (f.endsWith('.js')) (tests[test] ||= []).push(f);
+  return tests;
+}
+/** Those of `modules` with no row in Node's coverage report: the test never loaded them, and Node calls that covered. */
+export const unseen = (modules, report) => modules.filter((f) => !reported(report, f));
+
+/** How many tests run at once: what is asked for, else the cores nobody uses and a quarter at least; never more than there are. */
+export const jobs = (asked, cores = availableParallelism(), load = loadavg()[0]) => Math.max(1, Math.min(cores, Number(asked) || Math.max(Math.floor(cores - load), Math.ceil(cores / 4))));
+
+/** What Node says of each test with its modules, in the order given, `atOnce` of them side by side: [{ status, out, error }]. */
+export async function covered(tests, atOnce, cwd = ROOT) {
+  const said = [];
+  let next = 0;
+  const one = (i) => new Promise((done) => {
+    const [test, modules] = tests[i];
+    const child = spawn(process.execPath, ['--test', '--test-reporter=tap', '--experimental-test-coverage', ...modules.map((f) => `--test-coverage-include=${f}`),
+      '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let [out, error] = ['', ''];
+    child.stdout.setEncoding('utf8').on('data', (s) => { out += s; });
+    child.stderr.setEncoding('utf8').on('data', (s) => { error += s; });
+    child.on('close', (status) => { said[i] = { status, out, error }; done(); });
+  });
+  const worker = async () => { while (next < tests.length) await one(next++); };
+  await Promise.all(Array.from({ length: Math.min(atOnce, tests.length) }, worker));
+  return said;
+}
+
+/**
+ * What the tests and benchmarks read and this checkout has not built, in words: a new worktree has no
+ * src/wasm, and each of them would tell it as a fault of its own. native: scripts/native.sh, which names all it builds.
+ */
+export function unbuilt(asked, files, read, native, there) {
+  const readers = asked.filter((f) => imports(f, files, read).all.some((i) => read(i).includes('src/wasm/')));
+  const lacks = [...new Set(native.match(/src\/wasm\/[\w-]+\.wasm/g))].filter((f) => !there(f));
+  if (!readers.length || !lacks.length) return '';
+  return `${lacks.join(', ')}: not built in this checkout, and ${readers.length} of the tests and benchmarks asked for read what is built. Build it with: scripts/native.sh --no-tests`;
+}
+
+/** What a short run left to the push and CI, in words; its names too when they are asked for. */
+export function left({ modules, benches, lean }, pages, named) {
+  const [m, b] = [pages.map(([f]) => f).filter((f) => !modules.includes(f)), [...new Set(pages.map(([, r]) => r.bench))].filter((f) => !benches.includes(f))];
+  return [`left to the push and CI: ${m.length} module(s), ${b.length} benchmark(s)${lean ? '' : ', Lean and the cases it proves'}${named ? '' : ' (PROVEN_NAMES=1 names them)'}`,
+    ...(named ? [...m, ...b].map((f) => `  left: ${f}`) : [])];
+}
+
 async function main() {
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const json = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -224,74 +290,97 @@ async function main() {
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
   wrong.push(...twice(readFileSync(join(ROOT, 'proofs/registry.json'), 'utf8')).map((f) => `${f}: twice in proofs/registry.json, and only the last entry counts`));
-  if (!process.argv.includes('--list') && !wrong.length) {
+  let part = process.argv.includes('--list');
+  if (!part && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
-      const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
+      const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 2 ** 28 }); // the cases alone are over the megabyte Node keeps
       if (r.status !== 0) wrong.push(`${what}:\n${r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n')}`);
       return r.stdout || '';
     };
-    const pages = Object.entries(registry).filter(([f]) => f.endsWith('.js'));
-    for (const [f, { test }] of pages) {
-      const report = run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
-        '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
-      if (!reported(report, f)) wrong.push(`${f}: ${test} never loads it`);
+    const all = Object.entries(registry).filter(([f]) => f.endsWith('.js'));
+    let pages = all;
+    let benches = [...new Set(all.map(([, r]) => r.bench))];
+    let lean = true;
+    if (short(process.env)) {
+      const from = process.env.SURFACE_FROM;
+      const before = (what) => { try { return what(); } catch { return null; } };
+      const chosen = touched({ registry, files, read: (f) => readFileSync(join(ROOT, f), 'utf8'), old: json('scripts/proven-baseline.json'),
+        changed: before(() => git('diff', '-z', '--name-only', '--no-renames', from, 'HEAD').split('\0').filter(Boolean)), was: before(() => JSON.parse(git('show', `${from}:proofs/registry.json`))) });
+      pages = all.filter(([f]) => chosen.modules.includes(f));
+      ({ benches, lean } = chosen);
+      console.log(`proven: before a commit, ${chosen.why ? `everything: ${chosen.why}` : `${pages.length} module(s) that it touches`}`);
+      part = !chosen.why;
+      if (part) for (const l of left(chosen, all, process.env.PROVEN_NAMES)) console.log(`proven: ${l}`);
+    }
+    const text = (f) => readFileSync(join(ROOT, f), 'utf8');
+    const lacks = unbuilt([...new Set([...pages.map(([, r]) => r.test), ...benches])], files, text, text('scripts/native.sh'), (f) => existsSync(join(ROOT, f)));
+    if (lacks) { wrong.push(lacks); pages = []; benches = []; lean = false; }
+    const tests = Object.entries(byTest(Object.fromEntries(pages)));
+    for (const [i, { status, out, error }] of (await covered(tests, jobs(process.env.PROVEN_JOBS))).entries()) {
+      const [test, modules] = tests[i];
+      if (status !== 0) wrong.push(`${test} does not cover all of ${modules.join(', ')}:\n${(out + error).trim().split('\n').slice(-30).join('\n')}`);
+      for (const f of unseen(modules, out)) wrong.push(`${f}: ${test} never loads it`);
     }
     // V8 that counts what ran is several times slower: a figure is taken without it. Empty, not
     // left out: Node hands the variable on to a child whose environment lacks it.
     const plain = { ...process.env, NODE_V8_COVERAGE: '' };
-    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check'], ROOT, plain));
-    run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
-    const said = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
-    // the cases of Rust are read by its own tests: here only that they are the ones just proven
-    const kind = (line) => line.slice(2, line.indexOf('"', 2));
-    for (const [file, kinds] of Object.entries(RUST_CASES)) {
-      const rust = said.filter((l) => kinds.includes(kind(l))).join('\n') + '\n';
-      if (process.argv.includes('--write')) writeFileSync(join(ROOT, file), rust);
-      if (!existsSync(join(ROOT, file)) || readFileSync(join(ROOT, file), 'utf8') !== rust) wrong.push(`${file} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
+    for (const bench of benches) process.stdout.write(run(`${bench} refused: a figure past its bound, or an error of its own`, process.execPath, [bench, '--check'], ROOT, plain));
+    if (lean) {
+      run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
+      const said = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
+      // the cases of Rust are read by its own tests: here only that they are the ones just proven
+      const kind = (line) => line.slice(2, line.indexOf('"', 2));
+      for (const [file, kinds] of Object.entries(RUST_CASES)) {
+        const rust = said.filter((l) => kinds.includes(kind(l))).join('\n') + '\n';
+        if (process.argv.includes('--write')) writeFileSync(join(ROOT, file), rust);
+        if (!existsSync(join(ROOT, file)) || readFileSync(join(ROOT, file), 'utf8') !== rust) wrong.push(`${file} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
+      }
+      const cases = said.filter((l) => BOTH.includes(kind(l)) || !Object.values(RUST_CASES).flat().includes(kind(l)));
+      await import('../src/remote-keys.js');
+      await import('../src/pan.js');
+      await import('../src/cushion.js');
+      await import('../src/rows.js');
+      await import('../src/radios.js');
+      await import('../src/auto-gain.js');
+      await import('../src/patience.js');
+      await import('../src/keep-up.js');
+      await import('../src/flipper/wire.js');
+      await import('../src/flipper/air.js');
+      await import('../src/flipper/link.js');
+      await import('../src/gear/local.js');
+      await import('../src/flipper/view.js');
+      await import('../src/gear/state.js');
+      await import('../src/gear/params.js');
+      await import('../src/gear/room.js');
+      await import('../src/job-model.js');
+      await import('../src/order.js');
+      await import('../src/steady.js');
+      await import('../src/even-row.js');
+      await import('../src/setup-model.js');
+      await import('../src/labs/kit.js');
+      await import('../src/bands.js');
+      await import('../src/band-list.js');
+      await import('../src/allocations.js');
+      await import('../src/modules.js');
+      await import('../src/carrier.js');
+      await import('../src/band-gain.js');
+      await import('../src/auto-receiver.js');
+      await import('../src/stations.js');
+      await import('../src/crystal.js');
+      const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
+        wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience, keepUp: globalThis.WaveglassKeepUp,
+        link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
+        selector: globalThis.WaveglassRadios,
+        order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
+        gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, room: globalThis.WaveglassRoom, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
+        carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
+        stations: globalThis.WaveglassStations, labs: globalThis.WaveglassLabKit, crystal: globalThis.WaveglassCrystal }) : 'proofs/Cases.lean gave no case';
+      if (off) wrong.push(off);
+      else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
     }
-    const cases = said.filter((l) => BOTH.includes(kind(l)) || !Object.values(RUST_CASES).flat().includes(kind(l)));
-    await import('../src/remote-keys.js');
-    await import('../src/pan.js');
-    await import('../src/cushion.js');
-    await import('../src/rows.js');
-    await import('../src/radios.js');
-    await import('../src/auto-gain.js');
-    await import('../src/patience.js');
-    await import('../src/keep-up.js');
-    await import('../src/flipper/wire.js');
-    await import('../src/flipper/air.js');
-    await import('../src/flipper/link.js');
-    await import('../src/gear/local.js');
-    await import('../src/flipper/view.js');
-    await import('../src/gear/state.js');
-    await import('../src/gear/params.js');
-    await import('../src/gear/room.js');
-    await import('../src/job-model.js');
-    await import('../src/order.js');
-    await import('../src/steady.js');
-    await import('../src/even-row.js');
-    await import('../src/setup-model.js');
-    await import('../src/bands.js');
-    await import('../src/band-list.js');
-    await import('../src/allocations.js');
-    await import('../src/modules.js');
-    await import('../src/carrier.js');
-    await import('../src/band-gain.js');
-    await import('../src/auto-receiver.js');
-    await import('../src/stations.js');
-    const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
-      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience, keepUp: globalThis.WaveglassKeepUp,
-      link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
-      selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
-      gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, room: globalThis.WaveglassRoom, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
-      carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
-      stations: globalThis.WaveglassStations }) : 'proofs/Cases.lean gave no case';
-    if (off) wrong.push(off);
-    else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
   for (const w of wrong) console.error(`proven: ${w}`);
-  console.log(`proven: ${Object.keys(registry).length} module(s) tested, measured and proven, the page's covered whole (Rust lines: scripts/coverage.mjs), ${json('scripts/proven-baseline.json').length} older than the rule`);
+  if (!wrong.length) console.log(part ? `proven: ${Object.keys(registry).length} module(s) registered; this run did not ask everything of them` : `proven: ${Object.keys(registry).length} module(s) tested, measured and proven, the page's covered whole (Rust lines: scripts/coverage.mjs), ${json('scripts/proven-baseline.json').length} older than the rule`);
   if (wrong.length) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

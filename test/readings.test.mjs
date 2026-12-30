@@ -94,7 +94,7 @@ test('every step that names a reading or Node\'s coverage is one readings.mjs un
   }
 });
 test('CI builds once, every part tests that build, and it is published only when all of them passed', () => {
-  const before = [...ci.keys()].filter((id) => !['deploy', 'verify'].includes(id));
+  const before = [...ci.keys()].filter((id) => id !== 'deploy' && !needs(id).includes('deploy'));
   const only = (re) => [...ci].filter(([, text]) => re.test(text)).map(([id]) => id);
   assert.deepEqual(only(/scripts\/native\.sh|scripts\/build\.mjs/), ['build']);
   assert.deepEqual(only(/actions\/upload-pages-artifact@/), ['build']);

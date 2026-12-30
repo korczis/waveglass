@@ -1,7 +1,6 @@
 // What the modules on the signal's way cost (src/dsp.js, audio.js, usb.js, demo.js, remote.js), one line a
 // figure, with the real wasm and a device, a sound card and a connection made up here: nothing is opened
-// and nobody is asked. --check refuses a figure past its bound (exit 1). A figure is the processor's time,
-// not the clock's: a machine that is busy with something else says nothing of this code. The receiver's bound
+// and nobody is asked. --check refuses a figure past its bound (exit 1). The receiver's bound
 // is well under the tenth of a second it has; the others leave a slower machine an order or two.
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
@@ -12,6 +11,7 @@ import '../src/patience.js';
 import '../src/devices.js';
 import { how, kinds, registry } from '../test/receivers.mjs';
 import { sent as symbols } from '../test/symbols-air.mjs';
+import { figure, judged } from './measure.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url));
 const { window } = new JSDOM(read('src/index.html').toString().replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'https://radio.example/' });
@@ -23,8 +23,8 @@ for (const k of ['addEventListener', 'removeEventListener']) globalThis[k] = win
 window.isSecureContext = true;
 document.body.insertAdjacentHTML('beforeend', `<script id="agdsp-wasm" type="text/plain">${read('src/wasm/agdsp.wasm').toString('base64')}</script>`);
 window.WaveglassDrivers = []; // src/gear/local.js: a driver adds itself
-for (const f of ['gear/params', 'gear/types', 'gear/state', 'gear/page', 'panels/kit', 'unheard', 'radios', 'remote-keys', 'dsp', 'demo', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
-for (const k of ['WaveglassRadioRows', 'WaveglassRemoteKeys', 'WaveglassParams']) window[k] = globalThis[k];
+for (const f of ['gear/params', 'gear/types', 'gear/state', 'gear/page', 'panels/kit', 'unheard', 'radios', 'remote-keys', 'dsp', 'demo', 'crystal', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
+for (const k of ['WaveglassRadioRows', 'WaveglassRemoteKeys', 'WaveglassParams', 'WaveglassCrystal']) window[k] = globalThis[k];
 const all = await registry();
 const demo = window.WaveglassDemo.createDemo([], [], all);
 const never = () => new Promise(() => {});
@@ -128,20 +128,9 @@ const FIGURES = [
   { module: 'src/remote.js', name: 'a question answered', bound: 300000, rounds: 200, run: async () => { sink += (await source.tune({ freq: 98e6 })).tune ? 1 : 0; } },
   { module: 'src/remote.js', name: 'a radio called with a key', bound: 20e6, rounds: 5, run: async () => { sink += await remotes.choose('attic', 'an invented key') ? 1 : 0; } },
 ];
-let past = 0;
-for (const { module, name, bound, rounds, run } of FIGURES) {
-  const runs = [];
-  for (let k = 0; k < 7; k += 1) {
-    const t = process.cpuUsage();
-    for (let i = 0; i < rounds; i += 1) { const p = run(i); if (p) await p; }
-    const { user, system } = process.cpuUsage(t);
-    runs.push(((user + system) * 1e3) / rounds);
-  }
-  const ns = runs.sort((a, b) => a - b)[3];
-  if (ns > bound) past += 1;
-  console.log(`${module}: ${name}: ${ns.toFixed(0)} ns of ${bound}${ns <= bound ? '' : '  <- past its bound'}`);
-}
+for (const { module, name, bound, rounds, run } of FIGURES) await figure(`${module}: ${name}`, bound, run, { rounds });
 await usb.close();
 window.close();
 if (!Number.isFinite(sink)) throw new Error('nothing was computed');
-process.exit(process.argv.includes('--check') && past ? 1 : 0);
+judged();
+process.exit(0);

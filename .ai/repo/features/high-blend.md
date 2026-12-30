@@ -19,7 +19,7 @@ It reads the audio SNR of a WFM station and cuts the treble only as far as that 
 
 ## What it does not do
 
-It does nothing in NFM or AM, whose audio is already band-limited.
+It does nothing in NFM, AM or SSB, whose audio is already band-limited.
 
 ## Evidence
 

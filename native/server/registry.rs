@@ -236,6 +236,7 @@ impl Registry {
         next.revision = was.revision + 1;
         for r in &mut next.radios {
             let old = was.find(&r.id).ok();
+            r.start.remove("ppm"); // the tuning a radio has now says it, but it is the device's and kept by itself (crystals.rs)
             r.revision = old.map_or(next.revision, |o| o.revision);
             if old.is_some_and(|o| o != r) {
                 r.revision = next.revision;

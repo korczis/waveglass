@@ -44,7 +44,7 @@ use webrtc::peer_connection::{
     RTCPeerConnectionState, RTCSessionDescription,
 };
 
-use crate::drivers::{may_switch, powering};
+use crate::drivers::{judged_on, rests, Gate, JUDGED};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 use crate::log::Went;
@@ -328,11 +328,18 @@ impl Host {
     }
 
     /// A tuning as it may go on to the radio; most hold no switch, and then the radio need not be asked what it has.
+    /// Another radio may answer at that address a moment later: a tuning whose meaning depends on the radio says what it was judged
+    /// on, and the radio refuses it if it is not that one. A program older than this word refuses the word itself.
     fn allowed(&self, update: &Value) -> Result<Value, Refused> {
-        if !may_switch(update) {
+        if !Gate::Relay.asks(update) {
             return Ok(update.clone());
         }
-        unpowered(&self.bridge.status()?, update)
+        let said = self.bridge.status()?;
+        let mut update = unpowered(&said, update)?;
+        if rests(&update) {
+            update[JUDGED] = json!(judged_on(&said));
+        }
+        Ok(update)
     }
 
     /// The answer to one question on the channel `api`.
@@ -348,7 +355,10 @@ impl Host {
             Some("readings") => self.bridge.read("/api/readings?limit=100"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
-            Some("tune") => self.bridge.tune(&by_remote(&self.allowed(&ask["update"])?), &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
+            Some("tune") => {
+                let tuned = self.bridge.tune(&by_remote(&self.allowed(&ask["update"])?), &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) });
+                tuned.map_err(|no| if no.error == format!("unknown parameter: {JUDGED}") { Refused::new(403, "the program of this radio is older than the one that brings it here, so nothing is switched on from here: update it") } else { no })
+            }
             _ => Err(Refused::new(400, "ask for hello, status, tuning, plan, readings or tune")),
         }
     }
@@ -451,27 +461,13 @@ fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, o
 }
 
 /// A tuning without the voltage on the antenna, for a radio that says `said` of itself: a key to a radio over the
-/// internet is made to be passed on in a link, so that switch is turned on at the radio itself. Who may tune turns it
-/// off, and where it is on already (a page sends all it shows) it stays out of what is asked, so nobody turns it on
-/// again behind who turned it off.
+/// internet is made to be passed on in a link, so what does that is turned on at the radio itself. Who may tune turns
+/// a switch off, and what stands already stays out of what is asked.
 pub fn unpowered(said: &Value, update: &Value) -> Result<Value, Refused> {
-    kept_off(said, update, |label| format!("{label}: only at the radio itself, it can damage what is connected"))
-}
-/// The same, refused in the words of `why`, which is told the switch.
-pub fn kept_off(said: &Value, update: &Value, why: impl Fn(&str) -> String) -> Result<Value, Refused> {
-    let mut out = update.clone();
-    for s in powering(said, update).map_err(|unknown| Refused::new(403, unknown))? {
-        let (id, label) = (s["id"].as_str().unwrap_or_default(), s["label"].as_str().unwrap_or("this switch"));
-        if said["params"]["switches"][id] != true {
-            return Err(Refused::new(403, why(label)));
-        }
-        for at in ["", "/switches"] {
-            if let Some(part) = out.pointer_mut(at).and_then(Value::as_object_mut) {
-                part.remove(id);
-            }
-        }
-    }
-    Ok(out)
+    Gate::Relay.judge(said, update).map_err(|held| {
+        let (status, why) = held.answer(403, |label| format!("{label}: only at the radio itself, it can damage what is connected"));
+        Refused::new(status, why)
+    })
 }
 
 /// Answers every caller the rendezvous brings.

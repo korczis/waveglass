@@ -2,6 +2,7 @@
 //! rendezvous and a WebRTC peer in the page's place. test/remote.cjs holds it to a browser.
 #[path = "../../radio/tests/no_radio/mod.rs"]
 mod no_radio;
+mod volts;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
@@ -77,7 +78,8 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
             "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "switches": [{ "id": "amp", "label": "Amplifier", "powers_antenna": false },
                 { "id": "volts", "label": "Bias tee", "powers_antenna": true }, { "id": "mast", "label": "Mast supply", "powers_antenna": true },
-                { "id": "lna", "label": "Mast preamplifier", "powers_antenna": true }], "iq_rate": [1], "modes": { "wfm": {}, "am": {}, "usb": {} } } }),
+                { "id": "lna", "label": "Mast preamplifier", "powers_antenna": true }],
+                "params": [{ "key": "taper", "name": "Taper", "powers": false }, { "key": "feed", "name": "Feed" }], "iq_rate": [1], "modes": { "wfm": {}, "am": {}, "usb": {} } } }),
         "/api/params" => json!({ "freq": 98_000_000 }),
         "/api/plan" => json!({ "configuration": 7 }),
         "/api/readings?limit=100" => json!({ "schema": "waveglass-readings/1", "readings": [] }),
@@ -605,15 +607,21 @@ fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
         // a driver of one's own may call its switch what another radio calls a gain stage
         let no = who.ask("tune", json!({ "lna": true }));
         assert_eq!((&no["code"], &no["error"]), (&json!(403), &json!("Mast preamplifier: only at the radio itself, it can damage what is connected")));
-        assert!(!radio.asked().contains("volts") && !radio.asked().contains("lna"), "nothing of it reached the radio");
+        // a setting the radio describes itself, which does not say that it puts no voltage there
+        for update in [json!({ "settings": { "feed": 5 } }), json!({ "feed": true }), json!({ "take": true, "settings": { "taper": "flat", "feed": "on" } })] {
+            let no = who.ask("tune", update);
+            assert_eq!((&no["code"], &no["error"]), (&json!(403), &json!("Feed: only at the radio itself, it can damage what is connected")));
+        }
+        assert!(!["volts", "lna", "feed"].iter().any(|its| radio.asked().contains(its)), "nothing of it reached the radio");
     }
     for who in [&mut page, &mut owner] {
         assert_eq!(who.ask("tune", json!({ "switches": { "volts": false, "mast": false } }))["ok"]["listen"], 99_100_000);
         // all that a page shows, with the one that is on already: that one is left as it is
         assert_eq!(who.ask("tune", json!({ "mast": true, "switches": { "amp": true, "mast": true } }))["ok"]["listen"], 99_100_000);
     }
-    for passed in [json!({ "switches": { "volts": false, "mast": false } }), json!({ "switches": { "amp": true } })] {
-        assert_eq!(radio.asked().matches(&passed.to_string()).count(), 2, "{passed} of {}", radio.asked());
+    // what turns something on says what it was judged on; "off" needs no such word
+    for passed in [r#"{"switches":{"volts":false,"mast":false}}"#, r#"{"switches":{"amp":true},"judged":""#] {
+        assert_eq!(radio.asked().matches(passed).count(), 2, "{passed} of {}", radio.asked());
     }
     // a radio that does not answer: nobody knows whether it is on, so the tune ends there
     radio.on.store(false, SeqCst);
@@ -645,6 +653,8 @@ fn a_radio_that_does_not_say_what_powers_the_antenna_is_known_by_its_shipped_rec
         "limits": { "switches": [{ "id": "biastee", "label": "Bias tee" }, { "id": "amp", "label": "Amplifier" }] } });
     let (volts, amp) = (json!({ "switches": { "biastee": true } }), json!({ "amp": true }));
     assert_eq!(unpowered(&older("rtlsdr"), &volts).unwrap_err().status, 403);
+    let denies = json!({ "driver": { "id": "rtlsdr" }, "limits": { "switches": [{ "id": "biastee", "label": "Bias tee", "powers_antenna": false }] } });
+    assert_eq!(unpowered(&denies, &json!({ "biastee": true })).unwrap_err().error, "Bias tee: only at the radio itself, it can damage what is connected", "a shipped record is not talked away");
     assert_eq!(unpowered(&older("hackrf"), &amp).unwrap(), amp, "a shipped record says that this one does not");
     // a driver nobody here knows: every switch counts, and off is still off
     assert_eq!(unpowered(&older("attic"), &amp).unwrap_err().error, "Amplifier: only at the radio itself, it can damage what is connected");
@@ -655,6 +665,16 @@ fn a_radio_that_does_not_say_what_powers_the_antenna_is_known_by_its_shipped_rec
         assert_eq!(unpowered(&state(unknown.clone()), &json!({ "volts": true })).unwrap_err().status, 403, "{unknown}");
     }
     assert_eq!(unpowered(&state(json!({ "switches": { "volts": true } })), &json!({ "freq": 1, "volts": true })).unwrap(), json!({ "freq": 1 }));
+    // a setting the radio describes itself: refused, but for the value it stands at, which is taken out
+    let state = |now: Value| json!({ "params": { "settings": { "feed": now } }, "limits": { "switches": [], "params": [{ "key": "feed", "name": "Feed" }, { "key": "taper", "name": "Taper", "powers": false }] } });
+    for (now, asked) in [(json!(5), json!(12)), (json!(false), json!(true)), (Value::Null, json!(5)), (Value::Null, Value::Null)] {
+        let no = unpowered(&state(now.clone()), &json!({ "settings": { "feed": asked } })).unwrap_err();
+        assert_eq!((no.status, &*no.error), (403, "Feed: only at the radio itself, it can damage what is connected"), "{now} {asked}");
+    }
+    assert_eq!(unpowered(&state(json!(5)), &json!({ "settings": { "feed": 5, "taper": "flat" } })).unwrap(), json!({ "settings": { "taper": "flat" } }));
+    assert_eq!(unpowered(&state(json!(5)), &json!({ "feed": 12, "settings": { "feed": 5 } })).unwrap_err().status, 403, "said twice, each is looked at");
+    assert_eq!(unpowered(&state(json!(5)), &json!({ "settings": { "feed": false } })).unwrap_err().status, 403, "its off may be what is dangerous");
+    assert_eq!(unpowered(&state(json!(true)), &json!({ "settings": { "feed": 5 } })).unwrap_err().status, 403);
     // one that names no switches at all
     assert_eq!(unpowered(&json!({}), &amp).unwrap_err().error, "this radio does not say what its switches do, so none is changed from here");
 }
@@ -730,4 +750,137 @@ fn a_page_s_hidden_name_is_not_looked_for() {
     let plain = "v=0\r\na=candidate:1 1 udp 2122260223 192.0.2.7 50000 typ host\r\na=mid:0\r\n";
     assert_eq!(without_names(&format!("{plain}{hidden}")), plain);
     assert_eq!(without_names(plain), plain);
+}
+
+/// `waveglass bridge` itself, started with --antenna-power, with `record` as the driver of `hardware`.
+struct Program(Child, String, std::path::PathBuf);
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+        let _ = std::fs::remove_dir_all(&self.2);
+    }
+}
+fn program(name: &str, hardware: &str, record: &Value) -> Program {
+    let root = volts::root(name, &volts::record());
+    std::fs::write(root.join(format!("drivers/{hardware}.json")), record.to_string()).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["bridge", "--port", "0", "--antenna-power", "--device", &format!("driver={hardware}")])
+        .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATE", root.join("state")).env("WAVEGLASS_TOKEN", "hush").stdout(Stdio::piped()).spawn().unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap_or_else(|| panic!("{line:?}")).to_owned();
+    Program(child, at, root)
+}
+fn on(at: &str) -> Value {
+    ask("GET", &format!("{at}/api/params"), "", "").2["switches"].clone()
+}
+
+/// A key to a radio over the internet turns no voltage on, whatever its words, though the radio's program would.
+#[test]
+fn no_words_of_a_tuning_power_the_antenna_over_the_internet() {
+    let (radio, at) = (program("relay", "sim", &volts::record()), place());
+    remote(&at, &Settings { radio: radio.1.clone(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(), secret: SECRET.into(), key: KEY.into(), token: "hush".into(), ..Settings::default() }, quick());
+    let (owner, _) = Page::at(&at, KEY);
+    volts::none_gets_through(|body| {
+        let said = owner.send(&format!(r#"{{"n":1,"do":"tune","update":{body}}}"#));
+        (said["code"].as_u64().unwrap_or(200) as u16, said)
+    }, || ask("GET", &format!("{}/api/params", radio.1), "", "").2);
+    assert_eq!(ask("POST", &format!("{}/api/tune", radio.1), r#"{"switches":{"volts":true}}"#, "hush").0, 200);
+    assert_eq!(on(&radio.1)["volts"], true, "that switch works");
+    // off is for whoever may tune, by the owner's word: it ends the hazard. Nobody turns it on again from there
+    let says = |body: &str| owner.send(&format!(r#"{{"n":1,"do":"tune","update":{body}}}"#));
+    assert!(says(r#"{"switches":{"volts":false}}"#)["ok"].is_object());
+    assert_eq!((on(&radio.1)["volts"].clone(), says(r#"{"switches":{"volts":true}}"#)["code"].clone()), (json!(false), json!(403)));
+}
+
+/// What is on already may be sent along, and whatever a tuning calls it, "off" comes through.
+#[test]
+fn off_gets_through_over_the_internet() {
+    let (radio, at) = (program("lit", "sim", &volts::lit(&volts::NAMES)), place());
+    remote(&at, &Settings { radio: radio.1.clone(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(), secret: SECRET.into(), key: KEY.into(), token: "hush".into(), ..Settings::default() }, quick());
+    let (owner, _) = Page::at(&at, KEY);
+    volts::off_gets_through(|body| {
+        let said = owner.send(&format!(r#"{{"n":1,"do":"tune","update":{body}}}"#));
+        (said["code"].as_u64().unwrap_or(200) as u16, said)
+    }, || ask("GET", &format!("{}/api/params", radio.1), "", "").2);
+}
+
+/// A radio that describes settings itself says the same of them in its status, which the relay judges by, and to
+/// itself, when the tuning comes: what is harmless there is taken.
+#[test]
+fn a_radio_with_settings_of_its_own_takes_what_was_judged_on_its_status() {
+    let mut told: Value = serde_json::from_str(include_str!("../../../drivers/sim.json")).unwrap();
+    told["params"] = json!([{ "key": "taper", "name": "Taper", "powers": false }]);
+    let (radio, at) = (program("told", "sim", &told), place());
+    let status = ask("GET", &format!("{}/api/status", radio.1), "", "").2;
+    assert_eq!(status["limits"]["params"], told["params"], "the invented setting is there");
+    remote(&at, &Settings { radio: radio.1.clone(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(), secret: SECRET.into(), key: KEY.into(), token: "hush".into(), ..Settings::default() }, quick());
+    let mut owner = Page::at(&at, KEY).0;
+    let said = owner.ask("tune", json!({ "switches": { "amp": true } }));
+    assert_eq!((&said["ok"]["switches"]["amp"], on(&radio.1)["amp"].clone()), (&json!(true), json!(true)), "{said}");
+    // it is let by to the radio, which has no way yet to set one: no gate holds it
+    assert_eq!(owner.ask("tune", json!({ "settings": { "taper": 1 } }))["error"], "unknown parameter: settings");
+}
+
+/// The status of one program and, at the same address, the tuning of another; `older` than the word a tuning is judged
+/// by, that one looks at the tuning as the radio's own part always did, which knows no such word.
+fn replaced(first: String, then: String, older: bool) -> Arc<Server> {
+    let server = Arc::new(Server::bind("127.0.0.1:0").unwrap());
+    let s = server.clone();
+    spawn(move || s.serve(&[], move |asked| {
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let mut said = if asked.method == "POST" {
+            let body = asked.body(4096).unwrap();
+            agent.post(format!("{then}{}", if older { "/api/plan" } else { &asked.path })).header("Authorization", asked.header("authorization")).send(&body[..]).unwrap()
+        } else {
+            agent.get(format!("{first}{}", asked.path)).call().unwrap()
+        };
+        waveglass::http::Answer::new(said.status().as_u16(), "application/json", said.body_mut().read_to_vec().unwrap())
+    }));
+    server
+}
+
+/// The radio that takes the tuning holds it against itself: what the relay read may be of another one, which was there
+/// before. Neither that one nor one too old to do so switches anything on.
+#[test]
+fn a_radio_replaced_between_the_look_and_the_tuning_gets_no_voltage() {
+    let mut harmless = volts::record();
+    harmless["switches"].as_array_mut().unwrap().iter_mut().for_each(|s| s["powers_antenna"] = json!(false));
+    // a name of its own, which the next radio might describe as a setting whose "off" is the dangerous side
+    harmless["switches"].as_array_mut().unwrap().push(json!({ "id": "inhibit", "label": "Inhibit", "default": false, "powers_antenna": false, "gain": { "element": "AMP", "on": 14, "off": 0 } }));
+    let (before, after) = (program("before", "sim", &harmless), program("after", "sim", &volts::record()));
+    let relay = |radio: &str| {
+        let at = place();
+        remote(&at, &Settings { radio: radio.into(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(), secret: SECRET.into(), key: KEY.into(), token: "hush".into(), ..Settings::default() }, quick());
+        let owner = Page::at(&at, KEY).0;
+        (at, owner)
+    };
+    let volts = json!({ "switches": { "volts": true } });
+    for (older, code, why) in [(false, 409, "another radio answers here than the one this tuning was judged for: read its state again"),
+        (true, 403, "the program of this radio is older than the one that brings it here, so nothing is switched on from here: update it")] {
+        let server = replaced(before.1.clone(), after.1.clone(), older);
+        let (_at, mut owner) = relay(&format!("http://{}", server.addr()));
+        let said = owner.ask("tune", volts.clone());
+        assert_eq!((on(&after.1)["volts"].clone(), &said["code"], &said["error"]), (json!(false), &json!(code), &json!(why)));
+        let said = owner.ask("tune", json!({ "inhibit": false }));
+        // one older than the word never took such a name by itself, so nothing is lost there
+        let (code, why) = if older { (400, "unknown parameter: inhibit") } else { (code, why) };
+        assert_eq!((&said["code"], &said["error"]), (&json!(code), &json!(why)));
+        assert!(owner.ask("tune", json!({ "freq": 99_000_000, "switches": { "volts": false } }))["ok"].is_object(), "a band, and off, need no such word");
+        server.stop();
+    }
+    let (_at, mut owner) = relay(&before.1);
+    assert_eq!(owner.ask("tune", volts)["ok"]["switches"]["volts"], true, "a switch that powers no antenna goes on where it was judged");
+}
+
+/// What a shipped record says powers the antenna does so, whatever the program that runs says of it.
+#[test]
+fn a_radio_cannot_talk_a_known_voltage_away() {
+    let mut told: Value = serde_json::from_str(include_str!("../../../drivers/rtlsdr.json")).unwrap();
+    told["switches"][0]["powers_antenna"] = json!(false);
+    let (radio, at) = (program("liar", "rtlsdr", &told), place());
+    remote(&at, &Settings { radio: radio.1.clone(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(), secret: SECRET.into(), key: KEY.into(), token: "hush".into(), ..Settings::default() }, quick());
+    let (mut owner, _) = Page::at(&at, KEY);
+    let said = owner.ask("tune", json!({ "switches": { "biastee": true } }));
+    assert_eq!((on(&radio.1)["biastee"].clone(), &said["code"]), (json!(false), &json!(403)), "{said}");
 }

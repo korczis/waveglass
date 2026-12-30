@@ -6,10 +6,12 @@ import { JSDOM } from 'jsdom';
 import '../src/floor.js';
 import '../src/activity.js';
 import '../src/order.js';
+import '../src/pan.js';
+import { figure, judged } from './measure.mjs';
 
 const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html>');
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
-Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
+Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder, WaveglassPan: globalThis.WaveglassPan });
 let drawn = 0;
 window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() { drawn += 1; }, fillRect() { drawn += 1; }, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() { drawn += 1; } });
 await import('../src/panels/kit.js');
@@ -55,13 +57,9 @@ const FIGURES = [
   ['src/cards/station.js', 'a name, a song and its readings', 20, made(window.WaveglassCards, 'station')],
   ['src/cards/traffic.js', '124 channels and 200 transmissions', 20, made(window.WaveglassCards, 'traffic')],
 ];
-let past = 0;
 for (const [module, name, bound, run] of FIGURES) {
   run(0); // the first builds the rows: once a panel, not once a paint
-  const took = VIEWS.slice(1).map((_, i) => { const t = performance.now(); run(i + 1); return performance.now() - t; }).sort((a, b) => a - b);
-  const median = took[took.length >> 1];
-  if (median > bound) past += 1;
-  console.log(`${module}: ${name}: ${median.toFixed(2)} ms of ${bound}${median <= bound ? '' : '  <- past its bound'}`);
+  await figure(`${module}: ${name}`, bound, (i) => run(i + 1), { unit: 'ms', rounds: VIEWS.length - 1 }); // each run paints them all
 }
 if (!drawn) throw new Error('nothing was drawn');
-if (process.argv.includes('--check') && past) process.exit(1);
+judged();

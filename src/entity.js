@@ -198,11 +198,13 @@
   let host;
   const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
+  // a lab: the arithmetic the labs share, then its own model (src/labs/)
+  const loadLab = (f) => Promise.all(['labs/kit.js', ...(f.props.uses || [])].map((x) => loadAsset(root, x))).then(() => loadAsset(root, `labs/${f.props.lab}.js`)).then(() => window.WaveglassLabs[f.props.lab]);
   // the waves of the knowledge base (native/waves) and their drawing (src/wave.js), loaded with the figure
   let waves;
   const loadWaves = () => { waves = waves || loadAsset(root, 'wave.js').then(() => fetch(`${root}assets/waves.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => WebAssembly.instantiate(b, {})).then((m) => m.instance.exports).catch((e) => { waves = null; throw e; }); return waves; };
-  const NEEDS = { frame: loadHost, wave: loadWaves };
+  const NEEDS = { frame: loadHost, wave: loadWaves, lab: loadLab };
   /** The bits fields of these widths take, one after another: [from, to]. */
   const spansOf = (widths) => widths.map((w, i) => { const from = widths.slice(0, i).reduce((a, b) => a + b, 0); return [from, from + w]; });
   /** A gap in the `i`th row of a burst, another bit's in each: a row is `row` runs from `start` on, its bits from its run `from` on. */
@@ -254,6 +256,20 @@
       };
       return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', (record.checks.find((x) => x.kind === 'agree') || { times: 1 }).times),
         reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: the frame is not proven, so no reading is shown') };
+    },
+    // a lab of an article: its own model and drawing, and which of its tasks these settings solve
+    lab(p, s, chart, f, lab) {
+      const own = Object.fromEntries(Object.entries(s).map(([k, v]) => [k.slice(p.lab.length + 1), v]));
+      const d = lab.run(own);
+      chart.setOption(lab.option(d, own, { axis: (x) => axis({ type: 'value', ...x }), say, color: pal(), ink: token('--viz-ink'), muted: token('--viz-muted'),
+        ramp: window.WaveglassRamp && window.WaveglassRamp.RAMPS[document.documentElement.classList.contains('dark') ? 'dark' : 'light'] }), { notMerge: true });
+      for (const task of f.frame.querySelectorAll('[data-lab-task]:not([data-found])')) {
+        if (!lab.tasks[task.dataset.labTask].done(d.num, own)) continue;
+        task.dataset.found = '';
+        task.querySelector('output').textContent = say('Found');
+        task.querySelector('details').open = true;
+      }
+      return d.out;
     },
     // an FM signal at the receiver's channel rate: its IQ, the discriminator's reading, its spectrum
     fm(p, s, chart) {
@@ -366,7 +382,7 @@
     }
   }
   async function drawFigure(f) {
-    const [need] = await Promise.all([NEEDS[f.kind] && NEEDS[f.kind](), loadEcharts()]);
+    const [need] = await Promise.all([NEEDS[f.kind] && NEEDS[f.kind](f), loadEcharts()]);
     const chart = charts[f.id] || ecInit(f.id);
     if (!f.mounted) chart.on('click', (e) => { if (e.data && e.data.href) location.href = e.data.href; });
     f.mounted = true;
@@ -383,6 +399,20 @@
         const v = readControls(f)[c.dataset.figControl];
         setParam(c.dataset.figControl, c.type === 'checkbox' ? (v ? '1' : '0') : v);
         drawFigure(f);
+      });
+    }
+  }
+  // a task's "Show me": its settings put into the controls and the address
+  for (const f of figures.filter((x) => x.kind === 'lab')) {
+    for (const b of f.frame.querySelectorAll('[data-lab-solve]')) {
+      b.addEventListener('click', async () => {
+        const lab = await loadLab(f);
+        for (const [k, v] of Object.entries(lab.tasks[b.dataset.labSolve].solution)) {
+          writeControl(f, `${f.props.lab}.${k}`, String(v));
+          setParam(`${f.props.lab}.${k}`, String(v));
+        }
+        await drawFigure(f);
+        f.frame.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
       });
     }
   }
@@ -408,6 +438,9 @@
     return newer;
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRevision(); });
+
+  // ---- the page of the API: Swagger UI, loaded where it stands
+  if (document.querySelector('[data-explorer]')) loadAsset(root, 'explorer.js').then(() => window.WaveglassExplorer.mount({ root, loadAsset }));
 
   // ---- the view the address carries
   drawAll();

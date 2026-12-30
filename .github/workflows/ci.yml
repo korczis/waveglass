@@ -154,7 +154,9 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/serve.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/radio-key.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/taken.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/offer.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/crystal.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/typed.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/board.test.mjs
@@ -211,13 +213,15 @@ jobs:
       - uses: ./.github/actions/zola
       - name: README figures are current
         run: NODE_V8_COVERAGE=$NODECOV node scripts/figures.mjs --check
-      - name: Published Markdown, no broken relative link or anchor and no skipped heading level, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
+      - name: Published Markdown holds, tells what there is and nothing that is gone, and a changed source came with its document (rules fleet.public-surfaces-stay-modern, project.markdown-in-sync)
         env:
-          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          # a pull request's checkout is its merge into today's main: its first parent is what it is measured from,
+          # since the base's sha is that of the last push, and what main got meanwhile would answer for it
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/markdown.mjs
       - name: No Python (rule project.no-new-python)
         env:
-          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/python.mjs
       - name: A device is data, no product is named in the page's generic code (rule project.devices-are-data)
         run: |
@@ -263,7 +267,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/quotes.test.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
-          EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           NODE_V8_COVERAGE=$NODECOV node test/existence.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/existence.mjs
@@ -275,6 +279,10 @@ jobs:
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/routes.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/entities.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/entity-parts.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/labs.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/papers.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/formula.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/i18n.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/stations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/og.test.mjs
@@ -334,6 +342,8 @@ jobs:
         run: node examples/interference.mjs http://127.0.0.1:8075
       - name: The module example asks the running server
         run: node examples/module.mjs http://127.0.0.1:8075 121.5 1090 433.92
+      - name: The crystal example reckons a correction from a known carrier
+        run: node examples/crystal.mjs http://127.0.0.1:8075 144.8 144.8
       - name: The aircraft example lists the simulated ones over HTTP
         run: node examples/aircraft.mjs http://127.0.0.1:8075
       - name: Flipper in both languages, cold start and USB recovery in Chrome
@@ -392,8 +402,10 @@ jobs:
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
-  entities:
-    name: Browser (entity pages, site bar)
+  # The suite of the entity pages, its parts side by side: who has what is a rule over the site's own
+  # routes and labs (test/entity-parts.cjs), and test/entity-parts.test.mjs refuses a part nobody runs.
+  entities-1:
+    name: Browser (entity pages 1 of 2, site bar)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -401,14 +413,32 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/built
       - uses: ./.github/actions/servers
-      - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
-        run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
+      - name: The entity pages in a real browser, part 1 of 2 of every route (rule project.every-entity-has-a-page)
+        run: WG_COVERAGE=test/.out/cov-entities-1.json node test/entities.cjs --part 1/2
       - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
         run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
-          name: readings-entities
+          name: readings-entities-1
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  entities-2:
+    name: Browser (entity pages 2 of 2)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/built
+      - uses: ./.github/actions/servers
+      - name: The entity pages in a real browser, part 2 of 2 of every route (rule project.every-entity-has-a-page)
+        run: WG_COVERAGE=test/.out/cov-entities-2.json node test/entities.cjs --part 2/2
+      - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
+        if: always()
+        with:
+          name: readings-entities-2
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
@@ -430,7 +460,7 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/browser-coverage.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/own-page.test.mjs
       - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
         env:
-          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/site-audit.mjs --out test/.out/site-audit
       - name: The surface gates refuse what they must, the vendored audit is the skill's, the hooks select what gates.yaml declares
         run: NODE_V8_COVERAGE=$NODECOV node test/surface-gates.test.mjs
@@ -452,7 +482,7 @@ jobs:
   # Reads what every job ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
   coverage:
     name: Changed lines ran under tests
-    needs: [rust, build, test, sim, demo, radios, entities, pages]
+    needs: [rust, build, test, sim, demo, radios, entities-1, entities-2, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -482,7 +512,7 @@ jobs:
       - name: Every changed line ran under the tests (rule project.new-code-tested)
         if: ${{ !cancelled() && steps.readings.outcome == 'success' }}  # a control nobody used hides no line
         env:
-          COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          COVERAGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
           rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
@@ -494,7 +524,7 @@ jobs:
 
   deploy:
     name: Deploy Pages
-    needs: [rust, build, test, sim, demo, radios, entities, pages, coverage]
+    needs: [rust, build, test, sim, demo, radios, entities-1, entities-2, pages, coverage]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -548,8 +578,8 @@ jobs:
           node test/radios.cjs --url "$app"
       - name: The production landing works in a real browser, every link opened
         run: node test/landing.cjs --external --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
-      - name: The production entity pages in a real browser, a sample of every kind
-        run: node test/entities.cjs --sample 2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - name: The production entity pages in a real browser, a sample of every kind, part 1 of 2
+        run: node test/entities.cjs --sample 2 --part 1/2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
       - name: Production serves the 404 page and every page's card
         run: |
           site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
@@ -564,5 +594,35 @@ jobs:
         if: always()
         with:
           name: site-audit-production
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  # beside the job above: done and release are answered only when every job of this name passed
+  verify-entities:
+    name: Verify production (entity pages 2 of 2)
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: yarn install --frozen-lockfile
+      - name: Production serves this commit
+        run: |
+          url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          for i in $(seq 1 30); do
+            served=$(curl -fsS "${url}revision.txt?nocache=$RANDOM" || true)
+            [ "$served" = "${{ github.sha }}" ] && echo "served $served" && exit 0
+            sleep 10
+          done
+          echo "production serves '$served', expected ${{ github.sha }}"; exit 1
+      - name: The production entity pages in a real browser, a sample of every kind, part 2 of 2
+        run: node test/entities.cjs --sample 2 --part 2/2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: entities-production
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded

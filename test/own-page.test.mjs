@@ -15,6 +15,7 @@ function fakeBrowser(more = {}) {
     log.push(`open ${options.viewport.width}`);
     const page = Object.assign(new EventEmitter(), {
       context: () => ({ browser: () => browser, exposeBinding() {}, addInitScript() {}, newCDPSession: async () => cdp }),
+      exposeBinding: async () => {}, addInitScript: async () => {},
       coverage: { startJSCoverage() {}, stopJSCoverage: async () => [{ source: SOURCE, functions: [{ ranges: [{ startOffset: 0, endOffset: SOURCE.length, count: 1 }] }] }] },
       goto: async (url) => { log.push(`goto ${url}`); }, reload() {},
       evaluate: async () => ({ note: '8 lines' }), async close() { log.push('close'); }, ...more,
@@ -76,6 +77,7 @@ function fakeContext(more = {}) {
     return Object.assign(new EventEmitter(), {
       id, context: () => context, url: () => address, viewportSize: () => size,
       async setViewportSize(s) { size = s; },
+      exposeBinding: async () => {}, addInitScript: async () => {},
       coverage: { startJSCoverage() {}, stopJSCoverage: async () => [{ source: SOURCE, functions: [{ ranges: [{ startOffset: 0, endOffset: SOURCE.length, count: 1 }] }] }] },
       async goto(url) { address = url; log.push(`${id} goto ${url}`); this.emit('domcontentloaded'); }, reload() {}, async close() { log.push(`${id} close`); }, ...(id === 1 && more),
     });

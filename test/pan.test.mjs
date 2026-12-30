@@ -131,11 +131,11 @@ test('a press on the channel\'s edge is the edge\'s', () => {
 });
 test('a press that ends where it began is one, whatever is under it by then; a drag, a pinch and a key are none', () => {
   const el = {}; const at = [];
-  presses({ addEventListener: (type, fn) => { el[type] = fn; }, getBoundingClientRect: () => ({ left: 10, top: 20 }) }, (x, y) => at.push([x, y]));
+  presses({ addEventListener: (type, fn) => { el[type] = fn; }, getBoundingClientRect: () => ({ left: 10, top: 20 }) }, (x, y) => [x, y], (place) => at.push(place));
   const go = (type, x, y, e) => el[type]({ isPrimary: true, button: 0, clientX: x, clientY: y, ...e });
   go('pointermove', 5, 5);
   go('pointerdown', 100, 100); go('pointermove', 102, 102); go('click', 103, 102);
-  assert.deepEqual(at, [[93, 82]], 'a hand may tremble');
+  assert.deepEqual(at, [[90, 80]], 'a hand may tremble: the place is where it came down');
   go('click', 103, 102);
   assert.equal(at.length, 1, 'one press is one click');
   go('pointerdown', 100, 100); go('pointermove', 160, 100); go('pointermove', 100, 100); go('click', 100, 100);
@@ -145,6 +145,22 @@ test('a press that ends where it began is one, whatever is under it by then; a d
   assert.equal(at.length, 1);
   go('pointerdown', 100, 100); go('pointermove', 180, 100, { isPrimary: false }); go('click', 100, 100);
   assert.equal(at.length, 2, 'another finger does not move this one');
+});
+test('a press means what the picture showed when it came down, though the picture moves before the release', () => {
+  // a chart 1000 px wide over 2 MHz; the numbers are those of the CI run in which 97.83 MHz was clicked and 97.9 played
+  const picture = { freq: 97.81e6, rate: 2e6 };
+  const el = {}; const heard = [];
+  const grid = (hz) => Math.round(hz / 100000) * 100000;
+  const meant = (x) => (x > 1000 ? null : aimed({ hz: picture.freq + (x / 1000 - 0.5) * picture.rate, near: 16000, signals: [], grid }));
+  presses({ addEventListener: (type, fn) => { el[type] = fn; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) }, meant, (hz) => heard.push(hz));
+  const go = (type, x) => el[type]({ isPrimary: true, button: 0, clientX: x, clientY: 5 });
+  go('pointerdown', 510);
+  picture.freq = 97.85e6; // the frame of the tune before arrives
+  go('click', 510);
+  assert.deepEqual(heard, [97.8e6]);
+  go('pointerdown', 1001);
+  go('click', 1001);
+  assert.equal(heard.length, 1, 'beside the picture a press means nothing');
 });
 test('a station is asked for with a centre that reaches it: the one asked for, or the nearest', () => {
   const at = { rate: 2400000, lo: 24e6, hi: 1766e6 };
