@@ -1544,22 +1544,23 @@
       render(state.last, true);
     };
   }
-  // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step.
+  // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step,
+  // both as the picture stood when the press came down.
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
     $(id).addEventListener('pointerdown', () => { edgeMoved = false; }, { capture: true });
     window.WaveglassPan.presses($(id), (px, py) => {
-      if (edgeMoved) return;
-      if (id === 'chart-analysis' && view() === 'history') return;
-      if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
+      const time = id === 'chart-analysis' && view() === 'history';
+      if (time || !chart.containPixel({ gridIndex: 0 }, [px, py])) return null;
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
       const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       // a sideband has no carrier to aim at: the click itself says where it is, as finely as the dial goes
       const side = profile().side;
       const signals = side ? [] : (state.signals || []).filter((s) => s.live).map((s) => s.hz);
-      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
-      if (hz !== state.dial || !state.params.listen) setDial(hz, true);
+      return window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
+    }, (hz) => {
+      if (!edgeMoved && (hz !== state.dial || !state.params.listen)) setDial(hz, true);
     });
   }
   let panning = null;
