@@ -33,4 +33,8 @@ provenance:
 - **A busy machine fails two kinds of checks.** A figure "past its bound" is the load: commit again when it is under 90.
   A test that fails only then waits on the machine's own clock (`test/keep-up.test.mjs` did, 4 runs of 12): it is
   given a clock it turns itself, never a longer wait.
+- **Green tests and less than 100 % of functions is a test that rests on luck.** A callback given to a filter runs only
+  when the list holds something: two of `src/gear/room.js` ran only when a second press came within 20 ms, and the push
+  failed under load. Delay what the test takes for granted, and the lcov report names the line (`FNDA:0`); then wait
+  until the other side has it.
 - **The site audit starts Chrome**, so no hook runs it; CI does, before each deploy.

@@ -8,11 +8,12 @@ const S = globalThis.WaveglassRoom;
 const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
 const until = async (is, what) => { const end = Date.now() + 20_000; while (Date.now() < end) { if (await is()) return; await later(3); } throw new Error(`never: ${what}`); };
 
-/** The gate: two lists for each room. `down` makes it fail; `fails` a request of a guest, and `slow` what that waits for; `items` is all that passed, as it saw it. */
+/** The gate: two lists for each room. `down` makes it fail; `fails` a request of a guest, and `slow` what that waits for; `held` is a promise that what the host says waits for; `items` is all that passed, as it saw it. */
 function place() {
   const rooms = new Map();
   const at = { down: false, kept: null, items: [], async post(id, side, { after, say }) {
     if (at.down) throw Object.assign(new Error('away'), { status: 0 });
+    if (at.held && side === 'host' && say.length) await at.held;
     const fails = side === 'guest' && at.fails && at.fails(say);
     if (fails && !at.swallows) throw new Error('lost');
     if (!rooms.has(id)) { if (side === 'guest') throw Object.assign(new Error('nobody shares a device here now'), { status: 404 }); rooms.set(id, { host: [], guest: [] }); }
@@ -632,12 +633,15 @@ test('the name the owner is asked about stays while they are asked, two of one n
 });
 
 // ---- presses that go to the device at once, where its owner lets them ------------------------------------------
+/** One more press while another is being made, and the host has it in its line: it came under a new name of its guest,
+ *  which the host shows. `who` is what the guest's name is read from. */
+const lined = async (h, g, who, key) => { who.n = (who.n || 0) + 1; who.name = `Petr, press ${who.n}`; g.wish('a', key); await until(() => h.guests()[0].name === who.name, 'it stands in the line'); };
 /** A host that lets guests press, and one guest who sees the device. `press` may hold the device up. */
-async function letting(press, how = 'press') {
+async function letting(press, how = 'press', name = 'Petr') {
   const [at, t] = [place(), clock()];
   const pressed = [];
   const s = await sharing(at, t, null, 'a', { keys: KEYS }, { how, press: async (d, key, long, still) => { if (press) await press(key, still); pressed.push([d, key, long]); } });
-  const v = await visiting(at, t, s.k, 'Petr');
+  const v = await visiting(at, t, s.k, name);
   await until(() => v.seen.state.here && v.seen.of().p && s.h.guests().length, 'here');
   return { at, t, ...s, ...v, pressed };
 }
@@ -703,7 +707,8 @@ test('a press the gate kept back is not pressed, nor what was sent after it; one
 
 test('a press that waited too long behind others is not made, and one that fails takes the ones after it along', async () => {
   let go = null;
-  const { t, g, seen, pressed } = await letting((key) => new Promise((done, fail) => { go = () => (key === 'back' ? fail(new Error('unplugged')) : done()); }));
+  const who = { name: 'Petr' };
+  const { t, h, g, seen, pressed } = await letting((key) => new Promise((done, fail) => { go = () => (key === 'back' ? fail(new Error('unplugged')) : done()); }), 'press', () => who.name);
   g.wish('a', 'up'); g.wish('a', 'ok');
   await until(() => go, 'the first is being made');
   await later(20);
@@ -711,9 +716,9 @@ test('a press that waited too long behind others is not made, and one that fails
   go(); go = null;
   await until(() => seen.ended() === 'late', 'the second waited too long');
   assert.equal(keysOf(pressed), 'up');
-  g.wish('a', 'back'); g.wish('a', 'ok');
+  g.wish('a', 'back');
   await until(() => go, 'being made');
-  await later(20);
+  await lined(h, g, who, 'ok');
   go(); go = null;
   await until(() => seen.ended() === 'failed', 'told');
   await later(30);
@@ -830,10 +835,11 @@ test('nothing but its owner says how presses go: a guest or the gate claims it i
 
 test('a guest who is lost has nothing pressed for them, and counts on when found again', async () => {
   let go = null;
-  const { at, t, h, a, g, seen, pressed, made } = await letting(() => new Promise((r) => { go = r; }));
-  g.wish('a', 'up'); g.wish('a', 'ok');
+  const who = { name: 'Petr' };
+  const { at, t, h, a, g, seen, pressed, made } = await letting(() => new Promise((r) => { go = r; }), 'press', () => who.name);
+  g.wish('a', 'up');
   await until(() => go, 'the first is being made');
-  await later(20);
+  await lined(h, g, who, 'ok');
   at.down = true;
   await until(() => !seen.state.here, 'lost');
   t.ms += S.GONE_MS + 1;
@@ -852,9 +858,9 @@ test('a guest who is lost has nothing pressed for them, and counts on when found
   const b = h.unit('b', { keys: KEYS });
   b.frame(new Uint8Array(1024));
   await until(() => seen.of('b').p, 'a second device');
-  g.wish('a', 'up'); g.wish('a', 'ok');
+  g.wish('a', 'up');
   await until(() => go, 'being made');
-  await later(20);
+  await lined(h, g, who, 'ok');
   a.end();
   go(); go = null;
   await until(() => !seen.state.units.has('a'), 'it is gone');
@@ -1005,11 +1011,19 @@ test('where the press before a refused one fails after it, that is the first not
 test('two who ask for a new word are given one answer', async () => {
   const { at, h, k } = await letting();
   const jan = await stranger(at, k, h);
-  const before = at.items.filter((i) => i.side === 'host').length;
-  await Promise.all([jan.say({ do: 'time' }), jan.say({ do: 'time' })]);
-  await until(() => at.items.filter((i) => i.side === 'host').length > before, 'answered');
-  await later(20);
-  assert.ok(at.items.filter((i) => i.side === 'host').length - before <= 2);
+  let go = null;
+  at.held = new Promise((r) => { go = r; });
+  await jan.say({ do: 'time' });
+  await jan.say({ do: 'time', name: 'Jan again' });
+  await until(() => h.guests().some((x) => x.name === 'Jan again'), 'the host has heard both');
+  const before = at.items.length;
+  h.unit('b', { keys: KEYS }); // said after the answers
+  at.held = null;
+  go();
+  const r = await S.room(k);
+  const said = async () => Promise.all(at.items.slice(before).filter((i) => i.side === 'host').map(async (i) => (await r.open('host', i.item)).what.d));
+  await until(async () => (await said()).includes('b'), 'all is said');
+  assert.equal((await said()).filter((d) => d === undefined).length, 1); // an answer names no device
 });
 test('a press the device could not take yet is judged once more right before the button goes down', async () => {
   for (const [what, how] of [['stopped', (s) => s.h.choose('none')], ['changed', (s) => { s.h.choose('none'); s.h.choose('press'); }], ['late', (s) => { s.t.ms += S.LATE_MS + 1; }], ['dropped', (s) => s.a.facts({ keys: KEYS, rest: true })], ['dropped', (s) => s.a.facts({ keys: KEYS.slice(0, 1) })]]) {
@@ -1142,7 +1156,8 @@ test('the sign is all that stands in brackets: a name has none, and nothing that
   await visiting(at, t, k, () => name);
   for (const [given, is] of Object.entries(names)) {
     name = given;
-    await until(() => { t.beats.forEach((b) => b()); return h.guests().length && h.guests()[0].name === is; }, `${given} is ${is}`);
+    for (const b of t.beats) b();
+    await until(() => h.guests().length && h.guests()[0].name === is, `${given} is ${is}`);
   }
 });
 
