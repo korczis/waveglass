@@ -22,6 +22,7 @@ import '../src/tree.js';
 import '../src/typed.js';
 import '../src/band-tree.js';
 import '../src/cushion.js';
+import '../src/sound-delay.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/air.js';
@@ -84,7 +85,10 @@ for (let i = 0; i < 100; i++) LINES.read(EVEN, LOOKED);
 const hush = globalThis.WaveglassHush({ rate: 48000 });
 const SOUND = new Float32Array(1920).fill(0.5);
 const AIR = Array.from({ length: 40 }, (_, i) => ({ hz: 87500000 + ((i * 17) % 40) * 200000, name: i % 5 ? `Radio ${i % 9}` : '', level: i % 13 }));
-const hand = cushion(48000);
+const hand = cushion(48000, globalThis.WaveglassDelays.auto);
+let chosen = 'auto'; let toldOfDelay;
+const delay = globalThis.WaveglassSoundDelay({ rows: ['auto', 'short', 'steady'].map((value) => ({ value, addEventListener() {} })), player: () => ({ keep: (d) => { sink += d.most; } }),
+  board: { get: () => chosen, on: (_, fn) => { toldOfDelay = fn; } } });
 const wall = rows();
 const STAGES = [{ id: 'lna', min: 0, max: 40, step: 8 }, { id: 'vga', min: 0, max: 62, step: 2 }];
 const shown = { classList: { remove() { sink += 1; } } };
@@ -276,6 +280,8 @@ export const FIGURES = [
   { module: 'src/ramp.js', name: 'the table of a theme', bound: 500e3, run: () => { sink += WaveglassRamp.table(WaveglassRamp.RAMPS.dark)[700]; }, rounds: 500 },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
+  // each choice of the listener
+  { module: 'src/sound-delay.js', name: 'another delay chosen', bound: 20000, run: (i) => { chosen = i % 2 ? 'short' : 'steady'; toldOfDelay(); sink += delay.depth().least; } },
   // once a search
   { module: 'src/auto-gain.js', name: 'the levels of two stages', bound: 60000, run: () => { sink += gain.levels(STAGES).length; }, rounds: 2000 },
   // once an attempt to reach a radio, twelve seconds apart

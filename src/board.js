@@ -27,6 +27,7 @@
       ok: (v) => !!v && typeof v === 'object' && Object.entries(v).every(([k, open]) => text(k) && typeof open === 'boolean') },
     volume: { about: 'The volume', start: 0.8, ok: (v) => typeof v === 'number' && v >= 0 && v <= 1.5 },
     squelch: { about: 'The squelch', start: 0, ok: (v) => Number.isInteger(v) && v >= 0 && v <= 40 },
+    delay: { about: 'How far the sound runs behind', start: 'auto', ok: (v) => typeof v === 'string' && Object.hasOwn(g.WaveglassDelays, v) },
     receiver: { about: 'Where the receiver runs', start: 'server', ok: (v) => v === 'server' || v === 'browser' },
     radio: { about: 'The radio chosen last', start: '', ok: text },
     radios: { about: 'Radios kept by their address', start: [],

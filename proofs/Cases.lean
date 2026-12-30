@@ -160,6 +160,12 @@ def main : IO Unit := do
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
+  for (d, room) in Cushion.delays.flatMap (fun d => [7200, 24000, 48000, 72000].map (d, ·)) do
+    let mut deep := d.least
+    IO.println s!"[\"delay\",\"{d.name}\",{room},\"\",{deep},{Cushion.excess room deep (deep + room)},{Cushion.excess room deep (deep + room + 1)}]"
+    for e in "dddcdcccccccccccccccccc".toList do
+      deep := if e == 'd' then Cushion.dry d.most deep else Cushion.calm d.least deep
+      IO.println s!"[\"delay\",\"{d.name}\",{room},\"{e}\",{deep},{Cushion.excess room deep (deep + room)},{Cushion.excess room deep (deep + room + 1)}]"
   for n in List.range 10 do
     IO.println s!"[\"stay\",{n},{Steady.stay 15000 n}]"
   for (d, tol, r, xs) in [((960 : Int), (30 : Int), (125 : Int), ([0, 960, 1920, 2880, 3840] : List Int)), (960, 30, 125, [0, 960, 1920, 2880]),

@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 47,
+   "count": 48,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -9493,6 +9493,24 @@
     "operation": [
      "get-api-stream"
     ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "sound-delay",
+   "title": "Sound delay",
+   "summary": "Hear a new station sooner, or play on through a network that pauses.",
+   "page": "https://korczis.github.io/waveglass/features/sound-delay/",
+   "api": "https://korczis.github.io/waveglass/api/features/sound-delay.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
    }
   },
   {

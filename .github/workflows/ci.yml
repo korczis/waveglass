@@ -133,6 +133,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/modules.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/auto-receiver.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/listening-again.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/sound-delay.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/voice-bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modulations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/module-example.test.mjs

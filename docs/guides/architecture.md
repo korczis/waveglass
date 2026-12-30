@@ -300,6 +300,15 @@ pause is thus heard once, and the next one of the same length is not. While the 
 its centre no sound comes, so what is in hand shrinks. The player puts back what is missing at once, as
 silence before the new sound, because later nothing would: just as much comes as is played.
 
+You know your network better than the rule does, so you may choose where it begins. Under **Sound delay** in
+the pane Sound, **Auto** is the rule above, **Short** begins with {{cushion_short_s}} s and **Steady** with
+{{cushion_steady_s}} s. All three learn in the same way, each between its own bounds. Short is for a cable, or for
+finding a station with the dial: a change is heard sooner, and a pause of the network is heard as a gap.
+
+Steady is for a way that holds the sound up for a second or two and then brings it in one piece. What lies too
+far above the target is dropped down to it, and with it the reserve that would cover the next hold. So Steady
+lets {{cushion_steady_room_s}} s lie there. Its price is delay: after a long hold the sound stays that much later.
+
 The second reason for a cushion is that there are two clocks. The radio makes 48000 samples a second by its
 own crystal, and the sound card plays 48000 by another. If they differ by a share $\varepsilon$, the audio
 in hand drains or grows, and a cushion of depth $C$ lasts
@@ -340,8 +349,8 @@ $$
 At the defaults $T$ is {{block_ms}} ms and $S$ is less than that, by equation [(2)](#eq-load). On a home
 network $D_{\mathrm{net}}$ is a few milliseconds while it does not pause. $C$ is at least
 {{cushion_s}} s. So the sound is more than half a second behind the air and nearly all of it is the
-cushion. A faster receiver would not be heard as a shorter delay. A player that measured its network and
-dared to begin with less would.
+cushion. A faster receiver would not be heard as a shorter delay. A smaller cushion is, which is what
+**Sound delay** offers.
 
 The spectrum has no cushion: a late picture is replaced by the next one. That is why a station's peak moves on
 the screen before you hear the change.

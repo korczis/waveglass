@@ -145,6 +145,7 @@
   "native/server/modules.rs": { "test": "native/server/tests/modules.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Modules.lean" },
   "src/modules.js": { "test": "test/modules.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Modules.lean" },
   "src/auto-receiver.js": { "test": "test/auto-receiver.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoReceiver.lean" },
+  "src/sound-delay.js": { "test": "test/sound-delay.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
   "src/listening-again.js": { "test": "test/listening-again.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/ListeningAgain.lean" },
   "src/modulations.js": { "test": "test/modulations.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it sorts algoglyph's list by family and words it; what may be chosen is what the profiles say, which its test holds" } },
   "src/allocations.js": { "test": "test/allocations.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Allocations.lean" },

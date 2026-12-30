@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import '../src/board.js';
 import '../src/listening-again.js';
+import '../src/sound-delay.js';
 import '../src/typed.js';
 
 const { comes, next } = globalThis.WaveglassListeningAgain;
@@ -51,21 +53,26 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) 
 function page({ listen = HIS, make = async () => {}, leave = async () => {} } = {}) {
   const el = {};
   const $ = (id) => (el[id] ??= { textContent: '', classList: { toggle() {} }, setAttribute() {} });
-  const seen = { made: 0, stopped: 0, said: '', pressed: [] };
+  const seen = { made: 0, stopped: 0, said: '', pressed: [], depths: [] };
+  const board = globalThis.WaveglassBoard.create({ storage: { getItem: () => null, setItem() {}, removeItem() {} } });
+  const document = { querySelectorAll: () => [] };
   const state = { params: { freq: 98e6, listen, mode: 'wfm' }, player: null, waits: 0, src: { audioSource: () => 'api/audio' }, rxWhere: 'server' };
-  const window = { ...globalThis, WaveglassAudio: { async createPlayer(source, said, { pressed }) {
+  const window = { ...globalThis, WaveglassAudio: { async createPlayer(source, said, { pressed, depth }) {
     seen.made += 1;
     seen.pressed.push(pressed);
+    seen.depths.push(depth);
+    const stats = { engine: 'worklet', running: true, buffered: 0.6 };
+    seen.ends = (how) => { Object.assign(stats, { running: false }, how); said(stats); };
     await make(seen);
-    return { stats: { engine: 'worklet' }, async stop() { seen.stopped += 1; await leave(); } };
+    return { keep(d) { seen.depths[seen.depths.length - 1] = d; }, stats, async stop() { seen.stopped += 1; await leave(); } };
   } } };
   const none = () => {};
   const hears = (m) => m !== 'spectrum';
   const its = new Function('$', 'state', 'window', 'say', 'heard', 'typed', 'kinds', 'mode', 'nothingToHear', 'silent', 'sounds', 'locked', 'works', 'takeOwn', 'clip', 'profile',
-    'applyVolume', 'drawScope', 'paintReceiverCost', 'serverRadio', `${SOUND}; return { togglePlay, heedSound, giveUp, startAudio };`)(
+    'applyVolume', 'drawScope', 'paintReceiverCost', 'serverRadio', 'board', 'document', `${SOUND}; return { togglePlay, heedSound, giveUp, startAudio };`)(
     $, state, window, (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), String, globalThis.WaveglassTyped, { draws: (m) => !hears(m), hears }, () => state.params.mode,
-    () => !hears(state.params.mode), (s) => { seen.said = s; }, () => { seen.said = ''; }, () => false, () => false, async () => {}, { paint: none, finish: none }, () => ({ short: 'WFM' }), none, none, none, () => true);
-  return { ...its, state, seen,
+    () => !hears(state.params.mode), (s) => { seen.said = s; }, () => { seen.said = ''; }, () => false, () => false, async () => {}, { paint: none, finish: none }, () => ({ short: 'WFM' }), none, none, none, () => true, board, document);
+  return { ...its, state, seen, board,
     tuned(to, own = false) {
       const { listen: was, freq } = state.params;
       state.params = { ...state.params, ...to };
@@ -90,6 +97,52 @@ test('the page stops, says why, offers Stop, and plays again when the station is
   await settle();
   assert.deepEqual([!!p.state.player, p.state.waits, p.seen.said, p.shows()], [true, 0, '', ['Stop', false, 'playing WFM']]);
   assert.deepEqual([p.seen.made, p.seen.stopped, p.seen.pressed], [2, 1, [true, false]]);
+});
+test('the choice of the delay stands over the radio that goes and comes, and one made meanwhile is the next player\'s', async () => {
+  const { auto, short, steady } = globalThis.WaveglassDelays;
+  let go = null;
+  const p = await playing({ make: (seen) => (seen.made === 3 ? new Promise((r) => { go = r; }) : null) });
+  assert.deepEqual(p.seen.depths, [auto]);
+  p.board.set('delay', 'short');
+  assert.deepEqual(p.seen.depths, [short], 'the one that plays');
+  p.tuned(GONE);
+  await settle();
+  p.tuned(BACK);
+  await settle();
+  assert.deepEqual(p.seen.depths, [short, short], 'the one that comes back');
+  p.tuned(GONE);
+  await settle();
+  p.tuned(BACK);
+  await settle();
+  p.board.set('delay', 'steady'); // while its player is made
+  go();
+  await settle();
+  assert.deepEqual([!!p.state.player, p.seen.depths], [true, [short, short, steady]]);
+  p.tuned({ freq: 98e6, listen: OTHER });
+  await settle();
+  assert.deepEqual([p.seen.made, p.seen.depths.at(-1)], [3, steady], 'and another station is heard by the same player');
+});
+test('a sound whose source ends is over, and the page says so: it never says that it plays and is silent', async () => {
+  const ENDED = 'The sound ended: the server closed its stream. Press Listen to hear it again.';
+  const p = await playing();
+  p.seen.ends(); // the server closed /api/audio, and nothing failed
+  await settle();
+  assert.deepEqual([p.state.player, p.seen.stopped, p.seen.said, p.shows()], [null, 1, ENDED, ['Listen', false, 'stopped']]);
+  await p.togglePlay();
+  assert.deepEqual([!!p.state.player, p.seen.said, p.shows()], [true, '', ['Stop', false, 'playing WFM']]);
+  p.seen.ends({ error: 'network error' });
+  await settle();
+  assert.deepEqual([p.state.player, p.seen.said], [null, 'audio stopped: network error']);
+  // it ended while the player was still made
+  const early = page({ make: async (seen) => { seen.ends(); } });
+  await early.togglePlay();
+  await settle();
+  assert.deepEqual([early.state.player, early.seen.said, early.shows()], [null, ENDED, ['Listen', false, 'stopped']]);
+  // the listener's own Stop ends the source too, and is no news
+  const own = await playing();
+  await own.togglePlay();
+  own.seen.ends();
+  assert.equal(own.seen.said, '');
 });
 test('Stop ends the waiting, also while the player is being made, and a receiver of points leaves it in reach', async () => {
   const p = await playing();

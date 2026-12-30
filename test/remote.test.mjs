@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import '../src/cushion.js';
+import '../src/sound-delay.js';
 import '../src/patience.js';
 import '../src/remote-keys.js';
 import { guards } from './guards.mjs';
@@ -17,7 +18,7 @@ const { window } = new JSDOM(PAGE, { url: 'https://radio.example/app/', pretendT
 const { document } = window;
 Object.assign(globalThis, { window, document, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window) });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassRemoteKeys']) window[k] = globalThis[k];
+for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassDelays', 'WaveglassRemoteKeys']) window[k] = globalThis[k];
 window.isSecureContext = true;
 Object.defineProperty(document.getElementById('remote'), 'offsetParent', { get: () => (looking ? document.body : null) });
 let looking = false;
