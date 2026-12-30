@@ -545,10 +545,10 @@ function panel() {
       window.setInterval = (f, ms, ...more) => (ms === 15000 ? 0 : every(f, ms, ...more));
     });
     await page.goto(`${at.url}app/#shared=${'B'.repeat(43)}`); // whose owner is not there
-    await saw(page, 'no radio is there, and the device is waited for', () => window.__sdr?.src?.unloaded && document.querySelector('[data-address] [data-word]')?.textContent === 'stopped' && document.querySelector('[data-room] [data-word]')?.textContent === 'connecting');
+    await saw(page, 'no radio is there, and the device is waited for', () => window.__sdr?.src?.unloaded && document.querySelector('[data-address] [data-word]')?.textContent === 'stopped' && document.querySelector('[data-room] [data-word]')?.textContent === 'reconnecting');
     comes();
     await simulates(page);
-    assert.deepEqual(await rows(page), ['connecting']);
+    assert.deepEqual(await rows(page), ['reconnecting']);
     await page.context().close();
   });
   await step('a friend\'s link pasted into a page that still waits for its radio opens the device, and once', async () => {
