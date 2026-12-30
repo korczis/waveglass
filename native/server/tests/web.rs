@@ -240,6 +240,27 @@ fn the_page_says_what_its_program_does_with_the_presses_of_a_guest() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// The same in this process, where the coverage reading sees it: a page that is not there is not found.
+#[test]
+fn a_page_that_is_not_there_is_not_found_whatever_the_presses_are() {
+    use waveglass::front::PROGRAM;
+    let dir = std::env::temp_dir().join(format!("waveglass-presses-here-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("app")).unwrap();
+    let (radios, _) = elsewhere(&["http://127.0.0.1:9".into()], None, Default::default()).unwrap();
+    let web = Arc::new(Web { radios, page: Some(dir.join("app/index.html")), root: ROOT.into(), origins: Vec::new(), presses: Some("confirm") });
+    let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
+    let at = format!("http://{}", servers[0].addr());
+    let its = servers.clone();
+    let runs = std::thread::spawn(move || run(web, &its));
+    assert_eq!(get(&at, "/").0, 404);
+    std::fs::write(dir.join("app/index.html"), format!("page {PROGRAM}")).unwrap();
+    let says = PROGRAM.replace("{}", r#"{"guest_presses":"confirm"}"#);
+    assert_eq!(some(&at, "/", 5 + says.len()), ("text/html; charset=utf-8".into(), format!("page {says}").into_bytes()));
+    servers.iter().for_each(|s| s.stop());
+    runs.join().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn a_setting_that_cannot_be_is_said_in_one_line() {
     let said = |args: &[&str]| {
