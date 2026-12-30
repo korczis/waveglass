@@ -688,6 +688,10 @@ test('forty presses at once on a slow line: some are made, the friend reads that
   seen.on = (s) => { if (s.refused) said.push(s.refused.how); };
   for (let i = 0; i < 40; i++) g.wish('a', i < S.WAITING ? 'up' : 'ok');
   assert.deepEqual([seen.state.refused.how, seen.state.refused.key], ['many', 'ok'], 'read at once: the fifth is the first not made');
+  const { at: first } = seen.state.refused;
+  t.ms += 1000;
+  g.wish('a', 'back');
+  assert.deepEqual([seen.state.refused.key, seen.state.refused.at - first], ['ok', 1000], 'it says so for as long as they press');
   await until(() => pressed.length === S.WAITING && seen.ended() === 'pressed', 'those before it');
   await later(150);
   assert.deepEqual([keysOf(pressed), [...new Set(said)]], ['up up up up', ['many']]);
@@ -705,8 +709,8 @@ test('property: whatever went wrong before, in whatever order, a friend can pres
   let seed = 7;
   const some = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   for (let order = 0; order < 24; order++) {
-    let calm_ = false;
-    const { at, t, h, g, seen, pressed } = await letting(async () => { const is = calm_ ? 9 : some(5); if (is < 2) await later(some(8)); if (is === 2) throw new Error('unplugged'); return is !== 3; });
+    let [calm_, breaks] = [false, false];
+    const { at, t, h, g, seen, pressed } = await letting(async () => { if (breaks) { await later(some(8)); throw new Error('unplugged'); } const is = calm_ ? 9 : some(5); if (is < 2) await later(some(8)); if (is === 2) throw new Error('unplugged'); return is !== 3; });
     const done = [];
     for (let i = 0; i < 10; i++) {
       const what = some(8);
@@ -717,7 +721,17 @@ test('property: whatever went wrong before, in whatever order, a friend can pres
       else if (some(2)) await Promise.all(done.splice(0));
       await later(some(6));
     }
-    calm_ = true;
+    if (order % 2 === 0) { // what seldom comes by itself: a press goes wrong as the owner turns to asking, and a wish is on its way before the friend hears of it
+      await Promise.all(done.splice(0));
+      at.fails = null;
+      h.choose('press');
+      await until(() => seen.state.here && seen.state.may === 'press' && !seen.state.wish, `order ${order}: presses go at once`);
+      breaks = true;
+      g.wish('a', 'up');
+      h.choose('ask');
+      for (let n = 0; n < 60 && !(seen.state.may === 'ask' && g.wish('a', 'ok')); n++) await later(1);
+    }
+    [calm_, breaks] = [true, false];
     at.fails = null;
     h.choose('press');
     await until(() => seen.state.here && seen.state.may === 'press', `order ${order}: the friend is there`);
@@ -736,7 +750,8 @@ test('property: whatever went wrong before, in whatever order, a friend can pres
 test('a hand that is quick, and no more, is told nothing: six in a second on a line of a tenth of one', async () => {
   const { at, t, g, seen, pressed } = await letting();
   slowly(at, t, 100);
-  for (let i = 0; i < 6; i++) { g.wish('a', 'up'); await later(5); }
+  const sent = [];
+  for (let i = 0; i < 6; i++) { sent.push(g.wish('a', 'up')); if (i > 1) await sent[i - 2]; } // up to three are on their way at a time, however slow this computer is
   await until(() => pressed.length === 6, 'all of them');
   assert.equal(seen.state.refused, null);
 });
@@ -1249,7 +1264,7 @@ test('a wish made before its guest heard of a refusal is over when the host has 
   const first = at.items.find((i) => i.side === 'host');
   const { me } = (await r.open('host', first.item)).what;
   const [who, short] = [await S.voice(link.secret), (await g.id).slice(0, 16)];
-  const says = async (no, more) => { const { told } = seen; await at.post(first.id, 'host', { after: null, say: [await r.close('host', { me, n: no, has: ['a', 'b'], d: 'a', about: seen.of().facts, p: 1, k: 'word', may: 'ask', ...more }, who)] }); await until(() => seen.told > told, 'heard'); };
+  const says = async (no, more) => { await at.post(first.id, 'host', { after: null, say: [await r.close('host', { me, n: no, has: ['a', 'b'], d: 'a', about: seen.of().facts, p: no, k: 'word', may: 'ask', ...more }, who)] }); await until(() => seen.of(more.d).p === no, 'this very one is heard'); };
   await says(1e6, { wishes: [] });
   assert.equal(seen.state.wish.n, n, 'it may still be on its way');
   await says(1e6 + 1, { wishes: [[short, n, 'up']], ended: [[short, 1, 'late', 1]] });
@@ -1257,6 +1272,18 @@ test('a wish made before its guest heard of a refusal is over when the host has 
   await says(1e6 + 2, { d: 'b', wishes: [] });
   assert.equal(seen.state.wish.n, n, 'what is said of another device says nothing of it');
   await says(1e6 + 3, { wishes: [], ended: [[short, 1, 'late', 1]] });
+  assert.equal(seen.state.wish.n, n, 'one that stood there is being pressed: its end will be told');
+  await says(1e6 + 4, { wishes: [], ended: [[short, n, 'pressed', 1]] });
+  assert.deepEqual([seen.state.wish, seen.state.ended.how], [null, 'pressed']);
+  await g.wish('a', 'ok');
+  await says(1e6 + 5, { wishes: [], ended: [[short, 1, 'late', 2]] });
+  assert.equal(seen.state.wish, null, 'one that never stood there is over');
+  // the page lost its way, and hears of its wish and of a refusal in one message
+  await says(1e6 + 6, { wishes: [[short, n + 9, 'back']], ended: [[short, 1, 'late', 3]] });
+  assert.deepEqual([seen.state.wish.key, seen.state.wish.n], ['back', n + 9]);
+  await says(1e6 + 7, { wishes: [], ended: [[short, 1, 'late', 3]] });
+  assert.equal(seen.state.wish.n, n + 9, 'the host presses it now');
+  await says(1e6 + 8, { wishes: [], ended: [[short, n + 9, 'pressed', 3]] });
   assert.equal(seen.state.wish, null);
   assert.ok(g.wish('a', 'ok'), 'another one can be made');
 });
@@ -1274,7 +1301,9 @@ test('a guest remembers the last presses alone, and an ending it does not know i
   await says(1e6, [[short, seen.state.sent.n, 'melted', 1]]);
   await says(1e6 + 1, [[short, 1, 'late', 1]]);
   await until(() => !seen.state.sent, 'refused, though this page no longer knows which it was');
-  assert.equal(seen.state.ended, null);
+  assert.deepEqual([seen.state.ended.key, seen.state.ended.how, seen.state.refused.how], ['ok', 'lost', 'lost'], 'the press on its way was made before this page knew, so it is not made either, and that is said');
+  await says(1e6 + 2, [[short, 1, 'late', 2]]);
+  await until(() => !seen.state.ended, 'none was on its way');
 });
 test('the time a press gets old by never goes back, and counts the sleep of the computer', () => {
   let [date, run] = [50_000, 7];

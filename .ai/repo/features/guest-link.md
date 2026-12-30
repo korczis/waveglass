@@ -21,6 +21,10 @@ You choose what the link opens, device by device, and the friend has all of it i
 
 A device is shown only while your page is open. The link opens the very device you added, never another of its kind. Files and Transmit are not shared, but the buttons work the device's own menus: whoever has the link can press everything on it, and on a Flipper that includes sending on the air and typing into the computer it hangs on. The page cannot tell which press does. Where the public gate has no rooms, or all of them are taken, the page says so and nothing is shared. Who has the link sees the screens and the other guests' names. A radio's key is revoked at the radio. A radio plugged in by USB is shared by `waveglass remote` beside it, not from the page.
 
+## Next step
+
+Before anything new is added here: one record for each link, in which each thing held against the guests (a Stop, a revoke, that each press waits, a device taken out) is marked as being stored or not stored, and every word on the page is derived from it in `paint`. Today four variables of `src/gear/share.js` hold them (`halted`, `strict`, `out`, `stoppedAt`), and the words are written where each change happens, so each of them had to be told apart by hand when a page stops answering, another tab clicks or a write fails.
+
 ## Evidence
 
 - test: a friend with the link has the device in their list and sees its screen
@@ -36,6 +40,9 @@ A device is shown only while your page is open. The link opens the very device y
 - test: a wish that nobody answers for a minute is over and cannot be confirmed any more
 - test: another Flipper on the same port is not what the link opens
 - test: a second tab of the owner waits for the first, says so, and takes over
+- test: Stop in a tab that waits: the one that answers makes no press from then on, before it is stored
+- test: the tab that answers closes, and the one that waited goes on with the Stop that is stored
+- test: the link revoked in a tab that waits: no press is made from then on, and then it is no link in either
 - test: the link is seen and revoked in the list when no device of it is connected
 - test: one link opens a radio too, by a guest's key, and refuses the main one
 - test: revoked by the owner, the link shows nothing any more, and the next one is another

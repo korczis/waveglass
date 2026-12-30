@@ -1072,9 +1072,9 @@ into the computer it hangs on. Send it to people you trust, and revoke it when t
 
 **Confirm each press** is a box in the same pane, off at first, and you can change it while a friend is there. The
 program that serves the page can turn it on for browsers that have not chosen: `WAVEGLASS_GUEST_PRESSES=confirm`. The
-pane says where the choice in force comes from. With it on, a button is a wish: it stands over your page beside the
-live picture, **Press it once** does that, and **Drop it** does not. No click confirms more than one wish, and a guest
-has one at a time.
+pane says where the choice in force comes from. Turned on, it holds in the page that answers your guests even
+when the browser cannot store it. With it on, a button is a wish: it stands over your page beside the live picture,
+**Press it once** does that, and **Drop it** does not. No click confirms more than one wish, and a guest has one at a time.
 
 - When the device shows another picture than the one the wish was made over, you say that you have looked at the new
   one before you can press.
@@ -1083,11 +1083,14 @@ has one at a time.
 - A wish that waits when you turn the confirming off is dropped, not pressed.
 
 The link has no end. It stands in the list of devices with **Revoke the link**, also when nothing is connected. The
-page says that it is revoked once that is stored, or that the link is still good when the browser did not store it. From
-then on it shows no new screen; the last ones stay readable at the gate for about 90 seconds. The radio's key is taken
-back at the radio (`waveglass guest revoke petr`). The link opens the very device you added, by the device's own id,
-and never another of its kind; a device that tells no id is shared again after it was unplugged. A device is shown while your page is open, and the same link goes on
-after either page is loaded again. The radio works without your page.
+page says that it is revoked once that is stored. Until then the room stays open, but nobody can press anything from
+your click on. When the browser could not store it, the page says that the link is still good, and nobody can press
+anything for as long as it answers your guests: revoke it again. Another tab that takes over goes by what is stored.
+Once it is revoked it shows no new screen; the last ones stay readable at the gate for about 90 seconds. The radio's
+key is taken back at the radio (`waveglass guest revoke petr`). The link opens the very device you added, by the
+device's own id, and never another of its kind; a device that tells no id is shared again after it was unplugged. A
+device is shown while your page is open, and the same link goes on after either page is loaded again. The radio
+works without your page.
 
 The two pages meet in a room at the public gate (`native/server/rooms.rs`), which sees only sealed bytes: the keys
 stand after the `#` and reach no server. Everybody in the room signs what they say, so who has the link can pass
@@ -1289,7 +1292,7 @@ shrinks.
 | How a call to a radio over the internet comes to stand: a channel that opens, or ways that are found, before the page is told that its own step is done; which reason is given when nothing comes of it | `node test/remote-open.test.mjs` | a connection played by the test |
 | The parts the page loads beside itself: the check of the published page finds every one by the pattern it uses, and a part of another kind is refused | `node test/parts.test.mjs` | the sources and the workflow |
 | A guest's link, from the command that prints it until it is revoked | `node test/guest.cjs` | programs it starts itself, with `driver=sim` |
-| A device shared by a link: a friend's presses at once, and with the owner's word for each; the stop, a flood, a late press; the link revoked | `node test/share.cjs` | two browsers, a gate it starts itself, models of the devices |
+| A device shared by a link: a friend's presses at once, and with the owner's word for each; the stop, a flood, a late press; the link revoked; two tabs of the owner, where one stops or revokes for the other | `node test/share.cjs` | two browsers, a gate it starts itself, models of the devices |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
 | A stream with lost, repeated and retuned blocks of samples: one report in Rust and in wasm | `cargo test --manifest-path native/Cargo.toml --test blocks`, `node test/blocks.test.mjs` | the radio's code and the wasm module |
 | A receiver nobody knew at the build, added while it runs: on a server the page, HTTP, MCP and WebMCP tell one story of it; on the public page the browser keeps it and the server says it has none; its tone is measured, and the program and the page stay the same bytes | `node test/profiles.cjs` | a server it starts itself, with `driver=sim`, and the public page |

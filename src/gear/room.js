@@ -523,7 +523,10 @@
       const more = Number.isSafeInteger(misses) && misses > miss;
       if (more) { miss = misses; turn = 0; }
       if (asked && of === asked.n) finish(how);
-      else if (more || (sent && of === sent.n)) over(made.get(of), how);
+      else if (more || (sent && of === sent.n)) {
+        const its = made.get(of);
+        if (its || !sent || !sent.n) over(its, how); else over(sent, 'lost'); // one this page no longer knows was refused, so the host does not look at the one on its way
+      }
       else if (of === unsent.n && made.has(of)) { // it did, and only the gate's word of it was lost
         if (miss === unsent.miss && turn === unsent.turn - 1) ({ turn } = unsent);
         unsent = { n: 0 };
@@ -579,12 +582,13 @@
       const units = new Map([...state.units].filter(([d]) => has.includes(d)));
       if (has.includes(m.d)) {
         units.set(m.d, { facts: factsOf(m.about), p: m.p });
+        const over = mineOf(m.ended, id);
+        if (over) heardOf(over); // first: what stands there counts from the refusals told with it
         const stands = mineOf(m.wishes, id);
         if (!asked && stands && stands[1] > past) asked = { d: m.d, key: plain(stands[2], 12), n: stands[1], until: now() + WISH_MS, miss }; // this page lost its way meanwhile, and its wish still stands
-        const over = mineOf(m.ended, id);
-        if (over) heardOf(over);
-        // made before this page heard of a refusal, a wish is not looked at: where it does not stand there, nobody will answer it
-        if (asked && asked.d === m.d && miss > asked.miss && !(stands && stands[1] === asked.n)) asked = null;
+        // one that stood there is looked at, and its end will be told; made before this page heard of a refusal, one that never did is not
+        if (asked && asked.d === m.d && stands && stands[1] === asked.n) asked.miss = miss;
+        else if (asked && asked.d === m.d && miss > asked.miss) asked = null;
       }
       if (asked && !units.has(asked.d)) finish('dropped');
       if (sent && !units.has(sent.d)) sent = null;
@@ -604,7 +608,7 @@
         const was = flooded;
         flooded = waits >= WAITING || (was && waits > 0);
         if (flooded) {
-          if (!was) refused = { d, key: which, how: 'many', at: now() };
+          refused = { ...(was && refused && refused.d === d ? refused : { d, key: which, how: 'many' }), at: now() }; // it says the first, for as long as they press
           set(true, state.units);
           return null;
         }

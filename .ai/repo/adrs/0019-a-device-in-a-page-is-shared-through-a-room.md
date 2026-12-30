@@ -76,6 +76,7 @@ The link has no end until it is revoked (ADR 0018).
      has at most four that wait. Each guest numbers theirs, and when one is refused, too many, too late or lost on the
      way, none sent before the guest was told is made, those that wait among them: the next button was meant for a screen that
      did not come. The guest reads which was the first not made, and no later success takes that away before it was read.
+     Where it was one their page no longer knows, the press on its way is the one it names: that is not made either.
      Their page has at most four on their way to the gate. On a slow line the rest would wait there until they are old, and
      the guest would read "too late" where "too fast" is the reason.
    - **It can be stopped.** The owner's page lists who pressed which button on which device and when, also after they left, and
@@ -128,7 +129,12 @@ The link has no end until it is revoked (ADR 0018).
     is stored of the link is read, changed and written under one lock, so a tab that has not heard yet neither brings a revoked
     key back nor loses another tab's device. What takes something from the guests holds in the page at once, and what gives
     them something holds once it is stored. The page says that a thing is done when it is stored; when it could not be, the
-    page says so and goes by what stands there. A Stop holds all the same in the page that answers the guests.
+    page says so and goes by what stands there. Four choices against the guests hold all the same in the page that answers
+    them, for as long as it does: a Stop, a revoke, that each press waits, and that a device is out of the link. When it
+    ends to answer them it says that this holds no more. A revoke, or a device taken out, keeps the room and the turn of the
+    tab until it is stored, because a tab that took over sooner would open it again. A tab that takes over reads the link
+    anew first. A click in a tab that waits is told to the one that answers (a BroadcastChannel), which does the same before
+    anything is stored; a browser without that message reaches it when the change is stored.
 13. **One setting, press at once or confirm each press, with three sources.** First what the owner chose in the sharing
     pane, kept in that browser. Then what the program that serves the page was started with: `--guest-presses` or
     `WAVEGLASS_GUEST_PRESSES`, `at-once` or `confirm`, read as its other settings are, so also from the environment file
