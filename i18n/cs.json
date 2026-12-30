@@ -1830,6 +1830,7 @@
   "the file was not read to its end": "soubor nebyl přečten do konce",
   "the file changed while it was read: read it once more": "soubor se během čtení změnil: přečtěte ho znovu",
   "The recording {1} is being read": "Čte se nahrávka {1}",
+  "The recording {1} could not be read. The Devices tab of the band {2} says why.": "Nahrávku {1} se nepodařilo přečíst. Proč, říká karta Zařízení v pásmu {2}.",
   "The recording {1} is read. Its answer stands in the Devices tab of the band {2}.": "Nahrávka {1} je přečtená. Výsledek je na kartě Zařízení v pásmu {2}.",
   "Show the answer": "Ukázat výsledek",
   "line {1}: a word longer than {2} bytes": "řádek {1}: slovo delší než {2} bajtů",

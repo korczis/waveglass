@@ -45,7 +45,8 @@ may stand after them.
 - **The page has one reading, outside its panels** (`WaveglassReading` in `src/recording.js`). The panels of a band are
   made anew when the dial enters another one, and a reading held by a panel would go on with nobody able to see or stop
   it. A new panel shows the one that stands; where no panel does, a line under the band's name says that a file is read,
-  stops it, and leads to the answer. Ending the reading at a retune was refused: hours of samples take minutes, and to
+  stops it, and leads to the answer or to why there is none. It stands there under a scan and a job too, and while a
+  scan moves the radio it keeps to the band the file was given in. Ending the reading at a retune was refused: hours of samples take minutes, and to
   tune meanwhile is ordinary.
 - **A file that changed between the passes is refused.** Each pass adds up the bytes, and the sums on the way, so their
   order counts too. The time a file was changed was refused as a sign: the page has none it can trust, and a tool can
@@ -71,8 +72,8 @@ in the tests is the new reader against itself: pieces of eight sizes, from one b
 
 ## Consequences
 
-The length of a recording is no limit any more, and the memory it takes is that of its pieces. The price is time: the
-file is read from its beginning to its end twice.
+The length of a recording is no limit any more, and the memory it takes has a bound that does not grow with it. The price
+is time: the file is read from its beginning to its end twice.
 
 A SigMF recording is not read this way, and both the command and the page say so. `native/replay.rs` hears one whole:
 its samples come in parts with gaps between them, each with its own centre, and its answer is another one. Its archives

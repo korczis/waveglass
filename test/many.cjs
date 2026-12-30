@@ -713,6 +713,49 @@ function site() {
       radio('remove', 'mast');
     });
 
+    await step('under a scan the line of a file that was read keeps to its band, and leads there once the radio is taken over', async () => {
+      radio('add', 'field', 'sim', 'name=Field');
+      try {
+        radio('on', 'field');
+        radio('job', 'field', 'scan', 'rate=2000000', 'from=430000000', 'to=446000000', 'look_ms=300');
+        const p = await counted('?bridge=field');
+        await p.locator('#scan-switch [data-view="band"]').click({ timeout: 25000 });
+        // the file is given in the moment the radio passes 433 MHz: the panel goes with the band
+        await p.waitForFunction(() => {
+          const tab = document.getElementById('tab-devices');
+          if (!tab || !/433/.test(document.getElementById('band-title').textContent)) return false;
+          tab.click();
+          const input = document.querySelector('#panel-devices details input[type="file"]');
+          const given = new DataTransfer();
+          given.items.add(new File(['Filetype: Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: Princeton\nBit: 24\n'], 'gate.sub'));
+          input.files = given.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }, null, { timeout: 60000 });
+        await p.click('#scan-switch [data-view="scan"]');
+        const notice = p.locator('#recording-notice');
+        await notice.filter({ hasText: 'The recording gate.sub could not be read. The Devices tab of the band 433 MHz ISM says why.' }).waitFor({ timeout: 25000 });
+        // one whole pass and more: neither the words nor the button come and go
+        const seen = await p.evaluate(async () => {
+          const [texts, buttons, bands] = [new Set(), new Set(), new Set()];
+          for (const end = performance.now() + 8000; performance.now() < end;) {
+            texts.add(document.querySelector('#recording-notice [data-text]').textContent);
+            buttons.add(document.getElementById('recording-show').checkVisibility());
+            bands.add(document.getElementById('band-title').textContent);
+            await new Promise((r) => { setTimeout(r, 50); });
+          }
+          return { texts: texts.size, buttons: [...buttons], bands: bands.size };
+        });
+        assert.deepEqual([seen.texts, seen.buttons, seen.bands > 1], [1, [true], true], JSON.stringify(seen));
+        await p.click('#recording-show');
+        await p.waitForFunction(() => /works for its job scan\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+        await p.click('#taken-yes');
+        await p.locator('#panel-devices [data-out][data-status="unsupported"]').waitFor({ timeout: 25000 });
+        await notice.waitFor({ state: 'hidden' });
+        await p.close();
+      } finally { radio('remove', 'field'); }
+    });
+
     await step('a job is set in the page with the fields of its radio, a refusal stands under its field, and what is decoded is listed', async () => {
       radio('add', 'loft', 'sim', 'name=Loft');
       radio('on', 'loft');

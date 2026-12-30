@@ -1,4 +1,7 @@
 //! What `waveglass read` holds in memory of a long file, and of a long pipe: a piece of it, never the whole.
+#[path = "../../radio/tests/no_radio/mod.rs"]
+mod no_radio;
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::Write;
 use std::path::{Path, PathBuf};

@@ -164,18 +164,18 @@ test('where no panel shows it, the page says that a file is read, stops it, and 
   const reading = window.WaveglassReading({ recorded: (file, said, how) => new Promise((done) => { runs.push({ how, done }); }) });
   let at = null;
   let shown = 0;
-  const { paint } = window.WaveglassRecordingNotice({ root, say, reading, where: () => at, show: () => { shown += 1; at = { ...at, open: true }; } });
+  const { paint } = window.WaveglassRecordingNotice({ root, say, reading, where: () => at, go: (id) => { assert.equal(id, null, 'this band has the tab'); shown += 1; at = { ...at, open: true }; } });
   root.classList.add('hidden'); // as the page has it before there is a band
   const [stop, open] = root.querySelectorAll('button');
   const is = () => { paint(); return root.classList.contains('hidden') ? null : [root.querySelector('[data-text]').textContent, root.querySelector('[data-share]').textContent, !stop.classList.contains('hidden'), !open.classList.contains('hidden')]; };
   assert.equal(is(), null, 'there is no band yet');
-  at = { open: true, can: true, band: 'ISM' };
+  at = { open: true, can: true, band: 'ISM', id: 'ism' };
   reading.open(true);
   reading.open(true); // said again, it is no change
   assert.equal(is(), null, 'nothing was read');
   reading.read({ name: 'a.cu8' }, {});
   assert.equal(is(), null, 'the panel shows it');
-  at = { open: false, can: false, band: 'Air' };
+  at = { open: false, can: false, band: 'Air', id: 'air' };
   runs[0].how.shares(0.129);
   assert.deepEqual(is(), ['The recording a.cu8 is being read', '12 % read', true, false]);
   stop.click();
@@ -185,7 +185,7 @@ test('where no panel shows it, the page says that a file is read, stops it, and 
   await settled();
   const says = 'The recording b.cu8 is read. Its answer stands in the Devices tab of the band ISM.';
   assert.deepEqual(is(), [says, '', false, false], 'this band has no such tab');
-  at = { open: false, can: true, band: 'ISM' };
+  at = { open: false, can: true, band: 'ISM', id: 'ism' };
   assert.deepEqual(is(), [says, '', false, true]);
   // the tab is open and the form in it is shut: the answer is still not before the reader
   reading.open(false);
@@ -195,4 +195,70 @@ test('where no panel shows it, the page says that a file is read, stops it, and 
   assert.deepEqual([shown, reading.now().open, is()], [1, true, null]);
   at.open = false;
   assert.equal(is(), null, 'an answer that was seen is not told again');
+});
+
+/** The line of the page, over readings that end when the test says so. */
+function line(place) {
+  const root = document.createElement('div');
+  const [runs, gone] = [[], []];
+  const reading = window.WaveglassReading({ recorded: () => new Promise((done, fail) => { runs.push({ done, fail }); }) });
+  const { paint } = window.WaveglassRecordingNotice({ root, say, reading, where: () => place.at, go: (id) => gone.push(id) });
+  const [, open] = root.querySelectorAll('button');
+  return { root, reading, runs, gone, open, says() { paint(); return root.classList.contains('hidden') ? null : root.querySelector('[data-text]').textContent; }, leads: () => !open.classList.contains('hidden') };
+}
+
+test('a file that could not be read is not told of as read', async () => {
+  const place = { at: { open: true, can: true, band: 'ISM', id: 'ism' } };
+  const l = line(place);
+  const failed = 'The recording a.sub could not be read. The Devices tab of the band ISM says why.';
+  const read = 'The recording a.sub is read. Its answer stands in the Devices tab of the band ISM.';
+  for (const [status, says] of [['error', failed], ['unsupported', failed], ['valid', read], ['ambiguous', read], ['partial', read], ['no_match', read]]) {
+    l.reading.read({ name: 'a.sub' }, {});
+    l.runs.at(-1).done({ status });
+    await settled();
+    assert.deepEqual([l.says(), l.leads()], [says, true], status);
+  }
+  l.reading.read({ name: 'a.sub' }, {});
+  l.runs.at(-1).fail(new Error('the file could not be read'));
+  await settled();
+  assert.equal(l.says(), failed);
+  const cs = JSON.parse(readFileSync(new URL('../i18n/cs.json', import.meta.url), 'utf8')).messages;
+  assert.match(cs['The recording {1} could not be read. The Devices tab of the band {2} says why.'], /nepodařilo přečíst/);
+});
+
+test('while the radio moves by itself the line names the band of the reading, and its button stays and leads there', async () => {
+  const place = { at: { open: true, can: true, band: 'ISM', id: 'ism', moves: false } };
+  const l = line(place);
+  l.reading.read({ name: 'a.sub' }, {});
+  l.runs[0].done({ status: 'valid' });
+  await settled();
+  const says = 'The recording a.sub is read. Its answer stands in the Devices tab of the band ISM.';
+  // under a scan: a band without the tab, one that has it and where it stands open, and the reading's own
+  const covered = document.createElement('div');
+  covered.dataset.scan = '';
+  covered.append(l.root);
+  const passes = [{ open: false, can: false, band: 'FM', id: 'fm' }, { open: true, can: true, band: '868', id: '868' }, { open: false, can: true, band: 'ISM', id: 'ism' }];
+  for (const at of passes) {
+    place.at = { ...at, moves: true };
+    assert.deepEqual([l.says(), l.leads()], [says, true], at.id);
+    l.open.click();
+  }
+  assert.deepEqual(l.gone, ['ism', 'ism', 'ism'], 'to its own band, also from there: the radio would move on');
+  // the reader looks at the band under the scan, and the radio goes on: the same
+  l.reading.open(false);
+  delete covered.dataset.scan;
+  for (const at of passes) { place.at = { ...at, moves: true }; assert.deepEqual([l.says(), l.leads()], [says, true], at.id); }
+  // under a job that stays where it is nothing moves: a band without the tab has no way to it
+  covered.dataset.scan = '';
+  place.at = { open: false, can: false, band: 'FM', id: 'fm', moves: false };
+  assert.deepEqual([l.says(), l.leads()], [says, false]);
+  // and a file first read while the radio moves is of the band it was given in
+  const [n, there] = [line(place), { open: true, can: true, band: '868', id: '868', moves: true }];
+  place.at = there;
+  n.reading.read({ name: 'b.sub' }, {});
+  place.at = { ...there, open: false, band: 'FM', id: 'fm', can: false };
+  assert.equal(n.says(), 'The recording b.sub is being read');
+  n.runs[0].done({ status: 'valid' });
+  await settled();
+  assert.match(n.says(), /of the band 868\.$/);
 });

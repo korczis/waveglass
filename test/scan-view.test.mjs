@@ -130,13 +130,20 @@ test('a server that is away leaves what is known, and another question is anothe
   assert.equal(memory.ask('survey', { a: 2 }), null);
 });
 
+test('only a scan that runs moves the radio by itself', () => {
+  const { scan } = page();
+  const moves = (now) => { scan.show(now); return scan.moves(); };
+  assert.equal(scan.moves(), false, 'before anything is known');
+  assert.deepEqual([null, job(), job({ state: 'paused' }), { kind: 'decode', state: 'running' }, job({ last: undefined })].map(moves), [false, true, false, false, true]);
+});
+
 test('a file that is read is seen and stopped in the place of the scan, and its answer waits for the reader there', async () => {
   const { scan, seen, press } = page();
   const root = $('recording-notice');
   const runs = [];
   const reading = window.WaveglassReading({ recorded: (file, said, how) => new Promise((done) => { runs.push({ how, done }); }) });
   // the reader had the Devices tab open, and the form in it
-  const { paint } = window.WaveglassRecordingNotice({ root, say, reading, where: () => ({ open: true, can: true, band: 'ISM' }), show: () => scan.leave() });
+  const { paint } = window.WaveglassRecordingNotice({ root, say, reading, where: () => ({ open: true, can: true, band: 'ISM', id: 'ism', moves: scan.moves() }), go: () => scan.leave() });
   reading.open(true);
   // what the class of its place hides while a scan stands there
   const shown = () => { paint(); return seen('recording-notice') && (!$('band-view').hasAttribute('data-scan') || root.matches('.scan-part')); };

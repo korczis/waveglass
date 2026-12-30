@@ -6,10 +6,12 @@
 //                    the answer, in time; shares(0 to 1) says how much is read, and the signal ends it
 //   WaveglassRecording({ root, say, heard, protocol, reading, order })       its form, its bar and its answer
 //     order(values)  its values as [name, text], for the reader
-//   WaveglassRecordingNotice({ root, say, reading, where, show })            a line where no panel shows it
-//     where()        { open, can, band }: whether the Devices tab is open, whether this band has one, and the band's
-//                    name; null before there is a band. show() opens that tab. While a scan or a job
-//                    stands in the band's place (data-scan), the tab is not before the reader
+//   WaveglassRecordingNotice({ root, say, reading, where, go })              a line where no panel shows it
+//     where()        { open, can, band, id, moves }: whether the Devices tab is open, whether this band has one, the
+//                    band's name and id, and whether a scan moves the radio; null before there is a band.
+//                    While a scan or a job stands in the band's place (data-scan), the tab is not before
+//                    the reader
+//     go(id)         opens that tab, of the band `id`, or of the one that stands there when it is null
 (function () {
   const { set, part, node, mhz, BUTTON } = window.WaveglassPanelKit;
   const FIELD = 'block w-full h-11 px-2 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand lg:h-9';
@@ -155,33 +157,37 @@
     return { read, destroy: reading.watch(paint) };
   };
 
-  window.WaveglassRecordingNotice = ({ root, say, reading, where, show }) => {
+  window.WaveglassRecordingNotice = ({ root, say, reading, where, go }) => {
     root.append(...node(`<div><span data-text role="status" class="grow basis-64 min-w-0 wrap-anywhere"></span><span data-share class="tabular-nums"></span>
       <button type="button" id="recording-stop" class="min-h-11 px-3 font-medium text-body lg:min-h-8 ${BUTTON}"></button><button type="button" id="recording-show" class="min-h-11 px-3 font-medium text-body lg:min-h-8 ${BUTTON}"></button></div>`).childNodes);
     const [stop, open] = root.querySelectorAll('button');
     set(stop, say('Stop reading'));
     set(open, say('Show the answer'));
     let seen = null; // the last answer that stood before the reader
-    let band = '';   // the last band whose Devices tab was open
+    let home = {};   // the last band whose Devices tab was open; one a scan only passes is not
+    const failed = (is) => is.status === 'error' || is.status === 'unsupported';
     function paint() {
       const at = where();
       if (!at) return;
       const now = reading.now();
-      if (at.open) band = at.band;
-      const here = at.open && now.open && !root.closest('[data-scan]');
+      const before = at.open && !root.closest('[data-scan]');
+      if (before && (!at.moves || !home.id)) home = at;
+      const here = before && now.open;
       if (here) seen = now.is;
       const runs = now.stage === 'reads';
       const away = !here && (runs || (now.is && now.is !== seen));
       root.classList.toggle('hidden', !away);
       root.classList.toggle('flex', Boolean(away));
       if (!away) return;
-      set(part(root, 'text'), runs ? say('The recording {1} is being read', now.file.name) : say('The recording {1} is read. Its answer stands in the Devices tab of the band {2}.', now.file.name, band));
+      set(part(root, 'text'), runs ? say('The recording {1} is being read', now.file.name)
+        : failed(now.is) ? say('The recording {1} could not be read. The Devices tab of the band {2} says why.', now.file.name, home.band)
+          : say('The recording {1} is read. Its answer stands in the Devices tab of the band {2}.', now.file.name, home.band));
       set(part(root, 'share'), runs ? say('{1} % read', Math.floor(100 * now.share)) : '');
       stop.classList.toggle('hidden', !runs);
-      open.classList.toggle('hidden', runs || !at.can);
+      open.classList.toggle('hidden', runs || !(at.can || at.moves));
     }
     stop.addEventListener('click', reading.stop);
-    open.addEventListener('click', () => { reading.open(true); show(); paint(); });
+    open.addEventListener('click', () => { reading.open(true); go(where().moves ? home.id : null); paint(); });
     reading.watch(paint);
     return { paint };
   };

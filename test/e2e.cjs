@@ -3414,10 +3414,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   await step('on a phone, in Czech, the line that tells of a recording fits its box, and its buttons take a tap', async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-phone-'));
-    const [endless, short] = [path.join(folder, 'zahradní_teploměr_u_skleníku_433.92M_2000k.cf32'), path.join(folder, 'zahradní_teploměr_u_skleníku_a_plotu.sub')];
+    const [endless, short] = [path.join(folder, 'zahradní_teploměr_u_skleníku_433.92M_2000k.cf32'), path.join(folder, 'zahradní_klíč_od_vrat_u_garáže.sub')];
+    const head = 'Filetype: Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\n';
     fs.closeSync(fs.openSync(endless, 'w'));
     fs.truncateSync(endless, 2 ** 32);
-    fs.writeFileSync(short, 'Filetype: Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: Princeton\nBit: 24\n');
+    fs.writeFileSync(short, `${head}Protocol: Princeton\nBit: 24\n`);
     try {
       await own(browser, { viewport: { width: 390, height: 844 }, errors: consoleErrors, readings, prepare: furnish,
         there: () => ({ notice: document.getElementById('recording-notice')?.outerHTML.slice(0, 600), link: location.search }) }, async (p) => {
@@ -3444,8 +3445,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
         };
         await file.setInputFiles(endless);
         await whole('Čte se nahrávka zahradní_teploměr_u_skleníku_433.92M_2000k.cf32', '#recording-stop');
-        await file.setInputFiles(short);
+        await notice.getByRole('button', { name: 'Zastavit čtení' }).click();
+        await notice.waitFor({ state: 'hidden' });
+        assert.equal(await p.locator('#panel-devices [data-out]').textContent(), 'Čtení bylo zastaveno.');
+        const runs = await p.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((x) => x.id === 'nexus-th').example.runs);
+        await file.setInputFiles({ name: 'zahradní_teploměr_u_skleníku_a_plotu.sub', mimeType: 'application/octet-stream',
+          buffer: Buffer.from(`${head}Protocol: RAW\nRAW_Data: ${runs.map((us, k) => (k % 2 ? -us : us)).join(' ')} -90000\n`) });
         await whole('Nahrávka zahradní_teploměr_u_skleníku_a_plotu.sub je přečtená. Výsledek je na kartě Zařízení v pásmu', '#recording-show');
+        await file.setInputFiles(short);
+        await whole('Nahrávku zahradní_klíč_od_vrat_u_garáže.sub se nepodařilo přečíst. Proč, říká karta Zařízení v pásmu', '#recording-show');
         await p.click('#recording-show');
         await notice.waitFor({ state: 'hidden' });
         assert.ok(await p.locator('#panel-devices [data-out][data-status="unsupported"]').isVisible());
@@ -5518,6 +5526,39 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.setViewportSize({ width: 1600, height: 1000 });
       // the lost connections and the 504 asked for here are this step's own
       consoleErrors.push(...consoleErrors.splice(errorsBefore).filter((e) => !/status of 504|ERR_FAILED/.test(e)));
+    }
+  });
+
+  if (MODE === 'sim') await afresh('with a radio lost while a file is read');
+  if (MODE === 'sim') await step('a file goes on being read when its radio is lost, and can be stopped in its panel and in the line', async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-lost-'));
+    const endless = path.join(folder, 'endless_433.92M_2000k.cf32');
+    fs.closeSync(fs.openSync(endless, 'w'));
+    fs.truncateSync(endless, 2 ** 32);
+    try {
+      await page.goto(URL + '?f=433.920&sr=2&m=nfm');
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.last.freq > 433e6 && window.__sdr.last.freq < 435e6);
+      let says = await page.evaluate(() => window.__sdr.last);
+      await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream', body: `retry: 300\ndata: ${JSON.stringify(says)}\n\n` }));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last);
+      await page.click('#tab-devices');
+      const box = page.locator('#panel-devices details');
+      await box.locator('summary').click();
+      await box.locator('input[type="file"]').setInputFiles(endless);
+      await box.locator('[data-reads]').waitFor();
+      says = { schema: 'frame/1', error: 'RuntimeError: no hackrf device matches' };
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      await page.waitForTimeout(1500); // longer than the page waits before it switches the controls of a radio off
+      await box.locator('[data-stop]').click();
+      assert.equal(await box.locator('[data-out]').innerText(), 'Reading was stopped.');
+      await box.locator('input[type="file"]').setInputFiles(endless);
+      await page.locator('#band-tabs [role="tab"]:not(#tab-devices)').first().click();
+      await page.click('#recording-stop');
+      await page.locator('#recording-notice').waitFor({ state: 'hidden' });
+    } finally {
+      await page.unroute('**/api/stream*');
+      fs.rmSync(folder, { recursive: true });
     }
   });
 

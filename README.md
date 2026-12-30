@@ -262,7 +262,7 @@ bar says what each part is.
   (`native/recording.rs`). A file may be of any length: it is read piece by piece, twice from its beginning to its
   end, and a longer one takes more time but no more memory. The page shows how much is read and can stop,
   also after you tune to another band or while the radio scans: the reading goes on, one at a time, and the page says
-  where its answer stands.
+  where its answer stands, or that the file could not be read.
   `waveglass read -` takes the recording from a pipe and keeps a copy of it in the folder for temporary files while
   it reads; where that folder is in memory (`/tmp` of some Linux systems), hours of samples would fill it, so set
   `TMPDIR` to a folder on a disk. A file that changes while it is read is refused, and the page asks you to choose it
