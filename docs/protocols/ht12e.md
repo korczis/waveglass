@@ -79,7 +79,7 @@ $$
 $$
 <a id="eq-quiet"></a>
 
-The record allows units up to 650 µs. The pilot then lasts 23.4 ms, and there is little to spare. With a slower clock each word would be a burst of its own. No burst would hold three equal words, and waveglass would say nothing at all, although every word came through without a fault.
+The record allows units up to 650 µs. The pilot then lasts 23.4 ms, and there is little to spare. With a clock slower than 694 µs each word would be a burst of its own. waveglass would still count the equal ones together, if each came no more than two seconds after the one before and looked like no other record. But the record takes no such clock, and so nothing is read, although every word came through without a fault.
 
 One could simply wait longer. But two devices that send one after the other would then be joined into one burst, and each reading would come later. And in a longer wait there is more noise, in which a splinter can look like a pulse. The lab lets you weigh this.
 
@@ -87,7 +87,7 @@ One could simply wait longer. But two devices that send one after the other woul
 
 ## Three words of four
 
-Twelve bits carry no check. The data sheet offers none, and the chip has no room for one. So waveglass believes a word when it has come three times within a burst, and all twelve bits are equal each time. With only four words in a short press, one of them may be spoiled and not two.
+Twelve bits carry no check. The data sheet offers none, and the chip has no room for one. So waveglass believes a word when it has come three times, and all twelve bits are equal each time. As a rule the three stand in one burst. If a disturbance has cut the press in two, the words of both parts count together. With only four words in a short press, one of them may be spoiled and not two.
 
 What kind of errors come in the air? They are not even. A foreign sender or a splinter of noise adds something where there was nothing. To make a pulse disappear, two waves would have to cancel each other, and that needs just the right strength and phase. So gaps are filled more often than pulses are lost. For such one-sided errors [Berger, 1961](#ref-berger1961) found a very simple check: count the zeros in the word and send the count along. Errors in one direction can only make the count too high or too low, and are always noticed. For twelve bits it would have taken four more. The chip was made without it, and so repetition has to do the work.
 
