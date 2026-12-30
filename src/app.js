@@ -3336,7 +3336,8 @@
   // the way from a radio's own page to the public one, with this radio's address after the #: a
   // browser never sends that part to anybody
   $('radio-public').href = `${ENTITIES.site}${LANG === 'en' ? '' : `${LANG}/`}app/#radio=${encodeURIComponent(location.origin)}`;
-  async function restore(url) {
+  /** What the page opens by itself once it has started; `chosen` is aborted when its reader has chosen a radio meanwhile. */
+  async function restore(url, chosen) {
     const link = new URLSearchParams(location.hash.slice(1)).get('radio');
     if (link) {
       history.replaceState(null, '', location.pathname + location.search);
@@ -3348,10 +3349,10 @@
     }
     const last = board.get('radio');
     // the last one again, when the page was opened plainly and the browser needs not ask first
-    if (!url.bare || !last.startsWith('at:')) return;
+    if (!url.bare || chosen.aborted || !last.startsWith('at:')) return;
     const at = last.slice(3);
-    if (addresses.remote(at) && await addresses.permission() !== 'granted') return;
-    await addresses.choose(at, false);
+    const may = !addresses.remote(at) || await addresses.permission() === 'granted';
+    if (may && !chosen.aborted) await addresses.choose(at, false);
   }
 
   /** The key a link carries, after the # or as a parameter; it leaves the address bar as it is read. */
@@ -3543,7 +3544,7 @@
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
     askServer();
-    restore(url);
+    restore(url, linkOnly);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
     setInterval(() => { if (remotes.wanted()) gear.send({ type: 'trying', id: `remote:${remotes.wanted()}` }); gear.send({ type: 'tick' }); }, 1000);

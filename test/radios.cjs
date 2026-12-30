@@ -773,6 +773,33 @@ function serve(args, env = {}) {
     await gone();
   });
 
+  await step('a radio chosen while the page starts is not replaced by the one of last time', async () => {
+    await radios(page);
+    await connect(barn);
+    await name('Barn');
+    await gone();
+    assert.equal((await kept()).radio, `at:${barn}`);
+    let answer;
+    const held = new Promise((done) => { answer = done; });
+    const slow = async (route) => { await held; await route.fulfill({ status: 404, body: '' }); };
+    await page.route(`${SITE}/app/api/status`, slow);
+    const asked = [];
+    const note = (q) => { if (q.url().startsWith(barn)) asked.push(q.url()); };
+    await page.goto(APP);
+    page.on('request', note);
+    await radios(page);
+    const answered = page.waitForResponse(`${attic}/api/status`);
+    await page.click(`[data-address="${attic}"]`);
+    await (await answered).finished();
+    answer();
+    await name('Attic');
+    await frames();
+    await page.waitForTimeout(1000); // the last one would be called by now
+    page.off('request', note);
+    assert.deepEqual([asked, await page.textContent('#radio-name'), (await kept()).radio], [[], 'Attic', `at:${attic}`]);
+    await page.unroute(`${SITE}/app/api/status`, slow);
+  });
+
   await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
     await page.addInitScript(() => {
       if (!new URLSearchParams(location.search).has('refuses')) return;
