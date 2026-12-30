@@ -129,9 +129,12 @@ The link has no end until it is revoked (ADR 0018).
     is stored of the link is read, changed and written under one lock, so a tab that has not heard yet neither brings a revoked
     key back nor loses another tab's device. What takes something from the guests holds in the page at once, and what gives
     them something holds once it is stored. The page says that a thing is done when it is stored; when it could not be, the
-    page says so and goes by what stands there. Three choices against the guests hold all the same in the page that answers
-    them: a Stop, a revoke, and that each press waits. A revoke keeps the room and the turn of its tab until it is stored,
-    because a tab that took over sooner would open the link again. A tab that takes over reads the link anew first.
+    page says so and goes by what stands there. Four choices against the guests hold all the same in the page that answers
+    them, for as long as it does: a Stop, a revoke, that each press waits, and that a device is out of the link. When it
+    ends to answer them it says that this holds no more. A revoke, or a device taken out, keeps the room and the turn of the
+    tab until it is stored, because a tab that took over sooner would open it again. A tab that takes over reads the link
+    anew first. A click in a tab that waits is told to the one that answers (a BroadcastChannel), which does the same before
+    anything is stored; a browser without that message reaches it when the change is stored.
 13. **One setting, press at once or confirm each press, with three sources.** First what the owner chose in the sharing
     pane, kept in that browser. Then what the program that serves the page was started with: `--guest-presses` or
     `WAVEGLASS_GUEST_PRESSES`, `at-once` or `confirm`, read as its other settings are, so also from the environment file

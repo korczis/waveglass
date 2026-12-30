@@ -6669,6 +6669,7 @@
   "The link is being revoked. Keep this page open until it says that this is done.": "Odkaz se ruší. Nechte stránku otevřenou, dokud neřekne, že je hotovo.",
   "Nobody can press anything here for as long as this page is open. The link itself is still good: this browser did not store that it is revoked. Revoke it again.": "Dokud je tato stránka otevřená, nikdo tu nemůže nic stisknout. Samotný odkaz ale stále platí: prohlížeč jeho zrušení neuložil. Zrušte ho znovu.",
   "Each press waits for you for as long as this page is open. This browser did not store it, so after that it is as it was before.": "Dokud je tato stránka otevřená, každý stisk čeká na vás. Prohlížeč to neuložil, takže potom to bude jako předtím.",
+  "Guests do not see {1} for as long as this page is open. The link still opens it: this browser did not store that it is out. Take it out again.": "Dokud je tato stránka otevřená, hosté nevidí {1}. Odkaz to ale stále otevírá: prohlížeč neuložil, že to v něm už není. Vyřaďte to znovu.",
   "It is so for as long as this page is open.": "Platí to, dokud je tato stránka otevřená.",
   "The link is still good: this browser did not store that it is revoked. Revoke it again.": "Odkaz stále platí: prohlížeč jeho zrušení neuložil. Zrušte ho znovu.",
   "The link does not open {1} any more.": "Odkaz už neotevře zařízení {1}.",

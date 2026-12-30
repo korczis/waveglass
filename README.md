@@ -1046,9 +1046,9 @@ into the computer it hangs on. Send it to people you trust, and revoke it when t
 
 **Confirm each press** is a box in the same pane, off at first, and you can change it while a friend is there. The
 program that serves the page can turn it on for browsers that have not chosen: `WAVEGLASS_GUEST_PRESSES=confirm`. The
-pane says where the choice in force comes from. Turned on, it holds in this page even when the browser cannot
-store it. With it on, a button is a wish: it stands over your page beside the live picture, **Press it once** does that,
-and **Drop it** does not. No click confirms more than one wish, and a guest has one at a time.
+pane says where the choice in force comes from. Turned on, it holds in the page that answers your guests even
+when the browser cannot store it. With it on, a button is a wish: it stands over your page beside the live picture,
+**Press it once** does that, and **Drop it** does not. No click confirms more than one wish, and a guest has one at a time.
 
 - When the device shows another picture than the one the wish was made over, you say that you have looked at the new
   one before you can press.
@@ -1057,12 +1057,14 @@ and **Drop it** does not. No click confirms more than one wish, and a guest has 
 - A wish that waits when you turn the confirming off is dropped, not pressed.
 
 The link has no end. It stands in the list of devices with **Revoke the link**, also when nothing is connected. The
-page says that it is revoked once that is stored. Until then the room stays open, but nobody can press anything from your
-click on. When the browser could not store it, the page says that the link is still good, and nobody can press anything
-for as long as it is open: revoke it again. Once it is revoked it shows no new screen; the last ones stay readable at
-the gate for about 90 seconds. The radio's key is taken back at the radio (`waveglass guest revoke petr`). The link opens the very device you added, by the device's own id,
-and never another of its kind; a device that tells no id is shared again after it was unplugged. A device is shown while your page is open, and the same link goes on
-after either page is loaded again. The radio works without your page.
+page says that it is revoked once that is stored. Until then the room stays open, but nobody can press anything from
+your click on. When the browser could not store it, the page says that the link is still good, and nobody can press
+anything for as long as it answers your guests: revoke it again. Another tab that takes over goes by what is stored.
+Once it is revoked it shows no new screen; the last ones stay readable at the gate for about 90 seconds. The radio's
+key is taken back at the radio (`waveglass guest revoke petr`). The link opens the very device you added, by the
+device's own id, and never another of its kind; a device that tells no id is shared again after it was unplugged. A
+device is shown while your page is open, and the same link goes on after either page is loaded again. The radio
+works without your page.
 
 The two pages meet in a room at the public gate (`native/server/rooms.rs`), which sees only sealed bytes: the keys
 stand after the `#` and reach no server. Everybody in the room signs what they say, so who has the link can pass
