@@ -175,6 +175,39 @@ test('the server\'s list that comes late leaves the way and what was written, wh
   add.paint();
   assert.equal(document.querySelector('[name="add-way"]:checked').value, 'usb');
 });
+test('the server\'s list that comes late takes neither the focus nor the caret from who is writing', async () => {
+  const { add, here } = await view();
+  pick('hackrf');
+  go('address');
+  const field = $('add-radio-address');
+  field.focus();
+  field.value = 'attic.local';
+  field.setSelectionRange(2, 5, 'backward');
+  $('add-record').open = true;
+  here.served = [...Object.keys(shipped), 'shed'];
+  here.server = { shed };
+  add.paint();
+  assert.deepEqual([...$('add-types').children].map((e) => e.dataset.type), [...Object.keys(shipped), 'shed', T.ANY], 'the new type has its place');
+  assert.equal(document.activeElement, field);
+  assert.deepEqual([field.selectionStart, field.selectionEnd, field.selectionDirection, field.value, $('add-record').open], [2, 5, 'backward', 'attic.local', true]);
+  assert.equal(document.querySelector('[name="add-way"][value="server"]').disabled, false, 'and what the server can is said');
+  // a choice of the list or of a way is drawn anew when its words change, and has the focus still
+  for (const [box, value] of [['add-ways', 'address'], ['add-types', 'hackrf']]) {
+    const at = () => $(box).querySelector(`input[value="${value}"]`);
+    const old = at();
+    old.focus();
+    here.served = here.served ? null : Object.keys(shipped);
+    here.browser = here.served ? ALL : {};
+    here.codes = here.served ? CODES : [];
+    if (box === 'add-types') here.server = { ...here.server, hackrf: shipped.hackrf };
+    add.paint();
+    assert.equal(document.activeElement, at(), box);
+    assert.equal(at().checked, true, box);
+  }
+  here.server = null; // a type that is there no more takes nothing with it
+  add.paint();
+  assert.deepEqual([row('shed'), row('hackrf').contains($('add-form'))], [null, true]);
+});
 test('a record that does not say whether its radio has a spike at the centre leaves the page\'s own answer', () => {
   const { dc_spike: spike, ...silent } = shipped.hackrf;
   assert.deepEqual([T.limits(shipped.hackrf).dc_spike, T.limits(shipped.rtlsdr).dc_spike, 'dc_spike' in T.limits(silent)], [spike, false, false]);

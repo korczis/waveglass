@@ -55,37 +55,58 @@
     const why = (w) => WHY[w.why](w);
     const waysOf = (t) => T.ways(t, here());
 
+    /** `box` shows `html`; the same is left as it is, and the control that had the focus has it again. */
+    function draw(box, html) {
+      if (box.drawn === html) return;
+      box.drawn = html;
+      const { name, value } = box.contains(document.activeElement) ? document.activeElement : {};
+      box.innerHTML = html;
+      const same = [...box.querySelectorAll('input')].find((i) => i.name === name && i.value === value);
+      if (same) same.focus({ preventScroll: true });
+    }
+
     // ---- the types ------------------------------------------------------------------------------
     function row(t) {
       const ways = waysOf(t);
       const usable = T.first(ways);
       const from = { own: say('your own'), server: say('the server\'s own') }[t.from];
       const about = [word(t.about), from, usable ? '' : say('not here: {1}', [...new Set(ways.map(why))].join('; '))].filter(Boolean).join(' · ');
-      return `<li data-type="${esc(t.id)}"><label class="flex min-h-13 items-center gap-3 px-3 py-1.5 cursor-pointer hover:bg-neutral-secondary-medium has-[:checked]:bg-brand-softer">
-        <input type="radio" name="add-type" value="${esc(t.id)}" aria-describedby="add-type-${esc(t.id)}" class="${RADIO}">
-        <span class="flex-1 min-w-0"><span class="block text-sm font-semibold text-heading">${esc(word(t.label))}</span><span id="add-type-${esc(t.id)}" class="${NOTE}">${esc(about)}</span></span></label></li>`;
+      return `<input type="radio" name="add-type" value="${esc(t.id)}" aria-describedby="add-type-${esc(t.id)}" class="${RADIO}">
+        <span class="flex-1 min-w-0"><span class="block text-sm font-semibold text-heading">${esc(word(t.label))}</span><span id="add-type-${esc(t.id)}" class="${NOTE}">${esc(about)}</span></span>`;
     }
+    /** The list again. A row that is there stays there, so who is writing in the form under it writes on. */
     function paint() {
       types = [...T.all(sources()), T.any(any.label, any.about)];
       const id = type && type.id;
-      $('add-device').append(form); // out of the list while that is drawn again
-      form.classList.add('hidden');
-      $('add-types').innerHTML = types.map(row).join('');
-      type = null;
-      if (types.some((t) => t.id === id)) pick(id, true);
+      const list = $('add-types');
+      type = types.find((t) => t.id === id) || null;
+      if (!type) { $('add-device').append(form); form.classList.add('hidden'); }
+      for (const li of [...list.children]) if (!types.some((t) => t.id === li.dataset.type)) li.remove();
+      types.forEach((t, i) => {
+        let li = rowOf(t.id);
+        if (!li) {
+          li = document.createElement('li');
+          li.dataset.type = t.id;
+          li.append(Object.assign(document.createElement('label'), { className: 'flex min-h-13 items-center gap-3 px-3 py-1.5 cursor-pointer hover:bg-neutral-secondary-medium has-[:checked]:bg-brand-softer' }));
+        }
+        if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null);
+        draw(li.firstElementChild, row(t));
+      });
+      if (type) pick(id, true);
       paintOwn();
     }
+    const rowOf = (id) => [...$('add-types').children].find((e) => e.dataset.type === id);
     /** The type `id` is chosen: its ways and its settings stand under it. */
     function pick(id, still = false) {
       type = types.find((t) => t.id === id);
-      const li = [...$('add-types').children].find((e) => e.dataset.type === id);
+      const li = rowOf(id);
       li.querySelector('input').checked = true;
-      li.append(form);
+      if (form.parentElement !== li) li.append(form);
       form.classList.remove('hidden');
       $('add-title').textContent = say('How {1} is connected, and its settings', word(type.label));
       $('add-note').textContent = type.tested ? '' : say('This record was not tried on the hardware.');
       $('add-record').classList.toggle('hidden', !type.note);
-      $('add-record').open = false;
+      if (!still) $('add-record').open = false;
       $('add-about').textContent = word(type.note);
       const ways = waysOf(type);
       if (!still) tell('');
@@ -97,11 +118,11 @@
     // ---- its ways -------------------------------------------------------------------------------
     function paintWays(ways) {
       const near = ways.some((w) => ['usb', 'serial', 'page'].includes(w.api));
-      $('add-ways').innerHTML = `<fieldset><legend class="mb-1 text-sm font-medium text-heading">${esc(say('How is it connected?'))}</legend>${ways.map((w) => {
+      draw($('add-ways'), `<fieldset><legend class="mb-1 text-sm font-medium text-heading">${esc(say('How is it connected?'))}</legend>${ways.map((w) => {
         const [name, about] = WAY[w.api]();
         return `<label class="flex min-h-11 items-center gap-3 py-1 ${w.why ? 'cursor-not-allowed' : 'cursor-pointer'}"><input type="radio" name="add-way" value="${w.api}" aria-describedby="add-way-${w.api}" class="${RADIO}"${w.why ? ' disabled' : ''}>
           <span class="min-w-0"><span class="block text-sm ${w.why ? 'text-body' : 'text-heading'}">${esc(name)}</span><span id="add-way-${w.api}" class="${NOTE}">${esc(w.why ? why(w) : about)}</span></span></label>`;
-      }).join('')}${near || type.id === T.ANY ? '' : `<p class="${NOTE}">${esc(say('No code of this page speaks to it over USB: a waveglass server runs it, on this computer or elsewhere.'))}</p>`}</fieldset>`;
+      }).join('')}${near || type.id === T.ANY ? '' : `<p class="${NOTE}">${esc(say('No code of this page speaks to it over USB: a waveglass server runs it, on this computer or elsewhere.'))}</p>`}</fieldset>`);
     }
     const NAMES = { 'radio-address': () => say('Address'), 'radio-name': () => say('Name'), 'device-serial': () => say('Serial number of the device'), 'start-rate': () => say('Bandwidth'), 'admin-key': () => say('Admin key of this server') };
     /** What is asked for the way that is chosen: what connects it first, then what its record says it can be set to. */

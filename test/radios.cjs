@@ -803,6 +803,30 @@ function serve(args, env = {}) {
     await page.waitForSelector('.fm-desk #sidebar footer'); // and in the FM view it stands beside the page too
   });
 
+  await step('a server that names its drivers late takes neither the focus nor the caret from who fills in the form', async () => {
+    const drivers = JSON.parse(await page.textContent('#drivers'));
+    const focused = () => page.evaluate(() => { const e = document.activeElement; return [e.name, e.value, e.type === 'text' ? [e.selectionStart, e.selectionEnd] : e.checked]; });
+    for (const at of ['#add-radio-address', '[name="add-way"][value="address"]']) {
+      let answer;
+      const held = new Promise((done) => { answer = done; });
+      const late = async (route) => { await held; await route.fulfill({ json: { drivers } }); };
+      await page.route(`${attic}/api/drivers`, late);
+      await page.goto(attic);
+      await frames();
+      await kind(page, 'hackrf', 'address');
+      await page.fill('#add-radio-address', 'attic.local');
+      await page.focus(at);
+      await page.evaluate(() => { const e = document.activeElement; if (e.type === 'text') e.setSelectionRange(2, 5); });
+      const before = await focused();
+      assert.equal(await page.isDisabled('[name="add-way"][value="server"]'), true, 'the server has said nothing yet');
+      answer();
+      await page.waitForFunction(() => !document.querySelector('[name="add-way"][value="server"]').disabled);
+      assert.deepEqual([await focused(), await page.inputValue('#add-radio-address')], [before, 'attic.local']);
+      await page.unroute(`${attic}/api/drivers`, late);
+    }
+    await page.keyboard.press('Escape');
+  });
+
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));
 
   if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
