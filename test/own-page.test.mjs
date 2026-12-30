@@ -1,11 +1,12 @@
-// A page of its own for a step of a browser suite (test/own-page.cjs), beside a browser of the test's own making.
+// A page of its own for a step of a browser suite (test/own-page.cjs), beside a browser of the test's own making; what a console error says of its request, and the answer every suite gives for the public gate (test/panes.cjs).
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
-const { own, awaited, shared } = createRequire(import.meta.url)('./own-page.cjs');
+const { own, awaited, shared, said } = createRequire(import.meta.url)('./own-page.cjs');
+const { nobodyWaits, MEETING } = createRequire(import.meta.url)('./panes.cjs');
 const SOURCE = readFileSync(new URL('../src/keep-up.js', import.meta.url), 'utf8');
 
 function fakeBrowser(more = {}) {
@@ -123,4 +124,28 @@ test('a page without memory is left all the same, and its fault is told', { time
   await suite.open();
   assert.match((await suite.afresh()).fault.message, /^the lines the page ran did not come/);
   await suite.read();
+});
+
+test('an error of a request says what was asked, and never the name or the side of a room', () => {
+  const told = (text, url) => said({ text: () => text, location: () => ({ url }) });
+  const lost = 'Failed to load resource: net::ERR_NAME_NOT_RESOLVED';
+  assert.equal(told(lost, 'https://gate.example/rooms/SECRET-room/SIDE?k=1#shared=KEY'), `${lost} (gate.example/rooms)`);
+  assert.equal(told(lost, 'https://gate.example/'), `${lost} (gate.example/)`);
+  assert.equal(told(lost, ''), lost, 'a browser that names no address');
+  assert.match(told('Failed to load resource: the server responded with a status of 429 (Too Many Requests)', 'http://localhost:1/api/tune'), /status of 429 .*\(localhost:1\/api\)$/);
+  assert.equal(told("Access to fetch at 'https://gate.example/rooms/SECRET-room/SIDE' from origin 'http://localhost:1' has been blocked", 'http://localhost:1/app/'),
+    "Access to fetch at 'https://gate.example/rooms' from origin 'http://localhost:1' has been blocked");
+  assert.equal(told('planted', 'http://localhost:1/app/'), 'planted', 'what a script said stands as it is');
+});
+
+test('the public gate is answered for every page: no radio waits, and a room is empty and slow to say so', async () => {
+  let answer = null;
+  await nobodyWaits({ route: async (url, run) => { assert.equal(url, `${MEETING}/**`); answer = run; } }, [{ id: 'attic' }]);
+  const ask = async (path, fulfill) => { const from = performance.now(); await answer({ request: () => ({ url: () => `${MEETING}${path}` }), fulfill }); return performance.now() - from; };
+  const got = [];
+  await ask('/radios', async (a) => { got.push(a.json); });
+  // a page that listens asks again at once, so an answer without a wait would have it ask without end
+  assert.ok(await ask('/rooms/some/side', async (a) => { got.push(a.json); }) > 150);
+  assert.deepEqual(got, [{ radios: [{ id: 'attic' }] }, { at: 0, heard: [] }]);
+  await ask('/rooms/some/side', async () => { throw new Error('the page was closed'); });
 });

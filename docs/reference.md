@@ -476,7 +476,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/og.test.mjs` | test | How the build draws its cards (scripts/og.mjs): a few at a time, each once, a refusal by its page's name, nothing half drawn kept, and only after everything else that can refuse the build has passed. |
 | `node --test test/one-build.test.mjs` | build | One build of a checkout at a time (scripts/one-build.mjs), every line and branch. |
 | `node --test test/order.test.mjs` | test | The orders of a list of stations (src/order.js): by name first, the same every time, and still. |
-| `node --test test/own-page.test.mjs` | pages | A page of its own for a step of a browser suite (test/own-page.cjs), beside a browser of the test's own making. |
+| `node --test test/own-page.test.mjs` | pages | A page of its own for a step of a browser suite (test/own-page.cjs), beside a browser of the test's own making; what a console error says of its request, and the answer every suite gives for the… |
 | `node --test test/page-start.test.mjs` | test | The built page itself, started without a browser (jsdom): what a key pressed while it opens its radio does, and what another radio chosen in a pause leaves to look back at. |
 | `node --test test/pan.test.mjs` | test | Moving along the band (src/pan.js). |
 | `node --test test/panels.test.mjs` | test | The panels of a band's view (src/panels/) in jsdom, over a band the test holds: what each says, what it draws and what a click does. |
