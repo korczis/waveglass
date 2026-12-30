@@ -484,10 +484,15 @@ const pages = () => new Promise((resolve) => {
     const gone = (route) => route.fulfill({ status: 503, body: '' });
     const FAILED = /^The simulated radio of this page did not start: .*\(profile\.wasm: 503\)/;
     const failed = (visible = true) => page.locator('#tune-error', { hasText: FAILED }).waitFor({ state: visible ? 'visible' : 'hidden', timeout: 25000 });
+    // the link's radio takes the words away as it answers, at once on a fast machine: it answers after they were read
+    await stop(attic);
     await page.route('**/profile.wasm', gone);
     try {
       await page.goto(`${APP}?remote=attic`);
       await failed();
+      await state(/^could not connect yet/, 60000);
+      await failed(); // for as long as no radio is there
+      attic = await remote('attic', 'Attic', 'all');
       await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
       await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
       await failed(false); // a radio plays: what became of the simulated one is no news
@@ -509,10 +514,13 @@ const pages = () => new Promise((resolve) => {
     const asked = [];
     const hangs = () => { asked.push(Date.now()); };
     const loads = (visible) => ofSimulated('is still loading', visible);
+    await stop(attic); // as above: it answers after the words were read
     await page.route('**/profile.wasm', hangs);
     try {
       await page.goto(`${APP}?remote=attic`);
       await loads(true);
+      await state(/^could not connect yet/, 60000);
+      attic = await remote('attic', 'Attic', 'all');
       await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
       await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
       await loads(false);
