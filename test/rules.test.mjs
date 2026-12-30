@@ -60,6 +60,39 @@ test('the interpreter is loaded with the first rules, and after a failure with t
   await new Promise(setImmediate);
   assert.deepEqual([late(rules)('floor', CASES.floor).value, said(rules, late(rules)).wrong], [[-80, -80, -80], null]);
 });
+test('all the radios of a page ask one interpreter, which keeps nothing between two of them', async (t) => {
+  let made = 0;
+  const { Instance } = WebAssembly;
+  t.mock.method(WebAssembly, 'Instance', function (...a) { made += 1; return new Instance(...a); });
+  const its = new WebAssembly.Module(read('src/wasm/rhai.wasm'));
+  const [floor, other] = [{ floor: 'raise(usual, 5)' }, { floor: 'median', squelch: '!usual' }];
+  const radios = [];
+  for (let i = 0; i < 50; i++) { // a radio chosen again and again
+    const late = globalThis.WaveglassRules.late(async () => its);
+    late(floor);
+    await new Promise(setImmediate);
+    radios.push(late);
+  }
+  assert.equal(made, 1);
+  // what one is told changes nothing for the next: a rule refused, one that fails, another profile, in any order
+  const alone = (rules, name) => of(its, globalThis.WaveglassBands.asker)(rules)(name, CASES[name]);
+  const bad = [{ floor: 'nothing' }, { floor: '(' }, { squelch: '1 +' }];
+  for (const [i, late] of radios.entries()) {
+    const wrong = bad[i % 3];
+    const [name] = Object.keys(wrong);
+    assert.deepEqual(late(wrong)(name, CASES[name]), alone(wrong, name));
+    assert.deepEqual(late(floor)('floor', CASES.floor), alone(floor, 'floor'));
+    assert.deepEqual(late(other)('squelch', CASES.squelch), alone(other, 'squelch'));
+  }
+});
+test('an interpreter that finds no room is said, as one that did not load', async (t) => {
+  t.mock.method(WebAssembly, 'Instance', function () { throw new RangeError('Out of memory'); });
+  const late = globalThis.WaveglassRules.late(async () => new WebAssembly.Module(read('src/wasm/rhai.wasm')));
+  const rules = { floor: 'median' };
+  late(rules);
+  await new Promise(setImmediate);
+  assert.deepEqual(late(rules)('floor', { usual: 7 }), { value: 7, wrong: 'Out of memory' });
+});
 test('what a frame says of the rules', () => {
   assert.equal(said(undefined), null);
   assert.deepEqual(said({ afc: '0', squelch: 'usual' }, null, { value: 1 }), { for: ['afc', 'squelch'], wrong: null });
