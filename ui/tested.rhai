@@ -5,7 +5,8 @@
   // the first kind whose selector matches is the control's; `proof` is any one of these events.
   // `set` kinds are changed by the browser's own picker, which a test sets without the mouse
   kinds: [
-    #{ kind: "link",   selector: "a[href]",                                      proof: ["click"] },
+    // a link a script puts straight into the body to save a file, presses and takes away: no reader ever sees it
+    #{ kind: "link",   selector: "a[href]:not(body > a[download][href^='blob:'])", proof: ["click"] },
     #{ kind: "choice", selector: "input[type=checkbox], input[type=radio]",      proof: ["click", "change"] },
     #{ kind: "slider", selector: "input[type=range]",                            proof: ["input", "change", "keydown"], set: true },
     #{ kind: "picker", selector: "select, input[type=file], input[type=color]",  proof: ["change", "input"], set: true },

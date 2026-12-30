@@ -51,6 +51,13 @@ test('what a library draws is named by its tag and class, not by an id it makes 
     'other button [data-explorer] button', 'other picker [data-explorer] select.content-type', 'other link #api a>bands', 'other button #own']);
   assert.equal(window.__uiAll('other button [data-explorer] button.tablinks').length, 2);
 });
+test('a link a script makes to save a file and takes away is no control; one a reader can press is', async () => {
+  const { window } = new JSDOM(`<a href="blob:http://localhost/1" download="response.json" style="display: none"></a><main><a href="blob:http://localhost/2" download="clip.wav">Save</a></main>
+    <a href="/waveglass/bands/">Bands</a>`, { url: 'http://localhost/waveglass/', runScripts: 'outside-only' });
+  const rules = await createRequire(import.meta.url)('./ui-record.cjs').readRules();
+  window.eval(`(${readFileSync('test/ui-probe.js', 'utf8').replace(/^(\/\/.*\n)+/, '')})(${JSON.stringify({ ...rules, build: '' })})`);
+  assert.deepEqual([...window.__uiControls().map((c) => c.key)], ['other link main a>blob:', 'other link body a>bands']);
+});
 test('readings that saw nothing are not whole', () => {
   assert.equal(judge(join([]), {}).findings.length, 3);
 });
