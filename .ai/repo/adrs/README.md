@@ -55,6 +55,6 @@ The list is written by `node scripts/figures.mjs`:
 | [0030](0030-protocols-are-read-while-it-runs.md) A device protocol and its panel are folders the server reads when a radio starts | accepted |
 | [0031](0031-a-receiver-follows-its-carrier.md) A receiver of speech follows its carrier, and says what it hears | accepted |
 | [0032](0032-a-pane-belongs-to-an-output.md) A demodulator says what it gives, and the menu and the panes follow from it | proposed |
-| [0033](0033-one-correction-for-the-crystal.md) A radio's crystal has one correction, ours, applied where the hardware is tuned | proposed |
+| [0033](0033-one-correction-for-the-crystal.md) A radio's crystal has one correction, ours, applied where the hardware is tuned | accepted |
 
 <!-- adrs:end -->

@@ -4793,6 +4793,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await fake({ ...reset, known: true });
       await add(page, 'hackrf');
       await agree(page, 'HackRF', 'in use');
+      assert.equal(await page.textContent('#local-state'), '', 'what the pane said before is over once the form has a radio opened');
       await press(page, 'hackrf', 'disconnect');
       await usbState(/^disconnected$/, 'said');
       await refused({ board: 7 }, /^could not open the radio: board id 7 is not a HackRF One/);

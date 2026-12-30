@@ -3127,7 +3127,8 @@
   // opened by a click only, and closed by one. One that does not is worked in its own pane beside it.
   // what is said about a radio stands where it was asked for: under Connect, else over the lists
   const teller = (id) => (text, bad = false) => { if (adding && adding.sending()) adding.tell(text, bad); else { $(id).textContent = text; danger($(id), bad); } };
-  const tellLocal = teller('local-state');
+  /** Of a device on this computer. While the form "Add a radio" connects one the word stands there, and what the pane said before is over. */
+  const tellLocal = (...word) => { $('local-state').textContent = ''; teller('local-state')(...word); };
   let adding = null;
   let served = null; // the drivers of this page's server (GET /api/drivers), when it has one that manages its radios
   const ownDrivers = window.WaveglassOwnDrivers({ board, shipped: RECORDS, rhai: async () => { host = host || await window.WaveglassBands.interpreter(await partOf('rhai.wasm')); return host; } });
@@ -3368,7 +3369,8 @@
   // the way from a radio's own page to the public one, with this radio's address after the #: a
   // browser never sends that part to anybody
   $('radio-public').href = `${ENTITIES.site}${LANG === 'en' ? '' : `${LANG}/`}app/#radio=${encodeURIComponent(location.origin)}`;
-  async function restore(url) {
+  /** What the page opens by itself once it has started; `chosen` is aborted when its reader has chosen a radio meanwhile. */
+  async function restore(url, chosen) {
     const link = new URLSearchParams(location.hash.slice(1)).get('radio');
     if (link) {
       history.replaceState(null, '', location.pathname + location.search);
@@ -3380,10 +3382,10 @@
     }
     const last = board.get('radio');
     // the last one again, when the page was opened plainly and the browser needs not ask first
-    if (!url.bare || !last.startsWith('at:')) return;
+    if (!url.bare || chosen.aborted || !last.startsWith('at:')) return;
     const at = last.slice(3);
-    if (addresses.remote(at) && await addresses.permission() !== 'granted') return;
-    await addresses.choose(at, false);
+    const may = !addresses.remote(at) || await addresses.permission() === 'granted';
+    if (may && !chosen.aborted) await addresses.choose(at, false);
   }
 
   /** The key a link carries, after the # or as a parameter; it leaves the address bar as it is read. */
@@ -3580,7 +3582,7 @@
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
     askServer();
-    restore(url);
+    restore(url, linkOnly);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
     setInterval(() => { if (remotes.wanted()) gear.send({ type: 'trying', id: `remote:${remotes.wanted()}` }); gear.send({ type: 'tick' }); }, 1000);
