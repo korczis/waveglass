@@ -72,8 +72,13 @@ export class Taken extends Refused {}
 export class Away extends Told {}
 
 const TAKEN = 'somebody else tuned the radio: it is left to them';
+const CORRECTED = 'somebody else set the correction of the crystal, or another device was found in its place: it is left as it is';
 
-const mean = (all) => all.reduce((a, b) => a + b, 0) / all.length;
+const mean = (all) => {
+  let sum = 0;
+  for (let i = 0; i < all.length; i++) sum += all[i];
+  return sum / all.length;
+};
 const quantile = (all, q) => [...all].sort((a, b) => a - b)[Math.floor((all.length - 1) * q)];
 const median = (all) => quantile(all, 0.5);
 const dB = (power) => 10 * Math.log10(Math.max(power, 1e-20));
@@ -84,28 +89,44 @@ const shareOf = (all, is) => (all.length ? all.filter(is).length / all.length : 
 
 // ---- what is heard, judged in memory
 
-/** The power of each frequency of a block of 2^n samples, up to half their rate. */
+/** The cosine and sine of each of `n` steps of a turn, made once: a judgement asks for the same ones thousands of times. */
+const TURNS = new Map();
+function turns(n) {
+  if (!TURNS.has(n)) TURNS.set(n, [Math.cos, Math.sin].map((f) => Float64Array.from({ length: n }, (_, i) => f((2 * Math.PI * i) / n))));
+  return TURNS.get(n);
+}
+/** The power of each frequency of a block of 2^n samples, up to half their rate. No array is made in its loops: they are
+ *  most of what a judgement computes. */
 export function spectrum(block) {
   const n = block.length;
+  const [cos, sin] = turns(n);
   const re = new Float64Array(n);
   const im = new Float64Array(n);
   for (let i = 0, j = 0; i < n; i++) {
-    re[j] = block[i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
+    re[j] = block[i] * (0.5 - 0.5 * cos[i]);
     let bit = n >> 1;
     for (; j & bit; bit >>= 1) j ^= bit;
     j ^= bit;
   }
   for (let size = 2; size <= n; size *= 2) {
-    for (let k = 0; k < size / 2; k++) {
-      const [c, s] = [Math.cos((2 * Math.PI * k) / size), -Math.sin((2 * Math.PI * k) / size)];
+    const half = size / 2;
+    for (let k = 0; k < half; k++) {
+      const c = cos[(k * n) / size];
+      const s = -sin[(k * n) / size];
       for (let a = k; a < n; a += size) {
-        const b = a + size / 2;
-        const [x, y] = [re[b] * c - im[b] * s, re[b] * s + im[b] * c];
-        [re[b], im[b], re[a], im[a]] = [re[a] - x, im[a] - y, re[a] + x, im[a] + y];
+        const b = a + half;
+        const x = re[b] * c - im[b] * s;
+        const y = re[b] * s + im[b] * c;
+        re[b] = re[a] - x;
+        im[b] = im[a] - y;
+        re[a] += x;
+        im[a] += y;
       }
     }
   }
-  return Array.from({ length: n / 2 }, (_, k) => re[k] ** 2 + im[k] ** 2);
+  const powers = new Float64Array(n / 2);
+  for (let k = 0; k < powers.length; k++) powers[k] = re[k] ** 2 + im[k] ** 2;
+  return powers;
 }
 
 const BLOCK = 4096;
@@ -140,14 +161,15 @@ export function repeats(pcm, others = []) {
 export const full = (pcm) => pcm.reduce((n, x) => n + (x >= 32767 || x <= -32767), 0) / (pcm.length || 1);
 /** What sound (left and right, 16 bit, 48 kHz) is like: its level, how it comes and goes, its shape and its strongest tone. */
 export function likeness(pcm) {
-  const mono = Array.from({ length: pcm.length >> 1 }, (_, i) => (pcm[2 * i] + pcm[2 * i + 1]) / 65536);
+  const mono = new Float64Array(pcm.length >> 1);
+  for (let i = 0; i < mono.length; i++) mono[i] = (pcm[2 * i] + pcm[2 * i + 1]) / 65536;
   // left against right: what stereo there is in the sound itself
   let [apartness, both] = [0, 0];
   for (let i = 0; i + 1 < pcm.length; i += 2) { apartness += (pcm[i] - pcm[i + 1]) ** 2; both += (pcm[i] + pcm[i + 1]) ** 2; }
   const levels = [];
-  for (let i = 0; i + 960 <= mono.length; i += 960) levels.push(Math.max(dB(mean(mono.slice(i, i + 960).map((x) => x * x))), -90));
+  for (let i = 0; i + 960 <= mono.length; i += 960) levels.push(Math.max(dB(mean(mono.subarray(i, i + 960).map((x) => x * x))), -90));
   const sum = new Array(BLOCK / 2).fill(0);
-  for (let i = 0; i + BLOCK <= mono.length; i += BLOCK) spectrum(mono.slice(i, i + BLOCK)).forEach((p, k) => { sum[k] += p; });
+  for (let i = 0; i + BLOCK <= mono.length; i += BLOCK) spectrum(mono.subarray(i, i + BLOCK)).forEach((p, k) => { sum[k] += p; });
   // a squelch that opens and shuts makes hiss come and go: how it varies is asked of what stands between two silences
   const open = levels.filter((l, i) => Math.min(l, levels[i - 1] ?? 0, levels[i + 1] ?? 0) > -70);
   if (!levels.length) return { level: -90, audible: 0, swing: 0, shape: BANDS.slice(1).map(() => 0), tone: 0, share: 0, line: 0, low: 0, side: -90 };
@@ -188,7 +210,7 @@ export function within(pcm) {
 }
 /** How often a sound goes from loud to quiet and back. A line that ends does so once; speech and Morse go on. */
 export function changes(pcm) {
-  const levels = Array.from({ length: Math.floor(pcm.length / 1920) }, (_, i) => dB(mean([...pcm.subarray(i * 1920, (i + 1) * 1920)].map((x) => (x / 32768) ** 2))));
+  const levels = Array.from({ length: Math.floor(pcm.length / 1920) }, (_, i) => dB(mean(Float64Array.from(pcm.subarray(i * 1920, (i + 1) * 1920)).map((x) => (x / 32768) ** 2))));
   if (!levels.length) return 0;
   const [low, high] = [quantile(levels, 0.1), quantile(levels, 0.9)];
   let [is, n] = [null, 0];
@@ -208,12 +230,14 @@ const RISE = BANDS.slice(1).map((hz) => 20 * Math.log10(hz)).map((x, _, all) => 
 export const bare = (s, noise) => s.swing < noise.swing + 3 && apart(s, { shape: RISE }) < 4;
 
 /** The share of a piece of sound (8 kHz) that two tones of a telephone's keys hold, one of each group. */
-const KEYS = [[697, 770, 852, 941], [1209, 1336, 1477, 1633]];
+const KEYS = [[697, 770, 852, 941], [1209, 1336, 1477, 1633]].map((group) => group.map((hz) =>
+  [Math.cos, Math.sin].map((f) => Float64Array.from({ length: 480 }, (_, i) => f((2 * Math.PI * hz * i) / 8000)))));
 function keys(x) {
   const all = x.reduce((sum, v) => sum + v * v, 0) + 1e-20;
-  const holds = (hz) => {
-    let [re, im] = [0, 0];
-    x.forEach((v, i) => { re += v * Math.cos((2 * Math.PI * hz * i) / 8000); im += v * Math.sin((2 * Math.PI * hz * i) / 8000); });
+  const holds = ([cos, sin]) => {
+    let re = 0;
+    let im = 0;
+    for (let i = 0; i < x.length; i++) { re += x[i] * cos[i]; im += x[i] * sin[i]; }
     return (2 * (re * re + im * im)) / x.length / all;
   };
   return KEYS.reduce((sum, group) => sum + Math.max(...group.map(holds)), 0);
@@ -223,11 +247,27 @@ function keys(x) {
 function lone(x) {
   const least = 0.7 * x.length * x.reduce((sum, v) => sum + v * v, 0) / 2;
   if (!least) return null;
-  for (let hz = 900; hz < 3000; hz += 8) {
-    const turn = 2 * Math.cos((2 * Math.PI * hz) / 8000);
-    let [a, b] = [0, 0];
-    for (let i = 0; i < x.length; i++) [a, b] = [x[i] + turn * a - b, a];
-    if (a * a + b * b - turn * a * b > least) return hz;
+  // four frequencies in one pass: each number waits for the one before it, and the four do not wait for each other
+  for (let hz = 900; hz < 3000; hz += 32) {
+    const [ta, tb, tc, td] = [0, 8, 16, 24].map((more) => 2 * Math.cos((2 * Math.PI * (hz + more)) / 8000));
+    let a = 0, a1 = 0, b = 0, b1 = 0, c = 0, c1 = 0, d = 0, d1 = 0;
+    for (let i = 0; i < x.length; i++) {
+      const v = x[i];
+      const an = v + ta * a - a1;
+      const bn = v + tb * b - b1;
+      const cn = v + tc * c - c1;
+      const dn = v + td * d - d1;
+      a1 = a;
+      b1 = b;
+      c1 = c;
+      d1 = d;
+      a = an;
+      b = bn;
+      c = cn;
+      d = dn;
+    }
+    const at = [[a, a1, ta], [b, b1, tb], [c, c1, tc], [d, d1, td]].findIndex(([now, last, turn]) => now * now + last * last - turn * now * last > least);
+    if (at >= 0 && hz + 8 * at < 3000) return hz + 8 * at;
   }
   return null;
 }
@@ -269,15 +309,21 @@ function judged(low, shortest) {
     parts++;
     const x = low.subarray(at, at + 480);
     const middle = mean(x);
+    const level = x.map((v) => v - middle);
     if (keys(x) > 0.6) keyed++;
     const tone = lone(x);
     if (tone) { clean.push(tone); tones.push(at / 160); }
     // how much it is like itself, so many samples later
     const like = Array.from({ length: 115 }, (_, lag) => {
-      let [ab, aa, bb] = [0, 0, 1e-20];
+      let ab = 0;
+      let aa = 0;
+      let bb = 1e-20;
       for (let i = 0; i < 366; i++) {
-        const [a, b] = [x[i] - middle, x[i + lag] - middle];
-        ab += a * b; aa += a * a; bb += b * b;
+        const a = level[i];
+        const b = level[i + lag];
+        ab += a * b;
+        aa += a * a;
+        bb += b * b;
       }
       return ab / Math.sqrt(aa * bb + 1e-20);
     });
@@ -297,15 +343,27 @@ function judged(low, shortest) {
   return { ...said, tones, called, is: !called && said.rhythm > 0.35 && said.depth > 0.35 && said.voiced > 0.2 && said.moves > 0.7 && said.glides > 0.3 && said.keyed < 0.12 };
 }
 
+/** How far a carrier turned from each sample of its IQ to the next: worked out once for one IQ, of which its place and what
+ *  is sent beside its sound are both asked. */
+const TURNED = new WeakMap();
+function turned(iq) {
+  if (!TURNED.has(iq)) {
+    const all = new Float64Array(iq.length / 2 - 1);
+    for (let n = 0; n < all.length; n++) {
+      const i = 2 * n + 2;
+      all[n] = Math.atan2(iq[i + 1] * iq[i - 2] - iq[i] * iq[i - 1], iq[i] * iq[i - 2] + iq[i + 1] * iq[i - 1]);
+    }
+    TURNED.set(iq, all);
+  }
+  return TURNED.get(iq);
+}
+
 /** What a station sends beside its sound, by what its carrier says and not by the receiver: how far the pilot tone of
  *  stereo, 19 kHz, and the data at 57 kHz (RDS) stand over what is beside them, dB. */
 export function beside(iq) {
-  const turns = Float64Array.from({ length: iq.length / 2 - 1 }, (_, n) => {
-    const i = 2 * n + 2;
-    return Math.atan2(iq[i + 1] * iq[i - 2] - iq[i] * iq[i - 1], iq[i] * iq[i - 2] + iq[i + 1] * iq[i - 1]);
-  });
+  const all = turned(iq);
   const sum = new Float64Array(BLOCK / 2);
-  for (let i = 0; i + BLOCK <= turns.length; i += BLOCK) spectrum(turns.subarray(i, i + BLOCK)).forEach((p, k) => { sum[k] += p; });
+  for (let i = 0; i + BLOCK <= all.length; i += BLOCK) spectrum(all.subarray(i, i + BLOCK)).forEach((p, k) => { sum[k] += p; });
   const near = (from, to) => sum.slice(Math.round((from * BLOCK) / IQ_RATE), Math.round((to * BLOCK) / IQ_RATE) + 1);
   return { pilot: dB(Math.max(...near(18_900, 19_100))) - dB(mean([...near(17_000, 18_400), ...near(19_600, 21_000)])),
     rds: dB(mean([...near(55_300, 56_700), ...near(57_300, 58_700)])) - dB(median([...near(60_500, 64_500)])) };
@@ -314,11 +372,7 @@ export const pilot = (iq) => beside(iq).pilot;
 
 /** How far the carrier of a channel lies from its middle, Hz: the turns it made, over the time. What modulates it takes it as far to one side as to the other. */
 export function offset(iq) {
-  let turned = 0;
-  for (let i = 2; i + 1 < iq.length; i += 2) {
-    turned += Math.atan2(iq[i + 1] * iq[i - 2] - iq[i] * iq[i - 1], iq[i] * iq[i - 2] + iq[i + 1] * iq[i - 1]);
-  }
-  return (turned / (2 * Math.PI) / (iq.length / 2 - 1)) * IQ_RATE;
+  return (mean(turned(iq)) / (2 * Math.PI)) * IQ_RATE;
 }
 
 // ---- the radio
@@ -341,7 +395,7 @@ export class Radio {
     // `wishes`: what the owner had chosen, also of receivers other than the one in force.
     // `knows`: a frame came, so the program has learnt the correction that is kept for its crystal.
     // `ppm`: how far its own clock is off, once broadcasting has told. Every frequency here is the one on the air.
-    Object.assign(this, { url, driver, token, wait, settle, away, looks, lingers, gain, keep, ppm: 0, configuration: null, shown: null, knows: false, sent: [],
+    Object.assign(this, { url, driver, token, wait, settle, away, looks, lingers, gain, keep, ppm: 0, configuration: null, shown: null, why: TAKEN, knows: false, sent: [],
       freed: false, strong: [], quiet: new Map(), wishes: {}, touched: false, speech: false, watching: false, seen: [], waiting: null, over: null, open: [], halted: new AbortController() });
     this.named = new URL(url).searchParams.get('bridge') ?? '';
     this.id = this.named;
@@ -411,8 +465,10 @@ export class Radio {
       const learnt = !this.knows && Boolean(now.ppm) && !this.shown.ppm;
       // one that was given up may land after the next one was sent, so each without an answer counts
       const landed = at === this.configuration + 1 + Number(learnt) && this.sent.some((one) => holds(now, one));
-      const stands = learnt && at === this.configuration + 1 && same({ ...now, ppm: 0 }, { ...this.shown, ppm: 0 });
+      const alone = at === this.configuration + 1 && same({ ...now, ppm: 0 }, { ...this.shown, ppm: 0 }); // the correction came, and nothing else
+      const stands = learnt && alone;
       const fresh = at === 0 || (at === 1 && Boolean(now.ppm) && now.ppm === this.shown.ppm && same(wishes, {}) && await this.starts(now));
+      this.why = alone ? CORRECTED : TAKEN;
       if (!landed && !stands && !fresh) return 'theirs';
       Object.assign(this, { configuration: at, shown: now, sent: [], knows: this.knows && !fresh });
       return landed ? 'landed' : stands ? 'ours' : 'fresh';
@@ -441,7 +497,7 @@ export class Radio {
         await this.meet();
         if (lost) {
           const whose = await this.whose();
-          if (whose === 'theirs') throw new Taken(TAKEN);
+          if (whose === 'theirs') throw new Taken(this.why);
           if ((this.over || whose === 'fresh') && this.watching) await this.watch();
           if (whose === 'landed' && holds(this.shown, update)) return this.configuration;
           lost = false;
@@ -558,7 +614,7 @@ export class Radio {
     for (;;) {
       this.halted.signal.throwIfAborted();
       for (const f of this.seen.splice(0)) {
-        if (f.configuration > this.configuration && (await this.whose() === 'theirs' || f.configuration > this.configuration)) throw new Taken(TAKEN);
+        if (f.configuration > this.configuration && (await this.whose() === 'theirs' || f.configuration > this.configuration)) throw new Taken(this.why);
         if (f.configuration < this.configuration) continue; // sent before the tuning
         if (f.error) throw new Told('the radio reports an error');
         this.knows = true;
@@ -591,8 +647,8 @@ export class Radio {
       leaves();
     }
     if (bytes < need) throw new Told(`${path} ended early`);
-    const all = Buffer.concat(parts);
-    return Int16Array.from({ length: need / 2 }, (_, i) => all.readInt16LE(2 * i));
+    // a copy that begins at an even place: the parts are little-endian numbers, as is every machine this runs on
+    return new Int16Array(Uint8Array.from(Buffer.concat(parts, need)).buffer);
   }
 
   /** What a receiver makes of a channel: its frames and its sound, once it has settled. */
@@ -604,7 +660,8 @@ export class Radio {
     const frames = await this.frames(1, (f) => f.channel && f.came > began + this.settle);
     const channel = frames.map((f) => f.channel);
     const heard = pcm.subarray(skipped * 96_000);
-    return { frames, channel, heard, open: shareOf(channel, (c) => c.open === true), sound: { ...likeness(within(heard)), audible: likeness(heard).audible, changes: changes(heard) }, voice: voice(heard) };
+    const [whole, inside] = [likeness(heard), within(heard)]; // most sound has no silence to leave out
+    return { frames, channel, heard, open: shareOf(channel, (c) => c.open === true), sound: { ...(inside === heard ? whole : likeness(inside)), audible: whole.audible, changes: changes(heard) }, voice: voice(heard) };
   }
   /** The centre to listen to `hz` with: beside it, and where a `strong` carrier would be received too, so far to the
    *  other side of the channel that it is not. Right beside the carrier no centre does that. */
@@ -1195,7 +1252,7 @@ async function hush(radio, say, hurried) {
   if (!radio.speech) return null;
   say('listens where nobody speaks, so that nothing that was heard stays in the program\'s memory (Ctrl-C leaves it out)');
   try {
-    if (await radio.whose() === 'theirs') throw new Taken(TAKEN);
+    if (await radio.whose() === 'theirs') throw new Taken(radio.why);
     if (!radio.watching) await radio.watch();
     await radio.go({ freq: HUSH - BESIDE, listen: HUSH, rate: radio.rate(2_400_000), fft: 4096, mode: 'nfm', parameters: { squelch: 0 } });
     radio.flows();
@@ -1244,7 +1301,7 @@ async function putBack(radio, before, say, patience) {
   for (let pause = 200; ; pause = Math.min(pause * 2, 5000)) {
     try {
       await radio.meet();
-      if (await radio.whose() === 'theirs') throw new Taken(TAKEN);
+      if (await radio.whose() === 'theirs') throw new Taken(radio.why);
       const { freq, listen, rate, mode } = before;
       await (whole ? own() : radio.tune(kept({ freq, listen, rate, mode }), until));
       if (!radio.profiles.length) radio.profiles = (await radio.get('/api/profiles')).profiles;
@@ -1256,6 +1313,9 @@ async function putBack(radio, before, say, patience) {
       if (astray.length) await own();
       const other = [...Object.keys(before).filter((k) => !unsent(k) && !same(before[k], radio.shown[k])), ...(astray.length ? await strays(radio, before) : []).map(([k]) => k)];
       say(other.length ? `its tuning is back, but for: ${other.join(', ')}` : 'its tuning is back');
+      // the correction is the program's to know, and every frequency stands beside its place without it
+      const now = await radio.get('/api/status').catch(() => null);
+      if (now?.params && now.params.ppm !== before.ppm) say(`the correction for its crystal is now ${now.params.ppm} ppm, it was ${before.ppm}: ${now.radio.crystal?.error ? 'the program could not read or keep it' : 'a program that began again learns it as the device is opened'}`);
       return other.length ? other.join(', ') : true;
     } catch (why) {
       say(`its tuning is not back yet: ${words(why)}`);
@@ -1382,7 +1442,7 @@ export async function run({ url, sim = false, steps = Object.keys(STEPS), minute
     await radio.frames(1);
     await usable();
     radio.wishes = (await radio.get('/api/plan')).wishes ?? {};
-    if (await radio.whose() === 'theirs') throw new Taken(TAKEN);
+    if (await radio.whose() === 'theirs') throw new Taken(radio.why);
     before = radio.shown;
     const back = await radio.ask('/api/plan', kept(before));
     if (back.code !== 200) throw new Refused(`the radio would not take its own tuning back (${back.code}): it is not touched`);

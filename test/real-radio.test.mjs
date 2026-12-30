@@ -19,7 +19,8 @@ const FILE = fileURLToPath(new URL('real-radio.mjs', import.meta.url));
 // ---- a radio made here
 
 let seed = 1;
-const noise = () => { seed = (seed * 16807) % 2147483647; return seed / 1073741823.5 - 1; };
+/** Noise that does not come again within 4 billion numbers (xorshift): most of what is made here is made of it. */
+const noise = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed / 2147483648; };
 const RATE = 48_000;
 /** Left and right of `seconds` of f(time). */
 const sound = (seconds, f) => {
@@ -147,7 +148,7 @@ async function radio(how = {}) {
     if (c && !it.hoarse) return sound(seconds, c.says ?? hiss);
     return sound(seconds, squelch && !it.leaks ? () => 0 : hiss);
   };
-  const status = () => ({ driver: it.driver, revision: 'r1', params: it.params, radio: { viewers: it.viewers + it.others, listeners: it.listeners, iq_listeners: 0, overflows: it.overflows, since: it.since, iq_seconds: it.received },
+  const status = () => ({ driver: it.driver, revision: 'r1', params: it.params, radio: { viewers: it.viewers + it.others, listeners: it.listeners, iq_listeners: 0, crystal: { error: it.unread ?? null }, overflows: it.overflows, since: it.since, iq_seconds: it.received },
     limits: { profiles: PROFILES, rates: [1.2e6, 2e6, 2.4e6], gains: [{ id: 'tuner', max: it.most }], dc_spike: it.spike, switches: [{ id: 'biastee', label: 'Bias tee', powers_antenna: true }] }, ...it.status });
   const server = createServer(async (q, r) => {
     const say = (said, status_ = 200) => { r.statusCode = status_; r.end(JSON.stringify(said)); };
@@ -398,7 +399,7 @@ test('the bands of a step share its time, and how long was listened is said', as
   const began = performance.now();
   const done = await on(await radio({ air: [] }), ['air'], { minutes: 0.04 });
   const { seconds } = done.steps[0].numbers['air band'];
-  assert.ok(seconds >= 2 && performance.now() - began > 4000, JSON.stringify(done.steps));
+  assert.ok(seconds >= 2 && performance.now() - began >= 2400, JSON.stringify(done.steps)); // 0.04 minutes, however fast the machine is
   assert.match(done.steps[0].why, new RegExp(`air band, ${seconds} s, [^:]*: 0 signals`));
   // three bands have 4 s each of 12, and none has them all; a busy machine takes some more
   const [{ numbers }] = (await on(await radio({ air: [] }), ['nfm'], { minutes: 0.2 })).steps;
@@ -799,14 +800,18 @@ test('the correction a program learns as it opens the device is nobody\'s tuning
     const it = await radio();
     it.params = { ppm: 0, ...it.params };
     let theirs;
-    const taken = await on(it, ['t'], { table: tunes(() => { theirs = it.params = { ...it.params, ...said }; it.configuration++; }) });
+    const told = [];
+    const taken = await on(it, ['t'], { say: (t) => told.push(t), table: tunes(() => { theirs = it.params = { ...it.params, ...said }; it.configuration++; }) });
     assert.deepEqual([taken.restored, it.params], [null, theirs]);
+    // alone it may as well be another device's, found where this one was unplugged
+    assert.equal(told.find((t) => /not back yet/.test(t)), `its tuning is not back yet: ${said.freq ? 'somebody else tuned the radio: it is left to them'
+      : 'somebody else set the correction of the crystal, or another device was found in its place: it is left as it is'}`);
   }
 });
 test('after a run that was killed and a program that began again, its kept correction is no person, and a person is', async () => {
   const file = join(dir, 'crystal.json');
   // the record of a run that was killed in the middle, by a program that is then begun again
-  const killed = async (after, how = { crystal: -9.4 }) => {
+  const killed = async (after, how = { crystal: -9.4 }, say = () => {}) => {
     const it = await radio(how);
     let record;
     await on(it, ['t'], { file, table: tunes(() => { record = readFileSync(file, 'utf8'); }) });
@@ -814,7 +819,7 @@ test('after a run that was killed and a program that began again, its kept corre
     it.restart();
     await after(it);
     const n = it.tunes.length;
-    const back = await restore(file, { settle: 10, leaves: 10, lingers: 60, patience: 1500, wait: 2000 });
+    const back = await restore(file, { say, settle: 10, leaves: 10, lingers: 60, patience: 1500, wait: 2000 });
     const names = readdirSync(dir).filter((x) => x.startsWith('crystal'));
     names.forEach((x) => rmSync(join(dir, x)));
     return [back, it.params, it.tunes.length > n, names.length];
@@ -827,6 +832,16 @@ test('after a run that was killed and a program that began again, its kept corre
   const back = ([is, { freq, listen }, tuned, files]) => [is, freq, listen, tuned, files];
   assert.deepEqual(back(await killed(() => {})), [true, 51e6, 50e6, true, 0], 'nobody has opened it yet');
   assert.deepEqual(back(await killed((it) => it.opens())), [true, 51e6, 50e6, true, 0], 'a page has, and it has learnt its correction');
+  // the correction that is not back is said, and why as far as the program tells; one that is back needs no word
+  for (const [after, line] of [[(it) => it.opens(), null],
+    [(it) => Object.assign(it, { crystal: 0, unread: 'the file is damaged' }), 'the correction for its crystal is now 0 ppm, it was -9.4: the program could not read or keep it'],
+    // somebody listens already: only the tuning is put back, and nothing opened the device in this made radio
+    [(it) => { it.others = 1; }, 'the correction for its crystal is now 0 ppm, it was -9.4: a program that began again learns it as the device is opened'],
+    [(it) => { it.crystal = 0; it.on = (q, r) => q.path === '/api/status' && it.tunes.at(-1)?.freq === 51e6 && (r.statusCode = 500, r.end('{}')); }, null]]) {
+    const said = [];
+    await killed(after, undefined, (t) => said.push(t));
+    assert.deepEqual([said.includes('its tuning is back'), said.filter((t) => /crystal/.test(t))], [true, line ? [line] : []], JSON.stringify(said));
+  }
   // whose first tuning names the very correction that is kept as well has tuned, whatever else it names
   for (const update of [{ freq: 7e7 }, { ppm: 3 }, { freq: 7e7, ppm: 3 }, { freq: 7e7, ppm: -9.4 }, { rate: 2e6, ppm: -9.4 }, { fft: 1024, ppm: -9.4 }, { listen: 98.1e6, ppm: -9.4 },
     { gains: { tuner: 40 }, ppm: -9.4 }, { switches: { biastee: true }, ppm: -9.4 }, { mode: 'nfm', ppm: -9.4 }, { parameters: { stereo: false }, ppm: -9.4 }]) {
