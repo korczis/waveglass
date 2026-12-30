@@ -676,10 +676,16 @@ async function step(name, fn) {
             const look = () => { still = scrollY === was ? still + 1 : 0; was = scrollY; if (still < 12) requestAnimationFrame(look); else done(); };
             requestAnimationFrame(look);
           }));
-          // the chart answers the pointer, whichever of its canvases lies on top
-          await page.locator(`#${lab.id}`).hover({ position: { x: 160, y: 120 } });
-          await page.locator(`#${lab.id}`).hover({ position: { x: 170, y: 122 } });
-          await page.waitForFunction((x) => [...document.querySelectorAll(`#${x} > div`)].some((d) => /\d/.test(d.textContent) && getComputedStyle(d).visibility === 'visible'), lab.id, { timeout: 5000 });
+          // the chart answers the pointer, whichever of its canvases lies on top; one that is drawn again under it takes
+          // its words away until the pointer moves, as it does under a reader's hand
+          const told = (x) => [...document.querySelectorAll(`#${x} > div`)].some((d) => /\d/.test(d.textContent) && getComputedStyle(d).visibility === 'visible');
+          let answers = false;
+          for (let k = 0; k < 5 && !answers; k += 1) {
+            await page.locator(`#${lab.id}`).hover({ position: { x: 160, y: 120 } });
+            await page.locator(`#${lab.id}`).hover({ position: { x: 170, y: 122 } });
+            answers = await page.waitForFunction(told, lab.id, { timeout: 2000 }).then(() => true, () => false);
+          }
+          assert.ok(answers, `${lang}${route} ${lab.id}: its chart says nothing under the pointer, drawn ${await times()} times`);
         }
         // the address holds the last answer of each lab: opened again, those tasks are found at once
         await page.reload();
