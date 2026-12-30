@@ -29,6 +29,14 @@ Retry-After asks (three tries, at most 30 s), then proves a GitHub blob link thr
 raw.githubusercontent.com at the same commit; a link still unread is `unknown` and fails. It is
 used by `test/landing.cjs` and answered case by case in `test/links.test.mjs`.
 
+**A page that came with 200 may still be cut.** The weekly check of quotations was red on main (run 52535950086) over
+two quotations of the Bluetooth Core Specification. The publisher answers 200 and breaks the page off at another place
+each time, so the section with both was not in it, and no error said so. Its last word tells: of 33 HTML sources the
+other 32 end with `</html>`, on 2026-12-30. `scripts/quotes.mjs` reads such a page three times, keeps the longest and
+names it as `cut short`; what is not found in it is unread, never missing. The record cites the publisher's PDF now,
+where both stand. A check that reads somebody else's page
+proves that it has the whole page before it says that something is not there.
+
 **One failed step must not fail the steps after it.** Five failures of one CI run (49340619810)
 were one cause: the steps after a failed one started from the width, receiver and `/api/iq` route
 it left, and the expected count of logged 400s assumed its provocation. Each step of
