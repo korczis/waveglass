@@ -42,7 +42,7 @@
        cite: #{ source: "bt-core-le-ll", at: "section 2.1", quote: "take between 44 and 2128 µs to transmit" } },
   ],
   frame: [
-    #{ name: #{ en: "Preamble (1 Msym/s mode)", cs: "Preambule (režim 1 Msym/s)" }, bits: 8, cite: #{ source: "bt-core-le-ll", at: "section 2.1.1", quote: "For packets transmitted on the LE 1M PHY, the preamble is 8 bits" } },
+    #{ name: #{ en: "Preamble (1 Msym/s mode)", cs: "Preambule (režim 1 Msym/s)" }, bits: 8, cite: #{ source: "bt-core-le-ll", at: "section 2.1.1", quote: "transmitted on the LE 1M PHY, the preamble is 8 bits" } },
     #{ name: #{ en: "Access address", cs: "Přístupová adresa" }, bits: 32, cite: #{ source: "bt-core-le-ll", at: "section 2.1", quote: "The Access Address is 4 octets" } },
     #{ name: #{ en: "Data unit, PDU (variable)", cs: "Datová jednotka PDU (proměnná délka)" }, bits: [16, 2064], cite: #{ source: "bt-core-le-ll", at: "section 2.1", quote: "The PDU range is from 2 to 258 octets" } },
     #{ name: #{ en: "CRC", cs: "Kontrolní součet CRC" }, bits: 24, cite: #{ source: "bt-core-le-ll", at: "section 2.1", quote: "The CRC is 3 octets" } },
