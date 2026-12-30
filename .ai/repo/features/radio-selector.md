@@ -44,8 +44,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - test: a second device stands beside it, with its own controls
 - test: a loss is said everywhere at once
 - test: on a phone it is a sheet over the page, every target 44 px
-- test: a device just chosen in the browser's window is taken, though the browser refuses to list its devices
-- test: the server's list that comes late takes neither the focus nor the caret from who is writing
+- test: test/gear.test.mjs
+- test: a server that names its drivers late takes neither the focus nor the caret from who fills in the form
 - test: a radio chosen while the page starts is not replaced by the one of last time
 - test: only_a_named_site_or_its_own_page_tunes
 - test: a_page_is_the_servers_own_only_under_a_name_no_stranger_can_own
