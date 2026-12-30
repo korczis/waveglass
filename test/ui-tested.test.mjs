@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join as path } from 'node:path';
 import test from 'node:test';
@@ -36,9 +37,19 @@ test('a field of a form is one control, whichever radio it is for and wherever t
     <div data-of="here"><input id="job-here-tuning-freq" type="text"><details id="job-here-advanced"><summary>More</summary></details></div>
     <input id="job-loft-tuning-freq-of-no-row" type="text">`, { url: 'http://localhost/', runScripts: 'outside-only' });
   const rules = { rows: /rows: (\[.*\])/.exec(readFileSync('ui/tested.rhai', 'utf8'))[1], kinds: [{ kind: 'button', selector: 'summary', proof: [] }, { kind: 'field', selector: 'input', proof: [] }] };
-  window.eval(`(${readFileSync('test/ui-probe.js', 'utf8').replace(/^(\/\/.*\n)+/, '')})(${JSON.stringify({ ...rules, rows: JSON.parse(rules.rows), each: [], lists: [], build: '' })})`);
+  window.eval(`(${readFileSync('test/ui-probe.js', 'utf8').replace(/^(\/\/.*\n)+/, '')})(${JSON.stringify({ ...rules, rows: JSON.parse(rules.rows), each: [], lists: [], drawn: [], build: '' })})`);
   assert.deepEqual([...new Set(window.__uiControls().map((c) => c.key))],
     ['other field #job-*-tuning-freq', 'other button #job-*-advanced summary', 'other field #job-loft-tuning-freq-of-no-row']);
+});
+test('what a library draws is named by its tag and class, not by an id it makes anew; a link by where it leads', async () => {
+  const { window } = new JSDOM(`<div id="api" data-explorer><button id="+hsDtjk=" class="tablinks">Example</button><button id="Zz9/x=" class="tablinks inactive">Schema</button>
+    <button class="btn execute big">Execute</button><button class="btn">Bare</button><select id="get_api_bands__id__json_select" class="content-type"></select><a href="/waveglass/bands/">Bands</a></div>
+    <button id="own" class="tablinks">Not in it</button>`, { url: 'http://localhost/waveglass/', runScripts: 'outside-only' });
+  const rules = await createRequire(import.meta.url)('./ui-record.cjs').readRules();
+  window.eval(`(${readFileSync('test/ui-probe.js', 'utf8').replace(/^(\/\/.*\n)+/, '')})(${JSON.stringify({ ...rules, build: '' })})`);
+  assert.deepEqual([...new Set(window.__uiControls().map((c) => c.key))], ['other button [data-explorer] button.tablinks', 'other button [data-explorer] button.execute',
+    'other button [data-explorer] button', 'other picker [data-explorer] select.content-type', 'other link #api a>bands', 'other button #own']);
+  assert.equal(window.__uiAll('other button [data-explorer] button.tablinks').length, 2);
 });
 test('readings that saw nothing are not whole', () => {
   assert.equal(judge(join([]), {}).findings.length, 3);

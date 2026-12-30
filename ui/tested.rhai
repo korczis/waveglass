@@ -20,6 +20,9 @@
   // a list one piece of code writes on every page, for a moment and with whatever it found: its links
   // are one control, whichever page they stand on and wherever they lead
   lists: ["#entity-search-results"],
+  // what a library draws, once for every operation and with ids it makes anew at each load: a control is named
+  // there by its tag and its first class, `plain` ones left out. Swagger UI, in the page of the API
+  drawn: [#{ within: "[data-explorer]", plain: ["btn"] }],
   // a control, address parameter or page that cannot be tried says why; one that is tried must leave
   untried: #{},
 }
