@@ -1120,6 +1120,31 @@ test('the page starts in a browser that has no locks and no channel between tabs
   const full = run({ BroadcastChannel: class { constructor(name) { this.name = name; } } }, { locks });
   assert.deepEqual([full.locks === locks, full.tabs.name], [true, 'waveglass.share']);
 });
+test('a device is taken out by a click in a tab that has not heard that it was shared again', async () => {
+  const { gate, locks, o } = await shared();
+  const tab = owner(gate.post, clock, o.kept[0], { locks }); // no change of the other one is heard there
+  await until(() => /^Another tab/.test(tab.text('share-who')), 'it waits');
+  await o.does('btn-share-end');
+  await o.does('btn-share');
+  assert.equal(stands(o).on.length, 1);
+  await tab.does('btn-share-end');
+  assert.deepEqual([stands(o).on.length, tab.text('share-copied')], [0, 'The link does not open Thing any more.']);
+});
+test('a late word that a device is out leaves the one that was shared again, also where the tab that answers has not heard of it', async () => {
+  const tabs = talking();
+  const { gate, locks, o, f } = await shared({ tabs: tabs() });
+  const tab = owner(gate.post, clock, o.kept[0], { locks });
+  await until(() => /^Another tab/.test(tab.text('share-who')), 'it waits');
+  const [{ d: before }] = stands(o).on;
+  await tab.does('btn-share-end');
+  await tab.does('btn-share');
+  const { on } = stands(o);
+  assert.notEqual(on[0].d, before);
+  tabs().postMessage({ what: 'out', d: before, key: key(o) });
+  await until(() => f.device().phase === 'lost', 'the old one is out');
+  await until(() => (f.device(1) || {}).phase === 'on', 'and the new one is there');
+  assert.deepEqual(stands(o).on, on);
+});
 test('a revoke that is being stored is not undone by letting the guests press again', async () => {
   const { o, slow } = await shared({ preset: 'at-once' });
   o.kept[0].setItem('waveglass.share', JSON.stringify({ ...stands(o), ever: ['attic'] }));

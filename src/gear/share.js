@@ -305,17 +305,18 @@
     });
     /** The tab that answers the guests does the same as this one does, before it hears that anything was stored. */
     const ask = (what, d) => { if (tabs && own && !live) tabs.postMessage({ what, d, key: own.key }); };
-    async function takeOut({ d, name }) {
+    async function takeOut({ d, name }, gone) {
       ask('out', d);
       out.set(d, false);
       follow();
       news('');
-      const done = await through(keep((o) => ({ ...o, on: o.on.filter((e) => e.d !== d) }), false)); // this entry: the same device shared again is another one
+      const done = await through(keep((o) => ({ ...o, on: o.on.filter((e) => !gone(e)) }), false));
       out.set(d, !done);
       news(done ? say('The link does not open {1} any more.', name) : holds());
       return done;
     }
-    $('btn-share-end').addEventListener('click', async () => $(await takeOut(entry()) ? 'btn-share' : 'btn-share-end').focus());
+    const outHere = () => { const it = entry(); return takeOut(it, (e) => e.is === it.is); }; // the owner means the device, also where it was shared again and this tab has not heard
+    $('btn-share-end').addEventListener('click', async () => $(await outHere() ? 'btn-share' : 'btn-share-end').focus());
     /** Nobody presses anything from the click on. The room and the turn of this tab stay until it is stored: another tab
      *  that took over sooner would open the link again. */
     async function revoke() {
@@ -378,7 +379,7 @@
       paint();
     }
     if (tabs) {
-      const does = { stop, revoke, confirm: () => choosePresses(true), out: (d) => { const e = own.on.find((x) => x.d === d); return e && takeOut(e); } };
+      const does = { stop, revoke, confirm: () => choosePresses(true), out: (d) => { const e = own.on.find((x) => x.d === d); return e && takeOut(e, (x) => x.d === d); } }; // a late word means that entry: shared again, the device has another one
       tabs.onmessage = ({ data }) => (live && own && Object.hasOwn(does, data?.what) && own.key === data.key ? does[data.what](data.d) : null); // a tab of another version may say more
     }
     for (const id of ['btn-share-stop', 'btn-share-live-stop']) {
