@@ -224,35 +224,47 @@ function measure(within) {
       const count = Object.values(has.paths).flatMap((p) => Object.values(p)).reduce((n, o) => n + Math.max(1, (o.tags || []).length), 0); // it stands under each of its tags
       await page.click(`[data-explore="${doc}"]`);
       await page.waitForFunction((n) => document.querySelectorAll('.opblock').length === n, count);
-      await page.$$eval('.opblock:not(.is-open) .opblock-summary-control', (all) => all.forEach((b) => b.click()));
-      await page.waitForFunction((n) => document.querySelectorAll('.opblock.is-open').length === n, count);
       const done = [];
-      for (;;) {
-        // the next one a reader can press, in the dialog if one is open; what closes a part comes last
-        const next = await L(([box, had]) => {
-          const last = (key) => /expand-operation|summary-control|try-out|close-modal/.test(key);
-          const dialog = document.querySelector('.dialog-ux');
-          const free = (key) => window.__uiAll(key).filter((e) => e.checkVisibility() && !e.disabled && (!dialog || dialog.contains(e)));
-          const rank = { field: 0, picker: 1, choice: 1, button: 2 };
-          return window.__uiControls().filter((c) => c.key.includes(box) && c.kind in rank && !had.includes(c.key) && free(c.key).length)
-            .sort((a, b) => last(a.key) - last(b.key) || rank[a.kind] - rank[b.kind])[0] || (dialog ? { key: '', kind: 'dialog' } : null);
-        }, [within, done]);
-        if (!next) break;
-        if (next.kind === 'dialog') { await page.click('.close-modal'); continue; }
-        done.push(next.key);
-        const el = (await page.evaluateHandle((key) => {
-          const dialog = document.querySelector('.dialog-ux');
-          const free = window.__uiAll(key).filter((e) => e.checkVisibility() && !e.disabled && (!dialog || dialog.contains(e)));
-          return free.find((e) => e.options && e.options.length > 1) || free[0];
-        }, next.key)).asElement();
-        if (next.kind === 'picker') {
-          const want = await el.evaluate((e) => ([...e.options].find((o) => !o.selected) || e.options[0]).value);
-          assert.ok((await el.selectOption(want)).includes(want), `${next.key}: ${want} is chosen`);
-        } else {
-          await el.click({ timeout: 8000 });
-          if (next.kind === 'field') { await page.keyboard.type('1'); await page.keyboard.press('Backspace'); }
+      // one operation is open at a time: with all of them open every click draws the whole document anew, for seconds.
+      // What folds a part comes in a last round, with the last operation still open
+      const only = (n) => page.evaluate((k) => document.querySelectorAll('.opblock').forEach((b, i) => {
+        if (b.matches('.is-open') !== (i === k)) b.querySelector('.opblock-summary-control').click();
+      }), n);
+      for (let n = 0; n <= count; n += 1) {
+        const folds = n === count;
+        if (n < count) {
+          await only(n);
+          await page.waitForFunction((k) => document.querySelectorAll('.opblock.is-open').length === 1 && document.querySelectorAll('.opblock')[k].matches('.is-open'), n);
         }
-        await page.waitForTimeout(250); // React draws, and the probe looks 150 ms after a change
+        for (;;) {
+          // the next one a reader can press, in the dialog if one is open; what closes a part comes last
+          const next = await L(([box, had, folding]) => {
+            const last = (key) => /try-out|control-arrow|summary-control|expand-operation/.test(key);
+            const fold = (key) => ['btn-clear', 'try-out', 'control-arrow', 'summary-control', 'expand-operation'].findIndex((f) => key.includes(f));
+            const dialog = document.querySelector('.dialog-ux');
+            const free = (key) => window.__uiAll(key).filter((e) => e.checkVisibility() && !e.disabled && (!dialog || dialog.contains(e)));
+            const rank = { field: 0, picker: 1, choice: 1, button: 2 };
+            return window.__uiControls().filter((c) => c.key.includes(box) && c.kind in rank && (folding || !last(c.key)) && !had.includes(c.key) && free(c.key).length)
+              .sort((a, b) => /close-modal/.test(a.key) - /close-modal/.test(b.key) || fold(a.key) - fold(b.key) || rank[a.kind] - rank[b.kind])[0] || (dialog ? { key: '', kind: 'dialog' } : null);
+          }, [within, done, folds]);
+          if (!next) break;
+          if (next.kind === 'dialog') { await page.click('.close-modal'); continue; }
+          done.push(next.key);
+          const el = (await page.evaluateHandle((key) => {
+            const dialog = document.querySelector('.dialog-ux');
+            const free = window.__uiAll(key).filter((e) => e.checkVisibility() && !e.disabled && (!dialog || dialog.contains(e)));
+            return free.find((e) => e.options && e.options.length > 1) || free[0];
+          }, next.key)).asElement();
+          if (next.kind === 'picker') {
+            const want = await el.evaluate((e) => ([...e.options].find((o) => !o.selected) || e.options[0]).value);
+            assert.ok((await el.selectOption(want)).includes(want), `${next.key}: ${want} is chosen`);
+          } else {
+            await el.click({ timeout: 8000 });
+            if (next.kind === 'field') { await page.keyboard.type('1'); await page.keyboard.press('Backspace'); }
+          }
+          if (next.key.endsWith('button.execute')) await page.waitForSelector('.live-responses-table'); // the answer has controls of its own
+          await page.waitForTimeout(250); // React draws, and the probe looks 150 ms after a change
+        }
       }
       assert.ok(done.length > 5, `${doc}: only ${done.join(', ')}`);
     }
