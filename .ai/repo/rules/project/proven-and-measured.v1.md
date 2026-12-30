@@ -28,6 +28,13 @@ no test, figure or proof said how deep the audio must stand.
   Rust's own tests read the same answers from files the gate keeps current (`proven.jsonl`), so what has cases
   there cannot be proven as one thing and run as another.
 - A benchmark prints a line a figure and refuses one past its bound with `--check`.
+- A figure of the page is measured by `bench/measure.mjs` and in no other way: the processor's time of the process,
+  not the clock's, the least of several runs, for one call. The clock counts what else the machine does. On
+  2026-12-30, at a load of 140 to 160, `src/floor.js` took by the clock up to 1.42 of its bound in ten measurements,
+  even as the fastest of seven runs, and commits that never touched it were refused; by the processor's time it took
+  0.21 of it, and the ten lay within a tenth of each other. Code past its bound is past it in every run, so a busy
+  machine is no reason to raise a bound. What a figure waits for and does not compute is not in it: a pause is held
+  by a test.
 - `scripts/proven-baseline.json` lists the modules older than this rule. It only shrinks. A change of
   one of them is still held by `project.new-code-tested`: every changed line runs under the tests.
 

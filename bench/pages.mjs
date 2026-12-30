@@ -15,6 +15,7 @@ import { close, libraries } from '../test/layout.mjs';
 import { load } from '../test/load.mjs';
 import { kinds } from '../test/receivers.mjs';
 import { visit, width } from '../test/visit.mjs';
+import { figure, judged } from './measure.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const say = (text) => text;
@@ -120,19 +121,7 @@ const FIGURES = [
   } },
 ];
 
-let past = 0;
-for (const { module, name, bound, rounds, make } of FIGURES) {
-  const run = await make();
-  const runs = [];
-  for (let k = 0; k < 7; k += 1) {
-    const t = performance.now();
-    for (let i = 0; i < rounds; i += 1) { const p = run(i); if (p) await p; }
-    runs.push(((performance.now() - t) * 1e6) / rounds);
-  }
-  const ns = runs.sort((a, b) => a - b)[3];
-  if (ns > bound) past += 1;
-  console.log(`${module}: ${name}: ${ns.toFixed(0)} ns of ${bound}${ns <= bound ? '' : '  <- past its bound'}`);
-}
+for (const { module, name, bound, rounds, make } of FIGURES) await figure(`${module}: ${name}`, bound, await make(), { rounds });
 close();
 if (!Number.isFinite(sink)) throw new Error('nothing was computed');
-if (process.argv.includes('--check') && past) process.exit(1);
+judged();
