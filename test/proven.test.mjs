@@ -25,6 +25,7 @@ import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/gear/local.js';
 import '../src/flipper/view.js';
+import { cost } from '../bench/measure.mjs';
 import { byTest, covered, differs, jobs, judge, left, reported, twice, unbuilt, unseen } from '../scripts/proven.mjs';
 import { SHARED, imports, names, short, touched } from '../scripts/touched.mjs';
 
@@ -261,4 +262,41 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(r.stderr + r.stdout, /src\/wasm\/agdsp\.wasm, .*src\/wasm\/rhai\.wasm.*: not built in this checkout, .*Build it with: scripts\/native\.sh --no-tests/);
   assert.doesNotMatch(r.stderr + r.stdout, /ENOENT|past its bound|does not cover/);
   console.log('ok   what is not built is said, with the command that builds it');
+}
+{
+  // a figure is what the code costs the processor: a busy machine adds nothing to it, and a slower code is refused
+  let [at, k] = [0, 0];
+  const RUNS = [900, 300, 500];
+  assert.equal(await cost(() => { at += RUNS[Math.floor(k++ / 4)]; }, { rounds: 4, runs: 3, now: () => at }), 300, 'the least of the runs, for one call');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wg-figure-')));
+  const bench = (of, ...args) => {
+    writeFileSync(join(dir, 'a.mjs'), `import { cost, figure, judged } from ${JSON.stringify(new URL('../bench/measure.mjs', import.meta.url).href)};
+      let sink = 0;
+      const work = (n) => () => { for (let i = 0; i < n * 1e6; i += 1) sink += Math.sqrt(i); };
+      const apart = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60); }; // as when others have the processor
+      const usual = await cost(work(4));
+      ${of}
+      judged();
+      if (!sink) throw new Error('nothing was computed');\n`);
+    const { status, stdout, stderr } = spawnSync(process.execPath, [join(dir, 'a.mjs'), ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(stderr, '');
+    return [status, stdout.split('\n').filter((l) => l.endsWith('  <- past its bound')).map((l) => l.split(':')[0])];
+  };
+  // a bound of four times what it costs; twice as slow as the bound allows is refused, by its name and no other's
+  const all = "await figure('one', 4 * usual, work(4)); await figure('slow', 4 * usual, work(32)); await figure('apart', 40, apart, { unit: 'ms' });";
+  assert.deepEqual(bench(all, '--check'), [1, ['slow']]);
+  assert.deepEqual(bench(all), [0, ['slow']], 'without --check it only says so');
+  assert.deepEqual(bench("await figure('one', 4 * usual, work(4));", '--check'), [0, []]);
+  assert.deepEqual(bench("await figure('none', 1e9, () => {}, { runs: 0 }); await figure('no bound', undefined, work(1));", '--check'), [1, ['none', 'no bound']], 'a figure without a measurement or a bound holds nothing');
+  rmSync(dir, { recursive: true, force: true });
+  // and no benchmark of the page measures in a way of its own
+  const own = [...new Set(Object.entries(JSON.parse(readFileSync(join(root, 'proofs/registry.json'), 'utf8'))).filter(([f]) => f.endsWith('.js')).map(([, r]) => r.bench))];
+  for (const f of own) {
+    const text = readFileSync(join(root, f), 'utf8');
+    assert.match(text, /^import \{ figure, judged \} from '\.\/measure\.mjs';$/m, `${f} takes its figures with bench/measure.mjs`);
+    assert.doesNotMatch(text, /performance\.now|hrtime|cpuUsage|Date\.now/, `${f} reads no clock of its own`);
+  }
+  assert.doesNotMatch(readFileSync(join(root, 'bench/measure.mjs'), 'utf8'), /process\.env/, 'no variable loosens a bound');
+  console.log('ok   a figure is the processor\'s time: others take nothing from it, and a slower code is refused');
 }

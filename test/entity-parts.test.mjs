@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { jobs } from '../scripts/readings.mjs';
 
-const { labWork, parsePart, share, takes } = createRequire(import.meta.url)('./entity-parts.cjs');
+const { labWork, parsePart, share, takes, within } = createRequire(import.meta.url)('./entity-parts.cjs');
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const json = (f) => JSON.parse(read(`dist/api/${f}.json`));
 const partsOf = (n) => Array.from({ length: n }, (_, i) => ({ part: i + 1, parts: n }));
@@ -70,4 +70,9 @@ test('CI runs every part once before the deploy, and once on production after it
 test('a part that is none is refused, so no job runs an empty suite', () => {
   assert.deepEqual(parsePart('2/3'), { part: 2, parts: 3 });
   for (const text of ['0/2', '3/2', '1', '1/0', '', 'a/b', '1/2/3', undefined]) assert.throws(() => parsePart(text), /--part is <k>\/<n>/, String(text));
+});
+test('a step that hangs is given up by its limit and says so; one that fails or ends keeps its own word', async () => {
+  assert.equal(await within(Promise.resolve(7), 1000), 7);
+  await assert.rejects(within(Promise.reject(new Error('its own')), 1000), (e) => e.message === 'its own' && !e.hangs);
+  await assert.rejects(within(new Promise(() => {}), 20), (e) => e.hangs === true && e.message === 'not done within 0.02 s');
 });

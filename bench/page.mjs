@@ -57,6 +57,7 @@ import '../src/job-model.js';
 import '../src/watch.js';
 import { labs, settings } from '../scripts/labs.mjs';
 import '../src/wave.js';
+import { figure, judged } from './measure.mjs';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
 const paced = globalThis.WaveglassKeepUp(() => { sink += 1; });
@@ -65,18 +66,6 @@ const waves = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(fileU
 const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
 const DRAWN = { kind: 'frequency', hertz: 9600, channel: 25000, labels: {} };
 const ROUNDS = 200000;
-
-/** Nanoseconds a call, the fastest of seven runs: what else a machine does only ever adds to a run, so the
- *  fastest is nearest to what the code costs, and a slower code is slower in every one. */
-async function cost(fn, rounds = ROUNDS) {
-  const runs = [];
-  for (let k = 0; k < 7; k++) {
-    const t = performance.now();
-    for (let i = 0; i < rounds; i++) { const p = fn(i); if (p) await p; }
-    runs.push(((performance.now() - t) * 1e6) / rounds);
-  }
-  return Math.min(...runs);
-}
 
 let sink = 0;
 const order = globalThis.WaveglassOrder.create();
@@ -361,13 +350,7 @@ export const FIGURES = [
 ];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  let past = 0;
-  for (const f of FIGURES) {
-    const ns = await cost(f.run, f.rounds);
-    const holds = ns <= f.bound;
-    if (!holds) past += 1;
-    console.log(`${f.module}: ${f.name}: ${ns.toFixed(0)} ns of ${f.bound}${holds ? '' : '  <- past its bound'}`);
-  }
+  for (const { module, name, bound, run, rounds = ROUNDS } of FIGURES) await figure(`${module}: ${name}`, bound, run, { rounds });
   if (!Number.isFinite(sink)) throw new Error('nothing was computed');
-  if (process.argv.includes('--check') && past) process.exit(1);
+  judged();
 }
