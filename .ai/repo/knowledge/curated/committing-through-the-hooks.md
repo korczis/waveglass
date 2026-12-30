@@ -34,3 +34,8 @@ provenance:
   A test that fails only then waits on the machine's own clock (`test/keep-up.test.mjs` did, 4 runs of 12): it is
   given a clock it turns itself, never a longer wait.
 - **The site audit starts Chrome**, so no hook runs it; CI does, before each deploy.
+- **A test that waits for ever is first a question to the code.** On 2026-12-30 a test stood still for ten minutes and
+  held up every other build: a question to the radio that nobody answered was never given up, so in the page the
+  recording would never have closed. `src/whole.js` bounds it, and `test/whole.test.mjs` asks a radio that is silent.
+- **A build that others wait for ends by itself.** Give Node's tests `--test-timeout`, the whole call a time limit, and
+  free a shared lock in a `trap` on `EXIT`, never in a line after the command.

@@ -3,67 +3,15 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import '../src/flac.js';
+import { decode } from './flac-read.mjs';
 
 const Flac = globalThis.WaveglassFlac;
 
-/** Enough of RFC 9639 to read what src/flac.js writes, each checksum included. */
-export function decode(file) {
-  let at = 0; // in bits
-  const get = (n) => { let v = 0; for (let i = 0; i < n; i++, at++) v = v * 2 + ((file[at >> 3] >> (7 - (at & 7))) & 1); return v; };
-  const signed = (n) => { const v = get(n); return v >= 2 ** (n - 1) ? v - 2 ** n : v; };
-  const crc = (from, to, bits, poly) => { let c = 0; for (let i = from; i < to; i++) { c ^= file[i] << (bits - 8); for (let k = 0; k < 8; k++) c = c & (1 << (bits - 1)) ? (c << 1) ^ poly : c << 1; } return c & (2 ** bits - 1); };
-  assert.equal(String.fromCharCode(get(8), get(8), get(8), get(8)), 'fLaC');
-  assert.deepEqual([get(8), get(24), get(16), get(16), get(48)], [0x80, 34, 4096, 4096, 0]);
-  const info = { rate: get(20), channels: get(3) + 1, bits: get(5) + 1, frames: get(36) };
-  at += 128;
-  const out = [];
-  for (let index = 0; at < file.length * 8; index++) {
-    const from = at / 8;
-    assert.equal(get(16), 0xfff8);
-    const code = get(4);
-    get(4);
-    const how = get(4);
-    assert.equal(get(4), 8);
-    const lead = get(8);
-    let number = lead;
-    if (lead >= 0x80) { const more = Math.clz32(~(lead << 24)) - 1; number = lead & (0x3f >> more); for (let i = 0; i < more; i++) number = number * 64 + (get(8) & 0x3f); }
-    assert.equal(number, index);
-    const n = code === 12 ? 4096 : get(16) + 1;
-    assert.equal(crc(from, at / 8, 8, 0x07), get(8), 'the head of the block');
-    const subs = [];
-    for (let c = 0; c < info.channels; c++) {
-      const width = how === 10 && c === 1 ? 17 : 16;
-      const type = get(8) >> 1;
-      if (type === 0) { subs.push(new Array(n).fill(signed(width))); continue; }
-      const order = type & 7;
-      const x = Array.from({ length: order }, () => signed(width));
-      const parts = get(6);
-      for (let p = 0; p < 1 << parts; p++) {
-        const k = get(4);
-        for (let i = p ? 0 : order; i < n >> parts; i++) {
-          let q = 0;
-          while (!get(1)) q += 1;
-          const u = q * 2 ** k + get(k);
-          const r = u % 2 ? -(u + 1) / 2 : u / 2;
-          const [a, b, d, e] = [x.at(-1), x.at(-2), x.at(-3), x.at(-4)];
-          x.push(r + [0, a, 2 * a - b, 3 * a - 3 * b + d, 4 * a - 6 * b + 4 * d - e][order]);
-        }
-      }
-      subs.push(x);
-    }
-    at = Math.ceil(at / 8) * 8;
-    assert.equal(crc(from, at / 8, 16, 0x8005), get(16), 'the block');
-    for (let i = 0; i < n; i++) {
-      if (how === 10) { const s = subs[1][i]; const m = 2 * subs[0][i] + (s & 1); out.push((m + s) / 2, (m - s) / 2); } else for (const x of subs) out.push(x[i]);
-    }
-  }
-  return { ...info, samples: out };
-}
-function encode(x, { rate = 48000, channels = 2, by = 960 } = {}) {
+function encode(x, { rate = 48000, channels = 2, by = 960, said } = {}) {
   const flac = Flac({ rate, channels });
   const blocks = [];
   for (let i = 0; i < x.length; i += by * channels) blocks.push(...flac.write(x.subarray(i, i + by * channels)));
-  const { head, rest } = flac.close();
+  const { head, rest } = flac.close(said);
   return Buffer.concat([head, ...blocks, ...rest]);
 }
 let seed = 1;
@@ -89,6 +37,13 @@ test('property: whatever goes in comes out, sample for sample', () => {
     }
   }
 });
+test('what is said of a recording stands before its sound, in any letters', () => {
+  const x = Int16Array.from({ length: 10000 }, (_, i) => SOUNDS.speech(i));
+  const said = ['COMMENT=2 mezery, žádná dlouhá', `WAVEGLASS_GAPS=${'5+10,'.repeat(20000)}`];
+  const got = decode(encode(x, { said }));
+  assert.deepEqual(got.comments, ['waveglass', ...said]);
+  assert.deepEqual(Int16Array.from(got.samples), x);
+});
 test('it is smaller than the samples when they are sound, and hardly larger when they are noise', () => {
   const of = (name) => { const x = Int16Array.from({ length: 96000 }, (_, i) => SOUNDS[name](i)); return encode(x).length / x.byteLength; };
   assert.ok(of('speech') < 0.55, `${of('speech')}`);
@@ -106,6 +61,6 @@ test('the number of a block is written as UTF-8 writes a character', () => {
 test('another decoder agrees, where the machine has one', (t) => {
   try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch (_) { t.skip('no ffmpeg here; the browser suite decodes it too'); return; }
   const x = Int16Array.from({ length: 96000 }, (_, i) => SOUNDS.speech(i));
-  const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 's16le', 'pipe:1'], { input: encode(x), maxBuffer: 1 << 24 });
+  const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 's16le', 'pipe:1'], { input: encode(x, { said: ['COMMENT=whole'] }), maxBuffer: 1 << 24 });
   assert.ok(Buffer.from(x.buffer).equals(pcm));
 });

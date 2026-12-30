@@ -9,6 +9,7 @@ const json = (path) => JSON.parse(read(path));
 await import('../src/carrier.js');
 await import('../src/devices.js');
 globalThis.window = globalThis; // dsp.js is the page's
+await import('../src/whole.js');
 await import('../src/dsp.js');
 const { exports } = await WebAssembly.instantiate(new WebAssembly.Module(read('src/wasm/agdsp.wasm')), {});
 const d = json('native/tests/data/blocks.json');

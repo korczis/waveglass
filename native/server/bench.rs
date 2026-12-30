@@ -281,10 +281,15 @@ fn main() {
     // the smallest worker there is (examples/worker.rs), so the figure is the supervisor's own
     let me = std::env::current_exe().expect("this program");
     let target = me.ancestors().nth(3).expect("the folder of the build").to_owned();
-    let built = Command::new(env!("CARGO")).args(["build", "--quiet", "--locked", "--example", "worker", "--manifest-path"])
+    let built = Command::new(env!("CARGO")).args(["build", "--quiet", "--locked", "--example", "worker", "--example", "whole", "--manifest-path"])
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).arg("--target-dir").arg(&target).status().expect("cargo");
     assert!(built.success());
     let worker = target.join("debug/examples/worker");
+    // one second of sound through two real peers, twice side by side: what is over that second is the connection's and the end's
+    figure("native/server/examples/whole.rs: a recording of a second over an easy line", fastest(1, || {
+        let said = Command::new(target.join("debug/examples/whole")).args(["seconds=1", "delay=5-15", "loss=0"]).output().expect("it runs");
+        assert!(said.status.success() && String::from_utf8_lossy(&said.stdout).contains("\"whole_files\":1"));
+    }), 15_000.0);
     let supervisor = Supervisor::new(supervisor::Times::default(), move |_| Command::new(&worker));
     let mut one = radio(0);
     figure("native/server/supervisor.rs and native/server/examples/worker.rs: a radio starts", fastest(5, || {

@@ -113,6 +113,7 @@ import Waveglass.Waterfall
 import Waveglass.Waves
 import Waveglass.Ways
 import Waveglass.Web
+import Waveglass.Whole
 import Waveglass.Width
 import Waveglass.Words
 import Waveglass.Ws

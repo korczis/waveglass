@@ -1629,7 +1629,8 @@
           "200": {
             "description": "IQ stream",
             "content": {
-              "application/octet-stream": {}
+              "application/octet-stream": {},
+              "application/vnd.waveglass.numbered": {}
             }
           },
           "503": {
@@ -1639,6 +1640,20 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/bridge"
+          },
+          {
+            "name": "numbered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "default": 0
+            },
+            "description": "With 1 each block comes behind a head of 24 bytes, little-endian: run u32, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that samples were lost and nobody counted them. A retune skips no number. A radio with an older program sends the bare samples, and the media type says which it is"
           }
         ]
       }
@@ -1687,7 +1702,8 @@
           "200": {
             "description": "PCM stream",
             "content": {
-              "audio/L16": {}
+              "audio/L16": {},
+              "application/vnd.waveglass.numbered": {}
             }
           },
           "503": {
@@ -1697,9 +1713,78 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/bridge"
+          },
+          {
+            "name": "numbered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "default": 0
+            },
+            "description": "With 1 each block comes behind a head of 24 bytes, little-endian: run u32, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that samples were lost and nobody counted them. A retune skips no number. A radio with an older program sends the bare samples, and the media type says which it is"
           }
         ],
         "description": "A receiver that gives points (PSK, QAM, APSK) has no sound: while one runs nothing is sent here, and its points are in the frames of /api/stream, in `channel.symbols`."
+      }
+    },
+    "/api/audio/again": {
+      "get": {
+        "summary": "A piece of the sound that was lost on its way, once more: the blocks the radio still has of it, numbered as in /api/audio?numbered=1 and cut to the sample. The answer ends with a head of count 0 that says where the numbers stand now, run 0 for not known. The radio keeps the last minute in memory, while somebody listens; so whoever may listen can have up to a minute from before they began. Whoever may not hear the radio may not ask for this either",
+        "responses": {
+          "200": {
+            "description": "the blocks there are, which may be none, and the head of count 0",
+            "content": {
+              "application/vnd.waveglass.numbered": {}
+            }
+          },
+          "400": {
+            "description": "run, first and count say which samples, a second of them at most"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Of which run, as its blocks say"
+          },
+          {
+            "name": "first",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The number of the first sample"
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 48000
+            },
+            "description": "How many samples"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/ws": {

@@ -10,14 +10,16 @@ import { JSDOM } from 'jsdom';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/remote-keys.js';
+import '../src/whole.js';
 import { guards } from './guards.mjs';
+import { raw } from './numbered.mjs';
 
 const PAGE = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
 const { window } = new JSDOM(PAGE, { url: 'https://radio.example/app/', pretendToBeVisual: true });
 const { document } = window;
 Object.assign(globalThis, { window, document, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window) });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassRemoteKeys']) window[k] = globalThis[k];
+for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassRemoteKeys', 'WaveglassWhole']) window[k] = globalThis[k];
 window.isSecureContext = true;
 Object.defineProperty(document.getElementById('remote'), 'offsetParent', { get: () => (looking ? document.body : null) });
 let looking = false;
@@ -473,6 +475,63 @@ test('a connection the browser calls lost has five seconds to return; then the r
   await pass(1250);
   await until(() => p.left === 1);
   assert.deepEqual([state(), p.danger, p.chosen()], ['this radio needs its key', true, '']);
+});
+test('a radio that numbers its sound gives a lost piece again, on a channel that drops nothing', async () => {
+  const hello = world.radio;
+  world.radio = (q) => (q.do === 'hello' ? { ok: { ...hello(q).ok, sound: 1 } } : q.do ? hello(q) : null);
+  const { p, s, pc } = await connected();
+  const got = [];
+  const source = s.audioSource();
+  source((x, head) => got.push([[...x], head]), new AbortController().signal);
+  const of = (kind) => pc.channels.filter((c) => c.kind === kind);
+  const head = { run: 7, count: 1, first: 40, at: 9 };
+  const block = raw(head, [0, 64, 0, 192]);
+  of('sound')[0].say(block.buffer);
+  assert.deepEqual([got, of('sound')[0].options, of('audio').length, of('again').length], [[[[0.5, -0.5], head]], { ordered: true, maxPacketLifeTime: 1000 }, 0, 0]);
+  const piece = { run: 7, first: 30, count: 10 };
+  const stands = { run: 7, first: 900, at: 11 };
+  const end = (n) => ({ n, now: stands });
+  // two ask at once, the recorder and a tool of the page: the answers come in the order of the questions
+  assert.deepEqual(source.again.from(), head, 'nothing is given from before the first block of this connection');
+  const other = { run: 7, first: 60, count: 1 };
+  const [first, also] = [source.again(piece), source.again(other)];
+  const [ch] = of('again');
+  assert.deepEqual([of('again').length, ch.options], [1, { ordered: true }]);
+  const [one, two] = pc.asked.slice(-2);
+  assert.deepEqual([{ ...one, n: 0 }, { ...two, n: 0 }, one.n === two.n], [{ n: 0, ...piece }, { n: 0, ...other }, false]);
+  ch.say(raw({ ...head, first: 33 }, [0, 0, 0, 0]).buffer);
+  ch.say(end(one.n - 1)); // the end of an answer nobody waits for any more: what came before it is nobody's
+  for (const m of [block.buffer, end(one.n), raw({ ...head, first: 60 }, [0, 0, 0, 0]).buffer, end(two.n)]) ch.say(m);
+  assert.deepEqual((await first).map((b) => b.head), [head, { count: 0, ...stands }]);
+  assert.deepEqual((await also).map((b) => b.head.first), [60, 900]);
+  // a radio that says more than anybody asks for fills no memory: the page listens again after the end of the answer
+  const flood = raw({ ...head, count: 48000 }, new Uint8Array(4 * 48000)).buffer;
+  const much = source.again(piece);
+  for (let i = 0; i < 20; i++) ch.say(flood);
+  ch.say(end(pc.asked.at(-1).n));
+  assert.equal((await much).filter((b) => b.head.count).length, 1);
+  const after = source.again(piece);
+  ch.say(block.buffer);
+  ch.say(end(pc.asked.at(-1).n));
+  assert.equal((await after).length, 2);
+  // the first is asked as the channel opens, and one that ends is opened anew
+  ch.readyState = 'connecting';
+  const second = source.again(piece);
+  const early = pc.asked.length;
+  ch.readyState = 'open';
+  ch.onopen();
+  assert.equal(pc.asked.length, early + 1);
+  ch.onclose();
+  assert.match((await run(second)).message, /the connection ended/);
+  const third = run(source.again(piece));
+  assert.equal(of('again').length, 2);
+  await pass(15000);
+  assert.match((await third).message, /did not answer/);
+  const last = run(source.again(piece));
+  pc.end();
+  assert.match((await last).message, /the connection ended/);
+  assert.equal(source.again.from(), null, 'another connection begins anew');
+  p.dropped();
 });
 test('a stream the radio ends while the connection stands is asked for anew, less and less often', async () => {
   const { s } = await connected();

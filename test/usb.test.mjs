@@ -278,16 +278,20 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
     const read = [];
     r.onBlock = (...x) => read.push(x);
     await d.give(4096);
-    const posted = [];
-    onWorker({ postMessage: (m, give) => { assert.equal(give[0], m.iq.buffer); assert.ok(m.at > 0 && m.at <= performance.now()); posted.push(m.iq.length); } });
+    const posted = []; let missing = 0;
+    onWorker({ postMessage: (m, give) => { missing += m.lost; assert.equal(give[0], m.iq.buffer); assert.ok(m.at > 0 && m.at <= performance.now()); posted.push(m.iq.length); } });
     for (let i = 0; i < a; i++) await d.give(4096);
     for (let i = 0; i < b; i++) onBlock('q', 'p');
     for (let i = 0; i < c; i++) await d.give(4096);
     assert.deepEqual([posted.length, r.drops, read.length], [got, lost, b], line);
+    // what was dropped is said with the next block that goes
+    onBlock('q', 'p');
+    await d.give(4096);
+    assert.equal(missing, lost * posted[0] / 2, line);
     assert.equal((await r.status()).radio.listeners, 1);
     onWorker(null);
     await d.give(4096);
-    assert.equal(posted.length, got);
+    assert.equal(posted.length, got + 1);
     await r.close();
   }
   const { r } = await radio({ freq: 100e6 });

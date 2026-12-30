@@ -346,6 +346,10 @@ function air(self) {
     bytes = 0;
     since = at;
   };
+  // Which samples of the sound these are: the page's own sound is numbered here (src/whole.js), by what is made of
+  // what came. Of IQ without numbers nobody knows what is missing.
+  const nums = self.WaveglassWhole.numbers(48000);
+  const missed = (samples) => nums.pass(samples, plan.rate);
   // One block of IQ through the receiver the plan asks for: floats, or 16-bit integers.
   const receive = (iq) => {
     const t0 = performance.now();
@@ -365,7 +369,7 @@ function air(self) {
     const now = performance.now();
     const k = Math.min(1, iq.length / 2 / plan.rate); // a block's share of a second
     perf.load += k * ((now - t0) / 1000 / (iq.length / 2 / plan.rate) - perf.load);
-    self.postMessage({ frames, quality, perf }, frames ? [frames.buffer] : []);
+    self.postMessage({ frames, head: frames && nums.head(frames.length / 2), quality, perf }, frames ? [frames.buffer] : []);
   };
   const step = () => {
     try {
@@ -389,28 +393,40 @@ function air(self) {
   // that brought a block counts as a success); then the Worker reports the last failure.
   const net = async () => {
     let failures = 0;
+    let last = null; // the head of the newest block, also over a stream that ended
     for (;;) {
       let brought = false;
       try {
-        const res = await fetch(plan.url, { cache: 'no-store' });
+        const res = await fetch(`${plan.url}${plan.url.includes('?') ? '&' : '?'}numbered=1`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`${plan.url}: HTTP ${res.status}`);
         const reader = res.body.getReader();
         const size = plan.block * 4;
         let held = new Uint8Array(0);
+        const blocks = res.headers?.get('content-type') === self.WaveglassWhole.MEDIA && self.WaveglassWhole.parser();
+        if (!blocks) nums.again(false);
         for (;;) {
           const { value, done } = await reader.read();
           if (done) throw new Error('the server ended the IQ stream');
           arrived(value.length, performance.now());
-          const all = new Uint8Array(held.length + value.length);
-          all.set(held);
-          all.set(value, held.length);
-          let at = 0;
-          for (; at + size <= all.length; at += size) {
-            receive(new Int16Array(all.slice(at, at + size).buffer));
-            brought = true;
-            failures = 0;
+          for (const { head, samples } of blocks ? blocks(value) : [{ samples: value }]) {
+            if (head && head.count) {
+              const s = last && self.WaveglassWhole.step(last, head, plan.rate);
+              // another run of the radio: its clock says how long it was away, and the page's own goes on meanwhile
+              // and a radio that gives no numbers does not say what is missing
+              if (!s || s.about) nums.again(head.run > 0); else missed(s.gap);
+              last = head;
+            }
+            const all = new Uint8Array(held.length + samples.length);
+            all.set(held);
+            all.set(samples, held.length);
+            let at = 0;
+            for (; at + size <= all.length; at += size) {
+              receive(new Int16Array(all.slice(at, at + size).buffer));
+              brought = true;
+              failures = 0;
+            }
+            held = all.slice(at);
           }
-          held = all.slice(at);
         }
       } catch (e) {
         if (!brought) failures += 1;
@@ -423,8 +439,10 @@ function air(self) {
   };
   // The page's radio: 8-bit samples, full scale 128, as the receiver's 16-bit ones; blocks that
   // come before the module is ready wait for it (`waiting`). `at` is when the page got them, by its clock.
-  const feed = ({ iq: i8, at }) => {
+  // `lost` samples before these were dropped by the page.
+  const feed = ({ iq: i8, at, lost = 0 }) => {
     arrived(i8.length, at);
+    missed(lost);
     const iq = new Int16Array(i8.length);
     for (let i = 0; i < i8.length; i++) iq[i] = i8[i] << 8;
     receive(iq);
@@ -440,6 +458,7 @@ function air(self) {
       fail(new Error(`the receiver could not be loaded: ${err.message}`));
       return;
     }
+    nums.again();
     if (plan.url) { net(); return; }
     if (plan.feed) { for (const block of waiting.splice(0)) feed(block); return; }
     started = performance.now();
@@ -451,7 +470,7 @@ function air(self) {
   const rulesCode = () => (window.WaveglassRules ? `self.WaveglassAsker=${window.WaveglassBands.asker};(${window.WaveglassRules.factory})(self);` : '');
   // A Worker running this file's factory and its air, from source: the page is one file.
   window.WaveglassDsp.air = () => new Worker(URL.createObjectURL(new Blob(
-    [`'use strict';(${factory})(self);${rulesCode()}(${air})(self);`], { type: 'text/javascript' })));
+    [`'use strict';(${factory})(self);(${window.WaveglassWhole.factory})(self);${rulesCode()}(${air})(self);`], { type: 'text/javascript' })));
   // An audio source for the player (audio.js): a Worker given the page's compiled module and
   // `plan()`, sent again whenever it changes, pushing the audio it makes; `onBlock` sees each
   // block's readings. It ends when the player stops (`signal`) or the Worker fails. `onWorker` is
@@ -470,7 +489,7 @@ function air(self) {
           if (e.data.error) { reject(new Error(e.data.error)); return; }
           if (e.data.note) { if (onNote) onNote(e.data.note, e.data.perf); return; }
           onBlock(e.data.quality, e.data.perf);
-          if (e.data.frames) push(e.data.frames); // points make none
+          if (e.data.frames) push(e.data.frames, e.data.head); // points make none
         };
         let sent = JSON.stringify(plan());
         // the interpreter comes with the first profile that has rules; until it is there the usual decisions stand

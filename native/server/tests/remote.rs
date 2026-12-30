@@ -13,6 +13,7 @@ use std::thread::{sleep, spawn};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{split, Head, MEDIA};
 use tokio::runtime::Runtime;
 use tokio::sync::watch;
 use tokio::time::timeout;
@@ -38,15 +39,17 @@ struct Radio {
     asked: Arc<Mutex<Vec<String>>>,
     /// It answers; else it hangs up.
     on: Arc<AtomicBool>,
+    /// It numbers its sound, and there is none: every now and then it says so.
+    still: Arc<AtomicBool>,
 }
 impl Radio {
     fn new() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let radio = Self { at: format!("http://{}", listener.local_addr().unwrap()), asked: Arc::default(), on: Arc::new(AtomicBool::new(true)) };
-        let (asked, on) = (radio.asked.clone(), radio.on.clone());
+        let radio = Self { at: format!("http://{}", listener.local_addr().unwrap()), asked: Arc::default(), on: Arc::new(AtomicBool::new(true)), still: Arc::default() };
+        let (asked, on, still) = (radio.asked.clone(), radio.on.clone(), radio.still.clone());
         spawn(move || for stream in listener.incoming() {
-            let (asked, on) = (asked.clone(), on.clone());
-            spawn(move || one(stream.unwrap(), &asked, &on));
+            let (asked, on, still) = (asked.clone(), on.clone(), still.clone());
+            spawn(move || one(stream.unwrap(), &asked, &on, still.load(SeqCst)));
         });
         radio
     }
@@ -54,7 +57,7 @@ impl Radio {
         self.asked.lock().unwrap().join("\n")
     }
 }
-fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
+fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool, still: bool) {
     let mut from = BufReader::new(to.try_clone().unwrap());
     let (mut head, mut length) = (String::new(), 0);
     while from.read_line(&mut head).unwrap() > 2 {
@@ -70,7 +73,8 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
     let path = head.split(' ').nth(1).unwrap().to_owned();
     let token = head.lines().find(|l| l.to_lowercase().starts_with("authorization")).unwrap_or("").to_owned();
     asked.lock().unwrap().push(format!("{path} {token} {}", String::from_utf8_lossy(&body)));
-    let _ = to.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+    let media = if still { MEDIA } else { "text/plain" };
+    let _ = to.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: {media}\r\nConnection: close\r\n\r\n").as_bytes());
     let said = match path.as_str() {
         "/api/bridges" => json!({ "bridges": [{ "id": "b1", "name": "Bench", "driver": "sim", "device": "Simulated radio", "simulated": true,
             "frame": "frame/1", "tune_needs_token": false }] }),
@@ -88,7 +92,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
             let mut n = 0_u8;
             while on.load(SeqCst) { // frames and a word of silence, or sound in pieces of no whole block
                 n = n.wrapping_add(1);
-                let part = if path == "/api/stream" { format!(": keepalive\n\ndata: {{\"schema\":\"frame/1\",\"n\":{n}}}\n\n").into_bytes() } else { vec![n; 5000] };
+                let part = if still { Head::default().bytes().to_vec() } else if path == "/api/stream" { format!(": keepalive\n\ndata: {{\"schema\":\"frame/1\",\"n\":{n}}}\n\n").into_bytes() } else { vec![n; 5000] };
                 if to.write_all(&part).is_err() {
                     return asked.lock().unwrap().push(format!("{path} left"));
                 }
@@ -277,10 +281,33 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     assert_eq!(owner.send("no question"), json!({ "n": null, "error": "a question is a JSON object with n and do", "code": 400 }));
     let sound = owner.opens("audio");
     assert!(owner.hears(&*sound, 25).iter().all(|(text, block)| !text && block.len() == BLOCK));
+    owner.on.block_on(sound.close()).unwrap();
+    // a radio without numbers: they are given on the way, of run 0, and nothing of it can be had again
+    let sound = owner.opens("sound");
+    let heads: Vec<_> = owner.hears(&*sound, 25).iter().map(|(text, block)| { assert!(!text); split(block).expect("numbered").0 }).collect();
+    assert!(heads[0].first == 0 && heads.iter().all(|h| (h.run, h.count as usize * 4) == (0, BLOCK)), "{heads:?}");
+    let again = owner.opens("again");
+    owner.on.block_on(async {
+        while !matches!(timeout(LONG, again.poll()).await.expect("it opens"), Some(DataChannelEvent::OnOpen)) {}
+        again.send_text("no question").await.unwrap();
+        again.send_text(r#"{"n":5,"run":0,"first":960,"count":960}"#).await.unwrap();
+    });
+    let (text, end) = owner.hears(&*again, 1).remove(0);
+    assert_eq!((text, serde_json::from_slice::<Value>(&end).unwrap()), (true, json!({ "n": 5, "now": { "run": 0, "first": 0, "at": 0 } })), "there is no more");
+    assert!(owner.ask("hello", Value::Null)["ok"]["sound"] == 1 && !radio.asked().contains("/again"));
+    owner.on.block_on(sound.close()).unwrap();
+    // and while a radio says nothing, a guest who left is noticed all the same: the radio would be held for them for ever
+    radio.still.store(true, SeqCst);
+    let left = || radio.asked().matches("/api/audio?numbered=1 left").count();
+    until("the radio is told that nobody listens", || left() == 1);
+    let still = owner.opens("sound");
+    until("the still radio is heard", || radio.asked().matches("/api/audio?numbered=1 ").count() >= 3);
+    owner.on.block_on(still.close()).unwrap();
+    until("the guest is gone", || left() == 2);
+    radio.still.store(false, SeqCst);
     let secrets = owner.opens("secrets");
     owner.ends(&*secrets); // no other stream is given
-    owner.on.block_on(sound.close()).unwrap();
-    until("the radio is told that nobody listens", || radio.asked().contains("/api/audio left"));
+    until("the radio is told that nobody listens", || radio.asked().contains("/api/audio left") && radio.asked().contains("/api/audio?numbered=1 left"));
 }
 
 #[test]

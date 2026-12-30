@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import '../src/flac.js';
+import '../src/whole.js';
 import '../src/recorder.js';
 import '../src/clip.js';
 
@@ -30,20 +31,20 @@ class El extends EventTarget {
   key(key) { const ev = Object.assign(new Event('keydown', { cancelable: true }), { key }); this.dispatchEvent(ev); return ev.defaultPrevented; }
 }
 const say = (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]);
-let els; let player; let clip; let kept; let tap;
+let els; let player; let clip; let kept; let tap; let next;
 const $ = (id) => (els[id] ||= new El());
 const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => { setTimeout(r, 5); }); assert.ok(ok()); };
-const said = () => $('record-state').textContent;
-const play = (seconds) => { for (let i = 0; i < seconds * 50; i++) tap(new Float32Array(1920).fill(0.5)); };
+const said = () => { clip.paint(); return $('record-state').textContent; }; // the clock of the card does so four times a second
+const play = (seconds) => { for (let i = 0; i < seconds * 50; i++) { tap(new Float32Array(1920).fill(0.5), next && { run: 7, count: 960, first: next.at, at: 0 }); if (next) next.at += 960; } };
 beforeEach(() => {
-  els = {}; kept = { format: 'wav' }; tap = null;
+  els = {}; kept = { format: 'wav' }; tap = null; next = { at: 0 };
   g.document = { createElement: () => new El(), activeElement: null };
   g.innerHeight = 800;
   const outer = new EventTarget();
   g.addEventListener = (...a) => outer.addEventListener(...a);
   g.removeEventListener = (...a) => outer.removeEventListener(...a);
   g.leaving = () => { const ev = new Event('beforeunload', { cancelable: true }); outer.dispatchEvent(ev); return ev.defaultPrevented; };
-  player = { tap(f) { tap = f; return () => { tap = null; }; }, stream: () => 'the sound' };
+  player = { again: null, newest: () => null, raw(f) { tap = f; return () => { tap = null; }; }, stream: () => 'the sound' };
   clip = g.WaveglassClip({ $, say, rate: 48000, channels: 2, player: () => player,
     board: { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } }, facts: () => ({ freq: 99100000, mode: 'wfm', label: 'WFM' }) });
 });
@@ -61,19 +62,103 @@ test('it records until it is ended, minutes later, and gives the file', async ()
   $('btn-record').click();
   assert.deepEqual([$('btn-record').getAttribute('aria-pressed'), $('record-label').textContent, $('btn-record-format').disabled, g.leaving()], ['true', 'Stop recording', true, true]);
   play(75);
-  assert.equal(said(), 'recording 1:15, 14.4 MB of WAV');
+  assert.equal(said(), 'recording 1:15, 14.4 MB of WAV · whole so far');
   $('btn-record').click();
   assert.equal($('btn-record').disabled, true, 'while the file is being closed');
   clip.toggle(); // R meanwhile starts nothing
   await until(() => !$('clip-link').classList.contains('hidden'));
   assert.equal($('clip-link').textContent, 'Save WAV (1:15, 14.4 MB)');
   assert.match($('clip-link').download, /^waveglass-99\.1000MHz-wfm-\d{8}T\d{6}\.wav$/);
-  assert.equal(said(), '1:15 at 48 kHz, stereo, WFM at 99.1000 MHz');
+  assert.equal(said(), '1:15 at 48 kHz, stereo, WFM at 99.1000 MHz · Exact: nothing was lost between the radio and this file');
   assert.deepEqual([g.leaving(), $('btn-record').disabled, $('record-label').textContent, $('oscilla-link').classList.contains('hidden')], [false, false, 'Record', false]);
   const first = $('clip-link').href;
   clip.toggle(); play(1); await clip.finish();
   assert.notEqual($('clip-link').href, first);
   await assert.rejects(fetch(first), 'the file before it is let go');
+});
+test('exact is said of no recording with a gap: it says how many, and how long they are together', async () => {
+  clip.toggle(); play(1);
+  next.at += 24000; play(1);
+  assert.match(said(), /· 1 gap, 0\.5 s missing$/);
+  next.at += 38400; play(1);
+  assert.equal(said(), 'recording 0:04, 826 kB of WAV · 2 gaps, 1.3 s missing');
+  await clip.finish();
+  assert.equal(said(), '0:04 at 48 kHz, stereo, WFM at 99.1000 MHz · 2 gaps, 1.3 s missing');
+});
+test('an outage stands on the card while it lasts, and in the end of the recording', async () => {
+  const real = performance.now.bind(performance);
+  let more = 0;
+  performance.now = () => real() + more;
+  try {
+    clip.toggle(); play(1);
+    assert.match(said(), /whole so far$/);
+    more = 12000;
+    await until(() => /· nothing has come for 1\d s$/.test($('record-state').textContent)); // no block comes, and nobody paints
+    const over = clip.finish();
+    assert.equal($('record-state').textContent, 'the radio is asked whether the end is missing');
+    await over;
+    assert.match(said(), /^0:1\d at .* · 1 gap, 12\.\d s missing$/);
+  } finally { performance.now = real; }
+});
+test('a connection that dies is told in the card and in the file, and never called whole', async () => {
+  const real = performance.now.bind(performance);
+  let more = 0;
+  performance.now = () => real() + more;
+  try {
+    for (const again of [() => Promise.reject(new Error('the connection ended')), () => new Promise(() => {})]) {
+      player.again = again; next = { at: 0 };
+      clip.toggle(); play(1);
+      more += 30000;
+      const over = clip.finish();
+      more += 16000; // the radio is asked for a while, and says nothing
+      await over;
+      assert.match(said(), /^0:3\d at .* · 1 gap, 3\d\.\d s missing$/);
+      assert.doesNotMatch(said(), /Exact|whole/);
+      const wav = new Uint8Array(await (await fetch($('clip-link').href)).arrayBuffer());
+      const text = new TextDecoder('latin1').decode(wav);
+      assert.ok(wav.length > 4 * 30 * 48000 && text.includes('cue ') && text.includes('adtl'), 'its length, and the mark on the gap');
+    }
+  } finally { performance.now = real; }
+});
+test('a gap nobody can measure, and one too long to be written, are said as such', async () => {
+  clip.toggle(); play(1);
+  const other = (run, first) => tap(new Float32Array(1920).fill(0.5), { run, count: 960, first, at: 0 });
+  other(8, 0);
+  assert.match(said(), /· 1 gap, nobody knows how long$/);
+  const day = Date.now;
+  Date.now = () => day() + 3600e3; // the computer slept
+  try { other(8, 960 + 3600 * 48000); } finally { Date.now = day; }
+  assert.match(said(), /^recording 0:01, .* · 2 gaps, 3600\.0 s missing · of 1 of them nobody knows how long · 3600\.0 s of it are too long for silence and left out of the file$/);
+  await clip.finish();
+});
+test('a lost piece is asked for again, also as the recording ends, and then it is whole', async () => {
+  let gives;
+  player.again = (piece) => new Promise((r) => { gives = () => r([{ head: { run: 7, count: piece.count, first: piece.first, at: 0 }, samples: new Uint8Array(4 * piece.count) }]); });
+  clip.toggle(); play(1);
+  next.at += 960; play(1);
+  assert.match(said(), /^recording 0:02, .* of WAV · 0\.02 s asked for again$/);
+  const over = clip.finish();
+  assert.equal(said(), '0.02 s that were lost on the way are asked for again');
+  for (let i = 0; i < 30 && !gives; i++) { play(1 / 50); await new Promise((r) => { setTimeout(r, 50); }); }
+  assert.match(said(), /asked for again$/, 'and what plays meanwhile is no part of it');
+  gives();
+  await over;
+  assert.match(said(), /^0:02 at .* · Exact: nothing was lost/);
+});
+test('what a radio does not number, and what the browser encodes, is called neither exact nor whole', async () => {
+  next = null;
+  clip.toggle(); play(1);
+  assert.match(said(), /· this radio does not say what else was lost$/);
+  await clip.finish();
+  assert.match(said(), /99\.1000 MHz · this radio does not say what else was lost$/);
+  next = { at: 0 };
+  g.WaveglassRecorder.FORMATS.push({ id: 'played', label: 'P', about: () => '', extension: 'x', offered: () => true, open: () => ({ write() {}, bytes: () => 5, close: async () => new Blob(['sound']) }) });
+  kept.format = 'played';
+  player.again = () => assert.fail('it is not asked for: the browser has encoded what was played');
+  clip.toggle(); play(1); next.at += 48000; play(1);
+  await clip.finish();
+  g.WaveglassRecorder.FORMATS.pop();
+  assert.match(said(), /· 1 gap, 1\.0 s missing · as it was played$/);
 });
 test('nothing received is nothing saved, and closing the card ends the recording', async () => {
   clip.toggle();

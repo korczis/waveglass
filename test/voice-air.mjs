@@ -9,6 +9,7 @@
 //   judged(sound)                       { level, above, worst, pause, late }; refusal(judged) says why it is not the voice, or ''
 import { readFileSync } from 'node:fs';
 import '../src/floor.js';
+import '../src/whole.js';
 
 globalThis.window = globalThis;
 await import('../src/dsp.js');

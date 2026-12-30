@@ -61,22 +61,37 @@
 
   // Little-endian 16-bit PCM to floats, whole frames only (`channels` samples each); the bytes
   // of a split frame are carried to the next chunk.
-  // Feed `push` the source's audio (frames of CHANNELS floats, interleaved) until it ends or
-  // `signal` aborts: the server's 16-bit PCM stream at a URL, or the demo's generator function.
+  // Feed `push` the source's audio (frames of CHANNELS floats, interleaved), each block with its head
+  // (src/whole.js) where the source numbers its samples, until it ends or `signal` aborts: the server's
+  // 16-bit PCM stream at a URL, or the demo's generator function.
   async function readSource(source, push, signal) {
     if (typeof source === 'function') { await source(push, signal); return; }
-    const res = await fetch(source, { signal, cache: 'no-store' });
+    const res = await fetch(`${source}${source.includes('?') ? '&' : '?'}numbered=1`, { signal, cache: 'no-store' });
     if (!res.ok) throw new Error(`${source}: HTTP ${res.status}`); // a refusal's words are no sound
     const reader = res.body.getReader();
+    // a server from before the numbers sends what it always did
+    const blocks = res.headers?.get('content-type') === window.WaveglassWhole.MEDIA && window.WaveglassWhole.parser();
     let carry = null;
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (blocks) {
+        for (const b of blocks(value)) if (b.head.count) push(int16ToFloat(b.samples, null, CHANNELS).samples, b.head);
+        continue;
+      }
       const r = int16ToFloat(value, carry, CHANNELS);
       carry = r.carry;
       if (r.samples.length) push(r.samples);
     }
   }
+
+  /** What the radio at `source` still has of a piece of its sound: [{ head, samples }]. */
+  const againAt = (source) => async ({ run, first, count }) => {
+    const [path, query] = source.split('?');
+    const res = await fetch(`${path}/again?${query ? `${query}&` : ''}run=${run}&first=${first}&count=${count}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`${path}/again: HTTP ${res.status}`);
+    return window.WaveglassWhole.parser()(new Uint8Array(await res.arrayBuffer()));
+  };
 
   function int16ToFloat(bytes, carry, channels = 1) {
     let data = bytes;
@@ -184,8 +199,13 @@
     const abort = new AbortController();
     // Taps see every block before it is handed to the engine (which takes its buffer).
     const taps = new Set();
+    // and these before the page mutes anything, with the head that says which samples they are
+    const raw = new Set();
+    let newest = null;
     const hush = window.WaveglassHush({ rate: RATE });
-    const push = (f32) => {
+    const push = (f32, head) => {
+      for (const t of raw) t(f32, head);
+      newest = head || null;
       hush.pass(f32);
       stats.received += f32.length / CHANNELS / RATE;
       for (const t of taps) t(f32);
@@ -215,6 +235,11 @@
         station = key;
       },
       tap(fn) { taps.add(fn); return () => taps.delete(fn); },
+      raw(fn) { raw.add(fn); return () => raw.delete(fn); },
+      /** The head of the block that came last: a recording that begins now lacks what is lost after it. */
+      newest: () => newest,
+      /** Asks the radio for a piece again; null where the source keeps nothing. */
+      again: typeof source === 'function' ? source.again || null : againAt(source),
       stream() {
         const to = ctx.createMediaStreamDestination();
         sound.connect(to);
@@ -224,5 +249,5 @@
     };
   }
 
-  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, int16ToFloat };
+  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, againAt, int16ToFloat };
 })();

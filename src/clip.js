@@ -1,6 +1,7 @@
 // The recorder's controls: one button that starts and ends a recording, the arrow beside it with the formats
 // (src/recorder.js FORMATS, those this browser has), and the card with the time, the size and the file. A
-// recording lasts until it is ended; a change of station goes on in the same file.
+// recording lasts until it is ended; a change of station goes on in the same file. WAV and FLAC take the source's own
+// samples and say what is missing in them (src/whole.js); the browser's encoders take the sound as it is played.
 //
 //   const clip = WaveglassClip({ $, say, board, rate, channels, player, facts })
 //   clip.toggle()   clip.finish()   clip.paint()     player: () => the player or null
@@ -9,15 +10,36 @@
   const { offered, format, clock, size } = g.WaveglassRecorder;
   const ITEM = 'flex w-full min-h-11 items-center justify-between gap-6 px-3 py-1.5 text-left rounded-base hover:bg-neutral-tertiary-medium focus:bg-neutral-tertiary-medium aria-checked:bg-brand-softer lg:min-h-9';
 
+  const LOOK_MS = 250;
+
   g.WaveglassClip = ({ $, say, board, rate, channels, player, facts }) => {
-    let now = null;     // the recording: { sink, frames, untap, freq, mode, label, started, format }
+    let now = null;     // the recording: { sink, whole, untap, freq, mode, label, started, format }
     let closing = false;
+    let look = 0;       // the clock of the card
     let url = '';
     let told = false;   // the card says how a recording went: the hint does not write over it
     const button = $('btn-record');
     const menu = $('record-formats');
     const arrow = $('btn-record-format');
     const state = (text) => { if ($('record-state').textContent !== text) $('record-state').textContent = text; };
+    const seconds = (n) => { const s = Math.max(0.01, n / rate); return s.toFixed(s < 0.1 ? 2 : 1); };
+    /** What is missing in a recording so far, or in all of it once it is over. */
+    function missing({ gaps, waiting, known }, f, over, quiet = 0) {
+      const sum = (of) => of.reduce((n, x) => n + x.frames, 0);
+      const open = gaps.filter((x) => !x.frames).length;
+      const left = gaps.filter((x) => x.left);
+      const said = [];
+      if (gaps.length === 1) said.push(open ? say('1 gap, nobody knows how long') : say('1 gap, {1} s missing', seconds(sum(gaps))));
+      else if (gaps.length) said.push(say('{1} gaps, {2} s missing', gaps.length, seconds(sum(gaps))));
+      if (open && gaps.length > 1) said.push(say('of {1} of them nobody knows how long', open));
+      if (left.length) said.push(say('{1} s of it are too long for silence and left out of the file', seconds(sum(left))));
+      if (quiet) said.push(say('nothing has come for {1} s', quiet.toFixed(0)));
+      if (waiting) said.push(say('{1} s asked for again', seconds(waiting)));
+      if (!known) said.push(say('this radio does not say what else was lost'));
+      else if (!f.whole) said.push(say('as it was played'));
+      else if (!said.length) said.push(over ? say('Exact: nothing was lost between the radio and this file') : say('whole so far'));
+      return said.join(' · ');
+    }
     const stay = (ev) => { ev.preventDefault(); }; // leaving the page would lose what is being recorded
     const links = (shown) => { for (const id of ['clip-link', 'oscilla-link']) $(id).classList.toggle('hidden', !shown); };
 
@@ -27,7 +49,13 @@
       $('record-label').textContent = now ? say('Stop recording') : say('Record');
       arrow.disabled = !!now || closing;
       $('record-format').textContent = format(board.get('format')).label;
-      if (!told) state(player() ? say('R records what you hear, for as long as you like.') : say('Listen first; R records what you hear, for as long as you like.'));
+      if (now) show();
+      else if (!told) state(player() ? say('R records what you hear, for as long as you like.') : say('Listen first; R records what you hear, for as long as you like.'));
+    }
+    /** The card of a recording under way. It is painted by the clock: an outage brings no block that would. */
+    function show() {
+      const told = now.whole.told();
+      state(`${say('recording {1}, {2} of {3}', clock(told.frames / rate), size(now.sink.bytes()), now.format.label)} · ${missing(told, now.format, false, now.whole.quiet())}`);
     }
     function start() {
       const f = format(board.get('format'));
@@ -39,15 +67,10 @@
         state(say('this format cannot be recorded here: {1}', e.message));
         return;
       }
-      now = { ...facts(), sink, format: f, frames: 0, started: new Date() };
-      const mine = now;
-      let shown = '';
-      now.untap = from.tap((f32) => {
-        mine.frames += f32.length / channels;
-        sink.write(f32);
-        const at = clock(mine.frames / rate);
-        if (at !== shown) { shown = at; state(say('recording {1}, {2} of {3}', at, size(sink.bytes()), f.label)); }
-      });
+      const whole = g.WaveglassWhole({ rate, channels, write: sink.write, again: f.whole ? from.again : null, after: from.newest() });
+      now = { ...facts(), sink, whole, format: f, started: new Date() };
+      now.untap = from.raw(whole.take);
+      look = setInterval(show, LOOK_MS);
       links(false);
       $('clip-toast').classList.remove('hidden'); // a card over the page, so a recording moves nothing
       g.addEventListener('beforeunload', stay);
@@ -58,22 +81,28 @@
       const done = now;
       now = null;
       closing = true;
-      done.untap();
+      clearInterval(look);
+      const { waiting } = done.whole.told();
+      if (done.whole.quiet()) state(say('the radio is asked whether the end is missing'));
+      if (waiting) state(say('{1} s that were lost on the way are asked for again', seconds(waiting)));
       g.removeEventListener('beforeunload', stay);
       paint();
-      const blob = await done.sink.close();
+      await done.whole.finish();
+      done.untap();
+      const it = done.whole.told();
+      const blob = await done.sink.close(it);
       closing = false;
-      if (done.frames && blob.size) {
+      if (it.frames && blob.size) {
         if (url) URL.revokeObjectURL(url);
         url = URL.createObjectURL(blob);
         const link = $('clip-link');
-        const long = clock(done.frames / rate);
+        const long = clock(it.frames / rate);
         const mhz = (done.freq / 1e6).toFixed(4);
         link.href = url;
         link.download = `waveglass-${mhz}MHz-${done.mode}-${done.started.toISOString().replace(/[-:]|\..*/g, '')}.${done.format.extension}`;
         link.textContent = say('Save {1} ({2}, {3})', done.format.label, long, size(blob.size));
         links(true);
-        state(say('{1} at {2} kHz, stereo, {3} at {4} MHz', long, rate / 1000, done.label, mhz));
+        state(`${say('{1} at {2} kHz, stereo, {3} at {4} MHz', long, rate / 1000, done.label, mhz)} · ${missing(it, done.format, true)}`);
       } else state(say('nothing was received; nothing saved'));
       paint();
     }

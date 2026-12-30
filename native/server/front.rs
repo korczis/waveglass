@@ -15,6 +15,7 @@ use std::sync::{Arc, Weak, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
+use spectrum_core::sound::{self, Head, Parser, Piece};
 
 pub use crate::http::digest;
 
@@ -30,6 +31,7 @@ use crate::modules;
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::runner::{self, Reach, Runner, Tuned};
 use crate::supervisor::{Process, Supervisor, Times, View, Way, SECRET_HEADER};
+use crate::worker::{numbered as heads, AGAIN};
 use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
 
 /// The schema of a frame (contract.rs).
@@ -55,8 +57,6 @@ const QUIET: Duration = Duration::from_secs(5);
 /// The arguments of SoapySDR that tell one device from another. Any other may set something: SoapyAirspy and SoapySDRPlay
 /// write what they are opened with as settings, their bias tee among them (Settings.cpp of either, read 2026-12-29).
 const TELLS: [&str; 5] = ["serial", "label", "index", "tuner", "mode"];
-/// Left and right, or I and Q: a stream is cut between these only.
-const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
 const DOCUMENTS: [(&str, &str); 8] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
@@ -77,7 +77,7 @@ impl Kind {
     /// The streams of a WebSocket, in the order of ws::STREAMS.
     const ALL: [Self; STREAMS.len()] = [Self::Frames, Self::Smooth, Self::Audio, Self::Iq];
     fn path(self) -> &'static str {
-        match self { Self::Frames => "/api/stream", Self::Smooth => "/api/stream?smooth=1", Self::Audio => "/api/audio", Self::Iq => "/api/iq" }
+        match self { Self::Frames => "/api/stream", Self::Smooth => "/api/stream?smooth=1", Self::Audio => "/api/audio?numbered=1", Self::Iq => "/api/iq?numbered=1" }
     }
     fn name(self) -> &'static str {
         STREAMS[self as usize]
@@ -161,6 +161,11 @@ pub struct Front {
 /// waits for them.
 fn holds(whole: &str) -> bool {
     query(whole, "holds") != "0"
+}
+
+/// Whether the blocks are asked for with their heads.
+fn numbered(whole: &str) -> bool {
+    whole.split_once('?').is_some_and(|(_, query)| heads(query))
 }
 
 /// The streams of every radio, and what a job needs to run on one.
@@ -433,9 +438,16 @@ impl Front {
                 let (status, said) = self.ask(&radio, path, None)?;
                 Ok(Answer::new(status, JSON, said))
             }
-            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, holds(&whole)),
-            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio, true),
-            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq, true),
+            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, holds(&whole), false),
+            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio, true, numbered(&whole)),
+            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq, true, numbered(&whole)),
+            // it is listening: whoever may not hear the radio may not ask for this either
+            ("GET", "/api/audio/again") => {
+                let piece = Piece::asked(whole.split_once('?').map_or("", |(_, q)| q)).ok_or((400, AGAIN.into()))?;
+                let (status, said) = self.ask(&self.radio(&bridge, only)?, &piece.path(), None)?;
+                // a worker of somebody's own may know no such question: its refusal is no sound
+                Ok(Answer::new(status, if status == 200 { sound::MEDIA } else { JSON }, said))
+            }
             ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
             ("GET", _) => document(&self.set.root, &whole).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
@@ -683,9 +695,9 @@ impl Front {
 
     // ---- streams ----------------------------------------------------------------------------------
 
-    fn stream(&self, radio: &Result<Radio, No>, kind: Kind, holds: bool) -> Result<Answer, No> {
+    fn stream(&self, radio: &Result<Radio, No>, kind: Kind, holds: bool, numbered: bool) -> Result<Answer, No> {
         match radio.clone().and_then(|r| self.join(&r, kind, holds)) {
-            Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, QUIET, out)).with("X-Accel-Buffering", "no")),
+            Ok(reader) => Ok(Answer::flow(if numbered { sound::MEDIA } else { kind.media() }, move |out| flow(&reader, kind, numbered, QUIET, out)).with("X-Accel-Buffering", "no")),
             // an EventSource gives up on any other answer than a stream: told in one, it asks again
             Err((_, why)) if kind.tells() => Ok(Answer::new(200, kind.media(), said(&why))),
             Err(why) => Err(why),
@@ -950,17 +962,18 @@ pub(crate) fn said(why: &str) -> String {
     format!("data: {}\n\n", json!({ "schema": FRAME, "error": why }))
 }
 
-/// A hub's items to one reader, until either leaves.
-fn flow(reader: &Reader, kind: Kind, quiet: Duration, out: &mut dyn Write) -> io::Result<()> {
+/// A hub's items to one reader, until either leaves. Sound and IQ go without their heads to who did not ask for them.
+fn flow(reader: &Reader, kind: Kind, numbered: bool, quiet: Duration, out: &mut dyn Write) -> io::Result<()> {
     let mut any = false;
     loop {
         match reader.next(quiet) {
             Next::Item { item, .. } => {
                 any = true;
-                out.write_all(&item)?;
+                out.write_all(if numbered || kind.tells() { &item } else { sound::bare(&item) })?;
             }
             Next::Quiet => match kind {
                 Kind::Frames | Kind::Smooth => out.write_all(b": keepalive\n\n")?,
+                _ if numbered => out.write_all(&Head::default().bytes())?,
                 Kind::Audio => out.write_all(&[0; 200])?,
                 Kind::Iq => {} // zeros would be demodulated as signal
             },
@@ -977,6 +990,7 @@ fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), B
     if answer.status() != 200 {
         return Ok(());
     }
+    let media = answer.headers().get("content-type").and_then(|m| m.to_str().ok()).unwrap_or_default().to_owned();
     let mut from = BufReader::with_capacity(1 << 16, answer.into_body().into_reader());
     if kind.tells() {
         let mut line = Vec::new();
@@ -994,15 +1008,15 @@ fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), B
         }
         return Ok(());
     }
-    let (mut part, mut held) = ([0; 1 << 14], Vec::new());
+    // a worker of somebody's own may send the samples alone: then they are numbered here, and nobody knows what it lost
+    let (mut part, mut blocks) = ([0; 1 << 14], Parser::new(&media, 48_000));
     loop {
         let n = from.read(&mut part)?;
-        held.extend_from_slice(&part[..n]);
-        let whole = held.len() - held.len() % SAMPLE;
-        if n == 0 || (whole > 0 && !feed.put(&held[..whole])) {
+        // a head without samples only says that the radio is there
+        let whole = blocks.push(&part[..n], 0).ok_or("no numbered sound")?;
+        if n == 0 || !whole.into_iter().all(|block| block.len() == sound::HEAD || feed.put(block)) || !feed.wanted() {
             return Ok(());
         }
-        held.drain(..whole);
     }
 }
 
@@ -1117,22 +1131,22 @@ mod tests {
 
     /// What a reader of a radio that says nothing gets, then its end: the radio stops when the reader had its
     /// first word, however slow the machine is, or after a second when it gets none.
-    fn silent(kind: Kind) -> Vec<u8> {
+    fn silent(kind: Kind, numbered: bool) -> Vec<u8> {
         let (tell, told) = std::sync::mpsc::channel();
         let told = Mutex::new(told);
         let hub = Hub::new(kind.bounds(), move |_| {
             let _ = told.lock().unwrap().recv_timeout(Duration::from_secs(1));
         });
         let mut out = Told(Vec::new(), tell);
-        flow(&hub.join().unwrap(), kind, Duration::from_millis(600), &mut out).unwrap();
+        flow(&hub.join().unwrap(), kind, numbered, Duration::from_millis(600), &mut out).unwrap();
         out.flush().unwrap();
         out.0
     }
 
     #[test]
     fn a_silent_radio_keeps_its_readers_and_no_iq_is_made_up() {
-        assert_eq!(silent(Kind::Frames), [b": keepalive\n\n", said("the radio stopped before its first frame").as_bytes()].concat());
-        assert_eq!((silent(Kind::Audio), silent(Kind::Iq)), (vec![0; 200], vec![]));
+        assert_eq!(silent(Kind::Frames, false), [b": keepalive\n\n", said("the radio stopped before its first frame").as_bytes()].concat());
+        assert_eq!((silent(Kind::Audio, false), silent(Kind::Audio, true), silent(Kind::Iq, false)), (vec![0; 200], vec![0; sound::HEAD], vec![]));
     }
 
     #[test]
@@ -1145,6 +1159,22 @@ mod tests {
         let hub = Hub::new(Kind::Iq.bounds(), move |feed| assert!(pump(&agent, &way, Kind::Iq, feed).is_ok()));
         assert_eq!(hub.join().unwrap().next(Duration::from_secs(5)), Next::Over);
         server.stop();
+    }
+
+    #[test]
+    fn a_worker_that_sends_the_samples_alone_is_heard_too() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let way = Way { base: format!("http://{}", listener.local_addr().unwrap()), secret: String::new() };
+        std::thread::spawn(move || {
+            let mut to = listener.accept().unwrap().0;
+            assert!(to.read(&mut [0; 4096]).unwrap() > 0);
+            to.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/L16; rate=48000; channels=2\r\nConnection: close\r\n\r\nleftmore+").unwrap();
+        });
+        let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
+        let hub = Hub::new(Kind::Audio.bounds(), move |feed| assert!(pump(&agent, &way, Kind::Audio, feed).is_ok()));
+        let Next::Item { item, .. } = hub.join().unwrap().next(Duration::from_secs(5)) else { panic!("no sound") };
+        let (head, samples) = sound::split(&item).unwrap();
+        assert_eq!((head.run, head.first, head.count, samples), (0, 0, 2, &b"leftmore"[..]));
     }
 
     #[test]

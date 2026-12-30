@@ -10,6 +10,7 @@ use std::thread::{sleep, spawn};
 use std::time::Instant;
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{Numbers, Piece, MEDIA};
 use waveglass::discovery::{beacon, Table};
 use waveglass::gateway::{Bridge, Gateway, Kind, Refused, Times, ANSWER_MAX, ERROR_MAX};
 use waveglass::http::Server;
@@ -124,6 +125,19 @@ fn a_stream_comes_as_it_is_made_ends_when_it_falls_silent_and_its_reader_can_lea
     assert!(start.elapsed() < MS(3000));
     b.stream(Kind::Audio).unwrap().next();
     assert_eq!(radio.join().unwrap(), [0, 0]);
+}
+
+#[test]
+fn a_stream_says_whether_its_samples_are_numbered_and_a_piece_is_asked_for_again() {
+    let block = Numbers::new(48_000, 7).block(b"left", 5);
+    let as_numbered = |body: &[u8]| [format!("HTTP/1.1 200 X\r\nContent-Type: {MEDIA}\r\nConnection: close\r\n\r\n").as_bytes(), body].concat();
+    let b = bench(vec![as_numbered(&block), as_numbered(&block), answer(200, "left"), as_numbered(&block), says(404, json!({ "error": "not found" }))]);
+    for (kind, media) in [(Kind::Audio, MEDIA), (Kind::Iq, MEDIA), (Kind::Audio, "audio/L16; rate=48000; channels=2")] {
+        assert_eq!(b.numbered(kind).unwrap().media(), media);
+    }
+    let piece = Piece { run: 7, first: 0, count: 1 };
+    assert_eq!(b.again(piece), Ok(block));
+    assert_eq!(b.again(piece), Err(no(503, SILENT)), "a radio from before that has none");
 }
 
 #[test]

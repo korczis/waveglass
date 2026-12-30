@@ -7,12 +7,14 @@ import { test } from 'node:test';
 import { runInThisContext } from 'node:vm';
 import '../src/cushion.js';
 import '../src/hush.js';
+import '../src/whole.js';
 import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
+import { joined, NUMBERED, raw } from './numbered.mjs';
 
 globalThis.window = globalThis;
 await import('../src/audio.js');
-const { RATE, createPlayer, readSource, int16ToFloat } = window.WaveglassAudio;
+const { RATE, createPlayer, readSource, againAt, int16ToFloat } = window.WaveglassAudio;
 const turn = () => new Promise((r) => { setImmediate(r); });
 
 /** An AudioContext whose clock the test turns, and all that was asked of it. */
@@ -152,7 +154,40 @@ test('a stream at an address is read to its end, whole frames at a time', async 
   const { signal } = new AbortController();
   await readSource('/api/audio', (x) => got.push([...x]), signal);
   assert.deepEqual(got, [[0.5, -0.5], [0.25, 0.25]]);
-  assert.deepEqual(call, ['/api/audio', { signal, cache: 'no-store' }]);
+  assert.deepEqual(call, ['/api/audio?numbered=1', { signal, cache: 'no-store' }]);
+});
+test('a server that numbers its samples gives each block with its head, and a piece of them again', async () => {
+  const h = (first, count) => ({ run: 7, count, first, at: 9 });
+  const bytes = joined(raw(h(5, 1), [0, 64, 0, 192]), raw(h(0, 0), []), raw(h(9, 1), [0, 32, 0, 32]));
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(url); return served([bytes.slice(0, 30), bytes.slice(30)], { ...NUMBERED, arrayBuffer: async () => bytes.slice().buffer }); };
+  const got = [];
+  await readSource('/api/audio?bridge=a', (x, head) => got.push([[...x], head.first]), null);
+  assert.deepEqual(got, [[[0.5, -0.5], 5], [[0.25, 0.25], 9]]);
+  const piece = { run: 7, first: 5, count: 5 };
+  assert.deepEqual((await againAt('/api/audio?bridge=a')(piece)).map((b) => b.head.first), [5, 0, 9]);
+  await againAt('/api/audio')(piece);
+  assert.deepEqual(asked, ['/api/audio?bridge=a&numbered=1', '/api/audio/again?bridge=a&run=7&first=5&count=5', '/api/audio/again?run=7&first=5&count=5']);
+  globalThis.fetch = async () => ({ ok: false, status: 503 });
+  await assert.rejects(againAt('/api/audio')(piece), /^Error: \/api\/audio\/again: HTTP 503$/);
+});
+test('who records gets every block as it came, before the page mutes any of it', async () => {
+  const { give, player: p } = await fed({ worklet: true });
+  const got = []; const heard = [];
+  const off = p.raw((f, head) => got.push([f[f.length - 1], head]));
+  p.tap((f) => heard.push(f[f.length - 1]));
+  p.tuned('a');
+  p.heard('a');
+  p.tuned('b'); // until the radio is there nothing is played
+  give(block(100), { first: 3 });
+  assert.deepEqual([got, heard, p.again, p.newest()], [[[0.5, { first: 3 }]], [0], null, { first: 3 }]);
+  off();
+  give(block(100));
+  assert.deepEqual([got.length, p.newest()], [1, null]);
+  const url = await createPlayer('/api/audio');
+  assert.equal(typeof url.again, 'function');
+  await p.stop();
+  await url.stop();
 });
 test('a server that refuses is said, and its words are not played', async () => {
   globalThis.fetch = async () => served([new TextEncoder().encode('{"error": "no radio"}')], { ok: false, status: 503 });

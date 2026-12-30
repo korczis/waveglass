@@ -2034,7 +2034,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.textContent('#record-state'), 'R records what you hear, for as long as you like.', 'no call to listen first while it plays');
     const began = Date.now();
     await page.keyboard.press('r');
-    await page.waitForFunction(() => /^recording 0:0[1-9], .* of WAV$/.test(document.getElementById('record-state').textContent), null, { timeout: 10000 });
+    await page.waitForFunction(() => /^recording 0:0[1-9], .* of WAV · whole so far$/.test(document.getElementById('record-state').textContent), null, { timeout: 10000 });
     assert.equal(await page.getAttribute('#btn-record', 'aria-pressed'), 'true');
     assert.equal(await page.isDisabled('#btn-record-format'), true, 'the format of what is being recorded stands');
     await page.keyboard.press('ArrowRight'); // to the next channel and back
@@ -2049,14 +2049,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const buf = await (await fetch(a.href)).arrayBuffer();
       const v = new DataView(buf);
       const tag = (o) => String.fromCharCode(...new Uint8Array(buf, o, 4));
-      let sum = 0; const n = (buf.byteLength - 44) / 2;
+      let sum = 0; const n = v.getUint32(40, true) / 2;
+      const tail = new TextDecoder().decode(new Uint8Array(buf, 44 + 2 * n));
       for (let i = 0; i < n; i++) { const x = v.getInt16(44 + 2 * i, true) / 32768; sum += x * x; }
-      return { riff: tag(0), wave: tag(8), rate: v.getUint32(24, true), bits: v.getUint16(34, true), said: v.getUint32(40, true) === 2 * n,
+      return { riff: tag(0), wave: tag(8), rate: v.getUint32(24, true), bits: v.getUint16(34, true), said: v.getUint32(4, true) === buf.byteLength - 8, tail,
         channels: v.getUint16(22, true), seconds: n / v.getUint16(22, true) / v.getUint32(24, true), rms: Math.sqrt(sum / n), name: a.download };
     });
     assert.equal(wav.riff + wav.wave, 'RIFFWAVE');
     assert.deepEqual([wav.rate, wav.bits, wav.channels, wav.said], [48000, 16, 2, true]);
     assert.ok(wav.seconds > 10.9 && wav.seconds < took + 3, `clip of ${wav.seconds} s in ${took} s`);
+    // over the change of station too: a retune is no gap, and nothing was lost beside the server
+    assert.match(wav.tail, /Whole: nothing was lost between the radio and this file\./);
+    assert.match(await page.textContent('#record-state'), / · Exact: nothing was lost between the radio and this file$/);
     assert.ok(wav.rms > 0.01, `the clip carries the audio (rms ${wav.rms})`);
     assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);
     assert.equal(await page.getAttribute('#oscilla-link', 'href'), 'https://korczis.github.io/oscilla/#m=analyzer');

@@ -239,6 +239,7 @@
     let seq = 0;
     let worker = null;
     let inFlight = 0;
+    let lost = 0; // samples dropped since the last block that went to the receiver
     let epoch = 0; // of the samples: another one after a gap, so that the sound's receiver joins nothing over it
     let held = 0; // samples still to be held back: none is used while the radio is being retuned, nor until it settled
     let past = 0; // the last transfer that was in flight as the radio took its last setting: held back whole
@@ -256,10 +257,11 @@
       ear.offer(i8, params.rate, params.freq);
       if (count < 64) count += look.feed(i8.subarray(0, 4 * params.fft)); // two blocks of each transfer
       if (!worker) return;
-      if (inFlight >= QUEUE) { usb.drops += 1; return; }
+      if (inFlight >= QUEUE) { usb.drops += 1; lost += i8.length / 2; return; }
       inFlight += 1;
       const copy = i8.slice();
-      worker.postMessage({ iq: copy, at: performance.now() }, [copy.buffer]);
+      worker.postMessage({ iq: copy, at: performance.now(), lost }, [copy.buffer]);
+      lost = 0;
     };
     const frame = () => {
       const now = performance.now();
@@ -361,7 +363,7 @@
         return window.WaveglassDsp.receive(() => ({ feed: true, rate: params.rate, offset: params.listen ? params.listen - params.freq : 0,
           listen: params.listen, how: pick.how, epoch }),
         (q, perf) => { inFlight = Math.max(0, inFlight - 1); onBlock(q, perf); },
-        null, (w) => { if (!w && worker !== mine) return; mine = w; worker = w; inFlight = 0; });
+        null, (w) => { if (!w && worker !== mine) return; mine = w; worker = w; inFlight = 0; lost = 0; });
       },
       // the page's: the receiver's readings and what it costs, as each block comes back
       set onBlock(fn) { onBlock = fn; },

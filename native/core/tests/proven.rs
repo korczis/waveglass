@@ -5,11 +5,12 @@ use spectrum_core::block::{Block, Format, Join, Joint};
 use spectrum_core::even_row::is_row;
 use spectrum_core::ledger::{Evidence, Use};
 use spectrum_core::ring::Ring;
+use spectrum_core::sound::{step, Head, Numbers, Piece, Step};
 use spectrum_core::sweep::centre;
 
 #[test]
 fn it_answers_as_the_proven_definitions_do() {
-    let mut seen = (0, 0, 0, 0, 0);
+    let (mut seen, mut sounds) = ((0, 0, 0, 0, 0), 0);
     for line in include_str!("proven.jsonl").lines() {
         let c: Value = serde_json::from_str(line).expect("a case is JSON");
         let n = |i: usize| c[i].as_i64().expect("a number");
@@ -31,6 +32,20 @@ fn it_answers_as_the_proven_definitions_do() {
             let xs: Vec<i64> = c[4].as_array().expect("lines").iter().map(|x| x.as_i64().expect("a line")).collect();
             assert_eq!(Value::from(is_row(n(1), n(2), &[n(3)], &xs, n(5) as usize)), c[6], "{line}");
             seen.4 += 1;
+        } else if c[0] == "follows" {
+            let head = |i: usize| Head { run: n(i) as u32, count: n(i + 1) as u32, first: n(i + 2) as u64, at: n(i + 3) as u64 };
+            assert_eq!(step(&head(1), &head(5), 48_000), Step { gap: n(9) as u64, about: c[10] == true, had: n(11) as u32 }, "{line}");
+            sounds += 1;
+        } else if c[0] == "passed" {
+            let mut numbers = Numbers::new(n(1) as u32, 1);
+            for size in c[3].as_array().expect("sizes") { numbers.pass(size.as_u64().expect("a size"), n(2) as u32); }
+            assert_eq!(Head::read(&numbers.block(&[], 0)).map(|h| h.first), Some(n(4) as u64), "{line}");
+            sounds += 1;
+        } else if c[0] == "since" {
+            let there = Piece { run: 7, first: n(1) as u64, count: n(2) as u32 }.since(&Head { run: 7, first: n(3) as u64, ..Head::default() });
+            assert_eq!(there.map_or(0, |p| i64::from(p.count)), n(5), "{line}");
+            assert!(there.is_none_or(|p| p.first as i64 == n(4)), "{line}");
+            sounds += 1;
         } else if c[0] == "join" {
             let a = Block { source: 0, epoch: 0, first: 0, count: 100, rate: 2_000_000, centre: 433_920_000, format: Format::I8 };
             let mut joint = Joint::default();
@@ -56,5 +71,5 @@ fn it_answers_as_the_proven_definitions_do() {
             seen.1 += 1;
         }
     }
-    assert!(seen.0 >= 40 && seen.1 >= 100 && seen.2 >= 28 && seen.3 >= 480 && seen.4 >= 7, "{seen:?}");
+    assert!(seen.0 >= 40 && seen.1 >= 100 && seen.2 >= 28 && seen.3 >= 480 && seen.4 >= 7 && sounds >= 190, "{seen:?} {sounds}");
 }

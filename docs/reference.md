@@ -180,6 +180,7 @@ The whole contract, with parameters and answers, is [`server/openapi.json`](../s
 | `GET /api/iq` | The channel at `listen` itself, for a receiver in the browser: brought to 400 kS/s by algoglyph's channelizer (passing 130 kHz either side, so every mode and width fits), little-endian signed 16-bit I then Q, full scale 32767, about 1.6 MB/s while connected; it ends if the radio delivers nothing for 10 s |
 | `GET /api/recording` | The last seconds of the channel at `listen`, though they are over: one SigMF archive (sigmf.org) of the same samples as /api/iq. |
 | `GET /api/audio` | Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian |
+| `GET /api/audio/again` | A piece of the sound that was lost on its way, once more: the blocks the radio still has of it, numbered as in /api/audio?numbered=1 and cut to the sample. |
 | `GET /api/ws` | Several streams of several radios on one WebSocket, from waveglass serve. |
 | `POST /mcp` | The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. |
 
@@ -330,6 +331,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/core/Cargo.toml --test pure` | rust | The core decides and does nothing else: no dependency, no clock, thread, file or network. |
 | `cargo test --manifest-path native/core/Cargo.toml --test ring` | rust | What the ring keeps, what it lets go, and what a cut says of itself. |
 | `cargo test --manifest-path native/core/Cargo.toml --test settle` | rust | How many samples are passed over after a retune, until those of the new frequency arrive. |
+| `cargo test --manifest-path native/core/Cargo.toml --test sound` | rust | Sound that says which it is (native/core/sound.rs): numbered, lost in part, asked for again and put together. |
 | `cargo test --manifest-path native/core/Cargo.toml --test sweep` | rust | The sweep of a wide range, what it records, and who has the radio. |
 | `cargo test --manifest-path native/core/Cargo.toml --test watch` | rust | Signals over time, by hand: who comes, stays, goes, comes back, and who was only not looked at. |
 | `cargo test --manifest-path native/json/Cargo.toml --test json` | rust | What a page and a wasm module hand each other, driven through the raw interface as the page drives it. |
@@ -368,6 +370,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/server/Cargo.toml --test supervisor` | rust | Radios as processes: switched on and off at any moment, killed, broken, two at one device, and none left over. |
 | `cargo test --manifest-path native/server/Cargo.toml --test watch` | rust | The server's digest of a watched band, held to the cases the page's is held to. |
 | `cargo test --manifest-path native/server/Cargo.toml --test web` | rust | `waveglass bridge` and `waveglass web` (web.rs, main.rs): the programs themselves, with the simulated radio. |
+| `cargo test --manifest-path native/server/Cargo.toml --test whole` | rust | A recording over a line that loses packets is what the radio made, bit for bit, where the line can carry it; where it cannot, every gap is counted and silent for its length. |
 | `cargo test --manifest-path native/server/Cargo.toml --test worker` | rust | One radio behind its server's API: every answer, each refusal, and its end. |
 | `cargo test --manifest-path native/server/Cargo.toml --test ws` | rust | The WebSocket on a real connection: the bytes a browser would send, and those nobody should. |
 | `cargo test --manifest-path native/sigmf/Cargo.toml --test sigmf` | rust | A cut written and read again, what a stranger's tools make of it, and what is refused. |
@@ -538,6 +541,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/wave.test.mjs` | test | The drawing of a wave (src/wave.js), over every record of the knowledge base and the page's own wasm. |
 | `node test/waveform.test.mjs` | build | The burst waveform (scripts/waveform.mjs): the OOK step line a record draws from its own example.runs. |
 | `node --test test/webmcp.test.mjs` | build, test | The page as an MCP server for an agent in its browser (src/webmcp.js), with the tools of server/mcp.json. |
+| `node --test test/whole.test.mjs` | test | A recording that is whole or says where it is not (src/whole.js). |
 | `node --test test/words.test.mjs` | test | What a page says while it runs (src/i18n.js): messages with their values, plural forms, and a server's English heard in the reader's language. |
 
 ## Jobs of CI

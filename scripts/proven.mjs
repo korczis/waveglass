@@ -23,12 +23,12 @@ import { imports, short, touched } from './touched.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
-const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring', 'server-even'],
+const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring', 'server-even', 'follows', 'passed', 'since'],
   'native/radio/tests/data/proven.jsonl': ['fan', 'step', 'crystal'], 'native/server/tests/data/proven.jsonl': ['module'],
   'native/server/tests/data/proven-gates.jsonl': ['described', 'switched'],
   'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps', 'leaves', 'setting'] };
 // what the page and the server both decide: held to in both
-const BOTH = ['module', 'crystal'];
+const BOTH = ['module', 'crystal', 'follows', 'passed'];
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
@@ -67,7 +67,7 @@ export function twice(text) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto, again,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto, again, whole,
   gear, params, evenRow, jobs, labs, crystal,
 }) {
   const wall = rows();
@@ -180,6 +180,18 @@ export async function differs(lines, {
       const [waits, plays, own, moved, was, now, hears, ...answer] = c;
       const a = again.next({ waits, plays, own, moved, was, now, hears });
       said = [a.waits, a.act, a.told]; proven = answer;
+    } else if (kind === 'follows') {
+      const head = (i) => ({ run: c[i], count: c[i + 1], first: c[i + 2], at: c[i + 3] });
+      const s = whole.step(head(0), head(4), 48000);
+      said = [s.gap, s.about, s.had]; proven = c.slice(8);
+    } else if (kind === 'passed') {
+      const numbers = whole.numbers(c[0]);
+      for (const n of c[2]) numbers.pass(n, c[1]);
+      said = numbers.head(0).first; proven = c[3];
+    } else if (kind === 'filled') {
+      const [first, count, blocks, ...answer] = c;
+      const parts = whole.filled({ run: 7, first, count }, blocks.map(([f, n]) => ({ head: { run: 7, first: f, count: n } })));
+      said = [parts.reduce((n, p) => n + (p.lost ? 0 : p.to - p.from), 0), parts.reduce((n, p) => n + (p.lost || 0), 0)]; proven = answer;
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));
@@ -352,6 +364,7 @@ async function main() {
       await import('../src/band-gain.js');
       await import('../src/auto-receiver.js');
       await import('../src/listening-again.js');
+      await import('../src/whole.js');
       await import('../src/stations.js');
       await import('../src/crystal.js');
       const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
@@ -360,7 +373,7 @@ async function main() {
         selector: globalThis.WaveglassRadios,
         order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
         gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
-        carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver, again: globalThis.WaveglassListeningAgain,
+        carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver, again: globalThis.WaveglassListeningAgain, whole: globalThis.WaveglassWhole,
         stations: globalThis.WaveglassStations, labs: globalThis.WaveglassLabKit, crystal: globalThis.WaveglassCrystal }) : 'proofs/Cases.lean gave no case';
       if (off) wrong.push(off);
       else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);

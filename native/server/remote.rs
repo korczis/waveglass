@@ -9,6 +9,11 @@
 //!                         {"n", "error", "code"}
 //!   the channel `frames`  frame/1 JSON, one message a frame, while it is open
 //!   the channel `audio`   48 kHz stereo 16-bit PCM, BLOCK bytes a message, while it is open
+//!   the channel `sound`   the same with the number of its first sample before each block (spectrum_core::sound), so that
+//!                         a page knows which ones the line dropped; `hello` says `sound` where there is one
+//!   the channel `again`   {"n", "run", "first", "count"} -> the blocks of that piece the radio still has, then
+//!                         {"n", "now": {"run", "first", "at"}}: where its numbers stand, run 0 for not known. A piece is
+//!                         what `sound` gave already or dropped: nothing from before the caller came
 //!
 //! The key never leaves the browser it is typed into. A caller proves to know it by an HMAC over the
 //! fingerprint of its own end of the encrypted connection, so the proof is worth nothing to the rendezvous or
@@ -32,6 +37,7 @@ use bytes::BytesMut;
 use hmac::{Hmac, Mac};
 use serde_json::{json, Map, Value};
 use sha2::Sha256;
+use spectrum_core::sound::{Cutter, Head, Parser, Piece, MEDIA};
 use tokio::runtime::{Builder, Handle};
 use tokio::sync::{watch, Semaphore};
 use tokio::task::spawn_blocking;
@@ -55,6 +61,9 @@ const KEY_MIN: usize = 16;
 const SECRET_MIN: usize = 32;
 /// 20 ms of audio: whole samples of both sides, so a dropped block shifts nothing.
 pub const BLOCK: usize = 3840;
+/// The same in samples, and how many there are in a second.
+const SAMPLES: u32 = 960;
+const RATE: u32 = 48_000;
 /// Bytes not yet sent on a channel: past it, what is live is dropped, not queued.
 const BEHIND: usize = 256 * 1024;
 /// How often the ways found so far are looked at.
@@ -334,7 +343,7 @@ impl Host {
     /// The answer to one question on the channel `api`.
     fn answer(&self, ask: &Value, who: &Who) -> Result<Value, Refused> {
         match ask["do"].as_str() {
-            Some("hello") => Ok(json!({ "radio": self.about, "tune": self.tunes(who) })),
+            Some("hello") => Ok(json!({ "radio": self.about, "tune": self.tunes(who), "sound": 1 })),
             Some("status") => self.status(),
             Some("tuning") => self.bridge.tuning(),
             // what runs, or what a request would come to: nothing changes, so anybody may ask
@@ -364,6 +373,19 @@ impl Host {
     }
 }
 
+/// What a channel carries besides the questions.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Carries {
+    Frames,
+    Audio,
+    /// The audio with its numbers.
+    Sound,
+    /// Pieces of it asked for again.
+    Again,
+}
+/// The first block of sound a caller was given: nothing older is for them.
+type Began = Arc<Mutex<Option<Head>>>;
+
 /// The page's end of the connection, as it changes.
 struct Line {
     went: Arc<Went>,
@@ -371,7 +393,8 @@ struct Line {
     who: Arc<Who>,
     state: watch::Sender<RTCPeerConnectionState>,
     gathered: watch::Sender<bool>,
-    streams: Arc<Mutex<HashSet<Kind>>>,
+    streams: Arc<Mutex<HashSet<Carries>>>,
+    began: Began,
 }
 #[async_trait::async_trait]
 impl PeerConnectionEventHandler for Line {
@@ -386,12 +409,14 @@ impl PeerConnectionEventHandler for Line {
         self.state.send_replace(state);
     }
     async fn on_data_channel(&self, channel: Arc<dyn DataChannel>) {
-        let (host, who, streams, state, went) = (self.host.clone(), self.who.clone(), self.streams.clone(), self.state.clone(), self.went.clone());
+        let (host, who, streams, state, went, began) = (self.host.clone(), self.who.clone(), self.streams.clone(), self.state.clone(), self.went.clone(), self.began.clone());
         tokio::spawn(async move {
             let kind = match channel.label().await.as_deref() {
                 Ok("api") => None,
-                Ok("frames") => Some(Kind::Frames),
-                Ok("audio") => Some(Kind::Audio),
+                Ok("frames") => Some(Carries::Frames),
+                Ok("audio") => Some(Carries::Audio),
+                Ok("sound") => Some(Carries::Sound),
+                Ok("again") => Some(Carries::Again),
                 _ => return drop(channel.close().await),
             };
             if kind.is_some_and(|k| !streams.lock().unwrap_or_else(PoisonError::into_inner).insert(k)) {
@@ -400,9 +425,11 @@ impl PeerConnectionEventHandler for Line {
             let left = Arc::new(AtomicBool::new(false));
             while let Some(event) = channel.poll().await {
                 match (event, kind) {
+                    (DataChannelEvent::OnOpen, Some(Carries::Again)) => {}
+                    (DataChannelEvent::OnMessage(asked), Some(Carries::Again)) => again(&host, &began, &asked.data, &*channel).await,
                     (DataChannelEvent::OnOpen, Some(kind)) => {
-                        let (host, channel, left, on) = (host.clone(), channel.clone(), left.clone(), Handle::current());
-                        thread::spawn(move || pump(&host, kind, &*channel, &left, &on));
+                        let (host, channel, left, began, on) = (host.clone(), channel.clone(), left.clone(), began.clone(), Handle::current());
+                        thread::spawn(move || pump(&host, kind, &*channel, &left, &began, &on));
                     }
                     (DataChannelEvent::OnOpen, None) => went.opened(),
                     (DataChannelEvent::OnMessage(asked), None) => {
@@ -428,15 +455,19 @@ impl PeerConnectionEventHandler for Line {
 
 /// A stream of the radio to the channel, in a thread: the radio's side blocks. The page is told of its end by the
 /// channel's end.
-fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, on: &Handle) {
+fn pump(host: &Host, kind: Carries, channel: &dyn DataChannel, left: &AtomicBool, began: &Began, on: &Handle) {
+    if kind == Carries::Sound {
+        sound(host, channel, left, began, on);
+        return drop(on.block_on(channel.close()));
+    }
     let mut rest = Vec::new();
-    for item in host.bridge.stream(kind).into_iter().flatten() {
+    for item in host.bridge.stream(if kind == Carries::Frames { Kind::Frames } else { Kind::Audio }).into_iter().flatten() {
         if left.load(SeqCst) {
             return;
         }
         let Some(item) = item else { continue };
         // a message there is no room for is dropped: what is live is worth nothing later
-        if kind == Kind::Frames {
+        if kind == Carries::Frames {
             let _ = on.block_on(channel.try_send_text(&String::from_utf8_lossy(&item)));
             continue;
         }
@@ -447,6 +478,48 @@ fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, o
         }
     }
     let _ = on.block_on(channel.close());
+}
+
+/// The sound with its numbers. A block without room is dropped as ever: the next one says that it is missing.
+fn sound(host: &Host, channel: &dyn DataChannel, left: &AtomicBool, began: &Began, on: &Handle) {
+    let Ok(from) = host.bridge.numbered(Kind::Audio) else { return };
+    let (mut parser, mut cutter) = (Parser::new(from.media(), RATE), Cutter::new(SAMPLES, RATE));
+    for item in from {
+        // looked at with each word of the radio, one that nothing came among them: a guest who leaves while nobody speaks
+        // would hold the radio for ever
+        if left.load(SeqCst) {
+            return;
+        }
+        let blocks = parser.push(&item.unwrap_or_default(), 0).unwrap_or_default();
+        for block in blocks.iter().flat_map(|b| cutter.take(b)) {
+            began.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| Head::read(&block).unwrap_or_default());
+            let _ = on.block_on(channel.try_send(BytesMut::from(&block[..])));
+        }
+    }
+}
+/// The answer to one question on the channel `again`, in order and whole: one question is under way at a time, so this
+/// is all that waits for the line. The end names the question.
+async fn again(host: &Arc<Host>, began: &Began, asked: &[u8], channel: &dyn DataChannel) {
+    let ask = serde_json::from_slice::<Value>(asked).unwrap_or_default();
+    let of = |name: &str| ask[name].as_u64().unwrap_or_default();
+    let Some(piece) = Piece::asked(&format!("run={}&first={}&count={}", of("run"), of("first"), of("count"))) else { return };
+    let from = *began.lock().unwrap_or_else(PoisonError::into_inner);
+    let there = match from.and_then(|from| piece.since(&from)) {
+        Some(piece) => {
+            let host = host.clone();
+            spawn_blocking(move || host.bridge.again(piece)).await.ok().and_then(Result::ok).unwrap_or_default()
+        }
+        None => Vec::new(),
+    };
+    let blocks = Parser::new(MEDIA, RATE).push(&there, 0).unwrap_or_default();
+    let mut cutter = Cutter::new(SAMPLES, RATE);
+    let now = blocks.iter().filter_map(|b| Head::read(b)).rfind(|h| h.count == 0).unwrap_or_default();
+    let whole = blocks.iter().flat_map(|b| cutter.take(b)).collect::<Vec<_>>();
+    for block in whole.into_iter().chain(cutter.rest()) {
+        let _ = channel.send(BytesMut::from(&block[..])).await; // it may have left
+    }
+    let end = json!({ "n": ask["n"], "now": { "run": now.run, "first": now.first, "at": now.at } });
+    let _ = channel.send_text(&end.to_string()).await;
 }
 
 /// A tuning without the voltage on the antenna, for a radio that says `said` of itself: a key to a radio over the
@@ -591,7 +664,7 @@ impl Reception {
         let ((state, mut now), (gathered, all)) = (watch::channel(RTCPeerConnectionState::New), watch::channel(false));
         let relayed = relay.iter().any(|s| s.urls.iter().any(|u| u.starts_with("turn")));
         let went = Arc::new(Went::default());
-        let line = Arc::new(Line { went: went.clone(), host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default() });
+        let line = Arc::new(Line { went: went.clone(), host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default(), began: Arc::default() });
         let pc = match self.open(line, relay).await {
             Ok(pc) => pc,
             Err(why) => {

@@ -9,6 +9,7 @@ import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
 import { load } from './load.mjs';
 import { cases } from './lean-cases.mjs';
+import { joined as together, NUMBERED, raw } from './numbered.mjs';
 import { how, kinds, registry } from './receivers.mjs';
 import { sent } from './symbols-air.mjs';
 
@@ -16,6 +17,7 @@ globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
 globalThis.document = { getElementById: (id) => id === 'agdsp-wasm' && { textContent: `\n${wasm.toString('base64')}\n` } };
 await import('../src/floor.js');
+await import('../src/whole.js');
 await import('../src/dsp.js');
 const Dsp = window.WaveglassDsp;
 const x = await Dsp.load();
@@ -322,7 +324,7 @@ function worker() {
   // between the two stands the rules' code, when the page has it: rules.test.mjs runs that in its own place
   const [, factory, air] = /^'use strict';\((function factory[\s\S]*?\n\})\)\(self\);[\s\S]*?\((function air[\s\S]*)\)\(self\);$/.exec(program);
   const said = [];
-  const self = { postMessage: (m, give) => said.push(give ? { ...m, perf: { ...m.perf } } : m) };
+  const self = { WaveglassWhole: globalThis.WaveglassWhole, postMessage: (m, give) => said.push(give ? { ...m, perf: { ...m.perf } } : m) };
   inPlace('src/dsp.js', factory)(self);
   inPlace('src/dsp.js', air)(self);
   const later = [];
@@ -427,7 +429,7 @@ async function net(tries, plan) {
     const now = tries.shift();
     if (!Array.isArray(now)) { if (now instanceof Error) throw now; return now; }
     const pieces = now.slice();
-    return { ok: true, body: { getReader: () => ({ read: async () => ({ value: pieces[0], done: !pieces.length, ...(pieces.shift() && {}) }) }) } };
+    return { ok: true, ...(now.numbered && NUMBERED), body: { getReader: () => ({ read: async () => ({ value: pieces[0], done: !pieces.length, ...(pieces.shift() && {}) }) }) } };
   });
   globalThis.setTimeout.mock.mockImplementation((fn, ms) => { w.later.push(ms); setImmediate(fn); });
   await w.tell({ module, plan: { ...NFM, url: '/api/iq', block: 4000, retryMs: 5, ...plan } });
@@ -452,6 +454,24 @@ test('however the network cuts the server\'s channel, its blocks are the same, a
     for (let i = 0; i < blocks.length; i++) whole.push(one.frames(new Int16Array(channel.slice(i * 16000, (i + 1) * 16000).buffer)));
     assert.deepEqual(joined(blocks), joined(whole), line);
   }
+});
+test('the page\'s own sound says which it is: by the numbers of the IQ, and by nothing where it has none', async () => {
+  const SIZE = 16000; // 4000 samples of the channel are 480 of the sound
+  const piece = (first, run = 7) => raw({ run, count: 4000, first, at: 0 }, channel.slice(0, SIZE));
+  const heads = (said) => said.filter((m) => m.frames).map((m) => m.head);
+  const one = Object.assign([together(piece(0), piece(4000)), together(raw({ run: 0, count: 0, first: 0, at: 0 }, []), piece(12000)), piece(12000 + 8000)], { numbered: true });
+  const two = Object.assign([piece(40000), piece(5, 8)], { numbered: true }); // the stream ended and came back, then the radio lost some
+  const { said, asked } = await net([one, two, new Error('gone')], { retries: 0, url: '/api/iq?bridge=a' });
+  assert.deepEqual(new Set(asked), new Set(['/api/iq?bridge=a&numbered=1']));
+  const got = heads(said);
+  assert.deepEqual(got.map((h) => h.first), [0, 480, 1440, 2400, 4800, 0]);
+  assert.deepEqual([got.every((h) => h.count === 480), new Set(got.slice(0, 5).map((h) => h.run)).size, got[5].run > got[4].run], [true, 1, true]);
+  assert.deepEqual(heads((await net([[channel.slice(0, SIZE)]], { retries: 0 })).said).map((h) => h.run), [0], 'an older server');
+  // the page's own radio says how many samples it dropped
+  const w = worker();
+  await w.tell({ module, plan: { ...NFM, feed: true } });
+  for (const lost of [undefined, 4000, 0]) await w.tell({ iq: new Int8Array(8000), at: 0, lost });
+  assert.deepEqual(heads(w.said).map((h) => h.first), [0, 960, 1440]);
 });
 test('a stream that ends is opened again, and given up after so many empty ones in a row, as proven', async () => {
   for (const [[retries, , brought], tries, line] of guards('Blocks', 'tries')) {

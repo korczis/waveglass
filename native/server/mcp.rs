@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use algoglyph_kernels::dsp::measure::fft;
 use serde_json::{json, Map, Value};
+use spectrum_core::sound::{holes, joined, Gap, HEAD, Parser, Whole, MEDIA};
 
 use waveglass_survey::{Survey, QUESTIONS};
 use crate::watch::Watch;
@@ -22,6 +23,8 @@ const HOME: &str = "http://127.0.0.1:8073";
 const AUDIO_RATE: usize = 48_000;
 /// Two channels of 16 bits.
 const FRAME_BYTES: usize = 4;
+/// Pieces of a sound asked for again at most: what is missing after them is told as a gap.
+const PIECES: usize = 32;
 /// How long one may listen (server/mcp.json says the same): audio, and the devices of a band.
 const AUDIO_S: (f64, f64) = (0.5, 10.0);
 const DEVICES_S: (f64, f64) = (1.0, 60.0);
@@ -115,7 +118,8 @@ impl Api {
         Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.send(body.to_string()))
     }
 
-    fn open(&self, path: &str, seconds: f64) -> Result<impl Read, String> {
+    /// The media type a stream says it has, and the stream.
+    fn open(&self, path: &str, seconds: f64) -> Result<(String, impl Read), String> {
         let req = self.agent.get(self.at(path)).config()
             .timeout_global(Some(Duration::from_secs_f64(seconds + 15.0))).build();
         let res = if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call()
@@ -123,14 +127,15 @@ impl Api {
         if !res.status().is_success() {
             return Err(Self::answer(Ok(res)).err().unwrap_or_default());
         }
-        Ok(res.into_body().into_reader())
+        let media = res.headers().get("content-type").and_then(|m| m.to_str().ok()).unwrap_or_default().to_owned();
+        Ok((media, res.into_body().into_reader()))
     }
 
     /// Every frame of `seconds` of watching. The radio hears a band for devices only while someone
     /// watches it, and a burst that falls between two single frames is lost. It keeps no job waiting: one that waits
     /// for the radio starts meanwhile, and then the frames are of its band.
     pub fn watch(&self, seconds: f64, mut each: impl FnMut(&Value)) -> Result<(), String> {
-        let lines = BufReader::new(self.open(&unheld("/api/stream", &self.get("/api/status").unwrap_or_default()), seconds)?).lines();
+        let lines = BufReader::new(self.open(&unheld("/api/stream", &self.get("/api/status").unwrap_or_default()), seconds)?.1).lines();
         let end = Instant::now() + Duration::from_secs_f64(seconds);
         let mut any = false;
         for line in lines.map_while(Result::ok) {
@@ -163,15 +168,46 @@ impl Api {
         seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.watch(seconds, |f| each(f.clone())))
     }
 
-    /// `seconds` of what the receiver hears, or as much of it as came.
-    pub fn audio(&self, seconds: f64) -> Result<Vec<[f32; 2]>, String> {
-        let need = (seconds * AUDIO_RATE as f64) as usize * FRAME_BYTES;
-        let mut raw = Vec::with_capacity(need);
+    /// `seconds` of what the receiver hears, or as much of it as came, and what is missing in it: a piece lost on the way
+    /// is asked for again, and what the radio no longer has is silence of its length.
+    pub fn audio(&self, seconds: f64) -> Result<Whole, String> {
+        let need = (seconds * AUDIO_RATE as f64) as u64;
+        let (media, mut from) = self.open("/api/audio?numbered=1", seconds)?;
+        let (mut parser, mut blocks, mut part, mut came) = (Parser::new(&media, AUDIO_RATE as u32), Vec::new(), [0; 1 << 14], 0);
         // a stream that breaks off is described as far as it came
-        let _ = self.open("/api/audio", seconds)?.take(need as u64).read_to_end(&mut raw);
-        let sample = |low, high| f32::from(i16::from_le_bytes([low, high])) / 32_768.0;
-        Ok(raw.as_chunks::<FRAME_BYTES>().0.iter().map(|[a, b, c, d]| [sample(*a, *b), sample(*c, *d)]).collect())
+        while came < need {
+            let Some(more) = from.read(&mut part).ok().filter(|n| *n > 0).and_then(|n| parser.push(&part[..n], 0)) else { break };
+            came += more.iter().map(|b| (b.len().saturating_sub(HEAD) / FRAME_BYTES) as u64).sum::<u64>();
+            // a head alone only says that the radio is there
+            blocks.extend(more.into_iter().filter(|b| b.len() > HEAD));
+        }
+        for piece in holes(&blocks, PIECES) {
+            let mut again = Vec::new();
+            let there = self.open(&piece.path(), 0.0).and_then(|(_, answer)| answer.take(1 << 20).read_to_end(&mut again).map_err(|e| e.to_string()));
+            blocks.extend(there.ok().and_then(|_| Parser::new(MEDIA, 0).push(&again, 0)).unwrap_or_default());
+        }
+        let mut whole = joined(blocks, AUDIO_RATE as u32, need);
+        let there = (whole.samples.len() / FRAME_BYTES) as u64;
+        // a stream that broke off lacks its end
+        if whole.known && there < need {
+            whole.gaps.push(Gap { at: there, count: need - there, about: true, left: false });
+        }
+        Ok(whole)
     }
+}
+/// 16-bit samples as numbers from -1 to 1, left and right.
+pub fn stereo(samples: &[u8]) -> Vec<[f32; 2]> {
+    let sample = |low, high| f32::from(i16::from_le_bytes([low, high])) / 32_768.0;
+    samples.as_chunks::<FRAME_BYTES>().0.iter().map(|[a, b, c, d]| [sample(*a, *b), sample(*c, *d)]).collect()
+}
+/// What is missing in a sound, as an agent reads it: null where nobody knows, since the radio's program is older than
+/// the numbers. A length that is null is known to nobody.
+pub fn missing(whole: &Whole) -> Value {
+    if !whole.known {
+        return Value::Null;
+    }
+    let seconds = |n: u64| round(n as f64 / AUDIO_RATE as f64, 3);
+    json!(whole.gaps.iter().map(|g| json!({ "at_s": seconds(g.at), "seconds": (g.count > 0).then(|| seconds(g.count)), "about": g.about })).collect::<Vec<_>>())
 }
 
 /// Stereo audio in words an agent reads: level, dominant frequency, where the energy is, each channel.
@@ -422,7 +458,9 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             if hz == 0.0 {
                 return Err("no channel: pass listen_mhz inside the tuned band".into());
             }
-            let mut told = describe(&api.audio(seconds)?)?;
+            let heard = api.audio(seconds)?;
+            let mut told = describe(&stereo(&heard.samples))?;
+            told["gaps"] = missing(&heard);
             told["listen_mhz"] = json!(hz / 1e6);
             Ok(told)
         }

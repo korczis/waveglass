@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 38,
+   "count": 39,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -9742,7 +9742,8 @@
      "listen"
     ],
     "operation": [
-     "get-api-audio"
+     "get-api-audio",
+     "get-api-audio-again"
     ]
    }
   },
@@ -11461,6 +11462,25 @@
     "guide": [
      "principle",
      "topology"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-audio-again",
+   "title": "GET /api/audio/again",
+   "summary": "A piece of the sound that was lost on its way, once more: the blocks the radio still has of it, numbered as in /api/audio?numbered=1 and cut to the sample. The answer ends with a head of count 0 that says where the numbers stand now, run 0 for not known. The radio keeps the last minute in memory, while somebody listens; so whoever may listen can have up to a minute from before they began. Whoever may not hear the radio may not ask for this either",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-audio-again/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-audio-again.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/audio/again",
+    "responses": "200 400 503"
+   },
+   "relations": {
+    "feature": [
+     "recorder"
     ]
    }
   },

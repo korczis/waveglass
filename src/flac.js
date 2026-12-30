@@ -131,6 +131,14 @@
     return b.bytes().slice();
   }
 
+  /** The last block of a head: Vorbis comments, whose lengths are little endian where all else is not. */
+  function comments(said) {
+    const text = (t) => { const raw = new TextEncoder().encode(t); return [...four(raw.length), ...raw]; };
+    const four = (n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24];
+    const all = [...text('waveglass'), ...four(said.length), ...said.flatMap(text)];
+    return [0x84, (all.length >> 16) & 255, (all.length >> 8) & 255, all.length & 255, ...all];
+  }
+
   g.WaveglassFlac = ({ rate, channels }) => {
     const block = new Int16Array(BLOCK * channels);
     let filled = 0;
@@ -148,17 +156,19 @@
         frames += x.length / channels;
         return out;
       },
-      close() {
+      /** The last block and the head of the file, with `said` as its comments (`NAME=text`). */
+      close(said = []) {
         const rest = filled ? [frame(block.subarray(0, filled), channels, index)] : [];
         const b = bits();
         for (const c of 'fLaC') b.put(c.charCodeAt(0), 8);
-        b.put(0x80, 8); b.put(34, 24);
+        b.put(said.length ? 0 : 0x80, 8); b.put(34, 24);
         b.put(BLOCK, 16); b.put(BLOCK, 16);
         b.zeros(48); // the smallest and largest frame: not said
         b.put(rate, 20); b.put(channels - 1, 3); b.put(15, 5);
         b.put(Math.floor(frames / 2 ** 32), 4); b.put(frames >>> 0, 32);
         b.zeros(128); // no MD5: not said
-        return { head: b.bytes().slice(), rest };
+        const info = b.bytes().slice();
+        return { head: said.length ? new Uint8Array([...info, ...comments(said)]) : info, rest };
       },
     };
   };

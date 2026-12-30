@@ -11,6 +11,7 @@ globalThis.window = globalThis;
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
 let revision = null;
 globalThis.document = { getElementById: () => ({ textContent: read('src/wasm/agdsp.wasm').toString('base64') }), querySelector: (q) => (q === 'meta[name="waveglass-revision"]' ? revision : null) };
+await import('../src/whole.js');
 await import('../src/dsp.js');
 await import('../src/devices.js');
 await import('../src/demo.js');

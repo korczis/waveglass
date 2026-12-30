@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{Piece, MEDIA};
 use waveglass_radio::engine::Radio;
 use waveglass_radio::tuning::Record;
 
@@ -146,18 +147,17 @@ fn relay(from: Stream, kind: Kind, out: &mut dyn Write) -> io::Result<()> {
     }
     Ok(())
 }
-fn stream(bridge: Result<Bridge, Refused>, kind: Kind) -> Answer {
-    let media = match kind {
-        Kind::Frames | Kind::Smooth => "text/event-stream",
-        Kind::Audio => "audio/L16; rate=48000; channels=2",
-        Kind::Iq => "application/octet-stream",
-    };
-    match bridge.and_then(|b| b.stream(kind)) {
-        Ok(from) => Answer::flow(media, move |out| relay(from, kind, out)).with("X-Accel-Buffering", "no"),
+fn stream(bridge: Result<Bridge, Refused>, kind: Kind, numbered: bool) -> Answer {
+    match bridge.and_then(|b| if numbered { b.numbered(kind) } else { b.stream(kind) }) {
+        // a bridge from before the numbers sends none, and the answer is called what it is
+        Ok(from) => Answer::flow(from.media(), move |out| relay(from, kind, out)).with("X-Accel-Buffering", "no"),
         // an EventSource gives up on any other answer than a stream: told in one, it asks again
-        Err(why) if matches!(kind, Kind::Frames | Kind::Smooth) => Answer::new(200, media, said(&why.error)),
+        Err(why) if matches!(kind, Kind::Frames | Kind::Smooth) => Answer::new(200, "text/event-stream", said(&why.error)),
         Err(why) => refuse(&why),
     }
+}
+fn numbered(asked: &Asked) -> bool {
+    query(&asked.path, "numbered") == "1"
 }
 fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> Result<Answer, No> {
     let bridge = gateway.find(id);
@@ -177,9 +177,13 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
             Ok((ok, why)) => say(if ok { 200 } else { 503 }, &why),
             Err(why) => refuse(&why),
         },
-        "/api/stream" => stream(bridge, if query(&asked.path, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
-        "/api/audio" => stream(bridge, Kind::Audio),
-        "/api/iq" => stream(bridge, Kind::Iq),
+        "/api/stream" => stream(bridge, if query(&asked.path, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, false),
+        "/api/audio" => stream(bridge, Kind::Audio, numbered(asked)),
+        "/api/iq" => stream(bridge, Kind::Iq, numbered(asked)),
+        "/api/audio/again" => match Piece::asked(asked.path.split_once('?').map_or("", |(_, q)| q)) {
+            Some(piece) => bridge.and_then(|b| b.again(piece)).map_or_else(|why| refuse(&why), |blocks| Answer::new(200, MEDIA, blocks)),
+            None => return Err((400, worker::AGAIN.into())),
+        },
         "/api/recording" => bridge.and_then(|b| b.recording(&query(&asked.path, "seconds"))).unwrap_or_else(|why| refuse(&why)),
         _ => return Err((404, "not found".into())),
     })

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use spectrum_core::sound::Numbers;
 use waveglass::hub::{Bounds, Hub};
 use waveglass::ws::{accept, packed, speak, unpacked, Got, Opened, HEADER, MOST};
 
@@ -57,7 +58,8 @@ impl Peer {
     }
 }
 
-/// A server of two streams: `frames` counts, `iq` sends 8 bytes at a time and ends when `stop`.
+/// A server of two streams: `frames` counts, `iq` sends 8 bytes at a time and ends when `stop`, `holey` leaves
+/// four samples out before each block, and says once what is no block.
 fn peer(quiet: Duration, stop: Arc<AtomicBool>, rest: Vec<u8>) -> Peer {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
@@ -67,13 +69,19 @@ fn peer(quiet: Duration, stop: Arc<AtomicBool>, rest: Vec<u8>) -> Peer {
         for n in 0.. { if !feed.put(format!("data: {{\"n\":{n}}}\n\n").into_bytes()) { return; } std::thread::sleep(Duration::from_millis(2)); }
     });
     let iq = Hub::new(Bounds { readers: 9, queue: 4, patience: 9999 }, move |feed| {
-        while !stop.load(Ordering::SeqCst) && feed.put(vec![1; 8]) { std::thread::sleep(Duration::from_millis(1)); }
+        let mut n = Numbers::new(400_000, 1);
+        while !stop.load(Ordering::SeqCst) && feed.put(n.block(&[1; 8], 0)) { std::thread::sleep(Duration::from_millis(1)); }
     });
     let mute = Hub::new(Bounds { readers: 9, queue: 4, patience: 9999 }, |feed| while feed.wanted() { std::thread::sleep(Duration::from_millis(5)); });
-    let big = Hub::new(Bounds { readers: 9, queue: 4, patience: 9999 }, |feed| while feed.put(vec![0; BIG]) { std::thread::sleep(Duration::from_millis(2)); });
+    let big = Hub::new(Bounds { readers: 9, queue: 4, patience: 9999 }, |feed| { let mut n = Numbers::new(400_000, 1); while feed.put(n.block(&vec![0; BIG], 0)) { std::thread::sleep(Duration::from_millis(2)); } });
+    let holey = Hub::new(Bounds { readers: 9, queue: 99, patience: 9999 }, |feed| {
+        let mut n = Numbers::new(400_000, 1);
+        feed.put(b"no block".to_vec());
+        while feed.put(n.block(&[1; 8], 0)) { n.pass(4, 400_000); std::thread::sleep(Duration::from_millis(5)); }
+    });
     std::thread::spawn(move || speak(stream, rest, &move |bridge, kind| {
-        let hub = match kind { "frames" => &frames, "iq" => &iq, "mute" => &mute, "big" => &big, _ => return Err("no such stream".into()) };
-        Ok(Opened { reader: hub.join().unwrap(), bridge: if bridge.is_empty() { "a".into() } else { bridge.into() }, rate: ["iq", "big"].contains(&kind).then_some(400_000) })
+        let hub = match kind { "frames" => &frames, "iq" => &iq, "mute" => &mute, "big" => &big, "holey" => &holey, _ => return Err("no such stream".into()) };
+        Ok(Opened { reader: hub.join().unwrap(), bridge: if bridge.is_empty() { "a".into() } else { bridge.into() }, rate: ["iq", "big", "holey"].contains(&kind).then_some(400_000) })
     }, quiet));
     let mut p = Peer(client);
     assert_eq!(p.json()["hello"]["protocol"], "waveglass.v1");
@@ -140,6 +148,17 @@ fn a_reader_that_lags_loses_its_oldest_and_the_position_says_so() {
         let word = |i: usize| u32::from_le_bytes(data[i..i + 4].try_into().unwrap());
         assert_eq!(u64::from_le_bytes(data[16..24].try_into().unwrap()), BIG as u64 / 4 * u64::from(word(4)));
         lost += word(8);
+    }
+}
+
+#[test]
+fn what_was_lost_before_the_queue_moves_the_position_too() {
+    let mut p = calm(Vec::new());
+    p.say(json!({ "subscribe": { "id": 1, "stream": "holey" } }));
+    p.json();
+    for n in 0..5u64 {
+        let (_, data) = p.next();
+        assert_eq!((data.len(), u64::from_le_bytes(data[16..24].try_into().unwrap())), (HEADER + 8, 6 * n), "two samples, and four that never came");
     }
 }
 

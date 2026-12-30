@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
+use spectrum_core::sound::{self, split, step};
 
 use crate::hub::{Next, Reader};
 
@@ -27,7 +28,7 @@ pub const MOST: usize = 8;
 /// A reader's message: a subscription is far below it.
 const MESSAGE_MAX: usize = 4096;
 /// The head of a binary item, little endian: id u32, seq u32, missed u32, rate u32 (samples a second),
-/// position u64 (samples since the subscription, those lost included).
+/// position u64 (samples since the subscription, those lost included: on the way here as well as in this queue).
 pub const HEADER: usize = 24;
 
 const TEXT: u8 = 1;
@@ -134,19 +135,23 @@ impl Out {
 
 /// One subscription, until it is over, its radio stops or the reader is gone.
 fn carry(out: &Out, id: u32, opened: &Opened, over: &AtomicBool, quiet: Duration) {
-    let (mut seq, mut position) = (0u32, 0u64);
+    let (mut seq, mut position, mut last) = (0u32, 0u64, None);
     loop {
         let sent = match opened.reader.next(quiet) {
             Next::Item { item, missed, skipped } => {
                 let missed = missed as u32;
                 seq = seq.wrapping_add(missed);
-                position += skipped / 4;
                 let sent = match opened.rate {
                     Some(rate) => {
+                        let Some((it, samples)) = split(&item) else { continue };
+                        // before the first item nothing but this queue can have lost any
+                        position = position.saturating_add(last.map_or(skipped.saturating_sub(u64::from(missed) * sound::HEAD as u64) / sound::SAMPLE as u64, |l| step(&l, &it, rate).gap));
+                        last = Some(it);
                         let mut head = Vec::with_capacity(HEADER);
                         [id, seq, missed, rate].iter().for_each(|n| head.extend(n.to_le_bytes()));
                         head.extend(position.to_le_bytes());
-                        out.send(over, BINARY, &[&head, &item])
+                        position = position.saturating_add(it.count.into());
+                        out.send(over, BINARY, &[&head, samples])
                     }
                     None => {
                         let frame = item.strip_prefix(b"data: ").unwrap_or(&item).trim_ascii_end();
@@ -154,7 +159,6 @@ fn carry(out: &Out, id: u32, opened: &Opened, over: &AtomicBool, quiet: Duration
                     }
                 };
                 seq = seq.wrapping_add(1);
-                position += item.len() as u64 / 4;
                 sent
             }
             Next::Quiet => out.send(over, PING, &[]),

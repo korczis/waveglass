@@ -18,6 +18,7 @@ use std::thread::spawn;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{Piece, MEDIA};
 use ureq::http::{Response, Uri};
 use ureq::{Agent, Body, BodyReader};
 
@@ -226,14 +227,40 @@ impl Bridge {
     /// Opens a stream, which starts the radio when nobody read it. It blocks until the bridge answers; the error is
     /// a 503, whatever the bridge said.
     pub fn stream(&self, kind: Kind) -> Result<Stream, Refused> {
+        self.opened(kind, false)
+    }
+    /// The same with the number of each sample (spectrum_core::sound). A bridge from before that sends what it always
+    /// did, and [`Stream::media`] says which it is.
+    pub fn numbered(&self, kind: Kind) -> Result<Stream, Refused> {
+        self.opened(kind, true)
+    }
+    /// What the radio still has of a piece of the sound, as blocks.
+    pub fn again(&self, piece: Piece) -> Result<Vec<u8>, Refused> {
+        let asked = self.agent.get(format!("{}{}", self.base, piece.path())).call().ok().filter(|a| a.status() == 200);
+        let mut answer = asked.ok_or_else(|| self.silent())?;
+        answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(|_| self.silent())
+    }
+    fn opened(&self, kind: Kind, numbered: bool) -> Result<Stream, Refused> {
         let path = match kind {
+            Kind::Audio if numbered => "/api/audio?numbered=1",
+            Kind::Iq if numbered => "/api/iq?numbered=1",
             Kind::Frames => "/api/stream",
             Kind::Smooth => "/api/stream?smooth=1",
             Kind::Audio => "/api/audio",
             Kind::Iq => "/api/iq",
         };
         let answer = self.agent.get(format!("{}{path}", self.base)).call().ok().filter(|a| a.status() == 200).ok_or_else(|| self.silent())?;
-        Ok(Stream { from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: matches!(kind, Kind::Frames | Kind::Smooth) })
+        let media = if answer.headers().get("content-type").is_some_and(|m| m == MEDIA) { MEDIA } else { media(kind) };
+        Ok(Stream { media, from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: matches!(kind, Kind::Frames | Kind::Smooth) })
+    }
+}
+
+/// What a stream without numbers is called.
+fn media(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Frames | Kind::Smooth => "text/event-stream",
+        Kind::Audio => "audio/L16; rate=48000; channels=2",
+        Kind::Iq => "application/octet-stream",
     }
 }
 
@@ -257,8 +284,15 @@ pub fn passed(answer: Response<Body>) -> Answer {
 /// ends when the bridge ends, breaks off or falls silent. Dropped, it ends the connection, so the bridge
 /// knows that nobody listens.
 pub struct Stream {
+    media: &'static str,
     from: BufReader<BodyReader<'static>>,
     frames: bool,
+}
+impl Stream {
+    /// What it is called: [`MEDIA`] where its samples are numbered.
+    pub fn media(&self) -> &'static str {
+        self.media
+    }
 }
 impl Iterator for Stream {
     type Item = Option<Vec<u8>>;

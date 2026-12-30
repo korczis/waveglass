@@ -10,6 +10,7 @@
   const CALL_MS = 30000; // past the 24 s the gate holds a call
   const LOST_MS = 5000;
   const ASK_MS = 15000;
+  const ANSWER = 2 * 4 * 48000; // bytes of an answer, twice the longest piece of sound there is to ask for
 
   /** What identifies one end of a connection: the hashes of its certificate. */
   const fingerprints = (sdp) => sdp.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('a=fingerprint:')).sort().join('\n');
@@ -58,7 +59,9 @@
     let n = 0;
     let end;
     const over = new Promise((resolve) => { end = resolve; });
-    const close = () => { window.removeEventListener('pagehide', close); pc.close(); for (const w of waiting.values()) w.no(new Error('the connection ended')); waiting.clear(); end(); };
+    const close = () => { window.removeEventListener('pagehide', close); pc.close(); for (const w of waiting.values()) w.no(new Error('the connection ended')); waiting.clear(); unasked(); end(); };
+    const asked = new Map(); // the pieces of sound asked for again, by the number of the question
+    const unasked = () => { for (const w of asked.values()) w.no(new Error('the connection ended')); asked.clear(); };
     api.onclose = close;
     // a page that is left says so: otherwise the radio keeps its place for half a minute more
     window.addEventListener('pagehide', close);
@@ -83,12 +86,40 @@
       api.send(JSON.stringify({ n, do: what, ...more }));
     }), ASK_MS, silent);
     /** A stream of the radio, item by item; what is late is dropped, not queued. */
-    const open = (kind, onItem, onClose) => {
-      const ch = pc.createDataChannel(kind, { ordered: true, maxPacketLifeTime: 1000 });
+    const open = (kind, onItem, onClose, late = 1000) => {
+      const ch = pc.createDataChannel(kind, { ordered: true, ...(late && { maxPacketLifeTime: late }) });
       ch.binaryType = 'arraybuffer';
       ch.onmessage = (ev) => onItem(ev.data);
       ch.onclose = onClose;
-      return () => { ch.onmessage = null; ch.onclose = null; ch.close(); };
+      return Object.assign(() => { ch.onmessage = null; ch.onclose = null; ch.close(); }, { ch });
+    };
+    let pieces = null; // the channel on which a lost piece of the sound comes again: nothing on it is dropped
+    /** What the radio still has of a piece of its sound, and after it a head of no samples: where its numbers stand.
+     *  The recorder and a tool of the page may ask at once: a question has a number, the channel keeps the order, and
+     *  the end of each answer names the question, so what came before it is that one's. */
+    const again = (piece) => {
+      n += 1;
+      const mine = n;
+      if (!pieces) {
+        let got = [];
+        let room = ANSWER; // whoever says more than was asked for is not listened to
+        const early = [];
+        const stop = open('again', (data) => {
+          if (typeof data !== 'string') { room -= data.byteLength; if (room >= 0) got.push(...window.WaveglassWhole.parser()(new Uint8Array(data))); return; }
+          const { n: of, now } = JSON.parse(data);
+          const all = got;
+          got = [];
+          room = ANSWER;
+          const w = asked.get(of);
+          if (w) w.yes([...all, { head: { count: 0, ...now }, samples: new Uint8Array(0) }]); // else it was given up
+        }, () => { pieces = null; unasked(); }, 0);
+        stop.ch.onopen = () => { for (const q of early.splice(0)) stop.ch.send(q); };
+        pieces = (q) => { if (stop.ch.readyState === 'open') stop.ch.send(q); else early.push(q); };
+      }
+      return within(new Promise((yes, no) => {
+        asked.set(mine, { yes, no });
+        pieces(JSON.stringify({ n: mine, ...piece }));
+      }), ASK_MS, silent).finally(() => asked.delete(mine));
     };
     /** The way between the two ends: its round trip, and what the far end is (`relay`: no direct way was found). */
     async function way() {
@@ -107,7 +138,7 @@
       if (said.proof && said.proof !== await proof(key, 'radio', said.sdp)) throw new Error(NOT_IT);
       await pc.setRemoteDescription({ type: 'answer', sdp: said.sdp });
       await within(Promise.race([opened, over.then(() => { throw unmet(); })]), OPEN_MS, unmet);
-      return { ask, open, way, close, over, verified: !!said.proof };
+      return { ask, open, again, way, close, over, verified: !!said.proof };
     } catch (e) {
       close();
       throw e;
@@ -125,8 +156,9 @@
    *  refuses this page now. A connection that is lost is asked for again until it is back. */
   async function createRemote(config, id, { key, onState, onEnd }) {
     let closed = false;
-    let [now, { radio, tune: mayTune }] = await greeted(config, id, key);
+    let [now, { radio, tune: mayTune, sound: numbered }] = await greeted(config, id, key);
     const subs = new Set(); // each takes the stream anew from every connection
+    let began = null; // the first head of sound this connection brought: the radio gives nothing from before it again
     let up = true; // the connection stands: a stream can be opened on it
     /** Opens the stream; one the radio ends while the connection stands (its program started again) is
      *  asked for anew. */
@@ -134,7 +166,7 @@
       s.stop = () => {};
       if (!up) return;
       const on = now;
-      s.stop = on.open(s.kind, (item) => { s.tries = 0; s.onItem(item); }, async () => {
+      s.stop = on.open(typeof s.kind === 'function' ? s.kind() : s.kind, (item) => { s.tries = 0; s.onItem(item); }, async () => {
         if (!up || on !== now) return;
         if (s.onState) s.onState('reconnecting');
         s.tries += 1;
@@ -145,6 +177,7 @@
     async function keep() {
       await now.over;
       up = false;
+      began = null;
       if (closed) return;
       for (const s of subs) if (s.onState) s.onState('reconnecting');
       for (let n = 0; ; n++) {
@@ -156,7 +189,7 @@
           if (closed) { next.close(); return; }
           now = next;
           up = true;
-          ({ radio, tune: mayTune } = hello);
+          ({ radio, tune: mayTune, sound: numbered } = hello);
           for (const s of subs) attach(s);
           onState('');
           keep();
@@ -181,10 +214,17 @@
       plan: (update) => now.ask('plan', update ? { update } : {}),
       readings: () => now.ask('readings'),
       connect: (onFrame, onLost) => listen({ kind: 'frames', onItem: (text) => onFrame(JSON.parse(text)), onState: onLost }),
-      audioSource: () => (push, signal) => new Promise((done) => {
-        const stop = listen({ kind: 'audio', onItem: (buf) => push(window.WaveglassAudio.int16ToFloat(new Uint8Array(buf), null, 2).samples) });
+      // a radio that says `sound` numbers its samples, and gives a lost piece again; an older one does neither
+      audioSource: () => Object.assign((push, signal) => new Promise((done) => {
+        const { int16ToFloat } = window.WaveglassAudio;
+        let read; // of one stream: a radio without numbers counts from 0 on the next one
+        const stop = listen({ kind() { read = numbered && window.WaveglassWhole.parser(); return numbered ? 'sound' : 'audio'; }, onItem(buf) {
+          const [b] = read ? read(new Uint8Array(buf)) : [{ samples: new Uint8Array(buf) }];
+          began = began || b.head;
+          push(int16ToFloat(b.samples, null, 2).samples, b.head);
+        } });
         signal.addEventListener('abort', () => { stop(); done(); });
-      }),
+      }), { again: Object.assign((piece) => now.again(piece), { from: () => began || null }) }),
       close() { closed = true; now.close(); },
     };
   }

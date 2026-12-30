@@ -75,6 +75,10 @@ name = "remote"
 path = "tests/remote.rs"
 
 [[test]]
+name = "whole"
+path = "tests/whole.rs"
+
+[[test]]
 name = "guests"
 path = "tests/guests.rs"
 
@@ -146,6 +150,11 @@ path = "tests/supervisor.rs"
 [[example]]
 name = "worker"
 path = "examples/worker.rs"
+
+# What a line that loses packets makes of a recording (tests/lossy).
+[[example]]
+name = "whole"
+path = "examples/whole.rs"
 
 # cargo bench --manifest-path native/server/Cargo.toml [-- --check]
 [[bench]]

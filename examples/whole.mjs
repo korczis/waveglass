@@ -1,0 +1,34 @@
+// Records the sound of a waveglass server to a WAV that is whole, or says where it is not: a block that was lost on
+// the way is asked for again, and what the radio no longer has is silence of its length. It only listens, so tune a
+// station first.
+//
+//   node examples/whole.mjs [http://127.0.0.1:8073] [seconds] [file.wav]
+//
+// Exit 0 the recording is whole, 1 something is missing in it, or the radio does not say.
+import { writeFile } from 'node:fs/promises';
+
+globalThis.window = globalThis; // where the page's modules look for each other
+for (const part of ['cushion', 'whole', 'audio', 'recorder']) await import(`../src/${part}.js`);
+
+const [url = 'http://127.0.0.1:8073', seconds = '10', file = 'whole.wav'] = process.argv.slice(2);
+const { WaveglassAudio: audio, WaveglassRecorder: recorder, WaveglassWhole } = globalThis;
+const at = { rate: audio.RATE, channels: audio.CHANNELS };
+const sink = recorder.FORMATS.find((f) => f.id === 'wav').open(at);
+const whole = WaveglassWhole({ ...at, write: sink.write, again: audio.againAt(`${url}/api/audio`) });
+
+const over = new AbortController();
+const pause = (s) => new Promise((done) => { setTimeout(done, s * 1000); });
+let began = 0;
+// it ends by the clock too: a line that is dead brings no block that would end it, and then its end is told as missing
+await Promise.race([pause(Number(seconds) + 5), audio.readSource(`${url}/api/audio`, (samples, head) => {
+  began = began || performance.now();
+  whole.take(samples, head);
+  if (whole.told().frames >= seconds * at.rate) over.abort();
+}, over.signal).catch((e) => { if (e.name !== 'AbortError') console.error(e.message); })]);
+if (whole.told().frames < seconds * at.rate && began) await pause(Math.max(0, seconds - (performance.now() - began) / 1000));
+await whole.finish();
+const told = whole.told();
+await writeFile(file, Buffer.from(await (await sink.close(told)).arrayBuffer()));
+console.log(`${file}: ${(told.frames / at.rate).toFixed(1)} s. ${recorder.remark(told, at.rate)}`);
+process.exitCode = told.known && !told.gaps.length && told.frames >= seconds * at.rate ? 0 : 1;
+over.abort();

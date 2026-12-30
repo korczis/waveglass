@@ -354,6 +354,11 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-play');
     await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
     await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.rds && /SIM FM 3/.test(window.__sdr.last.channel.rds.ps || ''), null, { timeout: 25000 });
+    // a recording over the connection says whether it is whole, and is as long as it says
+    await page.keyboard.press('r');
+    await page.waitForFunction(() => /^recording 0:0[2-9], .* of WAV · (whole so far|.* s asked for again)$/.test(document.getElementById('record-state').textContent), null, { timeout: 15000 });
+    await page.keyboard.press('r');
+    await page.waitForFunction(() => / · Exact: nothing was lost between the radio and this file$/.test(document.getElementById('record-state').textContent), null, { timeout: 30000 });
     // The local Flipper must not interrupt a radio playing over WebRTC.
     await page.evaluate(() => {
       const { player, src, frames } = window.__sdr;

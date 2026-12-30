@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use waveglass_dsp::recording;
 pub use waveglass_dsp::recording::Given;
 use sigmf::About;
+use spectrum_core::sound::{self, Head, Piece};
 use waveglass_radio::crystal::{self, Kept, Nowhere};
 use waveglass_radio::engine::{Answers, CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
@@ -231,9 +232,13 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
             Ok(plan) => json(200, &plan),
             Err(no) => refused(no),
         },
-        ("GET", "/api/stream") => stream(radio, if query.split('&').any(|q| q == "smooth=1") { Kind::Smooth } else { Kind::Frames }),
-        ("GET", "/api/audio") => stream(radio, Kind::Audio),
-        ("GET", "/api/iq") => stream(radio, Kind::Iq),
+        ("GET", "/api/stream") => stream(radio, if query.split('&').any(|q| q == "smooth=1") { Kind::Smooth } else { Kind::Frames }, false),
+        ("GET", "/api/audio") => stream(radio, Kind::Audio, numbered(query)),
+        ("GET", "/api/iq") => stream(radio, Kind::Iq, numbered(query)),
+        ("GET", "/api/audio/again") => match Piece::asked(query) {
+            Some(piece) => Answer::new(200, sound::MEDIA, radio.again(piece)).with("Cache-Control", "no-store"),
+            None => error(400, AGAIN),
+        },
         ("GET", "/api/recording") => recording(radio, query),
         _ => error(404, "not found"),
     }
@@ -303,20 +308,30 @@ pub fn snapshot(radio: &Radio, most: Duration) -> Answer {
 fn bare(event: &[u8]) -> &[u8] {
     event.strip_prefix(b"data: ").unwrap_or(event).trim_ascii_end()
 }
-fn stream(radio: &Radio, kind: Kind) -> Answer {
+/// Whether the query asks for the blocks with their heads (spectrum_core::sound).
+pub fn numbered(query: &str) -> bool {
+    query.split('&').any(|q| q == "numbered=1")
+}
+/// Why a piece of the sound is not looked for.
+pub const AGAIN: &str = "run, first and count say which samples, a second of them at most";
+fn stream(radio: &Radio, kind: Kind, numbered: bool) -> Answer {
     let (reader, media) = (radio.read(kind), match kind {
+        _ if numbered => sound::MEDIA,
         Kind::Frames | Kind::Smooth => "text/event-stream",
         Kind::Audio => "audio/L16; rate=48000; channels=2",
         Kind::Iq => "application/octet-stream",
     });
-    Answer::flow(media, move |out| flow(&reader, kind, if kind == Kind::Iq { STALL } else { QUIET }, out)).with("Cache-Control", "no-store").with("X-Accel-Buffering", "no")
+    Answer::flow(media, move |out| flow(&reader, kind, numbered, if kind == Kind::Iq { STALL } else { QUIET }, out)).with("Cache-Control", "no-store").with("X-Accel-Buffering", "no")
 }
-/// A reader's items until it leaves, and between them, after `quiet`, what says that nothing came.
-pub fn flow(reader: &Reader, kind: Kind, quiet: Duration, out: &mut dyn Write) -> io::Result<()> {
+/// A reader's items until it leaves, and between them, after `quiet`, what says that nothing came. Sound and IQ go
+/// without their heads to who did not ask for them.
+pub fn flow(reader: &Reader, kind: Kind, numbered: bool, quiet: Duration, out: &mut dyn Write) -> io::Result<()> {
     loop {
         match (reader.next(quiet), kind) {
+            (Some(item), Kind::Audio | Kind::Iq) if !numbered => out.write_all(sound::bare(&item))?,
             (Some(item), _) => out.write_all(&item)?,
             (None, Kind::Iq) => return Ok(()),
+            (None, Kind::Audio) if numbered => out.write_all(&Head::default().bytes())?,
             (None, Kind::Audio) => out.write_all(&[0; 200])?,
             (None, _) => out.write_all(b": keepalive\n\n")?,
         }

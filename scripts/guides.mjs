@@ -196,7 +196,7 @@ export function facts(root) {
     call_relay_s: limit('native/server/remote.rs', /relay: s\((\d+)\)/, 'of the relay'), call_stun_s: limit('native/server/remote.rs', /stun: s\((\d+)\)/, 'of STUN'),
     call_gather_s: limit('native/server/remote.rs', /gather: s\((\d+)\)/, 'of gathering'), call_hold_s: limit('native/server/rendezvous.rs', /wait: s\((\d+)\)/, 'of a question'), call_seen_s: limit('native/server/rendezvous.rs', /seen: s\((\d+)\)/, 'of a radio'),
     calls_a_minute: desk('PER_MINUTE'), key_min: String(constant(root, 'native/server/remote.rs', 'KEY_MIN')),
-    pause_first_s: secs('src/patience.js', /FIRST = (\d+)/, 'of the first pause'), pause_most_s: secs('src/patience.js', /MOST = (\d+)/, 'of the longest pause'), late_s: secs('src/remote.js', /maxPacketLifeTime: (\d+)/, 'of a packet'),
+    pause_first_s: secs('src/patience.js', /FIRST = (\d+)/, 'of the first pause'), pause_most_s: secs('src/patience.js', /MOST = (\d+)/, 'of the longest pause'), late_s: secs('src/remote.js', /, late = (\d+)\)/, 'of a packet'),
     spectra: String(spectra), block_samples: String(spectra * fft), block_ms: (block * 1e3).toFixed(1), frame_ms: String(time('frame') * 1e3), settle_ms: String(time('settle') * 1e3),
     room_frames: String(room('Frames')), room_audio: String(room('Audio')), room_iq: String(room('Iq')), room_frames_ms: String(room('Frames') * time('frame') * 1e3),
     room_audio_s: (room('Audio') * block).toFixed(2), room_iq_s: (room('Iq') * 0.02).toFixed(2),

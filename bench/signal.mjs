@@ -9,6 +9,7 @@ import '../src/cushion.js';
 import '../src/hush.js';
 import '../src/patience.js';
 import '../src/devices.js';
+import '../src/whole.js';
 import { how, kinds, registry } from '../test/receivers.mjs';
 import { sent as symbols } from '../test/symbols-air.mjs';
 import { figure, judged } from './measure.mjs';
@@ -18,7 +19,7 @@ const { window } = new JSDOM(read('src/index.html').toString().replace(/<script[
 const { document } = window;
 Object.assign(globalThis, { window, document });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'WaveglassDevices', 'WaveglassBands', 'WaveglassProfiles', 'WaveglassFloor', 'WaveglassRules']) window[k] = globalThis[k];
+for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'WaveglassDevices', 'WaveglassBands', 'WaveglassProfiles', 'WaveglassFloor', 'WaveglassRules', 'WaveglassWhole']) window[k] = globalThis[k];
 for (const k of ['addEventListener', 'removeEventListener']) globalThis[k] = window[k].bind(window);
 window.isSecureContext = true;
 document.body.insertAdjacentHTML('beforeend', `<script id="agdsp-wasm" type="text/plain">${read('src/wasm/agdsp.wasm').toString('base64')}</script>`);

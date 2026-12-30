@@ -2837,25 +2837,28 @@
         '8-15 kHz': band(8000, 15000) },
       stereo: { left_rms: r4(Math.sqrt(ls / n)), right_rms: r4(Math.sqrt(rs / n)), difference_rms: r4(Math.sqrt(ds / n)) } };
   }
-  // `seconds` of what the receiver hears: from the player when it plays, else from the source.
+  // `seconds` of what the receiver hears: from the player when it plays, else from the source. A piece lost on the way
+  // is asked for again; what is missing for good is silence of its length, and is told.
   async function capture(seconds) {
     const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
     const need = Math.round(seconds * rate) * channels;
     const blocks = []; let got = 0;
+    const from = state.player || state.src.audioSource();
+    const again = state.player || typeof from === 'function' ? from.again || null : window.WaveglassAudio.againAt(from);
+    const whole = window.WaveglassWhole({ rate, channels, again, after: state.player && state.player.newest(), write(f32) { blocks.push(f32.slice()); got += f32.length; } });
     const abort = new AbortController();
     await new Promise((resolve, reject) => {
-      const take = (f32) => {
-        if (got >= need) return;
-        blocks.push(f32.slice()); got += f32.length;
-        if (got >= need) resolve();
-      };
-      const timer = setTimeout(() => reject(new Error('no audio arrived')), (seconds + 15) * 1000);
+      let ends = false;
+      // in either case the caller waits so much longer at the most: what is not there by then is told as missing
+      const end = () => { if (!ends) { ends = true; whole.finish(15000).then(resolve); } };
+      const take = (f32, head) => { whole.take(f32, head); if (whole.told().frames * channels >= need) end(); };
+      const timer = setTimeout(() => { if (whole.told().frames) end(); else reject(new Error('no audio arrived')); }, (seconds + 15) * 1000);
       const done = () => clearTimeout(timer);
       if (state.player) {
-        const untap = state.player.tap(take);
+        const untap = state.player.raw(take);
         abort.signal.addEventListener('abort', untap);
       } else {
-        window.WaveglassAudio.readSource(state.src.audioSource(), take, abort.signal)
+        window.WaveglassAudio.readSource(from, take, abort.signal)
           .catch((e) => { if (e.name !== 'AbortError') reject(e); });
       }
       abort.signal.addEventListener('abort', done);
@@ -2863,7 +2866,10 @@
     const all = new Float32Array(got);
     let at = 0;
     for (const b of blocks) { all.set(b, at); at += b.length; }
-    return describeAudio(all.subarray(0, need), rate);
+    const { gaps, known } = whole.told();
+    const seconds3 = (n) => Math.round((n / rate) * 1000) / 1000;
+    const of = gaps.filter((x) => x.at * channels < need).map((x) => ({ at_s: seconds3(x.at), seconds: x.frames ? seconds3(Math.min(x.frames, need / channels - x.at)) : null, about: x.about }));
+    return { ...describeAudio(all.subarray(0, need), rate), gaps: known ? of : null };
   }
   const peaksOf = (f) => f.peaks.map((p) => ({ mhz: Math.round(p.hz / 100) / 1e4, dbfs: p.db,
     above_floor_db: Math.round(window.WaveglassFloor.above(f, p) * 10) / 10, station: (air.at(p.hz) || {}).name || null, interference: judged(p.hz, f) }));
