@@ -107,7 +107,9 @@
       put(1, new TextEncoder().encode(said));
       let told = Date.now();
       for (let at = x.wg_recording_open(file.size); at >= 0; at = x.wg_recording_take()) {
-        put(0, new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer()));
+        const piece = await file.slice(at, at + PIECE).arrayBuffer().catch(() => null); // refused by the browser once the file on disk is another
+        if (!piece) return { gone: true };
+        put(0, new Uint8Array(piece));
         if (Date.now() - told >= EVERY) { told = Date.now(); postMessage({ share: x.wg_recording_share() }); }
       }
       const n = x.wg_recording_read();
@@ -123,8 +125,9 @@
     URL.revokeObjectURL(url);
     return new Promise((done, fail) => {
       const failed = () => fail(new Error('the file could not be read'));
+      const gone = () => fail(new Error('the file can no longer be read: it may have been changed or moved, so choose it once more'));
       const stopped = () => fail(new Error('the reading was stopped'));
-      worker.onmessage = ({ data }) => { if (data.is) done(data.is); else if (data.share === undefined) failed(); else shares(data.share); };
+      worker.onmessage = ({ data }) => { if (data.is) done(data.is); else if (data.gone) gone(); else if (data.share === undefined) failed(); else shares(data.share); };
       worker.onerror = (e) => { e.preventDefault(); failed(); };
       signal.addEventListener('abort', stopped);
       if (signal.aborted) stopped(); // while the module was on its way

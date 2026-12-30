@@ -1842,6 +1842,7 @@
   "Bursts with no room for them here: {1}": "Dávky, které se sem nevešly: {1}",
   "More bursts that several protocols read, not listed: {1}": "Další dávky, které přečte víc protokolů a tady nejsou: {1}",
   "the file could not be read": "soubor se nepodařilo přečíst",
+  "the file can no longer be read: it may have been changed or moved, so choose it once more": "soubor už nejde přečíst: možná byl změněn nebo přesunut, vyberte ho prosím znovu",
   "no device receiver at {1} samples a second": "přijímač zařízení nepracuje při {1} vzorcích za sekundu",
   "line {1}: {2} is no length in microseconds": "řádek {1}: {2} není délka v mikrosekundách",
   "line {1}: a pulse of no length": "řádek {1}: puls nulové délky",

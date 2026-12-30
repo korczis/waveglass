@@ -3385,6 +3385,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#recording-show', { timeout: 180000 });
     await notice.waitFor({ state: 'hidden' });
     assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C/);
+    // a file that is another by the time it is read again: said in our words, and chosen once more it is read
+    const other = path.join(path.dirname(long), 'other.cu8');
+    fs.writeFileSync(other, iq);
+    await box.locator('input[name="rate"]').fill('');
+    await box.locator('input[name="centre"]').fill('');
+    await box.locator('input[type="file"]').setInputFiles(other);
+    await box.locator('[data-out][data-status="error"]').filter({ hasText: 'say the rate and the centre' }).waitFor({ timeout: 15000 });
+    assert.equal(await box.locator('input[type="file"]').evaluate((e) => e.files.length), 0, 'an error empties the field');
+    fs.utimesSync(other, new Date(), new Date(Date.now() + 60000)); // the browser compares whole seconds
+    await box.locator('input[name="rate"]').fill('250');
+    await box.locator('input[name="rate"]').press('Tab');
+    await box.locator('input[name="centre"]').fill('433.92');
+    await box.locator('input[name="centre"]').press('Enter');
+    await box.locator('[data-out][data-status="error"]').filter({ hasText: 'the file can no longer be read: it may have been changed or moved, so choose it once more' }).waitFor({ timeout: 15000 });
+    await box.locator('input[type="file"]').setInputFiles(other);
+    await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
     fs.rmSync(path.dirname(long), { recursive: true });
     await box.locator('input[name="rate"]').fill('250');
     await box.locator('input[name="centre"]').fill('433.92');
@@ -3394,6 +3410,47 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
     assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C/);
     await box.locator('summary').click();
+  });
+
+  await step('on a phone, in Czech, the line that tells of a recording fits its box, and its buttons take a tap', async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-phone-'));
+    const [endless, short] = [path.join(folder, 'zahradní_teploměr_u_skleníku_433.92M_2000k.cf32'), path.join(folder, 'zahradní_teploměr_u_skleníku_a_plotu.sub')];
+    fs.closeSync(fs.openSync(endless, 'w'));
+    fs.truncateSync(endless, 2 ** 32);
+    fs.writeFileSync(short, 'Filetype: Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: Princeton\nBit: 24\n');
+    try {
+      await own(browser, { viewport: { width: 390, height: 844 }, errors: consoleErrors, readings, prepare: furnish,
+        there: () => ({ notice: document.getElementById('recording-notice')?.outerHTML.slice(0, 600), link: location.search }) }, async (p) => {
+        await p.goto(`${MODE === 'demo' ? URL.replace(/app\/$/, 'cs/app/') : URL}?demo=1&module=433-mhz-ism${MODE === 'demo' ? '' : '&lang=cs'}`);
+        await p.waitForFunction(() => document.documentElement.lang === 'cs' && window.__sdr && window.__sdr.frames > 1);
+        await p.click('#tab-devices');
+        const file = p.locator('#panel-devices details input[type="file"]');
+        const notice = p.locator('#recording-notice');
+        // the form stays folded, so the line tells of what is read
+        const whole = async (says, button) => {
+          await notice.filter({ hasText: says }).waitFor({ timeout: 30000 });
+          await notice.locator(button).waitFor();
+          const r = await notice.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const parts = [...el.children].filter((c) => c.offsetParent).map((c) => [c, c.getBoundingClientRect()]);
+            const text = el.querySelector('[data-text]');
+            return { out: parts.filter(([, b]) => b.left < box.left || b.right > box.right || b.top < box.top || b.bottom > box.bottom).map(([c]) => c.outerHTML.slice(0, 80)),
+              cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight || text.scrollWidth > text.clientWidth,
+              small: parts.filter(([c, b]) => c.localName === 'button' && (b.height < 44 || b.width < 44)).length, text: Math.round(text.getBoundingClientRect().width),
+              page: document.documentElement.scrollWidth <= innerWidth && box.left >= 0 && box.right <= innerWidth };
+          });
+          assert.deepEqual({ ...r, text: r.text >= 200 }, { out: [], cut: false, small: 0, text: true, page: true }, `${says}: ${JSON.stringify(r)}`);
+          await notice.screenshot({ path: path.join(OUT, `${TAG}-recording-phone-cs${button}.png`) });
+        };
+        await file.setInputFiles(endless);
+        await whole('Čte se nahrávka zahradní_teploměr_u_skleníku_433.92M_2000k.cf32', '#recording-stop');
+        await file.setInputFiles(short);
+        await whole('Nahrávka zahradní_teploměr_u_skleníku_a_plotu.sub je přečtená. Výsledek je na kartě Zařízení v pásmu', '#recording-show');
+        await p.click('#recording-show');
+        await notice.waitFor({ state: 'hidden' });
+        assert.ok(await p.locator('#panel-devices [data-out][data-status="unsupported"]').isVisible());
+      });
+    } finally { fs.rmSync(folder, { recursive: true }); }
   });
 
   if (simulated) await step('the ADS-B view lists the simulated aircraft and draws them on the sky', async () => {

@@ -746,6 +746,30 @@ function site() {
       const times = await p.$$eval('#job-readings time', (all) => all.map((t) => t.dateTime));
       assert.deepEqual(times, [...times].sort().reverse(), 'the newest first');
       await p.screenshot({ path: path.join(OUT, 'job-desktop.png') });
+      // a file read in the band's own view is told of in the job's too: it is stopped there, and its answer waits there
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-job-'));
+      const [endless, short] = ['endless_433.92M_2000k.cf32', 'short.sub'].map((name) => path.join(folder, name));
+      fs.closeSync(fs.openSync(endless, 'w'));
+      fs.truncateSync(endless, 2 ** 32);
+      fs.writeFileSync(short, 'Filetype: Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: Princeton\nBit: 24\n');
+      const notice = p.locator('#recording-notice');
+      const file = p.locator('#panel-devices details input[type="file"]');
+      await p.click('#scan-switch [data-view="band"]');
+      await p.click('#tab-devices');
+      await p.locator('#panel-devices details > summary').first().click();
+      await file.setInputFiles(endless);
+      assert.equal(await notice.isVisible(), false, 'the panel shows it');
+      await p.click('#scan-switch [data-view="job"]');
+      await notice.filter({ hasText: /endless_433\.92M_2000k\.cf32 is being read/ }).waitFor({ timeout: 25000 });
+      await p.click('#recording-stop');
+      await notice.waitFor({ state: 'hidden' });
+      await file.setInputFiles(short); // the form is only out of view
+      await p.click('#recording-show', { timeout: 25000 });
+      await p.locator('#panel-devices [data-out][data-status="unsupported"]').waitFor({ timeout: 25000 });
+      assert.equal(await p.locator('#job-view').isVisible(), false, 'it leads from the job to the band');
+      await notice.waitFor({ state: 'hidden' });
+      fs.rmSync(folder, { recursive: true });
+      await p.click('#scan-switch [data-view="job"]');
       await p.evaluate(fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'));
       for (const width of [390, 320]) {
         await p.setViewportSize({ width, height: 844 });

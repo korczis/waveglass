@@ -69,7 +69,10 @@ On 2026-12-30 both were built into one throwaway test, which is not kept: the ol
 All 461 answers were the same. It proves nothing about recordings of real devices, which were not at hand. What stays
 in the tests is the new reader against itself: pieces of eight sizes, from one byte up, against the whole.
 
-## What is left as it is
+## Consequences
+
+The length of a recording is no limit any more, and the memory it takes is that of its pieces. The price is time: the
+file is read from its beginning to its end twice.
 
 A SigMF recording is not read this way, and both the command and the page say so. `native/replay.rs` hears one whole:
 its samples come in parts with gaps between them, each with its own centre, and its answer is another one. Its archives

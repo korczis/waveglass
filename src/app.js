@@ -1957,7 +1957,7 @@
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
     heard, reading,
     kinds: DEVICES.kinds, protocol: protocolOf } });
-  const readingNotice = window.WaveglassRecordingNotice({ root: $('recording-notice'), say, reading, show: () => bandView.go('devices'),
+  const readingNotice = window.WaveglassRecordingNotice({ root: $('recording-notice'), say, reading, show() { scanView.leave(); bandView.go('devices'); },
     where() { const band = bandView.band(); return band && { open: bandView.open() === 'devices', can: band.panels.includes('devices'), band: word(band.label) }; } });
   // What a radio that scans has found, over its whole range; its server remembers it.
   const protocolPage = (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e) }; };

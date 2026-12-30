@@ -116,6 +116,21 @@ test('after a reading was stopped the field is empty, so the same file can be ch
   assert.equal(p.asked.length, 1);
 });
 
+test('after an error the field is empty too, and what is said next is said of the same file', async () => {
+  for (const [answer, empties] of [[{ status: 'error', why: 'read it once more' }, 1], [{ status: 'unsupported', why: 'say the format' }, 0], [{ status: 'no_match' }, 0]]) {
+    const p = panel(() => answer);
+    const field = p.form.elements.file;
+    let emptied = 0;
+    Object.defineProperty(field, 'value', { configurable: true, set: () => { emptied += 1; Object.defineProperty(field, 'files', { configurable: true, value: [] }); } });
+    await p.choose({ name: 'a.cu8' });
+    assert.deepEqual([emptied, p.out.dataset.status], [empties, answer.status]);
+    p.form.elements.rate.value = '250';
+    p.form.elements.rate.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await settled();
+    assert.deepEqual(p.asked.map((a) => [a.name, a.rate]), [['a.cu8', null], ['a.cu8', 250000]], answer.status);
+  }
+});
+
 test('a panel made anew shows the reading that goes on, stops it, and shows its answer', async () => {
   const runs = [];
   const old = panel((said, how) => new Promise((done) => { runs.push({ said, how, done }); }));

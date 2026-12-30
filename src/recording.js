@@ -8,7 +8,8 @@
 //     order(values)  its values as [name, text], for the reader
 //   WaveglassRecordingNotice({ root, say, reading, where, show })            a line where no panel shows it
 //     where()        { open, can, band }: whether the Devices tab is open, whether this band has one, and the band's
-//                    name; null before there is a band. show() opens that tab
+//                    name; null before there is a band. show() opens that tab. While a scan or a job
+//                    stands in the band's place (data-scan), the tab is not before the reader
 (function () {
   const { set, part, node, mhz, BUTTON } = window.WaveglassPanelKit;
   const FIELD = 'block w-full h-11 px-2 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand lg:h-9';
@@ -131,8 +132,9 @@
       name.classList.toggle('hidden', !now.file);
       set(name, now.file ? now.file.name : '');
       delete out.dataset.status;
+      // the same file is chosen again after these, and to a field that still holds it that would be no change
+      if (now.stage === 'stopped' || (now.is && now.is.status === 'error')) form.elements.file.value = '';
       if (now.is) return show(now.is);
-      if (now.stage === 'stopped') form.elements.file.value = ''; // or the same file, chosen again, would be no change
       out.replaceChildren(line(now.stage === 'reads' ? say('Reading…') : say('Reading was stopped.')));
     }
     /** Reads the file of the field, or the one read before when something else was said of it: a new panel's field is empty. */
@@ -154,7 +156,7 @@
   };
 
   window.WaveglassRecordingNotice = ({ root, say, reading, where, show }) => {
-    root.append(...node(`<div><span data-text role="status" class="flex-1 min-w-0 wrap-anywhere"></span><span data-share class="tabular-nums"></span>
+    root.append(...node(`<div><span data-text role="status" class="grow basis-64 min-w-0 wrap-anywhere"></span><span data-share class="tabular-nums"></span>
       <button type="button" id="recording-stop" class="min-h-11 px-3 font-medium text-body lg:min-h-8 ${BUTTON}"></button><button type="button" id="recording-show" class="min-h-11 px-3 font-medium text-body lg:min-h-8 ${BUTTON}"></button></div>`).childNodes);
     const [stop, open] = root.querySelectorAll('button');
     set(stop, say('Stop reading'));
@@ -166,7 +168,7 @@
       if (!at) return;
       const now = reading.now();
       if (at.open) band = at.band;
-      const here = at.open && now.open;
+      const here = at.open && now.open && !root.closest('[data-scan]');
       if (here) seen = now.is;
       const runs = now.stage === 'reads';
       const away = !here && (runs || (now.is && now.is !== seen));
