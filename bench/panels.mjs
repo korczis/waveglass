@@ -6,10 +6,11 @@ import { JSDOM } from 'jsdom';
 import '../src/floor.js';
 import '../src/activity.js';
 import '../src/order.js';
+import '../src/pan.js';
 
 const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html>');
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
-Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
+Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder, WaveglassPan: globalThis.WaveglassPan });
 let drawn = 0;
 window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() { drawn += 1; }, fillRect() { drawn += 1; }, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() { drawn += 1; } });
 await import('../src/panels/kit.js');

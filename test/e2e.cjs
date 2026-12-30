@@ -1114,15 +1114,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await hearAgain('99.1');
   });
 
+  // The charts stand where the radio does. The first frame of a new tuning may come before the answer to the tune:
+  // it is the last one then and is not drawn, so the charts show the centre before until the next frame.
+  const pictureThere = () => page.waitForFunction(() => {
+    const { params: p, last } = window.__sdr;
+    const { min, max } = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().xAxis[0];
+    return last.freq === p.freq && last.rate === p.rate && Math.abs((min + max) / 2 * 1e6 - p.freq) < 1 && Math.abs((max - min) * 1e6 - p.rate) < 1;
+  }, null, { polling: 50 });
   if (simulated) await step('a click lands where it was aimed: anywhere in both charts, on a narrow and a wide span, the station is taken and stays under the pointer', async () => {
     const before = await page.evaluate(() => { const p = window.__sdr.params; return { rate: p.rate, freq: p.freq }; });
     const rates = await page.$$eval('#in-rate option', (l) => l.map((o) => Number(o.value)).sort((x, y) => x - y));
-    for (const rate of [rates.find((r) => r >= 2000000), before.rate]) {
+    try { for (const rate of [rates.find((r) => r >= 2000000), before.rate]) {
       await pane(page, 'radio');
       await page.fill('#in-freq', '98.000');
       await page.selectOption('#in-rate', String(rate));
       await page.click('#tune-form button[type="submit"]');
       await page.waitForFunction((r) => window.__sdr.last.rate === r && window.__sdr.last.freq === 98000000, rate);
+      await pictureThere();
       await pane(page, 'tune');
       for (const id of ['chart-spectrum', 'chart-waterfall']) {
         await page.locator(`#${id}`).scrollIntoViewIfNeeded();
@@ -1139,6 +1147,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
           const said = `${id} at ${share} of ${rate / 1e6} MHz`;
           const slack = Math.max(50000, 8 * at.perPx) + 1000; // half a step of the grid, or the signal under the pointer
           await page.waitForFunction(([hz, by]) => { const { params: p, last } = window.__sdr; return Math.abs(p.listen - hz) <= by && last.listen === p.listen && last.freq === p.freq; }, [at.hz, slack])
+            .then(pictureThere) // before the next place is read from it, and how far the station ran
             .catch(async () => { throw new Error(`${said}: ${at.hz / 1e6} MHz was clicked, ${await page.evaluate(() => window.__sdr.params.listen / 1e6)} plays`); });
           const off = await page.evaluate((x) => {
             const box = document.getElementById('chart-spectrum').getBoundingClientRect();
@@ -1149,13 +1158,51 @@ const audioProbe = async (page) => page.evaluate(async () => {
           assert.equal(await page.isVisible('#tune-error'), false, said);
         }
       }
+    } } finally { // a narrow span left behind fails the steps after this one
+      await pane(page, 'radio');
+      await page.fill('#in-freq', (before.freq / 1e6).toFixed(3));
+      await page.selectOption('#in-rate', String(before.rate));
+      await page.click('#tune-form button[type="submit"]');
+      await page.waitForFunction((b) => window.__sdr.params.freq === b.freq && window.__sdr.params.rate === b.rate, before);
+      await pane(page, 'tune');
+      await hearAgain('99.1');
     }
-    await pane(page, 'radio');
-    await page.fill('#in-freq', (before.freq / 1e6).toFixed(3));
-    await page.click('#tune-form button[type="submit"]');
-    await page.waitForFunction((f) => window.__sdr.params.freq === f, before.freq);
-    await pane(page, 'tune');
-    await hearAgain('99.1');
+  });
+
+  if (simulated) await step('a press means what the picture showed when it came down, though the radio goes elsewhere before the release', async () => {
+    const tune = (freq) => page.evaluate((f) => window.WaveglassApp.AGENT.tune({ freq_mhz: f / 1e6 }), freq);
+    const freq = 98000000;
+    try {
+      await tune(freq);
+      await page.waitForFunction((f) => window.__sdr.params.freq === f, freq);
+      await pictureThere();
+      for (const [id, below] of [['chart-spectrum', 0.1], ['chart-waterfall', 0.2]]) { // two places, so that each press tunes
+        await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+        const at = await page.evaluate(([where, share]) => {
+          const s = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+          const r = document.getElementById(where).getBoundingClientRect();
+          const { freq: f, rate } = window.__sdr.params;
+          const px = (hz) => s.convertToPixel({ gridIndex: 0 }, [hz / 1e6, -60])[0];
+          const hz = f - share * rate;
+          return { hz, rate, x: r.x + px(hz), y: r.y + r.height / 2, slack: Math.max(50000, 8 * 1e6 / (px(f + 1e6) - px(f))) + 1000 };
+        }, [id, below]);
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.down();
+        try {
+          await tune(freq + at.rate / 10);
+          await page.waitForFunction((f) => window.__sdr.params.freq === f, freq + at.rate / 10);
+          await pictureThere();
+        } finally { await page.mouse.up(); }
+        await page.waitForFunction(([hz, by]) => Math.abs(window.__sdr.params.listen - hz) <= by, [at.hz, at.slack])
+          .catch(async () => { throw new Error(`${id}: ${at.hz / 1e6} MHz was pressed, ${await page.evaluate(() => window.__sdr.params.listen / 1e6)} plays`); });
+        await tune(freq);
+        await page.waitForFunction((f) => window.__sdr.params.freq === f, freq);
+        await pictureThere();
+      }
+    } finally {
+      await tune(freq);
+      await hearAgain('99.1');
+    }
   });
 
   if (simulated) await step('a press counts though the line moves away under it before the release', async () => {
@@ -1244,6 +1291,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('a click on the spectrum listens there', async () => {
+    await pictureThere();
     await page.locator('#chart-spectrum').scrollIntoViewIfNeeded(); // the mouse clicks where the eye sees
     const chart = await page.locator('#chart-spectrum').boundingBox();
     const target = await page.evaluate(() => {
@@ -3890,7 +3938,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(channels.length, 80);
     await pane(page, 'tune');
     await chooseBand(page, 'cb-radio');
-    const tuned = () => page.waitForFunction(() => { const { params: p, last, dial } = window.__sdr; return p.listen === dial && last.freq === p.freq && last.rate === p.rate; });
+    const tuned = () => page.waitForFunction(() => { const { params: p, last, dial } = window.__sdr; return p.listen === dial && last.freq === p.freq && last.rate === p.rate; }).then(pictureThere);
     await page.waitForFunction(() => window.__sdr.dial === 26965000 && window.__sdr.step === 10000);
     await tuned();
     await page.evaluate(() => document.activeElement.blur());

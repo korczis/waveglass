@@ -101,7 +101,8 @@ bar says what each part is.
   `/api/stream`). The simulator sends one such station, QPSK at 1296.2 MHz.
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
-  anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
+  anywhere on the spectrum or waterfall to listen there (it means what the picture showed when you
+  pressed, though the radio moves before you let go), `/` to type a frequency. Space plays and
   stops. `?` lists every shortcut.
 - **Finds its gain.** **Find the gain** on the radio's pane climbs from the least gain and stops where the
   noise off the antenna outgrows the converter's own, or before a strong station fills it. It
