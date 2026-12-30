@@ -526,6 +526,43 @@ function panel() {
     assert.equal(await other.isVisible('#unit-screen'), false);
     await other.context().close();
   });
+  /** A page whose simulated radio does not come before `comes()`; `before` runs ahead of its scripts. */
+  const waiting = async (who, before = () => {}) => {
+    const page = await open(who, phone);
+    let comes;
+    const held = new Promise((done) => { comes = done; });
+    await page.addInitScript(before);
+    await page.route('**/profile.wasm', async (r) => { await held; await r.continue().catch(() => {}); });
+    return { page, comes };
+  };
+  const simulates = (p) => saw(p, 'the simulated radio plays', () => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated);
+  const rows = (p) => p.$$eval('[data-room] [data-word]', (all) => all.map((e) => e.textContent));
+  await step('a friend whose own radio is away has the simulated one as it comes, though the device of the link is still waited for', async () => {
+    const { page, comes } = await waiting('early', () => {
+      localStorage.setItem('waveglass.state', JSON.stringify({ v: 1, data: { radio: 'at:http://127.0.0.1:9', radios: [{ url: 'http://127.0.0.1:9', name: 'Cellar' }] } }));
+      // a guest's page gives the owner up by a clock of its own (HERE_MS of src/gear/room.js): here it goes on waiting
+      const every = window.setInterval;
+      window.setInterval = (f, ms, ...more) => (ms === 15000 ? 0 : every(f, ms, ...more));
+    });
+    await page.goto(`${at.url}app/#shared=${'B'.repeat(43)}`); // whose owner is not there
+    await saw(page, 'no radio is there, and the device is waited for', () => window.__sdr?.src?.unloaded && document.querySelector('[data-address] [data-word]')?.textContent === 'stopped' && document.querySelector('[data-room] [data-word]')?.textContent === 'connecting');
+    comes();
+    await simulates(page);
+    assert.deepEqual(await rows(page), ['connecting']);
+    await page.context().close();
+  });
+  await step('a friend\'s link pasted into a page that still waits for its radio opens the device, and once', async () => {
+    const { page, comes } = await waiting('paste');
+    await page.goto(`${at.url}app/`);
+    await says(page, 'tune-error', /^The simulated radio of this page is still loading\.$/);
+    await page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
+    await page.waitForSelector('#unit-screen', { state: 'visible', timeout: 25000 });
+    assert.deepEqual([await page.evaluate(() => [!!window.__sdr.src, location.hash]), await rows(page)], [[false, ''], ['connected']]);
+    comes();
+    await simulates(page);
+    assert.deepEqual([await page.isVisible('#unit-screen'), await rows(page)], [true, ['connected']]);
+    await page.context().close();
+  });
   await step('who changes the page that opened the link still presses nothing: all it can send is a wish', async () => {
     const n = (await keys()).length;
     const cheat = await open('cheat', phone);

@@ -484,13 +484,17 @@
       }
       list();
     }
+    let coming = null; // the key opened last
     async function join(given) {
       const key = given || sessionStorage.getItem(HELD);
       if (!key || !post) return;
       if (!good(key)) { text('local-state', say('that link is not whole: ask for it again, and copy all of it')); danger($('local-state'), true); return; }
       sessionStorage.setItem(HELD, key);
+      coming = key;
+      const { id } = await room(key);
+      if (coming !== key) return; // another link came meanwhile
       if (held && held.talk) leave();
-      held = { id: (await room(key)).id.slice(0, 12), key, talk: null, rows: [], may: 'ask', sent: null, wish: null, ended: null, refused: null };
+      held = { id: id.slice(0, 12), key, talk: null, rows: [], may: 'ask', sent: null, wish: null, ended: null, refused: null };
       held.rows.push(row(held.id));
       list();
       choose();

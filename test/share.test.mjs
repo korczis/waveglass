@@ -189,6 +189,15 @@ test('the link comes back with the device and with the page, and ends when it is
     assert.equal(owner(gate.post, clock, broken).hidden('share-standing'), true, 'a link that cannot be read is none');
   }
 });
+test('a second link that comes while the first is being opened is opened alone', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await Promise.all([f.share.join((await Room.create()).key), f.share.join(key(o))]);
+  await until(() => f.device() && f.device().phase === 'on', 'here');
+  assert.deepEqual([f.at.opened.length, f.gear.get().devices.length], [1, 1]);
+});
 test('one link opens every device added to it: each is asked for alone, and one is taken out alone', async () => {
   const gate = place();
   const o = owner(gate.post);

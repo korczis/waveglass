@@ -272,7 +272,7 @@ function starts({ url = {}, last = {}, hash = '', views = async () => {}, server
   const choose = () => { choice?.abort(); choice = new AbortController(); return choice.signal; };
   const gear = globalThis.WaveglassGear.create();
   const met = (id) => gear.send({ type: 'met', id, way: id.split(':')[0], name: id, can: ['spectrum'] });
-  const seen = { said: '', hidden: {}, called: [], tuned: [], loads: [], offered: [], shown: [], asked: 0, timers: [], from: [], parts: [], again: 0 };
+  const seen = { said: '', hidden: {}, called: [], tuned: [], loads: [], offered: [], shown: [], asked: 0, timers: [], from: [], parts: [], again: 0, shared: 0, on: {} };
   const state = { params: null, src: null, paused: false };
   let wanted = '';
   let ask = null;
@@ -296,7 +296,7 @@ function starts({ url = {}, last = {}, hash = '', views = async () => {}, server
     offer: { asks: (its) => { ask = its; }, open: () => ask, of: (id) => (ask && ask.id === id ? ask : null), end: () => { ask = null; } }, askedOf: (id) => { seen.shown.push(ask); return { its: env.offer.of(id) }; }, offerLinked() {},
     tune: async (t) => { seen.tuned.push([state.src.unloaded ? 'none' : idOf(state.src), t]); return !state.src.unloaded; }, ownViews: () => views(bands), initWebmcp: async () => {}, setInterval() {}, setTimeout: (f, ms) => { if (ms === 30) f(); else seen.timers.push([ms, f]); },
     addresses: { page: (x) => x, remote: () => false, choose: async (at) => { p.calls(at); } }, adding: { offer: (at) => seen.offered.push(at) }, initLocal: async () => {},
-    window: { WaveglassGear: globalThis.WaveglassGear, WaveglassDemo: { LIMITS: {} }, WaveglassOffer: { asked: (id, { module, tune }, band) => (tune.freq ? { id, module, tune } : band ? { id, band } : null) }, addEventListener() {} }, location: { search: '', hash }, performance: { getEntriesByType: () => [] },
+    window: { WaveglassGear: globalThis.WaveglassGear, WaveglassDemo: { LIMITS: {} }, WaveglassOffer: { asked: (id, { module, tune }, band) => (tune.freq ? { id, module, tune } : band ? { id, band } : null) }, addEventListener(type, fn) { (seen.on[type] ||= []).push(fn); } }, location: { search: '', hash }, openShared: () => { seen.shared += 1; }, performance: { getEntriesByType: () => [] },
     Promise, Object, Error, URLSearchParams, String, Set };
   const { idOf } = env;
   met('home:sim');
@@ -312,7 +312,7 @@ function starts({ url = {}, last = {}, hash = '', views = async () => {}, server
       await settle();
     },
     act(act, at) {
-      return { starts: () => { p.over = p.boot(); }, link: () => { env.openRemote(at); }, plays: () => { p.startListening(); }, expires: () => { for (let i = 0; i < globalThis.WaveglassGear.LIMIT; i++) gear.send({ type: 'tick' }); }, loads: () => seen.loads.at(-1).load(good), fails: () => seen.loads.at(-1).fail(new Error(OUT)), soon: () => { for (const [ms, f] of seen.timers.splice(0)) if (ms === 3000) f(); else seen.timers.push([ms, f]); },
+      return { pastes: () => { env.location.hash = at; seen.on.hashchange.forEach((fn) => fn()); }, starts: () => { p.over = p.boot(); }, link: () => { env.openRemote(at); }, plays: () => { p.startListening(); }, expires: () => { for (let i = 0; i < globalThis.WaveglassGear.LIMIT; i++) gear.send({ type: 'tick' }); }, loads: () => seen.loads.at(-1).load(good), fails: () => seen.loads.at(-1).fail(new Error(OUT)), soon: () => { for (const [ms, f] of seen.timers.splice(0)) if (ms === 3000) f(); else seen.timers.push([ms, f]); },
         calls: () => p.calls(at), awaits: () => { gear.send({ type: 'met', id: `room:${at}`, way: 'room', name: at, can: ['screen'] }); gear.send({ type: 'open', id: `room:${at}` }); }, silent: () => gear.send({ type: 'failed', id: `address:${at}`, why: 'no answer' }), leaves: () => { p.goHome(); }, wants: () => { p.simulated(last.tuning || null); },
         answers: () => env.ready.then(() => p.take(answering(at === 'cellar' ? { address: at } : { remote: at }))) }[act]();
     },
@@ -404,6 +404,22 @@ test('a page opened plainly has its simulated radio where it was last, also when
     for (const what of steps) await p.does(what);
     assert.deepEqual([p.seen.tuned, p.state.hand], [want, true], steps.join());
   }
+});
+test('a link pasted into the page is opened at once, and once, though the page still waits for its radio', async () => {
+  // a friend's device: the simulated radio hangs, and is the page's as it comes
+  const p = starts();
+  await p.does('starts');
+  assert.deepEqual([p.seen.shared, p.shows()], [1, 'nothing']);
+  await p.does('pastes #shared=k');
+  assert.deepEqual([p.seen.shared, p.shows()], [2, 'nothing']);
+  for (const what of ['soon', 'loads']) await p.does(what);
+  assert.deepEqual([p.seen.shared, p.seen.called, p.shows()], [2, [], SIM]);
+  // the key of the radio the link names: it is called with it, and not once more as the page has started
+  const far = starts(LINK);
+  for (const what of ['starts', 'pastes #key=k']) await far.does(what);
+  assert.deepEqual(far.seen.called, ['attic']);
+  for (const what of ['soon', 'loads', 'answers attic']) await far.does(what);
+  assert.deepEqual([far.seen.called, far.seen.shared, far.shows()], [['attic'], 1, ATTIC]);
 });
 test('the radio of a #radio= link is offered though the simulated one hangs, and once', async () => {
   const p = starts({ hash: '#radio=http://192.0.2.7:8787' });
