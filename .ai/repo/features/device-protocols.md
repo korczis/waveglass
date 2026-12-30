@@ -58,8 +58,8 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: pieces_of_any_size_give_the_answer_of_the_whole
 - test: a_long_recording_takes_no_more_memory_than_a_short_one
 - test: a_long_file_and_a_long_pipe_are_never_held_whole
-- test: a file is read piece by piece in its Worker, and never asked for as a whole
-- test: the dial moves into another band while a file is read
+- test: test/blocks.test.mjs
+- test: test/devices-panel.test.mjs
 - test: a_file_written_over_between_the_two_passes_is_refused
 - test: the ADS-B band shows a Map tab
 - test: test/map.test.mjs

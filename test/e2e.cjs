@@ -3229,7 +3229,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const open = await page.evaluate(() => {
       const root = document.createElement('div');
       const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
-      window.WaveglassPanels.devices.make({ root, say, word: (t) => t, heard: (t) => t, kinds: {}, aircraft: { sent: () => false }, protocol: (id) => ({ title: id }), listen() {}, recorded() {} })
+      window.WaveglassPanels.devices.make({ root, say, reading: window.WaveglassReading({ recorded() {} }), word: (t) => t, heard: (t) => t, kinds: {}, aircraft: { sent: () => false }, protocol: (id) => ({ title: id }), listen() {} })
         .paint({ frame: { devices: { devices: [], bursts: 1, read: 0, ambiguous: 1, unsure: [{ at: 1, hz: 433920000, protocols: ['wh2', 'wh5'] }] } }, now: 0 });
       return root.querySelector('[data-unsure]').textContent;
     });
@@ -3242,7 +3242,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         document.body.append(root);
         const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
         const dialled = [];
-        const panel = window.WaveglassPanels.devices.make({ root, say, word: (t) => t, heard: (t) => t, kinds: {}, protocol: (id) => ({ title: id, href: id === 'mine' ? '' : `/${id}/` }), aircraft: { sent: () => false }, listen: (hz) => dialled.push(hz), recorded() {} });
+        const panel = window.WaveglassPanels.devices.make({ root, say, reading: window.WaveglassReading({ recorded() {} }), word: (t) => t, heard: (t) => t, kinds: {}, protocol: (id) => ({ title: id, href: id === 'mine' ? '' : `/${id}/` }), aircraft: { sent: () => false }, listen: (hz) => dialled.push(hz) });
         const burst = { burst: 1, at: 90, hz: 433950000, level_db: -30, snr_db: 24.4, count: 3, pulses: 133, on_us: [500], off_us: [1000, 2000, 4000], keying: 'distance', looks_like: [{ protocol: 'nexus-th', category: 'weather', fit: 0.9 }, { protocol: 'mine', category: 'weather', fit: 0.6 }] };
         const other = { ...burst, burst: 2, on_us: [], keying: null, looks_like: [] };
         const paint = (more) => panel.paint({ frame: { devices: { devices: [], bursts: 4, read: 0, lost: 2, ...more } }, now: 100000 });
@@ -3868,7 +3868,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const labels = await page.evaluate(() => {
       const { kinds, protocols } = JSON.parse(document.getElementById('protocols-data').textContent);
       const root = document.createElement('div');
-      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds, aircraft: {},
+      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, reading: window.WaveglassReading({ recorded() {} }), word: (w) => w.en || w, listen() {}, kinds, aircraft: {},
         protocol: (id) => ({ title: id, href: '#', says: protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => kinds[n]), panel: [] }) });
       return ['nexus-th', 'mode-s'].map((id) => {
         const { example } = protocols.find((p) => p.id === id);

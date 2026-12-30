@@ -145,6 +145,14 @@ test('a recording from a file is read under the list, with its values named as t
   assert.deepEqual([...reading.querySelectorAll('dt')].map((e) => e.textContent), [kinds.temperature.label, kinds.humidity.label, 'blip']);
 });
 
+test('a panel made after a file was read shows its values, as the one before it did', async () => {
+  const reading = window.WaveglassReading({ recorded: async () => ({ status: 'valid', layers: ['iq'], report: { unsure: [], devices: [{ protocol: 'mine', values: { humidity: 40, temperature: 21.5 } }] } }) });
+  await reading.read({ size: 3, name: 'x.cu8' }, {});
+  const root = document.createElement('div');
+  window.WaveglassPanels.devices.make({ root, say, word: (w) => w, heard: (t) => t, listen() {}, kinds, reading, protocol: (id) => ({ title: id }), aircraft: { mend() {} } });
+  assert.deepEqual([...root.querySelectorAll('[data-reading] dt')].map((e) => e.textContent), [kinds.temperature.label, kinds.humidity.label]);
+});
+
 test('the dial moves into another band while a file is read: the reading goes on, and every new panel shows and stops it', async () => {
   document.body.innerHTML = '<h2 id="band-title"></h2><button id="btn-band-edit"></button><div id="band-tabs"></div><div id="band-panels"></div><div id="now-playing"></div>';
   Object.assign(window, { WaveglassActivity: { create: () => ({}) }, WaveglassCards: { c: { make: () => ({}) } } });
