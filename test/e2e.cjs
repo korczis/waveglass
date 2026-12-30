@@ -3193,7 +3193,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     try {
       for (const width of [390, 430, 1024, 1280, 1440]) {
         await page.setViewportSize({ width, height: 800 });
-        const [cut, all] = await page.$$eval('#panel-devices dd', (l) => [l.filter((d) => {
+        // of the devices heard: the answer of a file that was read stands in the same panel, and is no device of the air
+        const [cut, all] = await page.$$eval('#panel-devices li dd', (l) => [l.filter((d) => {
           const r = document.createRange(); r.selectNodeContents(d);
           const [text, cell, card] = [r.getBoundingClientRect(), d.parentElement.getBoundingClientRect(), d.closest('li').getBoundingClientRect()];
           return text.right > cell.right + 1 || text.right > card.right;
