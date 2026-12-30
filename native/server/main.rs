@@ -394,7 +394,12 @@ fn serve(set: &Serve) -> Result<(), String> {
 fn bridge(set: &Bridge) -> Result<(), String> {
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
     let folder = set.state.protocols().dir().display().to_string();
-    let told = |name: &str| if name == protocols::DIR_ENV { folder.clone() } else { env(name) };
+    let crystals = set.state.dir().join("crystals").display().to_string();
+    let told = |name: &str| match name {
+        protocols::DIR_ENV => folder.clone(),
+        waveglass::crystals::DIR_ENV => crystals.clone(),
+        other => env(other),
+    };
     let own = Own::open(&set.device, &set.id, set.antenna_power, &set.state.drivers(), &told, root())?;
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
     let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());

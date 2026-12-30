@@ -11,6 +11,7 @@
     { "id": "receivers", "sources": ["native/profile/blocks.json", "profiles/receive/**"], "documents": ["profiles/README.md"] },
     { "id": "bands", "sources": ["server/band.schema.json"], "documents": ["bands/README.md"] },
     { "id": "protocols", "sources": ["server/protocol.schema.json", "native/rhai/record.rs"], "documents": ["protocols/README.md"] },
+    { "id": "weak-signals", "sources": ["native/rhai/protocol/coding/pairs.rs"], "documents": ["docs/protocols/ev1527.md#how-strong-a-signal-must-be", "docs/protocols/ht12e.md#how-strong-a-signal-must-be", "docs/protocols/ht6p20.md#from-a-look-to-a-word", "docs/protocols/nexus-th.md#how-strong-a-signal-must-be"] },
     { "id": "tree", "sources": ["src/tree.d.ts"], "documents": ["docs/tree.md"] },
     { "id": "service", "sources": ["deploy/*.service"], "documents": ["README.md#run-it-next-to-your-radio", "README.md#a-radio-behind-nat-from-the-public-page", "docs/guides/hardware.md"] }
   ]

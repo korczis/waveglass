@@ -2,8 +2,9 @@
 // (Chrome via playwright-core), against the static site scripts/build.mjs writes.
 //
 //   node test/entities.cjs [--url http://127.0.0.1:8076/] [--sample <n per kind>] [--only <text>] [--chrome <path>]
-//                          [--out test/.out]
+//                          [--out test/.out] [--part <k>/<n>]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
+//   --part 1/2          only this part of the work, by the rule of test/entity-parts.cjs; CI runs every part
 //
 // Every route the sitemap lists (or the first n of each kind) loads and mounts its components
 // (each chart drawn at full width, each table with its rows), with its canonical address,
@@ -22,6 +23,7 @@ const assert = require('node:assert/strict');
 const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 const { APART, nobodyWaits } = require('./panes.cjs');
+const { labWork, parsePart, share, takes, within } = require('./entity-parts.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -29,6 +31,7 @@ const URL = flag('--url', 'http://127.0.0.1:8076/');
 const SAMPLE = Number(flag('--sample', 0));
 const STATIONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sim', 'stations.json'), 'utf8')).stations.length;
 const ONLY = flag('--only', ''); // the steps whose name holds this text, while one is worked on
+const PART = parsePart(flag('--part', '1/1'));
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const SITE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).homepage;
@@ -36,15 +39,31 @@ const MIN_FREE = Number(process.env.MIN_FREE_GIB || 2);
 const freeGiB = () => { const s = fs.statfsSync(__dirname); return (s.bavail * s.bsize) / 2 ** 30; };
 if (freeGiB() < MIN_FREE) { console.error(`entities: ${freeGiB().toFixed(1)} GiB free, under ${MIN_FREE}`); process.exit(4); }
 
+const STEP_MS = 10 * 60000; // more than twice the longest step; one that hangs falls by its name, not with the whole job
 const results = [];
 let failures = 0;
+let where = () => ''; // the page a step stands on
+let doing = ''; // what a long step is at, told when it hangs
+let stuck = async () => ''; // what the page's own script is at, when it answers nobody
+const says = (line) => { results.push(line); console.log(line); };
+let whole = 0; // the steps without a list, which the parts take in turn
+let begin; // brings the page back to the width every step starts from
+let end; // refuses a page that the step left open
+// A step that takes `mine` runs in every part and judges mine(list), the part's share of what it walks;
+// one that does not is a single part's.
 async function step(name, fn) {
+  if (!fn.length && !takes(whole++, PART)) return;
   if (ONLY && !name.includes(ONLY)) return;
-  try { await fn(); results.push(`ok   ${name}`); }
+  const [since, had] = [Date.now(), []];
+  const mine = (list, weight) => { const own = share(list, PART, weight); had.push(`${own.length} of ${list.length}`); return own; };
+  const took = () => `(${[...had, `${Math.round((Date.now() - since) / 1000)} s`].join(', ')})`;
+  console.log(`     ${new Date().toISOString().slice(11, 19)} ${name}`);
+  try { await within((async () => { await begin(); await fn(mine); await end(); })(), STEP_MS); says(`ok   ${name} ${took()}`); }
   catch (e) {
     failures += 1;
     const line = (/entities\.cjs:(\d+)/.exec(e.stack) || [])[1];
-    results.push(`FAIL ${name} (line ${line}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+    says(`FAIL ${name} ${took()} (line ${line}, at ${where()}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+    if (e.hangs) { console.log(`     it was at: ${doing || 'not said'}; ${await stuck()}`); console.log('entities: a step that hangs still holds the page, so the steps after it are not run'); process.exit(1); }
   }
 }
 
@@ -65,6 +84,29 @@ async function step(name, fn) {
   };
   const page = await open();
   page.setDefaultTimeout(15000);
+  where = () => page.url();
+  // a script that never ends can still be paused from outside, and says then where it is
+  const eye = await page.context().newCDPSession(page);
+  await eye.send('Debugger.enable');
+  stuck = () => new Promise((done) => {
+    const alive = page.evaluate(() => 1).then(() => 'its page answers and runs no script', (e) => `its page is gone: ${e.message.split('\n')[0]}`);
+    setTimeout(() => { alive.then(done); setTimeout(done, 1000, 'its page answers nobody and stands in no script: the browser itself'); }, 5000);
+    eye.once('Debugger.paused', ({ callFrames }) => {
+      done(`its page is in ${callFrames.slice(0, 12).map((c) => `${c.functionName || '?'} ${c.location.lineNumber}:${c.location.columnNumber}`).join(' < ')}`);
+      eye.send('Debugger.resume').catch(() => {});
+    });
+    eye.send('Debugger.pause').catch(() => {});
+  });
+  // the step before may be another part's, so none may count on the width it left
+  const [desk, now] = [page.viewportSize(), () => page.viewportSize()];
+  begin = async () => { if (now().width !== desk.width || now().height !== desk.height) await page.setViewportSize(desk); };
+  // a page left open lies in front of this one, which the browser then draws about once a second: the steps after it crawl
+  end = async () => {
+    const others = page.context().pages().filter((p) => p !== page);
+    const left = others.map((p) => p.url());
+    await Promise.all(others.map((p) => p.close()));
+    assert.deepEqual(left, [], 'the step left a page open in front of the one that is judged');
+  };
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const L = (expr, arg) => page.evaluate(expr, arg);
   const at = (p) => new globalThis.URL(p, URL).href;
@@ -87,6 +129,7 @@ async function step(name, fn) {
   // the radio have their own tests), the first n of each kind with --sample.
   const sitemap = await (await page.request.get(at('sitemap.xml'))).text();
   const all = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, '')).filter((p) => p && p !== 'app/' && !p.startsWith('cs/'));
+  const entities = all.filter((p) => p !== 'api/'); // the API is a page and no entity: test/site.cjs reads it
   // the same pages in Czech, at the same paths under cs/
   const czech = (ps) => ps.map((p) => `cs/${p}`);
   const byKind = new Map();
@@ -96,7 +139,7 @@ async function step(name, fn) {
 
   await step('the sitemap lists a catalogue and the entities of every kind', async () => {
     const index = await (await page.request.get(at('api/index.json'))).json();
-    assert.deepEqual([...byKind.keys()].sort(), index.kinds.map((k) => `${k.api.split('/').pop().replace('.json', '')}`).sort());
+    assert.deepEqual([...byKind.keys()].filter((k) => k !== 'api').sort(), index.kinds.map((k) => `${k.api.split('/').pop().replace('.json', '')}`).sort());
     for (const k of index.kinds) {
       const plural = k.api.split('/').pop().replace('.json', '');
       assert.equal(byKind.get(plural).length, k.count + 1, `${plural}: a catalogue and ${k.count} pages`);
@@ -112,11 +155,11 @@ async function step(name, fn) {
     assert.ok(phone.length && phone.every((h) => index.kinds.some((k) => h.endsWith(`/${k.api.split('/').pop().replace('.json', '')}/`))), `catalogues: ${phone}`);
     const total = index.kinds.reduce((n, k) => n + k.count, 0);
     assert.equal(hrefs.length, total + index.kinds.length, 'a link per catalogue and per entity');
-    assert.deepEqual([...hrefs].sort(), all.map((p) => at(p)).sort(), 'the very routes the sitemap lists');
+    assert.deepEqual([...hrefs].sort(), entities.map((p) => at(p)).sort(), 'the very routes the sitemap lists');
   });
 
-  await step('every route loads and mounts its components, with its canonical address, OpenGraph and JSON-LD', async () => {
-    await each([...routes, ...czech(routes)], async (p, route) => {
+  await step('every route loads and mounts its components, with its canonical address, OpenGraph and JSON-LD', async (mine) => {
+    await each(mine([...routes, ...czech(routes)]), async (p, route) => {
       await p.goto(at(route));
       await ready(p);
       const got = await p.evaluate(() => {
@@ -326,11 +369,11 @@ async function step(name, fn) {
     await page.waitForURL(at('cs/stations/#?q=99.1'));
     // an ECharts figure and a node graph name what they draw in Czech
     await page.goto(at('cs/guides/principle/#?max=fm-frame'));
-    await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
-    assert.deepEqual(await L(() => echarts.getInstanceByDom(document.querySelector('[data-figure]')).getOption().legend[0].data), ['vysláno', 'přečteno', 'spektrum']);
+    await page.waitForFunction(() => document.querySelector('[data-figure="fm"][data-drawn]'), null, { timeout: 20000 });
+    assert.deepEqual(await L(() => echarts.getInstanceByDom(document.querySelector('[data-figure="fm"]')).getOption().legend[0].data), ['vysláno', 'přečteno', 'spektrum']);
     await page.goto(at('cs/guides/topology/#?max=topology-frame'));
-    await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
-    const names = await L(() => window.WaveglassEntity.figures[0].props.nodes.map((n) => n.label));
+    await page.waitForFunction(() => document.querySelector('#topology[data-drawn]'), null, { timeout: 20000 });
+    const names = await L(() => window.WaveglassEntity.figures.find((f) => f.props.nodes).props.nodes.map((n) => n.label));
     assert.ok(names.includes('Veřejné demo') || names.includes('Hostitel rádia: waveglass serve'), names.join());
   });
 
@@ -462,7 +505,7 @@ async function step(name, fn) {
       assert.notEqual(en, cs, `${f}: the Czech drawing says what the English one does`);
       for (const svg of [en, cs]) {
         await drawing.setContent(`<body style="margin:0">${svg}`);
-        assert.deepEqual(await L(() => {
+        assert.deepEqual(await drawing.evaluate(() => {
           const box = document.querySelector('svg').getBoundingClientRect();
           const words = [...document.querySelectorAll('text')].filter((e) => e.textContent.trim()).map((e) => ({ s: e.textContent, r: e.getBoundingClientRect() }));
           return words.flatMap((a, i) => [
@@ -472,6 +515,7 @@ async function step(name, fn) {
         }), [], f);
       }
     }
+    await drawing.close();
   });
 
   await step('a guide reads like a text: lines of a readable length, in the theme\'s colours, beside its heading', async () => {
@@ -511,8 +555,8 @@ async function step(name, fn) {
     for (const route of guides) {
       await page.goto(at(route));
       await ready();
-      const id = await page.getAttribute('[data-figure]', 'id');
-      const kind = await page.getAttribute('[data-figure]', 'data-figure');
+      const id = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'id');
+      const kind = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'data-figure');
       // ECharts loads only when the figure comes near the view
       if (await L((x) => document.getElementById(`${x}-frame`).getBoundingClientRect().top > innerHeight + 200, id)) {
         far += 1;
@@ -608,7 +652,116 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  await step('every protocol\'s figure sends a frame and reads it back: a value, a clock too slow, damaged rows, its state in the address', async () => {
+  // every article of the site: a guide is one, a DSP stage, a mode and a protocol may carry one
+  const articles = async () => {
+    const out = [];
+    for (const plural of ['guides', 'stages', 'modes', 'protocols']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
+      const { data } = await (await page.request.get(at(`api/${plural}/${id}.json`))).json();
+      if (data.markdown) out.push({ route: `${plural}/${id}/`, ...data });
+    }
+    assert.ok(out.some((a) => a.route.startsWith('stages/')) && out.some((a) => a.route.startsWith('guides/')));
+    return out;
+  };
+  await step('every lab of an article is solved in the browser: each task by hand or by its answer, its settings in the address, in both languages', async (mine) => {
+    let count = 0;
+    const tasks = (list) => 2 * list.flatMap((a) => a.labs).flatMap((lab) => lab.tasks).length; // each in two languages
+    const withLabs = (await articles()).filter((a) => a.labs.length);
+    assert.ok(tasks(withLabs) >= 20, `${tasks(withLabs)} tasks`);
+    const own = mine(withLabs, labWork);
+    for (const { route, labs } of own) {
+      for (const [lang, found] of [['', 'Found'], ['cs/', 'Nalezeno']]) {
+        await page.goto(at(`${lang}${route}`));
+        await ready();
+        for (const lab of labs) {
+          const tell = (what) => { doing = `${lang}${route} ${lab.id}, ${what}`; };
+          tell('it is brought into view');
+          const frame = page.locator(`#${lab.id}-frame`);
+          const times = () => L((x) => Number(document.getElementById(x).dataset.drawn || 0), lab.id);
+          await frame.scrollIntoViewIfNeeded();
+          await page.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, lab.id, { timeout: 15000 });
+          assert.equal(await frame.locator('[data-found]').count(), 0, `${lab.id}: nothing is found before the reader begins`);
+          // a control by hand: drawn again, and in the address under the lab's own name
+          const slider = frame.locator('input[type="range"]').first();
+          if (await slider.count()) {
+            tell('its slider by hand');
+            const n = await times();
+            await slider.focus();
+            await page.keyboard.press('ArrowLeft');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            tell('its drawing after the slider');
+            await page.waitForFunction(([x, k]) => Number(document.getElementById(x).dataset.drawn) > k, [lab.id, n]);
+            const name = await slider.getAttribute('data-fig-control');
+            assert.ok(name.startsWith(`${lab.id.slice(4)}.`));
+            assert.equal(hashParams().get(name), await slider.inputValue(), name);
+          }
+          for (const { i } of lab.tasks) {
+            tell(`the answer of task ${i}`);
+            const task = frame.locator(`[data-lab-task="${i}"]`);
+            if (await task.locator('details').getAttribute('open') === null) await task.locator('summary').click();
+            await task.locator('[data-lab-solve]').click();
+            await page.waitForFunction(([x, k]) => 'found' in document.querySelector(`#${x}-frame [data-lab-task="${k}"]`).dataset, [lab.id, i]); // it is found when the lab is drawn again, so it has the time of a drawing
+            assert.equal(await task.locator('output').textContent(), found);
+            count += 1;
+          }
+          tell('the rest after its answers');
+          // the answer scrolls the lab to the top, and a chart that moves away under the pointer says nothing
+          assert.ok(await L(() => new Promise((done) => {
+            let [was, still] = [scrollY, 0];
+            const look = () => { still = scrollY === was ? still + 1 : 0; was = scrollY; if (still < 12) requestAnimationFrame(look); else done(true); };
+            requestAnimationFrame(look);
+            setTimeout(done, 15000, false); // the browser itself waits for ever
+          })), `${lang}${route} ${lab.id}: the page does not come to rest after an answer`);
+          // the chart answers the pointer, whichever of its canvases lies on top; one that is drawn again under it takes
+          // its words away until the pointer moves, as it does under a reader's hand
+          const told = (x) => [...document.querySelectorAll(`#${x} > div`)].some((d) => /\d/.test(d.textContent) && getComputedStyle(d).visibility === 'visible');
+          tell('its chart under the pointer');
+          let answers = false;
+          for (let k = 0; k < 5 && !answers; k += 1) {
+            await page.locator(`#${lab.id}`).hover({ position: { x: 160, y: 120 } });
+            await page.locator(`#${lab.id}`).hover({ position: { x: 170, y: 122 } });
+            answers = await page.waitForFunction(told, lab.id, { timeout: 2000 }).then(() => true, () => false);
+          }
+          assert.ok(answers, `${lang}${route} ${lab.id}: its chart says nothing under the pointer, drawn ${await times()} times`);
+        }
+        doing = `${lang}${route}, opened again`;
+        // the address holds the last answer of each lab: opened again, those tasks are found at once
+        await page.reload();
+        await ready();
+        await page.locator(`#${labs[0].id}-frame`).scrollIntoViewIfNeeded();
+        await page.waitForFunction((x) => document.querySelector(`#${x}-frame [data-found]`), labs[0].id, { timeout: 15000 });
+      }
+    }
+    assert.equal(count, tasks(own), 'every task of these labs');
+  });
+
+  await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async (mine) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const papers = (await articles()).map(({ route, markdown }) => ({ route, numbers: [...markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]) }))
+      .filter((a) => a.numbers.length);
+    assert.ok(papers.length >= 2);
+    for (const { route, numbers } of mine(papers)) {
+      await page.goto(at(route));
+      await ready();
+      assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.map((e) => [e.id, e.getAttribute('aria-label')])), numbers.map((n, k) => [`eq-${n}`, `Equation ${k + 1}`]));
+      assert.ok(await page.$$eval('main math', (ms) => ms.every((m) => m.getBoundingClientRect().height > 4)), 'the browser draws the mathematics');
+      // the box scrolls sideways, so what stands above or below it is cut: every part has 4 px to spare
+      assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.filter((e) => { const b = e.getBoundingClientRect();
+        return e.scrollHeight > e.clientHeight || [...e.querySelectorAll('math, math *')].some((m) => { const r = m.getBoundingClientRect(); return r.height && (r.top < b.top + 4 || r.bottom > b.bottom - 4); }); }).map((e) => e.id)), [], `${route}: no equation is cut`);
+      // and the parts of one keep apart, beside each other or on lines of their own
+      assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.filter((e) => { const m = [...e.querySelectorAll('math')].map((x) => x.getBoundingClientRect());
+        return m.some((r, k) => k && r.left < m[k - 1].right + 16 && r.top < m[k - 1].bottom); }).map((e) => e.id)), [], `${route}: no equation's parts run together`);
+      const dead = await page.$$eval('main a[href^="#"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => !document.getElementById(h.slice(1))));
+      assert.deepEqual(dead, []);
+      const work = await page.locator('main a[href^="#ref-"]').first().getAttribute('href');
+      await page.locator(`main a[href="${work}"]`).first().click();
+      assert.ok(await page.locator(work).isVisible());
+      assert.ok(await L(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await step('every protocol\'s figure sends a frame and reads it back: a value, a clock too slow, damaged rows, its state in the address', async (mine) => {
     const list = await (await page.request.get(at('api/protocols.json'))).json();
     assert.ok(list.items.length >= 2);
     const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
@@ -620,7 +773,7 @@ async function step(name, fn) {
     const keyed = list.items.filter((x) => x.bits); // the others are read by a standard's own receiver
     assert.ok(keyed.length >= 2);
     // every one in English; the Czech page differs in its words alone, which two of them show
-    for (const [id, lang] of [...keyed.map((x) => [x.id, '']), ...keyed.slice(0, 2).map((x) => [x.id, 'cs/'])]) {
+    for (const [id, lang] of mine([...keyed.map((x) => [x.id, '']), ...keyed.slice(0, 2).map((x) => [x.id, 'cs/'])])) {
       const fetched = [];
       const note = (q) => fetched.push(q.url());
       page.on('request', note);
@@ -746,10 +899,10 @@ async function step(name, fn) {
     }, [fn.toString(), arg]);
     const view = () => graph((g) => ({ zoom: g.cy.zoom(), ...g.cy.pan() }));
     const says = () => page.textContent('[data-graph-says]');
-    const shown = (n = 0) => page.waitForFunction((k) => Number(document.querySelector('[data-figure]').dataset.drawn || 0) > k, n, { timeout: 15000 });
+    const shown = (n = 0) => page.waitForFunction((k) => Number(document.querySelector('#topology').dataset.drawn || 0) > k, n, { timeout: 15000 });
     // where a card or a connection stands on the screen, the box in view and still
     const spot = async (id) => {
-      await page.locator('[data-figure]').evaluate((el) => {
+      await page.locator('#topology').evaluate((el) => {
         el.scrollIntoView({ block: 'center', behavior: 'instant' });
         // Cytoscape reads the box's place again on the scroll event, which comes with the next frame
         return new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
@@ -804,7 +957,7 @@ async function step(name, fn) {
     await page.keyboard.down('Control');
     await page.mouse.wheel(0, -120);
     await page.keyboard.up('Control');
-    await page.waitForFunction((z) => window.WaveglassEntity.figures[0].graph.cy.zoom() > z, was.zoom);
+    await page.waitForFunction((z) => window.WaveglassEntity.figures.find((f) => f.graph).graph.cy.zoom() > z, was.zoom);
     // the buttons, and the keys with the box in focus
     await page.click('[data-graph-act="fit"]');
     was = await view();
@@ -834,7 +987,7 @@ async function step(name, fn) {
     assert.match(page.url(), /guides\/topology\//);
     // fingers: one is the page's, two pinch and move; in full screen one moves the drawing
     const touch = (steps) => page.evaluate((all2) => {
-      const el = document.querySelector('[data-figure]');
+      const el = document.querySelector('#topology');
       const r = el.getBoundingClientRect();
       for (const [type, points] of all2) {
         const touches = points.map(([x, y], i) => new Touch({ identifier: i, target: el, clientX: r.left + x, clientY: r.top + y }));
@@ -859,12 +1012,12 @@ async function step(name, fn) {
     await page.waitForFunction(() => document.getElementById('topology').style.touchAction === 'pan-y');
     // a narrower page lays it out again; of two draws at once the later stands
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => window.WaveglassEntity.figures[0].graph.width < 390);
+    await page.waitForFunction(() => window.WaveglassEntity.figures.find((f) => f.graph).graph.width < 390);
     assert.equal(await graph((g) => g.dir), 'DOWN');
     assert.ok(await graph((g) => g.cy.edges().some((e) => / · /.test(e.data('label')))), 'parallel connections are one line on a phone');
     assert.deepEqual(await graph((g) => Promise.all([g.draw(g.view), g.draw(g.view)])), [false, true]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForFunction(() => window.WaveglassEntity.figures[0].graph.width > 390);
+    await page.waitForFunction(() => window.WaveglassEntity.figures.find((f) => f.graph).graph.width > 390);
     // a card opens its page: a real click, caught before it leaves
     if (coverage) await coverage.keep();
     await page.click('[data-graph-act="fit"]');
@@ -892,9 +1045,9 @@ async function step(name, fn) {
     }
   });
 
-  await step('every guide at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
+  await step('every article at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async (mine) => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
+    const guides = mine((await articles()).map((a) => a.route));
     await each(LOOKS, async (p, [w, h, theme]) => {
       await p.setViewportSize({ width: w, height: h });
       await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
@@ -902,7 +1055,8 @@ async function step(name, fn) {
         await p.goto(at(route));
         await ready(p);
         assert.equal(await p.evaluate(() => document.documentElement.classList.contains('dark')), theme === 'dark');
-        const id = await p.getAttribute('[data-figure]', 'id');
+        // its figure, or in an article without one its first lab
+        const id = await p.evaluate(() => (document.querySelector('[data-figure]:not([data-figure="lab"])') || document.querySelector('[data-figure]')).id);
         await p.locator(`#${id}`).scrollIntoViewIfNeeded();
         await p.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 15000 });
         const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -918,14 +1072,14 @@ async function step(name, fn) {
         if (g) assert.ok(g.in && g.zoom >= (w === 390 ? 0.6 : 0.85), `${route} ${w}px: ${JSON.stringify(g)}`);
         await p.addScriptTag({ content: axe });
         assert.deepEqual(await axeOf(p), [], `${route} ${w}px ${theme}`);
-        await p.screenshot({ path: path.join(OUT, `guide-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true });
+        await p.screenshot({ path: path.join(OUT, `article-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true, timeout: 120000 }); // a record, not a judge: a long page takes a busy machine half a minute
       }
     });
   });
 
-  await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
+  await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async (mine) => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    const sample = [...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind, 'cs/features/', czech(firstOfKind)[0]);
+    const sample = mine([...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind, 'cs/features/', czech(firstOfKind)[0]));
     await each(LOOKS, async (p, [w, h, theme]) => {
       await p.setViewportSize({ width: w, height: h });
       await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
@@ -942,10 +1096,10 @@ async function step(name, fn) {
     });
   });
 
-  await step('no console errors', async () => {
+  await step('no console errors', async (mine) => {
     // the radio, opened by a link, asks api/status, which the static site answers (no 404); a
     // navigation the test catches is reported as aborted
-    const left = consoleErrors.filter((m) => !/ERR_ABORTED|ERR_FAILED/.test(m));
+    const left = consoleErrors.filter((m) => !/ERR_ABORTED|ERR_FAILED/.test(m)); // each part's own: nothing here to share
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 600));
   });
 
@@ -955,7 +1109,6 @@ async function step(name, fn) {
     console.log(`coverage: ${Object.keys(reading).join(', ')} -> ${process.env.WG_COVERAGE}`);
   }
   await browser.close();
-  console.log(results.join('\n'));
-  console.log(failures ? `entities: ${failures} failed` : `entities: all ${results.length} passed`);
+  console.log(failures ? `entities, part ${PART.part} of ${PART.parts}: ${failures} failed` : `entities, part ${PART.part} of ${PART.parts}: all ${results.length} passed`);
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

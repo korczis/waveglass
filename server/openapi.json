@@ -494,6 +494,36 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "limits": {
+                      "type": "object",
+                      "description": "What the radio takes",
+                      "properties": {
+                        "ppm": {
+                          "type": "object",
+                          "description": "What the correction of its crystal may be, in parts per million, and who applies it (`by`: waveglass, never the driver). Left out by an older program",
+                          "properties": {
+                            "min": { "type": "number" },
+                            "max": { "type": "number" },
+                            "step": { "type": "number" },
+                            "by": { "type": "string" }
+                          }
+                        }
+                      }
+                    },
+                    "radio": {
+                      "type": "object",
+                      "description": "How the radio fares",
+                      "properties": {
+                        "crystal": {
+                          "type": "object",
+                          "description": "Whether its correction is kept for the device, and why not",
+                          "properties": {
+                            "kept": { "type": "boolean" },
+                            "error": { "type": ["string", "null"] }
+                          }
+                        }
+                      }
+                    },
                     "now": {
                       "type": "number",
                       "description": "The server's time in seconds since 1970, by which `since` and `until` of a job are said: count an age from it, not from your own clock. Left out by a server without jobs"
@@ -1838,6 +1868,12 @@
               "type": "boolean"
             },
             "description": "What the radio has that is only on or off, by its id (status limits.switches: the HackRF has amp, the RTL-SDR biastee). A tune may name any subset"
+          },
+          "ppm": {
+            "type": "number",
+            "minimum": -200,
+            "maximum": 200,
+            "description": "The correction of the crystal of this device, parts per million to a thousandth: positive when the radio shows a known carrier too high. The device alone is asked for freq × (1 + ppm / 10⁶); every frequency in this API is the true one. It is kept by the device's serial number, outlasts every tuning and is no part of a radio's start or of a job. Status limits.ppm says the range and who corrects"
           },
           "listen": {
             "type": "integer",

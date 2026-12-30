@@ -266,14 +266,17 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/coverage.mjs` | `node scripts/coverage.mjs --browser <sim.json> --browser <demo.json> --rust <lcov>` | New code is tested (rule project.new-code-tested): every line a change adds or modifies in waveglass's code must have run under the tests, or carry a written reason why it cannot. |
 | `scripts/devices.mjs` | `node scripts/devices.mjs [--root <dir>]` | No product in the page's generic code (rule project.devices-are-data): a device's name stands in its record (drivers/*.json) or its code (what adds itself to WaveglassDrivers), and the page draws it… |
 | `scripts/done.mjs` | `node scripts/done.mjs --head <commit>` | Is this work done? |
+| `scripts/escape.mjs` |  | Text put into HTML, for every script that writes some. |
 | `scripts/existence.mjs` | `node scripts/existence.mjs [--root <dir>] [--json <file>] [--shrink \| --init]` | The capability existence matrix (fleet rule fleet.capability-exists-on-every-surface, project rule project.landing-is-derived): for every feature of the registry (.ai/repo/features/*.md), whether it… |
 | `scripts/figures.mjs` | `node scripts/figures.mjs` | README figures, derived at build time from the repository's own simulator and stations, so the pictures in the README are the same model the page and CI run. |
+| `scripts/formula.mjs` |  | A formula as a record writes it ("B_n = 2·R·K / log₂S") as TeX, which scripts/papers.mjs makes MathML of. |
 | `scripts/gate-check.cjs` | `node scripts/gate-check.cjs --url <the site> [--radio home] [--gate https://…] [--chrome <path>] [--out <dir>]` | Whether a visitor gets the radio at home, asked as one: the public gate answers, home is connected, a radio waits, and a real Chrome opens it from the page and receives its spectrum. |
 | `scripts/gate-deploy.sh` | `scripts/gate-deploy.sh <program>` | Puts the gate (native/server/gate.rs, ADR 0013) on Gigalixir and waits until it answers from this commit. |
 | `scripts/guide-render.mjs` |  | A guide's page (rule project.every-entity-has-a-page): a guide of docs/guides/ (read by scripts/guides.mjs) as the component specs of scripts/components.mjs. |
 | `scripts/guides.mjs` |  | The guides' data (rule project.every-entity-has-a-page): the explainers of docs/guides/*.md, read and checked, and every fact they state that the repository can give, derived rather than typed. |
 | `scripts/i18n.mjs` |  | The site in another language (ADR 0004). |
 | `scripts/knowledge.mjs` |  | The pages of the knowledge base (server/knowledge.json, made by native/knowledge from knowledge/): its four kinds of entity for scripts/routes.mjs, what each page says for scripts/pages.mjs, and its… |
+| `scripts/labs.mjs` |  | The labs of the articles (src/labs/): each a model the reader drives, with tasks it judges itself. |
 | `scripts/landing.mjs` |  | The landing page's derived parts (rule project.landing-is-derived): every block of site/templates/index.html that states a fact about the product is rendered here from the repository at build time,… |
 | `scripts/leak-scan.sh` | `scripts/leak-scan.sh` | Refuse to publish what must stay private. |
 | `scripts/links.mjs` |  | Is a link alive? |
@@ -284,6 +287,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/og.mjs` |  | The Open Graph card of every page, og/&lt;name>.png (1200x630): drawn here as SVG from the page's route, title, kind and description (scripts/routes.mjs, scripts/shell.mjs ogName) and rendered to PNG by… |
 | `scripts/one-build.mjs` |  | One build of a checkout at a time: two write the same dist/, and one of them would delete what the other is still copying. |
 | `scripts/pages.mjs` |  | The entity pages and what is derived with them (rule project.every-entity-has-a-page): one static page per entity of scripts/routes.mjs and one catalogue per kind, each a list of component specs… |
+| `scripts/papers.mjs` |  | What makes an article of the site a paper (rule project.articles-are-papers): its equations, its literature, and the parts it must have. |
 | `scripts/plates.mjs` | `node scripts/plates.mjs` | The algoglyph plates that explain the receiver's DSP stages, derived and checked. |
 | `scripts/profiles.mjs` | `node scripts/profiles.mjs [--root <dir>]` | The shipped receive profiles (ADR 0026): profiles/**/manifest.rhai evaluated by the interpreter the page also runs, checked by the registry (native/profile), and written to server/profiles.json,… |
 | `scripts/protocol-air.mjs` |  | What a protocol's page says of its signal, in words: how a zero and a one stand on the air, what stands before a frame and what proves it (ADR 0009, 0021). |
@@ -305,6 +309,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/sources.mjs` | `node scripts/sources.mjs --from <directory>` | What decoders the known projects have, and what became of each here: protocols/sources/inventory.json. |
 | `scripts/surface-baseline.mjs` |  | The shrink-only baseline of the public-surface gates (rule fleet.public-surfaces-stay-modern): the failing checks a gate tolerates today, each with its reason and the issue that will fix it. |
 | `scripts/surface-hook.mjs` | `node scripts/surface-hook.mjs pre-commit` | The surface gates on every commit and push, by hook (rule fleet.public-surfaces-stay-modern, item 6). |
+| `scripts/touched.mjs` |  | Which modules a commit can break, so that before a commit scripts/proven.mjs asks those alone (rule project.proven-and-measured): a module whose source, test or benchmark is in the change, and one… |
 | `scripts/ui-tested.mjs` | `node scripts/ui-tested.mjs <cov-x.ui.json>... [--json <file>]` | Every control, page, form and address parameter was used by a test in a real browser (rule project.every-control-tested). |
 | `scripts/waveform.mjs` |  | A device burst drawn from its runs (ADR 0009): the carrier keyed on and off over time (OOK). |
 | `scripts/zola.mjs` |  | Zola renders the site (ADR 0004): the page models the scripts derive are written as site/data/ and site/content/ (generated, never committed), and Zola, at the version .zola-version pins, renders… |
@@ -342,6 +347,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/rhai/Cargo.toml --test raster` | rust | How many channels a raster has (native/rhai/raster.rs), against the cases its proof carries (proofs/Waveglass/RasterCount.lean), and what a script is told of one that has too many. |
 | `cargo test --manifest-path native/rhai/Cargo.toml --test record` | rust | The rules of a protocol's record (native/rhai/record.rs), asked as the build, the server and the page ask them. |
 | `cargo test --manifest-path native/rhai/Cargo.toml --test rules` | rust | The rules of a receive profile: the cases the page's module is held to as well (test/rule-cases.json). |
+| `cargo test --manifest-path native/server/Cargo.toml --test crystals` | rust | The corrections of crystals this computer keeps: which device has which, and what a broken file comes to. |
 | `cargo test --manifest-path native/server/Cargo.toml --test discovery` | rust | Discovery over real UDP on the loopback, and what the table refuses. |
 | `cargo test --manifest-path native/server/Cargo.toml --test drivers` | rust | Drivers of one's own: the examples, what is refused, and the command line. |
 | `cargo test --manifest-path native/server/Cargo.toml --test front` | rust | The server of many radios over real sockets, each radio a real process of the simulated one. |
@@ -408,6 +414,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/confusion.test.mjs` | test | The confusion check (scripts/confusion.mjs), on recordings made here from the records' own examples: the real ones have no licence and are on nobody's build machine. |
 | `node --test test/connections.test.mjs` | test | What counts as one connection too many (test/connections.cjs). |
 | `node test/coverage-gate.test.mjs` | pages | The coverage gate refuses what it must (rule project.new-code-tested): it is proven against the change it must refuse, not only run on the one it passes. |
+| `node --test test/crystal.test.mjs` | build, test | The correction of a crystal on the page (src/crystal.js): its arithmetic against proofs/Waveglass/Crystal.lean, and its field over the page's own HTML in jsdom. |
 | `node --test test/cushion.test.mjs` | test | How much audio the player keeps in hand (src/cushion.js). |
 | `node --test test/demo.test.mjs` | test | The radio in the page (src/demo.js): its spectrum, its peaks, what it takes and what it puts on the air. |
 | `node --test test/device-panel.test.mjs` | test | The panel of a device (src/device-panel.js) in jsdom: every part, with a value, without one, and with a new one. |
@@ -418,16 +425,19 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/dsp.test.mjs` | test | algoglyph's DSP in the page (src/dsp.js): the real wasm, its receivers against its transmitters, and the Worker's program run here from the very text the page starts it with. |
 | `node test/e2e.cjs` | sim, demo, verify | End-to-end test of waveglass in a real browser (Chrome via playwright-core). |
 | `node --test test/early.test.mjs` | test | What runs before the first paint: the folded pane and the room for the FM view (src/rail-early.js) and the demo's banner (src/banner-early.js), over jsdom. |
-| `node test/entities.cjs` | entities, verify | End-to-end test of the entity pages (rule project.every-entity-has-a-page) in a real browser (Chrome via playwright-core), against the static site scripts/build.mjs writes. |
+| `node test/entities.cjs` | entities-1, entities-2, verify, verify-entities | End-to-end test of the entity pages (rule project.every-entity-has-a-page) in a real browser (Chrome via playwright-core), against the static site scripts/build.mjs writes. |
 | `node test/entities.test.mjs` | test | The entity pages (rule project.every-entity-has-a-page): the routes yield exactly one page per entity of each source, the build wrote exactly those pages, and every internal link and anchor of every… |
+| `node --test test/entity-parts.test.mjs` | test | The parts of test/entities.cjs (test/entity-parts.cjs) together are the whole: every route, lab and step is one part's, on the site as it is built, the parts are about even, and CI runs each of them,… |
 | `node --test test/entity.test.mjs` | test | What a page of the site mounts (src/entity.js) in jsdom: its charts, its table, the search, the address, the notice of a newer build, and the figures of the guides over the repository's own facts and… |
 | `node test/even-row.test.mjs` | test | src/even-row.js: the lines of a spectrum and the rows among them, by itself: no station, no dial. |
 | `node test/existence.test.mjs` | test | The existence gate refuses what it must (rule project.landing-is-derived): proven on fixture trees broken one way at a time, not only run on the tree it passes. |
+| `node --test test/explorer.test.mjs` | test | The page of the API (src/explorer.js) in jsdom, with a stand-in for Swagger UI, whose own work the browser steps of test/site.cjs look at. |
 | `node --test test/flac.test.mjs` | test | FLAC (src/flac.js), read back by a decoder of its own. |
 | `node test/flipper-real.cjs` | none | The page and a real Flipper Zero on this Mac's USB, through Chrome's own Web Serial: what the model of test/fake-flipper.js cannot show. |
 | `node test/flipper-ui.cjs` | sim, verify | Run against the built site before deployment and against Pages afterwards. |
 | `node --test test/flipper.test.mjs` | test | A Flipper Zero in the page (src/flipper/): its messages, its session, what may go on the air, and the pane. |
 | `node --test test/floor.test.mjs` | test | The noise floor of a frame along its band (src/floor.js). |
+| `node --test test/formula.test.mjs` | test | The formulas of the knowledge base as mathematics (scripts/formula.mjs): every one a record or a law writes can be drawn, and what stands under, over and upright is what was meant. |
 | `node --test test/found.test.mjs` | test | The panel Found (src/panels/found.js) in jsdom, over the engine it ships with. |
 | `node test/front-end.test.mjs` | build | The front end the demo and the WebUSB radio state (src/demo.js LIMITS) is the HackRF's record, and the words of a frame's gains name no radio. |
 | `node --test test/gains.test.mjs` | test | The gain stages and switches of a radio as a form and in the page's address (src/front-end.js), over jsdom; the settings of any device drawn from their descriptors too (src/gear/params.js). |
@@ -444,6 +454,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/job-view.test.mjs` | test | The job of the radio the page shows (src/job-view.js) in jsdom, over the page's own markup: who sees what, the form with the admin key, and what a job that decodes has read. |
 | `node --test test/keep-up.test.mjs` | test | A page that draws slower than its radio sends (src/keep-up.js). |
 | `node --test test/knowledge.test.mjs` | test | The pages of the knowledge base (scripts/knowledge.mjs): its texts, its quantities, where the radio opens a signal, and what a record's page says. |
+| `node --test test/labs.test.mjs` | test | The labs of the articles (src/labs/): each task is solved by its own answer and by nothing the lab opens with, and what a lab computes is what the article's equations say. |
 | `node test/landing.cjs` | test, verify | End-to-end test of the landing (site/templates/index.html, rendered into dist/index.html) in a real browser (Chrome via playwright-core), against the static site. |
 | `node --test test/landing.test.mjs` | test | The landing's script (src/landing.js) in jsdom: the live band over the demo's own simulator, the matrix from its data, and the address that carries both. |
 | `node test/links.test.mjs` | pages | scripts/links.mjs on recorded answers: every verdict, each from the answers that cause it. |
@@ -464,6 +475,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/page-start.test.mjs` | test | The built page itself, started without a browser (jsdom): what a key pressed while it opens its radio does, and what another radio chosen in a pause leaves to look back at. |
 | `node --test test/pan.test.mjs` | test | Moving along the band (src/pan.js). |
 | `node --test test/panels.test.mjs` | test | The panels of a band's view (src/panels/) in jsdom, over a band the test holds: what each says, what it draws and what a click does. |
+| `node --test test/papers.test.mjs` | test | The articles that are papers (scripts/papers.mjs, rule project.articles-are-papers): their mathematics, literature and labs, and the list of those still to be written, which only shrinks. |
 | `node --test test/parts.test.mjs` | test | The parts the page loads beside itself: the production check in ci.yml fetches those its pattern finds in the published page, so a part of another kind would be missed in silence. |
 | `node --test test/patience.test.mjs` | test | How the page waits for a radio it cannot reach now (src/patience.js). |
 | `node test/plates.test.mjs` | test | scripts/plates.mjs derives the DSP chain's algoglyph plates and checks them: proven here against catalogues made for the purpose, a fake fetch, and a scratch copy of the repository. |
@@ -478,6 +490,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/radios.cjs` | test, verify | The radio selector and the board in a real browser: a page of a public https site, a radio on this computer's own network, and the way from one to the other (src/radios.js, address.js, board.js). |
 | `node --test test/radios.test.mjs` | test | The selector against the application's own DOM. |
 | `node --test test/rail.test.mjs` | test | The rail and its panes (src/rail.js) over the page's own HTML in jsdom, wide and on a phone. |
+| `node --test test/ramp.test.mjs` | test | The colours of the waterfall (src/ramp.js). |
 | `node --test test/ranking.test.mjs` | test | The measurement of the ranking (scripts/ranking.mjs) on recordings made here: the real ones are not in this repository. |
 | `node --test test/readings.test.mjs` | test | The readings of CI's parts (scripts/readings.mjs) against what they must refuse, and the shape of .github/workflows/ci.yml: one build, tested by every part, judged whole, then published. |
 | `node --test test/real-radio.test.mjs` | build | The suite for a real radio (test/real-radio.mjs) on a radio made here: a band of carriers behind the program's API, whose air, clock, squelch and manners each test sets. |
@@ -499,7 +512,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/setup-model.test.mjs` | test | What the set-up view decides about radios (src/setup-model.js). |
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
 | `node --test test/signals.test.mjs` | test | The signals in view (src/signals.js): the level of a channel, and its rows in jsdom, kept in place while frames come. |
-| `node test/site.cjs` | entities | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |
+| `node test/site.cjs` | entities-1 | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |
 | `node --test test/sources.test.mjs` | build | The list of the decoders other projects have (scripts/sources.mjs): the upstreams here are small repositories made for the test, so nothing of theirs is kept in this one and no network is needed. |
 | `node test/static-waveform.test.mjs` | demo | The static burst on a device's entity page (scripts/pages.mjs + site/templates/components.html + styles/app.css + src/entity.js): every OOK protocol draws its own waveform from example.runs at build… |
 | `node test/stations.test.mjs` | test | src/stations.js: the one reading of the air every part of the page shows, with no DOM and a clock the test holds. |
@@ -536,11 +549,13 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `ci.yml` | `sim` | Browser (simulated server) | build |
 | `ci.yml` | `demo` | Browser (static demo, devices) | build |
 | `ci.yml` | `radios` | Browser (bridges, many radios, aircraft) | build |
-| `ci.yml` | `entities` | Browser (entity pages, site bar) | build |
+| `ci.yml` | `entities-1` | Browser (entity pages 1 of 2, site bar) | build |
+| `ci.yml` | `entities-2` | Browser (entity pages 2 of 2) | build |
 | `ci.yml` | `pages` | Browser (every page, site audit) | build |
-| `ci.yml` | `coverage` | Changed lines ran under tests | rust, build, test, sim, demo, radios, entities, pages |
-| `ci.yml` | `deploy` | Deploy Pages | rust, build, test, sim, demo, radios, entities, pages, coverage |
+| `ci.yml` | `coverage` | Changed lines ran under tests | rust, build, test, sim, demo, radios, entities-1, entities-2, pages |
+| `ci.yml` | `deploy` | Deploy Pages | rust, build, test, sim, demo, radios, entities-1, entities-2, pages, coverage |
 | `ci.yml` | `verify` | Verify production | deploy |
+| `ci.yml` | `verify-entities` | Verify production (entity pages 2 of 2) | deploy |
 | `frequency-plan.yml` | `news` | Is the plan still what the regulator says? |  |
 | `gate.yml` | `deploy` | Deploy the gate |  |
 | `gate.yml` | `check` | A visitor gets the radio | deploy |
@@ -561,6 +576,7 @@ needs to set them by hand.
 | `WAVEGLASS_DRIVER_RECORD` | the server | the record of that radio's driver, whole |
 | `WAVEGLASS_PROFILES`, `WAVEGLASS_AUTHORITY` | `serve`, for each radio's process | the folder of your own receivers, and the name of whose they are; a `bridge` has the shipped receivers alone unless you set them |
 | `WAVEGLASS_PROTOCOLS` | `serve` and `bridge` | the folder of your own device protocols, under that of `--state` |
+| `WAVEGLASS_CRYSTALS` | `serve` and `bridge` | the folder that keeps the correction of each radio's crystal, by its serial number, under that of `--state` |
 | `WAVEGLASS_REVISION` | CI | the commit: `scripts/build.mjs` puts it in the page, the gate has it from its build, and a radio says it where no file `REVISION` lies beside the program |
 
 ## Variables of builds, gates and tests
@@ -568,7 +584,9 @@ needs to set them by hand.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `SURFACE_BASE`, `COVERAGE_BASE`, `EXISTENCE_BASE` | the gates in `scripts/` | the commit a change is measured from; without one, where the branch left `origin/main` |
-| `SURFACE_STAGE` | `scripts/markdown.mjs` | the hook that runs the gate, set by `scripts/surface-hook.mjs` |
+| `SURFACE_STAGE`, `SURFACE_FROM` | `scripts/markdown.mjs`, `scripts/proven.mjs` | the hook that runs the gate, and before a commit what it is measured from; set by `scripts/surface-hook.mjs` |
+| `PROVEN_NAMES` | `scripts/proven.mjs` | `1` names what a run before a commit left to the push and CI |
+| `PROVEN_JOBS` | `scripts/proven.mjs` | how many tests run side by side, where it is not the free cores |
 | `COVERAGE_ROOT` | `scripts/coverage.mjs` | another repository to judge |
 | `WAVEGLASS_DENYLIST` | `scripts/leak-scan.sh`, `scripts/site-audit.mjs` | a file of words that must never be published, kept outside the repository |
 | `WAVEGLASS_LIVE_URL` | `scripts/done.mjs` | a receiver that must serve the commit too |
@@ -585,4 +603,5 @@ needs to set them by hand.
 | `WAVEGLASS_MODES1` | `test/aircraft-recording.test.mjs` | a recording of aircraft; without it the suite says that it did not run |
 | `WAVEGLASS_TURNSERVER` | `native/server/tests/remote.rs` | the TURN server it starts, where it is not `turnserver` |
 | `GEAR_SEED` | `test/gear.test.mjs` | the seed of a run that failed, to repeat it |
+| `SAY` | `test/labs.test.mjs` | set to anything, it prints how far the FFT in single precision is off, for the figures of the article |
 | `BLOCKS_WRITE`, `WAVEGLASS_WRITE` | `native/tests/blocks.rs`, `native/survey/tests/survey.rs` | write what the test expects instead of comparing it |

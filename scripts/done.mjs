@@ -4,7 +4,8 @@
 // three facts hold for the head:
 //   merged     the head is on origin/main
 //   served     the build GitHub Pages serves (revision.txt) contains the head
-//   verified   the job "Verify production" of a CI run of that build succeeded
+//   verified   the job "Verify production" of a CI run of that build succeeded, and every other job
+//              whose name begins so: the check on production runs in parts beside each other
 // A later landing that contains the head counts: containment is asked, not equality.
 // A second production, the receiver on a radio host, is judged the same way when
 // WAVEGLASS_LIVE_URL names it (the host's name is private, so it never sits in this file);
@@ -22,6 +23,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = 'https://korczis.github.io/waveglass/';
 export const REPO = 'korczis/waveglass';
 const SHA = /^[0-9a-f]{40}$/;
+/** What a run says of production, for `gh api --jq`: success when every job of the check succeeded, else
+ *  what the first other one says, and nothing where the run has no such job. */
+export const VERDICT = '[.jobs[] | select(.name | startswith("Verify production")) | .conclusion // .status] | (map(select(. != "success")) + .)[0] // empty';
 
 // run(argv) answers { status, stdout }; every fact is read through it, so tests replay answers.
 export function judge(run, head, live = '') {
@@ -64,8 +68,7 @@ export function judge(run, head, live = '') {
   if (runs.status !== 0) return answer(12, 'could not tell: GitHub did not list the CI runs');
   const verdicts = [];
   for (const id of runs.stdout.split('\n').filter(Boolean)) {
-    const jobs = run(['gh', 'api', `repos/${REPO}/actions/runs/${id}/jobs`, '--jq',
-      '.jobs[] | select(.name == "Verify production") | .conclusion // .status']);
+    const jobs = run(['gh', 'api', `repos/${REPO}/actions/runs/${id}/jobs`, '--jq', VERDICT]);
     if (jobs.status !== 0) return answer(12, `could not tell: GitHub did not list the jobs of run ${id}`);
     verdicts.push(...jobs.stdout.split('\n').filter(Boolean));
   }

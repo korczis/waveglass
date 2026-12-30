@@ -36,8 +36,9 @@ static BANDS: LazyLock<Vec<Band>> = LazyLock::new(|| {
     }).collect()
 });
 
+use crate::crystal::{self, Kept as Crystals};
 use crate::fan::{lock, Fan, Item, Reader};
-use crate::source::{configure, Got, Source};
+use crate::source::{centre, configure, Got, Source};
 use crate::tuning::{Record, Tuning, Wrong, TUNES_PER_SECOND};
 
 /// The schema of a frame, named in each.
@@ -102,6 +103,8 @@ pub struct Settings {
     pub open: Open,
     /// The devices plugged in that `open` could open.
     pub find: Find,
+    /// Where the correction of each device's crystal is kept.
+    pub crystals: Box<dyn Crystals>,
     /// Reads the names of the stations nobody listens to.
     pub scout: bool,
     /// server/protocols.json's records: what the devices heard are read by.
@@ -176,9 +179,22 @@ struct Plugged {
     looking: bool,
 }
 
+/// Whose crystal the tuning corrects.
+#[derive(Default)]
+struct Crystal {
+    /// The device last opened or seen, by the name its correction is kept under.
+    of: Option<String>,
+    /// The correction was said and is not kept yet: it is the next device's to be opened, whatever is kept of that one.
+    new: bool,
+    /// Why the last one could not be read or kept.
+    error: Option<String>,
+}
+
 struct Inner {
     set: Settings,
     tuning: Mutex<Tuning>,
+    /// Taken after `tuning` where both are.
+    crystal: Mutex<Crystal>,
     /// How many tunings there were: which one a request was made for.
     tuned: AtomicU64,
     profiles: Mutex<Arc<Registry>>,
@@ -220,6 +236,7 @@ struct Inner {
 ///     profiles: Registry::shipped(),
 ///     open: Box::new(|| Ok(Box::new(Air::shipped()?) as Box<dyn Source>)),
 ///     find: Box::new(|| Ok(json!([]))),
+///     crystals: Box::new(waveglass_radio::crystal::Nowhere),
 ///     scout: false,
 ///     protocols: Vec::new(),
 ///     rules: |_| None, // no profile here decides by itself
@@ -269,7 +286,7 @@ impl Radio {
         let profiles = Mutex::new(Arc::new(set.profiles.clone()));
         let kept = Mutex::new((Ring::new(set.keep), 0.0));
         Self(Arc::new(Inner {
-            set, tuning, tuned: AtomicU64::new(0), profiles, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
+            set, tuning, crystal: Mutex::default(), tuned: AtomicU64::new(0), profiles, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
             thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(), kept,
             epochs: AtomicU32::new(0),
         }))
@@ -303,7 +320,9 @@ impl Radio {
     /// What `update` would come to, with nothing changed.
     pub fn preview(&self, update: &Value) -> Result<Value, No> {
         let now = lock(&self.0.tuning);
-        let t = self.0.set.record.tune(&now, update, &self.profiles()).map_err(No::Wrong)?;
+        let mut update = update.clone();
+        correction(&mut update)?;
+        let t = self.0.set.record.tune(&now, &update, &self.profiles()).map_err(No::Wrong)?;
         let same = receiver_stays(&now, &t);
         Ok(json!({ "configuration": self.0.tuned.load(Relaxed), "plan": t.plan, "wishes": t.choice.wishes, "restarts": !same }))
     }
@@ -329,13 +348,23 @@ impl Radio {
         if update.as_object_mut().and_then(|u| u.remove("expect")).is_some_and(|seen| seen != at) {
             return Err(No::Stale(at));
         }
-        let new = self.0.set.record.tune(&now, &update, &self.profiles()).map_err(No::Wrong)?;
-        self.put(&mut now, new)
+        let by = correction(&mut update)?;
+        let mut new = self.0.set.record.tune(&now, &update, &self.profiles()).map_err(No::Wrong)?;
+        new.ppb = by.unwrap_or(new.ppb);
+        let said = self.put(&mut now, new)?;
+        if by.is_some() {
+            lock(&self.0.crystal).new = true;
+            drop(now);
+            // whose crystal it is, only an open device says: with nobody there it is opened for a moment
+            drop(self.read(Kind::Frames));
+        }
+        Ok(said)
     }
     /// Tunes it for its job, from what the radio starts with and not from what is in force (`Record::begins`).
     pub fn begin(&self, start: &Value, job: &Value) -> Result<Value, No> {
         let mut now = lock(&self.0.tuning);
-        let new = self.0.set.record.begins(start, job, &self.profiles()).map_err(No::Wrong)?;
+        let mut new = self.0.set.record.begins(start, job, &self.profiles()).map_err(No::Wrong)?;
+        new.ppb = now.ppb; // the device's, whoever tunes it
         self.put(&mut now, new)
     }
     fn put(&self, now: &mut Tuning, new: Tuning) -> Result<Value, No> {
@@ -384,6 +413,9 @@ impl Radio {
             let inner = i.clone();
             std::thread::spawn(move || {
                 let list = (inner.set.find)().unwrap_or_else(|why| json!([{ "error": why }]));
+                if list[0].is_object() && list[0]["error"].is_null() && lock(&inner.crystal).of.is_none() {
+                    inner.learn(&|| list.clone()); // so that its correction is told before it is opened
+                }
                 *lock(&inner.plugged) = Plugged { at: Some(Instant::now()), list, looking: false };
                 inner.found.notify_all();
             });
@@ -401,7 +433,8 @@ impl Radio {
     /// The worker's state and its readers.
     pub fn state(&self) -> Value {
         let (i, s) = (&self.0, lock(&self.0.state).clone());
-        json!({ "streaming": s.streaming, "frames": s.frames, "overflows": s.overflows, "error": s.error, "since": s.since, "retries": s.retries,
+        let crystal = { let c = lock(&i.crystal); json!({ "kept": !c.new && c.error.is_none(), "error": c.error }) };
+        json!({ "crystal": crystal, "streaming": s.streaming, "frames": s.frames, "overflows": s.overflows, "error": s.error, "since": s.since, "retries": s.retries,
             "audio_seconds": s.audio, "iq_seconds": s.iq, "viewers": i.frames.readers(), "listeners": i.audio.readers(), "iq_listeners": i.iq.readers() })
     }
     /// The radio's part of GET /api/status.
@@ -425,6 +458,12 @@ impl Radio {
         thread.1 = true;
         !self.0.ended.wait_timeout_while(thread, most, |t| t.0).unwrap_or_else(std::sync::PoisonError::into_inner).0 .0
     }
+}
+
+/// Takes the crystal's correction out of a request: it is the device's and the engine's, and no record knows it.
+fn correction(update: &mut Value) -> Result<Option<i64>, No> {
+    let ppm = update.as_object_mut().and_then(|u| u.remove("ppm"));
+    ppm.map(|p| crystal::read(&p)).transpose().map_err(No::Wrong)
 }
 
 /// What is made for one tuning and kept while it stands.
@@ -781,11 +820,38 @@ impl Inner {
         (t.clone(), self.tuned.load(Relaxed))
     }
 
+    /// The correction kept for the device there is now. It stays as it is where the device is the same, and where
+    /// somebody said one since.
+    fn learn(&self, look: &dyn Fn() -> Value) {
+        let which = self.set.crystals.which(look);
+        let (mut now, mut crystal) = (lock(&self.tuning), lock(&self.crystal));
+        if crystal.of.as_ref() == Some(&which) || crystal.new {
+            crystal.of = Some(which);
+            return;
+        }
+        let (by, error) = self.set.crystals.read(&which).map_or_else(|why| (0, Some(why)), |by| (by, None));
+        if by != now.ppb {
+            now.ppb = by;
+            self.tuned.fetch_add(1, Relaxed);
+        }
+        (crystal.of, crystal.error) = (Some(which), error);
+    }
+    /// Keeps a correction that was said, now that the device has taken it.
+    fn keep(&self) {
+        let (now, mut crystal) = (lock(&self.tuning), lock(&self.crystal));
+        if let Some(of) = crystal.of.clone().filter(|_| crystal.new) {
+            crystal.error = self.set.crystals.write(&of, now.ppb).err();
+            crystal.new = false;
+        }
+    }
+
     /// Opens the device and serves it until nobody reads; an error is what went wrong with it.
     fn receive(&self) -> Result<(), String> {
+        self.learn(&|| (self.set.find)().unwrap_or_default());
         let (mut t, number) = self.numbered();
         let mut dev = (self.set.open)()?;
         configure(&mut *dev, &self.set.record, &t, None)?;
+        self.keep();
         dev.start()?;
         *lock(&self.state) = State { streaming: true, since: Some(unix()), ..State::default() };
         let mut work = Work::new(self, &t)?;
@@ -800,10 +866,12 @@ impl Inner {
                 break;
             }
             let (new, number) = self.numbered();
-            work.number = number;
             if new != t {
                 self.retune(&mut *dev, &mut work, &mut room, &t, &new)?;
                 t = new;
+            }
+            if std::mem::replace(&mut work.number, number) != number {
+                self.keep();
             }
             let asked = Instant::now();
             match dev.read(&mut room) {
@@ -834,7 +902,7 @@ impl Inner {
             dev.stop()?;
         }
         configure(dev, &self.set.record, new, Some(was))?;
-        if new.freq != was.freq {
+        if centre(new) != centre(was) {
             if !restart {
                 self.drain(dev, work, room);
             }

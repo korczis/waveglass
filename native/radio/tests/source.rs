@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use waveglass_dsp::C32;
+use waveglass_radio::crystal::hardware;
 use waveglass_radio::fan::{push, Fan};
 use waveglass_radio::source::{configure, Air, Got, Source};
 use waveglass_radio::tuning::{Gain, Record};
@@ -54,7 +55,7 @@ fn a_slow_reader_loses_its_oldest_and_nobody_elses() {
 /// The cases of proofs/Cases.lean (`node scripts/proven.mjs --write`).
 #[test]
 fn a_queue_and_a_step_are_what_the_proofs_say() {
-    let mut seen = [0, 0];
+    let mut seen = [0, 0, 0];
     for line in include_str!("data/proven.jsonl").lines() {
         let case: serde_json::Value = serde_json::from_str(line).unwrap();
         let n = |i: usize| case[i].as_i64().unwrap();
@@ -63,11 +64,14 @@ fn a_queue_and_a_step_are_what_the_proofs_say() {
             case[2].as_array().unwrap().iter().for_each(|x| push(&mut queue, n(1) as usize, x.clone()));
             assert_eq!(Vec::from(queue), *case[3].as_array().unwrap(), "{line}");
             seen[0] += 1;
+        } else if case[0] == "crystal" {
+            assert_eq!(hardware(n(1), n(2)), n(3), "{line}");
+            seen[2] += 1;
         } else {
             let g = Gain { id: String::new(), label: String::new(), element: String::new(), default: 0, min: n(1), max: n(2), step: n(3) };
             assert_eq!(g.takes(n(4)), case[5], "{line}");
             seen[1] += 1;
         }
     }
-    assert_eq!(seen, [45, 360]);
+    assert_eq!(seen, [45, 360, 70]);
 }

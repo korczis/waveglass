@@ -676,7 +676,12 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     until("the radio is up", || radio(&["list"]).1.contains(" up "));
     let url = format!("http://127.0.0.1:{port}/api/tune");
     assert_eq!(post(&url, &[], json!({ "freq": 101_000_000 })).0, 200);
+    assert_eq!(post(&url, &[], json!({ "ppm": 12.5 })).1["ppm"], 12.5);
     assert!(radio(&["keep", "a"]).0);
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(dir.0.join("state/radios.json")).unwrap()).unwrap();
+    assert_eq!((&kept["radios"][0]["start"]["freq"], &kept["radios"][0]["start"]["ppm"]), (&json!(101_000_000), &Value::Null), "the correction is the device's, not a start's");
+    let crystal = dir.0.join("state/crystals/sim_201.json");
+    until("the correction is kept", || std::fs::read_to_string(&crystal).is_ok_and(|text| text.contains("12.5")));
     assert_eq!(radio(&["job", "a"]), (true, "no job".into()));
     let set = radio(&["job", "a", "watch", "freq=433920000", "rate=2000000", "gains.lna=16", "gains.vga=20"]);
     assert!(set.0 && set.1.starts_with("watch 433.9200 MHz: starting"), "{set:?}");
@@ -692,7 +697,8 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     let _server = start();
     // its job is back too, with nobody asking, and without it the radio starts as it was kept
     job_is(&format!("http://127.0.0.1:{port}"), "a", "running");
-    assert_eq!(get(&format!("http://127.0.0.1:{port}/api/params")).1["freq"], 433_920_000);
+    let now = get(&format!("http://127.0.0.1:{port}/api/params")).1;
+    assert_eq!((&now["freq"], &now["ppm"]), (&json!(433_920_000), &json!(12.5)), "and its device has its correction");
     assert!(radio(&["off", "a"]).0);
     assert!(radio(&["job", "a"]).1.starts_with("watch 433.9200 MHz: off (its radio is switched off)"));
     assert!(radio(&["on", "a"]).0);

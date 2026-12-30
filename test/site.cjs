@@ -135,15 +135,24 @@ function measure(within) {
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
   page.on('pageerror', (e) => consoleErrors.push(`${page.url()}: ${e.message}`));
   const L = (expr, arg) => page.evaluate(expr, arg);
-  // a page is ready when Alpine runs and, on the radio, the first frames are drawn
+  const record = require('./ui-record.cjs');
+  await record.watch(page); // which controls stand in a page, and which were used
+  // a page is ready when Alpine runs and, on the radio, the first frames are drawn; the API's when Swagger UI stands
+  // in it, or has said that it did not load, and its two stylesheets are in
   const open = async (route) => {
     const res = await page.goto(base + route);
     await page.waitForFunction(() => window.Alpine && document.readyState === 'complete');
     if (route.endsWith('app/')) await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+    if (/^(?:cs\/)?api\/$/.test(route)) await page.waitForFunction(() => {
+      const box = document.querySelector('[data-explorer]');
+      const look = document.querySelector('link[href$="assets/explorer.css"]');
+      return look && look.sheet && performance.getEntriesByType('resource').some((r) => r.name.endsWith('assets/swagger-ui.css') && r.responseEnd > 0)
+        && (box.querySelector('.opblock') || /did not load/.test(box.textContent));
+    });
     return res;
   };
   const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'], ['guides/principle/', 'a guide'],
-    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['cs/app/', 'the radio in Czech'], ['no/such/page/', 'the 404 page']];
+    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['cs/app/', 'the radio in Czech'], ['api/', 'the API'], ['cs/api/', 'the API in Czech'], ['modulations/gmsk/', 'a paper of the knowledge base'], ['no/such/page/', 'the 404 page']];
 
   await step('every type of page has its head: canonical, OpenGraph and Twitter with a card that loads, JSON-LD', async () => {
     for (const [route, what] of PAGES) {
@@ -170,6 +179,102 @@ function measure(within) {
       const types = h.ld[0]['@graph'].map((x) => x['@type']);
       if (route && !route.startsWith('no/')) assert.ok(types.includes('BreadcrumbList'), `${what}: breadcrumbs, of ${types}`);
     }
+  });
+
+  await step('the API is tried in the page: the navbar leads there, an operation has an address, sends and shows its answer', async () => {
+    await open('');
+    await page.click('nav a[href="api/"]');
+    await page.waitForSelector('.swagger-ui .opblock');
+    assert.equal(await page.getAttribute('nav a[aria-current="page"]', 'href'), '../api/');
+    // the page of an entity leads to its own operation, filled in and open
+    await open('modulations/gmsk/');
+    await page.click('a:has-text("Try the API")');
+    await page.waitForSelector('.swagger-ui .opblock.is-open');
+    assert.equal(await page.locator('.swagger-ui .opblock.is-open').count(), 1);
+    assert.match(await page.textContent('.opblock.is-open .opblock-summary-path'), /modulations/);
+    const file = page.waitForResponse((r) => /\/api\/modulations\/[^/]+\.json$/.test(r.url()));
+    await page.route(`${SITE}api/**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(path.join(DIST, r.request().url().slice(SITE.length)), 'utf8') }));
+    await page.click('.opblock.is-open button.execute');
+    assert.equal((await file).status(), 200);
+    await page.waitForFunction(() => /"id"/.test(document.querySelector('.opblock.is-open .live-responses-table')?.textContent));
+    await page.unroute(`${SITE}api/**`);
+    // the other document is an address too, and Back returns
+    await page.click('[data-explore="radio"]');
+    await page.waitForFunction(() => /[?&]api=radio/.test(location.search) && /\/api\/tune/.test(document.querySelector('[data-explorer]').textContent));
+    await page.goBack();
+    await page.waitForFunction(() => !/api=radio/.test(location.search) && /guides\.json/.test(document.querySelector('[data-explorer]').textContent));
+    // without its library the page says so and both documents stay linked
+    await page.route('**/swagger-ui-bundle.js', (r) => r.abort());
+    await open('api/');
+    await page.waitForFunction(() => /did not load/.test(document.querySelector('[data-explorer]').textContent));
+    assert.ok(await page.isVisible('a[href$="openapi.json"]'));
+    await page.unroute('**/swagger-ui-bundle.js');
+    for (let i = consoleErrors.length - 1; i >= 0; i -= 1) if (/ERR_FAILED/.test(consoleErrors[i])) consoleErrors.splice(i, 1); // the one refused above
+  });
+
+  await step('every kind of control Swagger UI draws is used, in both documents: fields, pickers, tabs, and what folds and opens', async () => {
+    const [{ within }] = (await record.readRules()).drawn;
+    // a request of an operation is answered here: the radio's go to this origin, the site's to the published one
+    const beyond = (u) => !u.href.startsWith(base);
+    const answer = (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    await page.route(beyond, answer);
+    await open('api/');
+    for (const doc of await page.$$eval('[data-explore]', (all) => all.map((b) => b.dataset.explore))) {
+      const has = JSON.parse(fs.readFileSync(path.join(DIST, 'api', await page.getAttribute(`[data-explore="${doc}"]`, 'data-document')), 'utf8'));
+      const count = Object.values(has.paths).flatMap((p) => Object.values(p)).reduce((n, o) => n + Math.max(1, (o.tags || []).length), 0); // it stands under each of its tags
+      await page.click(`[data-explore="${doc}"]`);
+      await page.waitForFunction((n) => document.querySelectorAll('.opblock').length === n, count);
+      const done = [];
+      // one operation is open at a time: with all of them open every click draws the whole document anew, for seconds.
+      // What folds a part comes in a last round, with the last operation still open
+      const only = (n) => page.evaluate((k) => document.querySelectorAll('.opblock').forEach((b, i) => {
+        if (b.matches('.is-open') !== (i === k)) b.querySelector('.opblock-summary-control').click();
+      }), n);
+      for (let n = 0; n <= count; n += 1) {
+        const folds = n === count;
+        if (n < count) {
+          await only(n);
+          // it is open before Swagger has resolved and drawn what is in it: on a slow machine long before
+          await page.waitForFunction((k) => {
+            const open = document.querySelectorAll('.opblock.is-open');
+            return open.length === 1 && open[0] === document.querySelectorAll('.opblock')[k] && open[0].querySelector('.responses-wrapper') && !open[0].querySelector('.loading, .opblock-loading-animation');
+          }, n);
+        }
+        for (let quiet = 0; quiet < 2;) {
+          // the next one a reader can press, in the dialog if one is open; what closes a part comes last
+          const next = await L(([box, had, folding]) => {
+            const last = (key) => /try-out|control-arrow|summary-control|expand-operation/.test(key);
+            const fold = (key) => ['btn-clear', 'try-out', 'control-arrow', 'summary-control', 'expand-operation'].findIndex((f) => key.includes(f));
+            const dialog = document.querySelector('.dialog-ux');
+            const free = (key) => window.__uiAll(key).filter((e) => e.checkVisibility() && !e.disabled && (!dialog || dialog.contains(e)));
+            const rank = { field: 0, picker: 1, choice: 1, button: 2 };
+            return window.__uiControls().filter((c) => c.key.includes(box) && c.kind in rank && (folding || !last(c.key)) && !had.includes(c.key) && free(c.key).length)
+              .sort((a, b) => /close-modal/.test(a.key) - /close-modal/.test(b.key) || fold(a.key) - fold(b.key) || rank[a.kind] - rank[b.kind])[0] || (dialog ? { key: '', kind: 'dialog' } : null);
+          }, [within, done, folds]);
+          if (!next) { quiet += 1; await page.waitForTimeout(250); continue; } // nothing twice: nothing is still being drawn
+          quiet = 0;
+          if (next.kind === 'dialog') { await page.click('.close-modal'); continue; }
+          done.push(next.key);
+          const el = (await page.evaluateHandle((key) => {
+            const dialog = document.querySelector('.dialog-ux');
+            const free = window.__uiAll(key).filter((e) => e.checkVisibility() && !e.disabled && (!dialog || dialog.contains(e)));
+            return free.find((e) => e.options && e.options.length > 1) || free[0];
+          }, next.key)).asElement();
+          if (next.kind === 'picker') {
+            const want = await el.evaluate((e) => ([...e.options].find((o) => !o.selected) || e.options[0]).value);
+            assert.ok((await el.selectOption(want)).includes(want), `${next.key}: ${want} is chosen`);
+          } else {
+            await el.click({ timeout: 8000 });
+            if (next.kind === 'field') { await page.keyboard.type('1'); await page.keyboard.press('Backspace'); }
+          }
+          if (next.key.endsWith('button.execute')) await page.waitForSelector('.live-responses-table'); // the answer has controls of its own
+          await page.waitForTimeout(250); // React draws, and the probe looks 150 ms after a change
+        }
+      }
+      assert.ok(done.length > 5, `${doc}: only ${done.join(', ')}`);
+    }
+    await page.unroute(beyond, answer);
+    assert.deepEqual(Object.entries(record.seen.control).filter(([k, used]) => !used && k.includes(within)).map(([k]) => k), [], 'nobody used them');
   });
 
   await step('every page names its twin in the other language, and speaks its own', async () => {
@@ -239,6 +344,7 @@ function measure(within) {
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (page.url() === 'about:blank') await open(''); // a blank page has no storage for the theme
       for (const [route, what] of PAGES) {
         await L((t) => localStorage.setItem('color-theme', t), theme);
         await open(route);

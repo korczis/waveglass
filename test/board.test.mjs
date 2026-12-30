@@ -39,6 +39,7 @@ assert.equal(KEYS.radios.ok([{ url: 'javascript:alert(1)', name: '' }]), false);
 assert.deepEqual([{ 'usb:1:2': 'attic' }, {}, null, { a: 1 }].map(KEYS.kinds.ok), [true, true, false, false]);
 // what a band did to the gain of each radio
 const gain = { set: { lna: 32 }, was: { lna: 24 } };
+assert.deepEqual([{ '0000fake': -12.5 }, {}, { a: 'x' }, null].map(KEYS.crystals.ok), [true, true, false, false]);
 assert.ok(KEYS.gained.ok({ server: gain, 'server.roof': gain }));
 for (const bad of [null, { server: null }, { server: { set: { lna: 32 } } }, { server: { set: { lna: 'x' }, was: {} } }]) assert.equal(KEYS.gained.ok(bad), false);
 // what the page kept before it had a board comes along, once

@@ -35,6 +35,7 @@ The rules, written by `node scripts/figures.mjs`:
 
 | Rule | What it says |
 | --- | --- |
+| [`project.articles-are-papers`](articles-are-papers.v1.md) | An article of the site is a paper, with labs the reader drives |
 | [`project.devices-are-data`](devices-are-data.v1.md) | A device is data; the page has one list, one way to connect and one renderer of settings |
 | [`project.every-control-tested`](every-control-tested.v1.md) | Every control, page, form and address parameter is used by a test in a real browser |
 | [`project.every-entity-has-a-page`](every-entity-has-a-page.v1.md) | Every entity the radio's data holds has one derived page, linked, indexed and served for programs |

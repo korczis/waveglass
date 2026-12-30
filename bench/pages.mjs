@@ -3,6 +3,7 @@
 // than a browser. --check refuses a figure past its bound (exit 1). A bound is some 25 times what a
 // workstation needs: a loaded CI runner passes, and a loss of two orders does not.
 import { readFileSync } from 'node:fs';
+import '../src/ramp.js';
 import '../src/bands.js';
 import '../src/board.js';
 import '../src/gear/state.js';
@@ -14,6 +15,7 @@ import { close, libraries } from '../test/layout.mjs';
 import { load } from '../test/load.mjs';
 import { kinds } from '../test/receivers.mjs';
 import { visit, width } from '../test/visit.mjs';
+import { figure, judged } from './measure.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const say = (text) => text;
@@ -52,6 +54,7 @@ const FIGURES = [
   // each frame, 30 a second: the pixels, without what a canvas needs to draw them
   { module: 'src/waterfall.js', name: 'a frame of 1024 bins, slid and placed', bound: 500000, rounds: 200, make: () => {
     const { window } = player();
+    window.WaveglassRamp = globalThis.WaveglassRamp;
     load('src/floor.js');
     load('src/waterfall.js');
     const ctx = { drawImage() {}, fillRect() {}, putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };
@@ -67,6 +70,7 @@ const FIGURES = [
     const { window } = player();
     load('src/floor.js');
     load('src/signals.js');
+    window.WaveglassRamp = globalThis.WaveglassRamp;
     load('src/waterfall.js');
     const ctx = { putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };
     window.HTMLCanvasElement.prototype.getContext = () => ctx;
@@ -117,19 +121,7 @@ const FIGURES = [
   } },
 ];
 
-let past = 0;
-for (const { module, name, bound, rounds, make } of FIGURES) {
-  const run = await make();
-  const runs = [];
-  for (let k = 0; k < 7; k += 1) {
-    const t = performance.now();
-    for (let i = 0; i < rounds; i += 1) { const p = run(i); if (p) await p; }
-    runs.push(((performance.now() - t) * 1e6) / rounds);
-  }
-  const ns = runs.sort((a, b) => a - b)[3];
-  if (ns > bound) past += 1;
-  console.log(`${module}: ${name}: ${ns.toFixed(0)} ns of ${bound}${ns <= bound ? '' : '  <- past its bound'}`);
-}
+for (const { module, name, bound, rounds, make } of FIGURES) await figure(`${module}: ${name}`, bound, await make(), { rounds });
 close();
 if (!Number.isFinite(sink)) throw new Error('nothing was computed');
-if (process.argv.includes('--check') && past) process.exit(1);
+judged();

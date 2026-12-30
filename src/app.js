@@ -159,6 +159,7 @@
     return answered;
   }, onJob: (job) => scanView.show(state.src === live ? job : null) });
   const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), say, records: JSON.parse($('drivers').textContent), onSet: async (u) => { if (!(await tune(u))) fillForm(); } });
+  const crystal = window.WaveglassCrystal.field({ $, say, async tune(ppm) { const ok = await tune({ ppm }); if (ok) refreshStatus(); return ok; } });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -226,8 +227,7 @@
     return {
       ink: v('--viz-ink'), muted: v('--viz-muted'), grid: v('--viz-grid'),
       series: dark ? '#3987e5' : '#2a78d6', accent: dark ? '#d95926' : '#eb6834', listen: dark ? '#199e70' : '#1baf7a',
-      ramp: dark ? ['#0b1220', '#1e3a8a', '#3987e5', '#199e70', '#c98500', '#fff3c4']
-        : ['#f8fafc', '#bfdbfe', '#2a78d6', '#1baf7a', '#eda100', '#7c2d12'],
+      ramp: window.WaveglassRamp.RAMPS[dark ? 'dark' : 'light'],
     };
   }
 
@@ -1023,6 +1023,7 @@
     $('in-rate').value = String(p.rate);
     $('in-fft').value = String(p.fft);
     frontEnd.fill(p);
+    crystal.fill(p);
     paintWidth();
     $('plot-stats').title = mhz(p.freq) + ' · ' + span(p.rate);
     renderDial();
@@ -1083,6 +1084,7 @@
     { ...state.limits, ...(asked ? { rates: [asked] } : {}), rate: asked || rateFor(band.rate) });
   function paintLimits(limits) {
     gear.send({ type: 'described', id: idOf(state.src), params: frontEnd.paint(limits) });
+    crystal.paint(limits);
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
     // another radio receives other bands
@@ -1542,22 +1544,23 @@
       render(state.last, true);
     };
   }
-  // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step.
+  // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step,
+  // both as the picture stood when the press came down.
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
     $(id).addEventListener('pointerdown', () => { edgeMoved = false; }, { capture: true });
     window.WaveglassPan.presses($(id), (px, py) => {
-      if (edgeMoved) return;
-      if (id === 'chart-analysis' && view() === 'history') return;
-      if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
+      const time = id === 'chart-analysis' && view() === 'history';
+      if (time || !chart.containPixel({ gridIndex: 0 }, [px, py])) return null;
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
       const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       // a sideband has no carrier to aim at: the click itself says where it is, as finely as the dial goes
       const side = profile().side;
       const signals = side ? [] : (state.signals || []).filter((s) => s.live).map((s) => s.hz);
-      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
-      if (hz !== state.dial || !state.params.listen) setDial(hz, true);
+      return window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
+    }, (hz) => {
+      if (!edgeMoved && (hz !== state.dial || !state.params.listen)) setDial(hz, true);
     });
   }
   let panning = null;
@@ -2692,6 +2695,7 @@
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
       state.job = s.job;
+      crystal.told(s.radio);
       taken.show(s.job, s.now);
       state.station = word(s.station);
       if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
@@ -2874,7 +2878,7 @@
         if (k in a) u[to] = Math.round(Number(a[k]) * scale);
       }
       onlyKnown('tune', a);
-      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo', 'ppm']) if (k in a) u[k] = a[k];
       if ((a.give_back || a.take_over) && (state.demo || state.src.usb)) throw new Error('this radio has no job: a server gives one to a radio of its own');
       if (a.give_back) {
         if (Object.keys(a).length > 1) throw new Error('give_back stands alone: give the radio back first, then tune');
@@ -3074,8 +3078,9 @@
   const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
     async take(source) { await ready; return take(source); },
     context: { $, say, heard, danger, records: DEVICES.protocols,
-      // the tuning goes along; another radio keeps its own stages and switches
-      async tuning() { await ready; const { gains, switches, settings, ...tuning } = state.params || {}; return tuning; }, profiles: ownProfiles,
+      crystals: { get: (serial) => board.get('crystals')[serial] || 0, set: (serial, ppm) => board.set('crystals', { ...board.get('crystals'), [serial]: ppm }) },
+      // the tuning goes along; another radio keeps its own stages, switches and correction
+      async tuning() { await ready; const { gains, switches, settings, ppm, ...tuning } = state.params || {}; return tuning; }, profiles: ownProfiles,
       onBlock(q, perf) { state.local = q; state.perf = perf; paintReceiverCost(); } },
     opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); } });
   const putLocal = window.WaveglassDevicesPage.way('local', { title: say('On this computer'), choose: (key) => nearby.connect(`local:${key}`), acts: (d) => nearby.acts(d) });

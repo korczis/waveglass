@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 pub const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 /// The names a tuning reads as something else, those it takes beside `switches`, and one of its own. One called
 /// `switches` stands alone: every request with that word would name it.
-pub const NAMES: [&str; 20] = ["volts", "amp", "lna", "vga", "freq", "rate", "fft", "listen", "expect", "take", "give", "gains", "settings",
+pub const NAMES: [&str; 21] = ["ppm", "volts", "amp", "lna", "vga", "freq", "rate", "fft", "listen", "expect", "take", "give", "gains", "settings",
     "mode", "profile", "parameters", "width", "stereo", "blend", "deemph"];
 
 /// The simulated radio, each of whose switches says that it powers the antenna.
@@ -87,7 +87,8 @@ pub fn none_gets_through(ask: impl Fn(&str) -> (u16, Value), params: impl Fn() -
 }
 /// Each way to say "off" that a tuning has room to misread, with the switch it is meant for: a name that is a part of
 /// the tuning too, and one said twice, where "off" is what counts.
-pub const OFFS: [(&str, &str); 9] = [
+pub const OFFS: [(&str, &str); 10] = [
+    ("ppm", r#"{"ppm":0,"switches":{"ppm":false}}"#),
     ("rate", r#"{"rate":2000000,"switches":{"rate":false}}"#), ("freq", r#"{"switches":{"freq":false},"freq":98000000}"#),
     ("fft", r#"{"fft":4096,"switches":{"fft":false}}"#), ("listen", r#"{"listen":0,"switches":{"listen":false}}"#),
     ("mode", r#"{"mode":"am","switches":{"mode":false}}"#), ("volts", r#"{"volts":false,"switches":{"volts":true}}"#),

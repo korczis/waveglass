@@ -95,7 +95,13 @@
       "id": "nco",
       "name": "NCO",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am",
+        "usb",
+        "lsb"
+      ],
       "does": "A numerically controlled oscillator mixes the channel you listen to down to 0 Hz.",
       "plate": {
         "id": "direct-digital-synthesis",
@@ -108,7 +114,13 @@
       "id": "decimation",
       "name": "Polyphase decimation",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am",
+        "usb",
+        "lsb"
+      ],
       "does": "Brings the sample rate down in stages to 400 kS/s, each stage rejecting by 90 dB what would fold into the channel.",
       "plate": {
         "id": "polyphase-resampler",
@@ -121,7 +133,13 @@
       "id": "channel-filter",
       "name": "Channel filter",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am",
+        "usb",
+        "lsb"
+      ],
       "does": "A linear-phase FIR designed by the window method (Kaiser), as wide as the Width you set.",
       "plate": {
         "id": "window-method-fir",
@@ -158,51 +176,6 @@
         "id": "am-envelope-detector",
         "title": "AM envelope detection",
         "status": "planned",
-        "url": null
-      }
-    },
-    {
-      "id": "sideband",
-      "name": "Sideband detector",
-      "part": "receiver",
-      "modes": [
-        "usb",
-        "lsb"
-      ],
-      "does": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
-      "plate": {
-        "id": null,
-        "title": null,
-        "status": "none",
-        "url": null
-      }
-    },
-    {
-      "id": "symbols",
-      "name": "Symbol receiver",
-      "part": "receiver",
-      "modes": [
-        "apsk-16",
-        "apsk-32",
-        "bpsk",
-        "bpsk-pi2",
-        "d8psk",
-        "dbpsk",
-        "dqpsk",
-        "dqpsk-pi4",
-        "psk-8",
-        "psk-8-3pi8",
-        "qam-16",
-        "qam-32",
-        "qam-4",
-        "qam-64",
-        "qpsk"
-      ],
-      "does": "A matched filter, a timing loop and a carrier loop: one point for each symbol, held against the places of its modulation. It makes no sound.",
-      "plate": {
-        "id": null,
-        "title": null,
-        "status": "none",
         "url": null
       }
     },
@@ -282,6 +255,51 @@
         "id": "polyphase-resampler",
         "title": "Polyphase rational resampling",
         "status": "planned",
+        "url": null
+      }
+    },
+    {
+      "id": "sideband",
+      "name": "Sideband detector",
+      "part": "receiver",
+      "modes": [
+        "usb",
+        "lsb"
+      ],
+      "does": "Keeps one side of the dial and turns the other away; what is left beside the missing carrier is the voice, held at an even level.",
+      "plate": {
+        "id": null,
+        "title": null,
+        "status": "none",
+        "url": null
+      }
+    },
+    {
+      "id": "symbols",
+      "name": "Symbol receiver",
+      "part": "receiver",
+      "modes": [
+        "apsk-16",
+        "apsk-32",
+        "bpsk",
+        "bpsk-pi2",
+        "d8psk",
+        "dbpsk",
+        "dqpsk",
+        "dqpsk-pi4",
+        "psk-8",
+        "psk-8-3pi8",
+        "qam-16",
+        "qam-32",
+        "qam-4",
+        "qam-64",
+        "qpsk"
+      ],
+      "does": "A matched filter, a timing loop and a carrier loop: one point for each symbol, held against the places of its modulation. It makes no sound.",
+      "plate": {
+        "id": null,
+        "title": null,
+        "status": "none",
         "url": null
       }
     }

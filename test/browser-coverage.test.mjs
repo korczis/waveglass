@@ -128,9 +128,14 @@ test('a Worker that answers nothing ends all the same, and a page nobody records
   assert.ok(took >= 900 && took < 5000, `${took} ms`);
   await recorder.stop();
   await again.stop();
-  let gone = false;
-  cdp.on('Target.detachedFromTarget', () => { gone = true; });
+  let gone = 0;
+  cdp.on('Target.detachedFromTarget', () => { gone += 1; });
   new page.window.Worker('blob:y').terminate();
   await new Promise((r) => { setTimeout(r, 50); });
-  assert.equal(gone, true);
+  assert.equal(gone, 1);
+  // nor does one live on in a page without the binding
+  delete page.window.__wgLast;
+  new page.window.Worker('blob:z').terminate();
+  await new Promise((r) => { setTimeout(r, 50); });
+  assert.equal(gone, 2);
 });

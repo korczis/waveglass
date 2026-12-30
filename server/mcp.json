@@ -21,7 +21,7 @@
     },
     {
       "name": "tune",
-      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits; a switch that powers the antenna puts a voltage on its socket, which can damage what is connected, and takes the admin key), listen_mhz (0 stops), mode (what is received: wfm, nfm, am, usb, lsb, or the id of any profile receiver_profiles lists), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width, within the profile's own range: WFM 100-260, NFM 4-16, AM 2-16, USB and LSB 1.2-4; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the profile's step; a new profile starts from its own default). An unknown argument is refused. A radio at work for its job refuses to leave its band until you take it over (take_over): do so only when the person asks for that radio, and give it back (give_back) when you are done.",
+      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits; a switch that powers the antenna puts a voltage on its socket, which can damage what is connected, and takes the admin key), listen_mhz (0 stops), mode (what is received: wfm, nfm, am, usb, lsb, or the id of any profile receiver_profiles lists), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width, within the profile's own range: WFM 100-260, NFM 4-16, AM 2-16, USB and LSB 1.2-4; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the profile's step; a new profile starts from its own default), ppm (the correction of the radio's crystal: only when the person asks, and against a carrier whose frequency is known). An unknown argument is refused. A radio at work for its job refuses to leave its band until you take it over (take_over): do so only when the person asks for that radio, and give it back (give_back) when you are done.",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
       "inputSchema": {
         "type": "object",
@@ -80,6 +80,12 @@
             "type": "number",
             "minimum": 1.2,
             "maximum": 260
+          },
+          "ppm": {
+            "type": "number",
+            "minimum": -200,
+            "maximum": 200,
+            "description": "The correction of this radio's crystal, parts per million: positive when it shows a known carrier too high. It is the device's, kept by its serial number, and moves everybody on it; every other frequency stays the true one"
           },
           "take_over": {
             "type": "boolean",

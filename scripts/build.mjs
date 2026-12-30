@@ -28,6 +28,7 @@ import '../src/band-list.js';
 import '../src/allocations.js';
 import { loadKnowledge, onTheAir, texts } from './knowledge.mjs';
 import { topology } from './guides.mjs';
+import { files as labFiles } from './labs.mjs';
 import { beside } from './listed.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
@@ -85,6 +86,7 @@ function compiled(name) {
 }
 const css = compiled('app.css');
 const siteCss = compiled('site.css');
+const explorerCss = compiled('explorer.css');
 rmSync(tmp, { recursive: true });
 
 // algoglyph's DSP as wasm32 (scripts/native.sh builds it from the pinned revision): the page's
@@ -138,8 +140,8 @@ const ctx = { ...inLang(langs[0]), langs };
 // the page's own scripts, as src/index.html loads them: each file's texts are translated
 const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => beside(root, `src/${dir}`));
 const radioScripts = [...radioTemplate.matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
-const answers = raised(root, ['native/rhai/driver.rs', 'src/gear/own.js', 'src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/devices.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/jobs.rs', ...beside(root, 'native/server/jobs').map((f) => `native/server/jobs/${f}`), 'native/server/runner.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs', 'native/recording.rs',
-  'native/profile/lib.rs', 'native/profile/choice.rs', 'native/rhai/profile.rs', 'native/server/profiles.rs', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/drivers.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
+const answers = raised(root, ['native/rhai/driver.rs', 'src/gear/own.js', 'src/demo.js', 'src/usb.js', 'src/crystal.js', 'src/dsp.js', 'src/devices.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/jobs.rs', ...beside(root, 'native/server/jobs').map((f) => `native/server/jobs/${f}`), 'native/server/runner.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs', 'native/recording.rs',
+  'native/profile/lib.rs', 'native/profile/choice.rs', 'native/rhai/profile.rs', 'native/server/profiles.rs', 'native/radio/crystal.rs', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/drivers.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
 const radioLabels = beside(root, 'drivers').filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
   .flatMap((d) => [d.label, d.about, d.note, ...(d.gains || []).map((g) => g.label), ...(d.switches || []).map((x) => x.label)].filter(Boolean));
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
@@ -206,7 +208,7 @@ function radio(tr) {
 }
 const radios = langs.map(radio);
 const app = radios[0];
-const scripts = said(root, ['src/entity.js', 'src/graph-figure.js', 'src/landing.js']);
+const scripts = said(root, ['src/entity.js', 'src/explorer.js', 'src/graph-figure.js', 'src/landing.js', ...labFiles.map((f) => `src/labs/${f}`)]);
 const landings = langs.map((tr) => {
   const c = inLang(tr);
   const landing = renderLanding({ ...c, features: stable, matrix: m, steps, units, entities: { r: c.r, data, href, link } });
@@ -226,7 +228,7 @@ for (const tr of langs.slice(1)) {
 }
 const landing = landings[0];
 // The README's figures the pages show, in each language: the same drawing, its words translated.
-const figures = [...new Set([...landing.figures, ...data.guides.flatMap((g) => g.images)])];
+const figures = [...new Set([...landing.figures, ...[...data.guides, ...[...data.stages, ...data.modes, ...data.protocols].flatMap((x) => x.article || [])].flatMap((g) => g.images)])];
 for (const { lang, t } of langs) {
   const dir = join(dist, prefix(lang), 'figures');
   mkdirSync(dir, { recursive: true });
@@ -246,8 +248,6 @@ for (const { lang } of langs.toReversed()) {
 }
 writeFileSync(join(dist, 'existence.json'), `${JSON.stringify(landing.existence, null, 1)}\n`);
 
-// The API description travels with the page, so the public demo documents the live API too.
-copyFileSync(join(root, 'server/openapi.json'), join(dist, 'openapi.json'));
 // Production says which commit it serves; the deploy check reads it.
 writeFileSync(join(dist, 'revision.txt'), `${revision}\n`);
 // The radio asks api/status whether a server stands behind it. A radio server answers JSON; this
@@ -265,7 +265,7 @@ langs.forEach(({ lang }, i) => {
 const own = [...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
   ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))];
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
-const { urls: routed, cards } = writeSite(ctx, { dist, css: siteCss, nm });
+const { urls: routed, cards } = writeSite(ctx, { dist, css: siteCss, explorerCss, nm });
 for (const tr of langs) {
   if (process.env.WAVEGLASS_I18N_MISSING) writeFileSync(process.env.WAVEGLASS_I18N_MISSING, JSON.stringify([...tr.missing], null, 1));
   else complete(tr);

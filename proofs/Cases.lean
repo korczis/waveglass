@@ -100,6 +100,9 @@ def main : IO Unit := do
   for d in words do
     for o in [0x0FC, 0x198, 0x168, 0x1B4] do
       IO.println s!"[\"rds\",{d},{o},{(Rds.block (BitVec.ofNat 26 (d * 1024)) (BitVec.ofNat 26 o)).toNat}]"
+  for asked in [(0 : Int), 1, 24000000, 99100000, 433920000, 1090000000, 5999999999] do
+    for p in [(-200000 : Int), -37251, -1500, -1, 0, 1, 500, 20000, 199999, 200000] do
+      IO.println s!"[\"crystal\",{asked},{p},{Crystal.hardware asked p}]"
   for hz in [(-3999999 : Int), -80000, 0, 19000, 660, 9999999] do
     for rate in [(2000000 : Int), 2400000, 20000000] do
       for k in [(0 : Int), 1, 1999999, 28800000123, 1728000000077] do
@@ -256,6 +259,11 @@ def main : IO Unit := do
         IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  -- where a tone appears, at even and odd rates, on both sides of the centre
+  for r in [(1 : Int), 2, 7, 50, 200, 400] do
+    for k in List.range 41 do
+      let f : Int := (Int.ofNat k - 20) * 37
+      IO.println s!"[\"alias\",{f},{r},{Alias.alias f r}]"
   -- the gain a band asks for on each stage of drivers/*.json, and what the stage gets when the band is left
   for (least, most, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-3, 20, 5)] do
     for db in [(0 : Int), 1, 7, 8, 32, 39, 50, 62, 63, 100] do

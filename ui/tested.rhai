@@ -5,7 +5,8 @@
   // the first kind whose selector matches is the control's; `proof` is any one of these events.
   // `set` kinds are changed by the browser's own picker, which a test sets without the mouse
   kinds: [
-    #{ kind: "link",   selector: "a[href]",                                      proof: ["click"] },
+    // a link a script puts straight into the body to save a file, presses and takes away: no reader ever sees it
+    #{ kind: "link",   selector: "a[href]:not(body > a[download][href^='blob:'])", proof: ["click"] },
     #{ kind: "choice", selector: "input[type=checkbox], input[type=radio]",      proof: ["click", "change"] },
     #{ kind: "slider", selector: "input[type=range]",                            proof: ["input", "change", "keydown"], set: true },
     #{ kind: "picker", selector: "select, input[type=file], input[type=color]",  proof: ["change", "input"], set: true },
@@ -20,6 +21,9 @@
   // a list one piece of code writes on every page, for a moment and with whatever it found: its links
   // are one control, whichever page they stand on and wherever they lead
   lists: ["#entity-search-results"],
+  // what a library draws, once for every operation and with ids it makes anew at each load: a control is named
+  // there by its tag and its first class, `plain` ones left out. Swagger UI, in the page of the API
+  drawn: [#{ within: "[data-explorer]", plain: ["btn"] }],
   // a control, address parameter or page that cannot be tried says why; one that is tried must leave
   untried: #{},
 }

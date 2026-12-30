@@ -6,6 +6,8 @@ use waveglass_dsp::receiver::{reach, AUDIO_RATE, COMPOSITE_RATE};
 use waveglass_profile::choice::{chooses, Choice, Place};
 use waveglass_profile::{Plan, Profile, Registry};
 
+use crate::crystal;
+
 /// The transform sizes a request may ask for, in samples.
 pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 /// Tunings a second: a knob turned by hand; the page puts them together to about 8.
@@ -151,6 +153,9 @@ pub struct Tuning {
     pub gains: Vec<i64>,
     /// Whether each is on, in the record's order.
     pub switches: Vec<bool>,
+    /// The correction of the device's crystal, in thousandths of a part per million ([`crate::crystal`]). It is the
+    /// device's and no part of a request to a [`Record`]: the engine sets it, and it outlasts every tuning.
+    pub ppb: i64,
 }
 
 fn whole(key: &str, value: &Value) -> Result<i64, String> {
@@ -229,7 +234,7 @@ impl Record {
         let plan = all.plan(&choice, place(self.default_rate, 0, 0)).expect("the first profile runs as it is");
         Tuning {
             freq: 98_000_000.clamp(self.freq.min, self.freq.max), rate: self.default_rate, fft: 4096, listen: 0, plan, choice,
-            gains: self.gains.iter().map(|g| g.default).collect(), switches: self.switches.iter().map(|s| s.default).collect(),
+            gains: self.gains.iter().map(|g| g.default).collect(), switches: self.switches.iter().map(|s| s.default).collect(), ppb: 0,
         }
     }
 
@@ -323,7 +328,7 @@ impl Record {
     }
     /// The tuning as the API answers it.
     pub fn shown(&self, t: &Tuning, known: &Registry) -> Value {
-        let mut all = json!({ "freq": t.freq, "fft": t.fft, "listen": t.listen, "rate": t.rate });
+        let mut all = json!({ "freq": t.freq, "fft": t.fft, "listen": t.listen, "rate": t.rate, "ppm": crystal::told(t.ppb) });
         all.as_object_mut().into_iter().for_each(|a| a.extend(known.told(&t.choice, &t.plan)));
         for (id, value) in self.front_end(t).into_iter().filter(|(id, _)| FLAT.contains(&id.as_str())) {
             all[id] = value;
@@ -348,7 +353,7 @@ impl Record {
             Some((p.mode().to_owned(), json!({ "bandwidth": w.default, "min": w.min, "max": w.max, "step": w.step, "label": p.label })))
         };
         let mut limits = json!({ "rates": self.rates, "freq": [self.freq.min, self.freq.max], "dc_spike": self.dc_spike, "gains": self.gains,
-            "ffts": FFTS, "audio_rate": AUDIO_RATE, "audio_channels": 2, "iq_rate": COMPOSITE_RATE, "tunes_per_second": TUNES_PER_SECOND,
+            "ffts": FFTS, "audio_rate": AUDIO_RATE, "audio_channels": 2, "iq_rate": COMPOSITE_RATE, "tunes_per_second": TUNES_PER_SECOND, "ppm": crystal::limits(),
             "modes": all.offered().iter().filter_map(mode).collect::<Map<_, _>>(),
             "registry": { "authority": all.authority(), "revision": all.revision() }, "profiles": all.offered() });
         limits.as_object_mut().into_iter().for_each(|l| l.extend(self.told().as_object().cloned().unwrap_or_default()));

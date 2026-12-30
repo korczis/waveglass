@@ -38,6 +38,8 @@
   // an id in a row, without the row's own name: #setup-attic-freq is #setup-*-freq
   const inRow = (el) => rules.rows.reduce((id, a) => { const row = el.closest(`[${a}]`); return row ? id.replace(`-${row.getAttribute(a)}-`, '-*-') : id; }, el.id);
   function name(el, kind) {
+    const by = kind.kind !== 'link' && rules.drawn.find((d) => el.closest(d.within));
+    if (by) return `${by.within} ${[el.localName, ...[...el.classList].filter((c) => !by.plain.includes(c)).slice(0, 1)].join('.')}`;
     if (el.id) return `#${plain(inRow(el))}`;
     const data = [...el.attributes].filter((a) => a.name.startsWith('data-'));
     const own = data.find((a) => rules.each.includes(a.name));
@@ -55,7 +57,8 @@
   };
   // for test/ui.cjs: the controls of this page by their key, and one that has a key, a shown one first
   window.__uiControls = () => [...document.querySelectorAll(any)].map((el) => ({ key: keyOf(el, kindOf(el)), kind: kindOf(el).kind, href: el.href || '' }));
-  window.__uiFind = (key) => { const all = [...document.querySelectorAll(any)].filter((el) => keyOf(el, kindOf(el)) === key); return all.find((el) => el.checkVisibility()) || all[0] || null; };
+  window.__uiAll = (key) => [...document.querySelectorAll(any)].filter((el) => keyOf(el, kindOf(el)) === key);
+  window.__uiFind = (key) => { const all = window.__uiAll(key); return all.find((el) => el.checkVisibility()) || all[0] || null; };
   function look() {
     if (!document.body) return;
     for (const el of document.querySelectorAll(any)) {

@@ -289,6 +289,13 @@
             <h2 id="gain-title" class="mt-5 mb-1 text-sm font-semibold text-heading">Settings</h2>
             <p class="mb-2 text-xs text-body">A change goes to the radio at once. Raise the gain until weak signals show; lower it if strong ones spread into their neighbours.</p>
             <div id="front-end" class="space-y-2"></div>
+            <form id="crystal" class="hidden mt-4" novalidate>
+              <label for="in-ppm" class="block mb-1 text-sm font-medium text-heading">Correction of its crystal (ppm)</label>
+              <input id="in-ppm" name="ppm" type="text" autocomplete="off" aria-describedby="ppm-wrong ppm-help" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-3 tabular-nums">
+              <p id="ppm-wrong" role="alert" class="hidden mt-1 text-xs font-medium text-fg-danger-strong"></p>
+              <p id="ppm-help" class="mt-1 text-xs text-body">Above zero when this radio shows a known carrier too high: 2 kHz too high at 100 MHz is 20 ppm. It belongs to this radio and stays with it; every frequency you read is the true one.</p>
+              <p id="ppm-state" role="status" class="text-xs font-medium text-fg-danger-strong"></p>
+            </form>
             <button id="btn-auto-gain" type="button" title="Climbs from the least gain and stops where the noise off the antenna stands over the radio's own, or before a strong station fills the converter. Everyone on this radio hears it." class="w-full min-h-11 mt-3 text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary font-medium rounded-base text-sm px-4 disabled:opacity-60">Find the gain</button>
             <p id="auto-gain-state" role="status" class="mt-2 min-h-10 text-xs text-body">Listens to the antenna for a few seconds and sets every gain stage.</p>
           </section>
@@ -895,6 +902,7 @@
   <script data-inline-src="./demo.js"></script>
   <script data-inline-src="./gear/types.js"></script>
   <script data-inline-src="./gear/local.js"></script>
+  <script data-inline-src="./crystal.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./flipper/wire.js"></script>
   <script data-inline-src="./flipper/link.js"></script>
@@ -937,6 +945,7 @@
   <script data-inline-src="./remote-keys.js"></script>
   <script data-inline-src="./remote.js"></script>
   <script data-inline-src="./auto-gain.js"></script>
+  <script data-inline-src="./ramp.js"></script>
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./pan.js"></script>
   <script data-inline-src="./bands.js"></script>

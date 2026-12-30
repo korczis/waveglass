@@ -37,6 +37,28 @@ they are provoked. A value the chart paints on its next frame, or a label the Wo
 only with a block, is waited for itself (the source's count first, then the label), never read
 right after the parameter that causes it.
 
+**The last frame is not the picture.** Main went red at 97f74498 on 2026-12-30: 97.83 MHz was clicked and 97.9 played,
+by a step that had passed until then. A frame of the new tuning came before the answer to the tune. The page keeps
+such a frame as `last` and does not draw it, so `last`, `params` and `listen` agreed while the chart still stood at
+the centre before (97.81 MHz). The step took its pixel from that chart, the next frame moved it by 40 kHz, and the
+same pixel meant 97.87. Before a pixel is taken from a chart, `pictureThere()` in `test/e2e.cjs` waits until the axis
+itself stands where the radio does. The page had the same weakness between press and release: `presses` in
+`src/pan.js` now asks what a press means when it comes down, and a drawing answers from the frame it shows, not from
+the newest one it was given.
+
+**What comes after the page is waited for, not only the page.** Read in the suites of the articles on 2026-12-29, before
+a run had failed on them. Swagger UI mounts after `load`, so `test/site.cjs` judged the API's targets before they stood
+there. A solved lab scrolls to the top, and a chart that moves away under the pointer shows no tooltip however long one
+waits: `test/entities.cjs` waits until the page stands still. A predicate of `waitForFunction` that throws ends the wait,
+so one that reads an element still to come reads it with `?.`.
+
+**A suite near its time limit is divided by a rule, and its length is printed.** Since 2026-12-29 the entity pages run in
+two jobs side by side: `test/entities.cjs --part 1/2` takes its share of every list the site gives (routes, articles with
+labs, protocols), so nobody names what is whose, and `test/entity-parts.test.mjs` proves that the parts are the whole.
+Each line of its report says how many items it judged and how long it took: read those before a limit is raised or a third
+part is added (a job in `ci.yml` before the deploy and one after it, and `/3` in all). The first steps of a part start
+where other steps used to stand before them, so each step begins at the desktop width and none counts on the one before.
+
 **A line that "never ran", on a commit that did not touch it, is first compared with the readings of the last green
 run.** Main went red at 48588aba over the line of `src/dsp.js` that lets a station of symbols go: it had run, and its
 count went with its Worker, which the page ended before the next of the readings, 200 ms apart. While coverage is
@@ -62,3 +84,16 @@ host reports its commit as `revision` in `api/status`; it serves no `revision.tx
 **The mesh declaration is public.** `.ai/repo/mesh/mesh.yaml` lives in a public repository: keys
 only, no address and no host name (45a9283). The leak scan with the private denylist runs before
 every push.
+
+**A step that only runs into its limit may crawl, not hang.** A browser draws a tab that lies behind another
+about once a second, though the page answers at once. `test/entities.cjs` left a blank page open in front of
+the one it judged, and a later step ran into 600 s twice, at the same place (runs 52659861051 and 52674856095).
+Time several frames (`requestAnimationFrame`) before looking for a loop. Each step there is now refused if it
+leaves a page open.
+
+**A check through a helper names the page it reads.** The same step drew the figures in one page and measured
+another, so it passed whatever they looked like, from 24 to 30 December 2026.
+
+**A suite behind a red one is judged by nobody.** `test/site.cjs` runs after `test/entities.cjs` in one job. Three
+runs of #177 stopped in the first, and only the fourth showed that the navbar's new link had left the search field
+133 px of the 160 it needs. The second suite now runs whatever the first said, and the job is red all the same.

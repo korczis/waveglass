@@ -19,6 +19,6 @@ the whole `test` job, so one class matches every path.
 
 The gate `done` is not run by CI: `majordomus finish` runs it (`at-finish: true`), because the
 policy requires `publication_current`. `node scripts/done.mjs` answers 0 when the task's head is
-on `main`, GitHub Pages serves a build that contains it, and that build's Verify production job
+on `main`, GitHub Pages serves a build that contains it, and that build's Verify production jobs all
 passed; 10 while one of those does not hold; 12 when it cannot read one of them. Rule
 `fleet.done-means-deployed-and-verified`; its tests are `test/done.test.mjs` (gate `done-lib`).

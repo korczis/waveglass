@@ -29,6 +29,7 @@ import '../src/gear/types.js';
 import '../src/gear/own.js';
 import '../src/gear/local.js';
 import '../src/flipper/view.js';
+import '../src/ramp.js';
 import '../src/gear/state.js';
 import '../src/gear/params.js';
 import '../src/gear/page.js';
@@ -54,7 +55,9 @@ import '../src/setup-model.js';
 import '../src/floor.js';
 import '../src/job-model.js';
 import '../src/watch.js';
+import { labs, settings } from '../scripts/labs.mjs';
 import '../src/wave.js';
+import { figure, judged } from './measure.mjs';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
 const paced = globalThis.WaveglassKeepUp(() => { sink += 1; });
@@ -63,18 +66,6 @@ const waves = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(fileU
 const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
 const DRAWN = { kind: 'frequency', hertz: 9600, channel: 25000, labels: {} };
 const ROUNDS = 200000;
-
-/** Nanoseconds a call, the fastest of seven runs: what else a machine does only ever adds to a run, so the
- *  fastest is nearest to what the code costs, and a slower code is slower in every one. */
-async function cost(fn, rounds = ROUNDS) {
-  const runs = [];
-  for (let k = 0; k < 7; k++) {
-    const t = performance.now();
-    for (let i = 0; i < rounds; i++) { const p = fn(i); if (p) await p; }
-    runs.push(((performance.now() - t) * 1e6) / rounds);
-  }
-  return Math.min(...runs);
-}
 
 let sink = 0;
 const order = globalThis.WaveglassOrder.create();
@@ -108,6 +99,7 @@ const fromServer = (f) => JSON.parse(readFileSync(fileURLToPath(new URL(`../serv
 const JOBS = { spec: fromServer('jobs'), record: JSON.parse(readFileSync(fileURLToPath(new URL('../drivers/hackrf.json', import.meta.url)), 'utf8')), profiles: fromServer('profiles').registry.profiles, protocols: fromServer('protocols').protocols.map(({ id }) => ({ id, title: id })) };
 const watch = globalThis.WaveglassWatch.create();
 const BAND = { freq: 1e8, rate: 8e6, rbw: 1000, floor: -90, simulated: true, peaks: Array.from({ length: 40 }, (_, i) => ({ hz: 97e6 + i * 1e5, db: -20 - i })) };
+const TONE = Float64Array.from({ length: 1024 }, (_, i) => Math.cos(i / 3));
 const RADIOS = Array.from({ length: 32 }, (_, n) => ({ id: n ? `attic-${n + 1}` : 'attic', name: 'Attic', driver: 'sim', revision: n, start: { freq: 98e6 + n, gains: { lna: 24 } } }));
 const TAKEN = RADIOS.map((r) => r.id);
 const SCREEN = wire.main(1, wire.KIND.frame, wire.block(1, new Uint8Array(1024)));
@@ -182,6 +174,10 @@ const mapMl = (() => {
 const mapKit = { node: () => mapEl(), reader: () => ({ value: (k, v) => `${v}`, order: (names) => names }), because: () => ({ root: mapEl(), set() {} }), ago: () => '' };
 const mapWin = { WaveglassPanelKit: mapKit, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
 const mapDoc = { createElement: () => mapEl(), head: { append() {} }, documentElement: { lang: 'en' }, addEventListener() {}, removeEventListener() {} };
+const EXPLORED = { WaveglassI18n: { say: String } };
+new Function('window', readFileSync(fileURLToPath(new URL('../src/explorer.js', import.meta.url)), 'utf8'))(EXPLORED);
+const EXPLORER = EXPLORED.WaveglassExplorer;
+const DOCUMENTS = ['entities', 'radio'].map((explore) => ({ dataset: { explore } }));
 new Function('window', 'document', 'location', 'requestAnimationFrame',
   readFileSync(fileURLToPath(new URL('../src/panels/map.js', import.meta.url)), 'utf8'))(
   mapWin, mapDoc, { pathname: '/app/', hash: '' }, (f) => f());
@@ -272,6 +268,9 @@ export const FIGURES = [
   // each frame, 30 a second
   { module: 'src/keep-up.js', name: 'a frame heard', bound: 2000, run: (i) => { paced.hear({ between: i % 3 !== 0 }); } },
   { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
+  // each level of each frame, 1024 of them; and a change of theme
+  { module: 'src/ramp.js', name: 'the colours of a row', bound: 200e3, run: (i) => { for (let k = 0; k < 1024; k++) sink += WaveglassRamp.step(-90 + (k % 60), -80 - (i % 3)); }, rounds: 2000 },
+  { module: 'src/ramp.js', name: 'the table of a theme', bound: 500e3, run: () => { sink += WaveglassRamp.table(WaveglassRamp.RAMPS.dark)[700]; }, rounds: 500 },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
   // once a search
@@ -339,19 +338,19 @@ export const FIGURES = [
   // each choice of a kind of job, and each change in its form
   { module: 'src/job-model.js', name: 'the settings of every kind of job, and one written', bound: 2e6, run: () => { for (const k of JOBS.spec.kinds) sink += jobModel.write(k, jobModel.fields(k, JOBS), (d) => d.default, null).kind.length; }, rounds: 300 },
   { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(BAND), rounds: 2000 },
+  // each move of a control in an article; a page redraws within a frame or two
+  { module: 'src/labs/kit.js', name: 'a spectrum of 1024 samples', bound: 5e6, run: () => { sink += globalThis.WaveglassLabKit.spectrum(TONE, TONE)[1]; }, rounds: 50 },
+  ...[['src/labs/sides.js', 20e6], ['src/labs/held.js', 20e6], ['src/labs/watts.js', 20e6], ['src/labs/offset.js', 20e6], ['src/labs/mirror.js', 20e6], ['src/labs/skip.js', 20e6], ['src/labs/tenth.js', 20e6], ['src/labs/whip.js', 20e6], ['src/labs/rounds.js', 20e6], ['src/labs/shelf.js', 20e6],
+    ['src/labs/modesplace.js', 20e6], ['src/labs/modesparity.js', 20e6], ['src/labs/modeswave.js', 400e6], ['src/labs/nexusrange.js', 10e6], ['src/labs/nexusair.js', 10e6], ['src/labs/nexusword.js', 5e6], ['src/labs/htpcounter.js', 5e6], ['src/labs/htpguard.js', 20e6], ['src/labs/htpcut.js', 100e6], ['src/labs/htneighbours.js', 10e6], ['src/labs/htpilot.js', 5e6], ['src/labs/htword.js', 5e6], ['src/labs/evtwins.js', 60e6], ['src/labs/evrepeat.js', 20e6], ['src/labs/evword.js', 400e6], ['src/labs/deemphasis.js', 10e6], ['src/labs/folding.js', 20e6], ['src/labs/budget.js', 20e6], ['src/labs/ways.js', 5e6], ['src/labs/voice.js', 100e6], ['src/labs/carrier.js', 100e6], ['src/labs/treble.js', 10e6], ['src/labs/bargain.js', 20e6], ['src/labs/lock.js', 60e6], ['src/labs/share.js', 10e6], ['src/labs/block.js', 60e6], ['src/labs/letters.js', 20e6], ['src/labs/hush.js', 60e6], ['src/labs/breath.js', 60e6], ['src/labs/images.js', 20e6], ['src/labs/ratio.js', 10e6], ['src/labs/turn.js', 5e6], ['src/labs/echo.js', 20e6], ['src/labs/cut.js', 20e6], ['src/labs/width.js', 400e6], ['src/labs/stages.js', 5e6], ['src/labs/mixer.js', 60e6], ['src/labs/drift.js', 200e6], ['src/labs/butterfly.js', 5e6], ['src/labs/patience.js', 200e6], ['src/labs/shades.js', 5e6], ['src/labs/dwell.js', 200e6], ['src/labs/taper.js', 10e6], ['src/labs/between.js', 10e6], ['src/labs/glimpse.js', 20e6], ['src/labs/alarm.js', 60e6], ['src/labs/calls.js', 10e6], ['src/labs/headroom.js', 400e6], ['src/labs/cascade.js', 10e6], ['src/labs/recall.js', 60e6], ['src/labs/uplink.js', 10e6], ['src/labs/readers.js', 50e6], ['src/labs/cushion.js', 60e6], ['src/labs/leakage.js', 30e6], ['src/labs/sampling.js', 10e6], ['src/labs/stereo.js', 5e6], ['src/labs/threshold.js', 100e6], ['src/labs/horizon.js', 100e6], ['src/labs/parcel.js', 100e6], ['src/labs/fit.js', 100e6], ['src/labs/rival.js', 100e6], ['src/labs/pair.js', 100e6], ['src/labs/hollow.js', 100e6], ['src/labs/guise.js', 100e6], ['src/labs/rhythm.js', 100e6]]
+    .map(([module, bound]) => { const lab = labs[module.slice(9, -3)]; return { module, name: 'the lab run once', bound, run: () => { sink += Object.keys(lab.run(settings(lab)).out).length; }, rounds: 10 }; }),
+  { module: 'src/explorer.js', name: 'the document an address names', bound: 50000, run: () => { sink += EXPLORER.chosen(DOCUMENTS, '?api=radio').dataset.explore.length; }, rounds: 20000 },
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
   // each new frame placed on the map, some three a second
   { module: 'src/panels/map.js', name: 'a paint placed on the map', bound: 200000, run: (i) => { mapPanel.paint({ frame: MAPFRAMES[i & 1] }); sink += 1; }, rounds: 2000 },
 ];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  let past = 0;
-  for (const f of FIGURES) {
-    const ns = await cost(f.run, f.rounds);
-    const holds = ns <= f.bound;
-    if (!holds) past += 1;
-    console.log(`${f.module}: ${f.name}: ${ns.toFixed(0)} ns of ${f.bound}${holds ? '' : '  <- past its bound'}`);
-  }
+  for (const { module, name, bound, run, rounds = ROUNDS } of FIGURES) await figure(`${module}: ${name}`, bound, run, { rounds });
   if (!Number.isFinite(sink)) throw new Error('nothing was computed');
-  if (process.argv.includes('--check') && past) process.exit(1);
+  judged();
 }

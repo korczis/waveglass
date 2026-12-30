@@ -2,6 +2,7 @@
 // figure past its bound (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
 import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { figure, judged } from './measure.mjs';
 
 const at = (f) => new URL(`../${f}`, import.meta.url);
 const { window } = new JSDOM(readFileSync(at('src/index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://radio.example/' });
@@ -25,12 +26,6 @@ for (let n = 0; n < 30; n += 1) await server.ask('POST', '', { id: `r-${n}`, nam
 const setup = window.WaveglassSetup({ $: (id) => window.document.getElementById(id), say: String, word: String, heard: String, covered: () => [],
   server: () => server, onToggle() {}, openRadio() {}, jobs });
 
-/** Milliseconds a call, the fastest of `n`: the others measure the machine's other work. */
-async function fastest(n, run) {
-  let best = Infinity;
-  for (let i = 0; i < n; i += 1) { const t = performance.now(); await run(); best = Math.min(best, performance.now() - t); }
-  return best;
-}
 await import('../src/profile-editor.js');
 const own = Array.from({ length: 64 }, (_, n) => ({ id: `local.profile.own-${n}`, source: '#{}', broken: n % 8 ? '' : 'the build is newer' }));
 window.WaveglassProfileEditor({ $: (id) => window.document.getElementById(id), say: String, word: String, heard: String, esc: String, start: '', target: () => ({ where: '', own: () => own }) });
@@ -70,6 +65,9 @@ document.documentElement.lang = 'en'; // the build says it
 let kept = {};
 const view = window.WaveglassBandView({ $: (id) => window.document.getElementById(id), say: String, word: String, tools: { esc: String }, board: { get: () => kept, set: (_, v) => { kept = v; } } });
 const bandOf = (id) => ({ id, label: id, card: 'traffic', panels: ['log'], plan: [], parts: [], step: 25000, width: 8000 });
+await import('../src/crystal.js');
+let corrected = 0;
+const crystal = globalThis.WaveglassCrystal.field({ $: (id) => window.document.getElementById(id), say: String, tune: async () => true });
 const FIGURES = [
   ['src/job-form.js: a job of each kind drawn', 500, 10, () => { for (const [n, kind] of jobs.spec.kinds.entries()) jobForm.paint({ id: 'b', name: 'B', enabled: true, revision: n, job: { kind: kind.id, tuning: { freq: 1e8 } } }, drivers.hackrf); }],
   ['src/job-view.js: 100 readings, all new', 500, 10, () => jobView.show(decode.running, true)],
@@ -82,6 +80,10 @@ const FIGURES = [
   }],
   ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
   ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
+  ['src/crystal.js: a million centres corrected, and the field filled 1000 times', 500, 5, () => {
+    for (let n = 0; n < 1e6; n += 1) corrected += globalThis.WaveglassCrystal.hardware(1090e6 + n, -37250);
+    for (let n = 0; n < 1000; n += 1) crystal.fill({ ppm: n / 10 });
+  }],
   ['src/taken.js: asked, taken over and given back 100 times', 200, 10, () => {
     for (let n = 0; n < 100; n += 1) { taken.refused('this radio works for its job watch: take it over', {}); taken.leave(); taken.show(paused); taken.show(null); }
   }],
@@ -89,12 +91,7 @@ const FIGURES = [
     for (let n = 0; n < 100; n += 1) { offer.asks({ id: 'attic' }); offer.show('Airband', { freq: 98e6 }, null); window.document.getElementById('offer-yes').click(); }
   }],
 ];
-let past = 0;
-for (const [name, bound, n, run] of FIGURES) {
-  const ms = await fastest(n, run);
-  if (ms > bound) past += 1;
-  console.log(`${name}: ${ms.toFixed(2)} ms of ${bound}${ms <= bound ? '' : '  <- past its bound'}`);
-}
+for (const [name, bound, runs, run] of FIGURES) await figure(name, bound, run, { unit: 'ms', runs });
 if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw new Error('the radios were not drawn');
 if (window.document.querySelectorAll('#profile-list > li').length !== 64) throw new Error('the packages were not drawn');
 if (kinds.length <= Object.keys(every).length || !window.document.querySelector('#add-types #add-form')) throw new Error('the types were not drawn');
@@ -102,4 +99,4 @@ if (globalThis.WaveglassDevicesPage.gear.get().devices.length !== 32) throw new 
 if (!window.document.getElementById('taken-text').textContent) throw new Error('the card said nothing');
 if (!window.document.getElementById('offer-text').textContent) throw new Error('the link asked for nothing');
 taken.leave(); // no timer is left behind
-if (process.argv.includes('--check') && past) process.exit(1);
+judged();

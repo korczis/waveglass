@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { REPO, SITE } from './done.mjs';
+import { REPO, SITE, VERDICT } from './done.mjs';
 import { ROOT, features } from './existence.mjs';
 import { notes } from './release-notes.mjs';
 
@@ -88,8 +88,7 @@ export function publish(run, root = ROOT, say = console.log) {
   if (!SHAPE.commit.test(commit)) throw new Error(`${commit} is no commit`);
   // the run whose Verify production passed on this very commit holds the artifact Pages serves
   const runs = ask(['gh', 'api', `repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${commit}&event=push`, '--jq', '.workflow_runs[].id'], 'GitHub listed no runs').split('\n').filter(Boolean);
-  const verified = runs.find((id) => ask(['gh', 'api', `repos/${REPO}/actions/runs/${id}/jobs`, '--jq',
-    '.jobs[] | select(.name == "Verify production") | .conclusion'], `GitHub listed no jobs of run ${id}`) === 'success');
+  const verified = runs.find((id) => ask(['gh', 'api', `repos/${REPO}/actions/runs/${id}/jobs`, '--jq', VERDICT], `GitHub listed no jobs of run ${id}`) === 'success');
   if (!verified) throw new Error(`no run verified ${commit} on production: only what production serves is released`);
   const tmp = mkdtempSync(join(tmpdir(), 'wg-release-'));
   const name = `waveglass-site-${tag}.tar.gz`;

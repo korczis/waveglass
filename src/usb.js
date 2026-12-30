@@ -25,6 +25,7 @@
   const QUEUE = 8; // blocks the receiver may hold before new ones are dropped
   const BINS = 1024;
   // what a tuning sets on the radio, in this order: a new rate narrows the filter by itself
+  // `freq` is the one place that corrects for the radio's crystal; every other frequency here is the true one
   const SETS = [['rate', 'setRate'], ['freq', 'setFreq'], ['lna', 'setLna'], ['vga', 'setVga'], ['amp', 'setAmp']];
   // After another frequency or rate the radio settles: so long, counted in samples, is held back. It counts from the
   // first transfer asked for after the last setting was answered. Those in flight then are held back whole, however
@@ -178,41 +179,45 @@
   // ---- the page's client ---------------------------------------------------------------------------------
   // The same client the page has for the server and the demo: status, tune, connect (frames)
   // and audioSource (the receiver), for an opened radio.
-  async function createUsbRadio(device, start, records, all, own) {
+  const FORGETS = { get: () => 0, set: () => true };
+  /** `crystals`: the corrections this browser keeps, by a radio's serial number. */
+  async function createUsbRadio(device, start, records, all, own, crystals = FORGETS) {
     const demo = window.WaveglassDemo;
-    const limits = { ...demo.LIMITS, ...own }; // what its record says it takes
+    const limits = { ...demo.LIMITS, ...own, ppm: window.WaveglassCrystal.LIMITS }; // what its record says it takes
     const stages = [...limits.gains, ...limits.switches].map((x) => x.id);
     const none = { lna: 0, vga: 0, amp: false }; // a stage its record leaves out stays at rest
     const alone = stages.find((id) => !(id in none));
     if (alone) throw new Error(`this radio has no stage ${alone}: its record may name lna, vga and amp`);
     /** What is asked for of the radio, its gains on the steps its record names. */
-    const allowed = (p, { gains, switches, ...u }) => {
+    const allowed = (p, { gains, switches, ppm = p.ppm, ...u }) => {
       const flat = { ...u, ...gains, ...switches };
       const alien = Object.keys(none).find((k) => k in flat && !stages.includes(k));
       if (alien) throw new Error(`unknown parameter: ${alien}`);
       for (const g of limits.gains) if (g.id in flat) flat[g.id] = window.WaveglassParams.snap(g, flat[g.id]);
-      return demo.validate(p, flat, limits);
+      return { ...demo.validate(p, flat, limits), ppm: window.WaveglassCrystal.read(ppm) };
     };
     const radio = await open(device);
     const pick = window.WaveglassProfiles.chosen(all);
-    try { return await client(radio, start, records, all, { pick, limits, none, allowed }); } catch (e) { pick.leave(); await radio.close(); throw told(radio, e); }
+    try { return await client(radio, start, records, all, { pick, limits, none, allowed, crystals }); } catch (e) { pick.leave(); await radio.close(); throw told(radio, e); }
   }
   /** Why it ended. An amplifier nobody can say is off is never passed over: it can harm the radio. */
   const told = (radio, why) => (radio.amp === null ? new Error(`${why.message}; whether its amplifier is on is unknown: unplug the radio`) : why);
-  async function client(radio, start, records, all, { pick, limits, none, allowed }) {
+  async function client(radio, start, records, all, { pick, limits, none, allowed, crystals }) {
     const demo = window.WaveglassDemo;
     const begins = Object.fromEntries([...limits.gains, ...limits.switches].map((x) => [x.id, x.default]));
     const rate = limits.rates.includes(start.rate) ? start.rate : limits.rates.includes(demo.DEFAULTS.rate) ? demo.DEFAULTS.rate : limits.rates[0];
     const freq = Math.min(limits.freq[1], Math.max(limits.freq[0], start.freq || demo.DEFAULTS.freq));
     // it starts where the page was; the front end of another radio stays with that one
     const { listen = 0, ...rest } = start;
-    const kept = Object.fromEntries(Object.entries(rest).filter(([k]) => (k in demo.DEFAULTS && !(k in none)) || ['gains', 'switches'].includes(k)));
+    const goes = Object.fromEntries(Object.entries(rest).filter(([k]) => (k in demo.DEFAULTS && !(k in none)) || ['gains', 'switches'].includes(k)));
     // nobody asked for the station anew: one that this rate or centre does not reach is let go, not refused
-    const first = allowed({ ...demo.DEFAULTS, ...none, ...begins, listen }, { ...kept, rate, freq });
+    const first = allowed({ ...demo.DEFAULTS, ...none, ...begins, listen, ppm: crystals.get(radio.serial) }, { ...goes, rate, freq });
     const at = (p) => ({ rate: p.rate, offset: p.listen ? p.listen - p.freq : 0 });
     // a receiver this page does not know, or knows otherwise, stays with the radio it was on
     try { pick.set(pick.ask({ profile: start.profile, parameters: start.parameters }, at(first))); } catch (_) { pick.set(pick.ask({}, at(first))); }
     let params = { ...first, ...pick.told };
+    const { centre } = window.WaveglassCrystal;
+    let kept = true; // whether this browser keeps the correction
     const wish = (u) => {
       const { radio: its, choice, expect } = window.WaveglassProfiles.parted(u);
       if (expect !== undefined && expect !== pick.number) throw new Error('somebody tuned since: read the plan again');
@@ -220,7 +225,7 @@
       return [p, pick.ask(choice, at(p))];
     };
     await radio.setRate(params.rate);
-    await radio.setFreq(params.freq);
+    await radio.setFreq(centre(params));
     await radio.setLna(params.lna);
     await radio.setVga(params.vga);
     await radio.setAmp(params.amp);
@@ -274,7 +279,7 @@
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
     };
     const use = (p, next) => {
-      if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, limits.dc_spike); count = 0; }
+      if (p.fft !== params.fft || p.rate !== params.rate || centre(p) !== centre(params)) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, limits.dc_spike); count = 0; }
       pick.set(next);
       params = { ...p, ...pick.told };
     };
@@ -289,18 +294,19 @@
     async function tune(u) {
       await over();
       const [p, next] = wish(u);
-      const moved = SETS.filter(([k]) => p[k] !== params[k]);
+      const of = (t, k) => (k === 'freq' ? centre(t) : t[k]);
+      const moved = SETS.filter(([k]) => of(p, k) !== of(params, k));
       const retuned = moved.some(([k]) => k === 'rate' || k === 'freq');
       const settle = (rate) => { if (retuned) { held = Math.round((rate * SETTLE_MS) / 1000); past = radio.asked; epoch += 1; } };
       if (retuned) held = Infinity;
       const taken = {};
       try {
-        for (const [k, set] of moved) { await radio[set](p[k]); taken[k] = p[k]; }
+        for (const [k, set] of moved) { await radio[set](of(p, k)); taken[k] = p[k]; }
       } catch (e) {
         // the amplifier refused, on or off: it goes off, and one that refuses that too has stopped
         if (radio.amp === null && !radio.halted && !radio.lost) await radio.setAmp(false).then(() => { taken.amp = false; }, () => radio.halt(e));
         if (!radio.halted && !radio.lost) {
-          const q = demo.validate(params, { ...taken, rate: radio.rate }, limits); // what the radio took before it refused the rest is where it is now
+          const q = { ...demo.validate(params, { ...taken, rate: radio.rate }, limits), ppm: 'freq' in taken ? p.ppm : params.ppm }; // what the radio took before it refused the rest is where it is now
           use(q, pick.ask({}, at(q)));
           settle(q.rate);
           throw e;
@@ -311,6 +317,7 @@
       await over(); // it ended meanwhile, perhaps during the last setting
       use(p, next);
       settle(p.rate);
+      if (u.ppm !== undefined) kept = crystals.set(radio.serial, p.ppm);
       return { ...params };
     }
     const timer = setInterval(() => {
@@ -332,7 +339,7 @@
         return { name: 'waveglass', revision: meta ? meta.content : 'dev', station: 'this computer', kernel: 'browser',
           simulated: false, devices: [{ driver: 'webusb', label: `${radio.board} (USB)`, version: radio.version, serial: radio.serial }],
           services: {}, versions: { libhackrf: '' },
-          radio: { streaming: !radio.halted, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops },
+          radio: { streaming: !radio.halted, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops, crystal: { kept, error: kept ? null : 'this browser keeps no more' } },
           params: { ...params, amp: radio.amp }, limits: demo.offers(limits, all), tune_needs_token: false };
       },
       // one after another: each is read against what the one before it left in force
@@ -373,11 +380,11 @@
   }
 
   /** The driver (src/gear/local.js): `tuning()` is what the page is tuned to, `records` the devices it can hear. */
-  const make = ({ say, heard, tuning, records, profiles, onBlock }) => ({
+  const make = ({ say, heard, tuning, records, profiles, onBlock, crystals }) => ({
     async open(device, { settings, limits }) {
       const from = { ...await tuning(), ...settings };
       const all = await profiles();
-      const source = await createUsbRadio(device, from, records, all, limits).catch(async (e) => {
+      const source = await createUsbRadio(device, from, records, all, limits, crystals).catch(async (e) => {
         if (device.opened) await letGo(device.close()); // half open it would be lost to every other program
         throw e;
       });

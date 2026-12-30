@@ -15,8 +15,9 @@
 //   [label](site:<path>)   a page of the site (the radio, a section of the landing, a JSON file)
 //   ![alt](../figures/<f>) a figure of docs/figures, which GitHub shows too
 //   {{name}}               a fact of facts() below; a name it does not give fails the build
+// What a paper adds (equations, works cited, labs) is in scripts/papers.mjs.
 //   <!-- spec:<name> -->   a derived component between two sections (scripts/guide-render.mjs)
-import { constant, find } from './rust.mjs';
+import { constant, find, modes } from './rust.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beside } from './listed.mjs';
@@ -48,8 +49,12 @@ export function parseGuide(text, path, place) {
   for (const [k, name] of [['title', 'title'], ['summary', 'description'], ['audience', 'audience'], ['figure', 'figure']]) {
     if (!meta[k] || !meta[k].length) throw new Error(`${path}: it has no ${name}`);
   }
-  const body = m[2];
-  return { path, meta, body,
+  return { path, meta, ...told(m[2]) };
+}
+
+/** What an article's Markdown says: every entity it links, its sections and its pictures. */
+function told(body) {
+  return { body,
     // every entity it links, in the order it first does
     mentions: [...new Set([...body.matchAll(/\]\(([a-z]+:[a-z0-9-]+)\)/g)].map((x) => x[1])
       .filter((k) => !/^(file|site|catalogue|https?):/.test(k)))],
@@ -75,6 +80,37 @@ export function loadGuides(root) {
   }
   for (const a of who) if (!guides.some((g) => g.meta.audience.includes(a))) throw new Error(`guides: no guide is written for ${a}`);
   return guides.sort((a, b) => a.meta.order - b.meta.order);
+}
+
+const listed = (file, key, name) => (root) => JSON.parse(read(root, file))[key].map((x) => ({ id: x.id, name: x[name] }));
+/** The kinds of entity that carry an article, beside the guides: where it stands, and every entity that has or owes one, under its own name. */
+export const CARRIERS = {
+  stage: { dir: 'docs/stages', what: 'DSP stage of server/dsp-chain.json', of: listed('server/dsp-chain.json', 'stages', 'name') },
+  mode: { dir: 'docs/modes', what: 'mode of profiles/receive', of: (root) => modes(root).map((m) => ({ id: m.id, name: m.short })) },
+  protocol: { dir: 'docs/protocols', what: 'protocol of server/protocols.json', of: listed('server/protocols.json', 'protocols', 'label') },
+};
+/** The article of each entity of a kind that has one, by the entity's id: its Markdown under the entity's own name. */
+export function loadWritten(root, kind, entities = CARRIERS[kind].of(root)) {
+  const { dir, what } = CARRIERS[kind];
+  const out = new Map();
+  for (const n of beside(root, dir).filter((x) => x.endsWith('.md'))) {
+    const path = `${dir}/${n}`;
+    const e = entities.find((x) => `${x.id}.md` === n);
+    if (!e) throw new Error(`${path}: no ${what} has that id`);
+    const [head, body] = [`# ${e.name}\n`, read(root, path)];
+    if (!body.startsWith(head)) throw new Error(`${path}: it does not begin with "${head.trim()}", the ${kind}'s own name`);
+    out.set(e.id, { path, ...told(body.slice(head.length)) });
+  }
+  return out;
+}
+
+/** Every article there is or has to be: the guides, and one for each DSP stage, mode and protocol, empty until it is written. */
+export function loadArticles(root) {
+  return [...loadGuides(root), ...Object.entries(CARRIERS).flatMap(([kind, { dir, of }]) => {
+    const entities = of(root);
+    const written = loadWritten(root, kind, entities);
+    return entities.map((e) => written.get(e.id) || { path: `${dir}/${e.id}.md`, body: '', sections: [] });
+  })];
 }
 
 /** `{{name}}` replaced by its fact; a name facts() does not give is an error. */
@@ -138,8 +174,39 @@ export function facts(root) {
   const algoglyph = pick(read(root, 'native/Cargo.toml'), /rev = "([0-9a-f]{40})"/, 'the algoglyph revision')[1];
   const deemphs = JSON.parse(read(root, 'server/openapi.json')).components.schemas.Params.properties.deemph.enum;
   const jobs = stages(read(root, '.github/workflows/ci.yml'));
-  const kept = (name) => constant(root, 'native/server/jobs/decode.rs', name);
+  const says = (file, re, what) => pick(read(root, file), re, what)[1];
+  const [bench, adr, chain] = ['native/bench_receiver.rs', '.ai/repo/adrs/0002-dsp-in-algoglyph.md', 'server/dsp-chain.json'];
+  const engine = (re, what) => Number(find(root, 'native/radio/engine.rs', re, what)[1]);
+  const spectra = constant(root, 'native/radio/engine.rs', 'SPECTRA');
+  const room = (kind) => engine(new RegExp(`Kind::${kind} => i\\.\\w+\\.join\\((\\d+)\\)`), `the queue of ${kind}`);
+  const cushion = (name) => Number(pick(read(root, 'src/cushion.js'), new RegExp(`const ${name} = (?:Math\\.round\\()?rate \\* ([\\d.]+)`), `the cushion's ${name}`)[1]);
+  const block = (spectra * fft) / rate;
+  const desk = (name) => String(constant(root, 'native/server/rendezvous.rs', name));
+  const limit = (file, re, what) => says(file, re, `the time limit ${what}`);
+  const secs = (file, re, what) => String(Number(limit(file, re, what)) / 1000);
+  const climb = (name) => pick(read(root, 'src/auto-gain.js'), new RegExp(`const ${name} = (-?\\d+);`), `the search's ${name}`)[1];
+  const kept = (file, name) => Number(pick(read(root, file), new RegExp(`const ${name} = ([\\d.]+);`), `${name} of ${file}`)[1]);
+  const decoding = (name) => constant(root, 'native/server/jobs/decode.rs', name);
   const v = {
+    open_db: String(kept('src/activity.js', 'OPEN_DB')), close_db: String(kept('src/activity.js', 'CLOSE_DB')), hang_s: String(kept('src/activity.js', 'HANG_MS') / 1000), duty_min: String(kept('src/activity.js', 'WINDOW_MS') / 60000), echo_db: String(kept('src/activity.js', 'ECHO_DB')),
+    stay_s: String(kept('src/steady.js', 'FIRST_MS') / 1000), stay_most_min: String(kept('src/steady.js', 'MOST_MS') / 60000), scan_wait_s: String(kept('src/scanner.js', 'HANG_MS') / 1000), scan_look_s: String(kept('src/scanner.js', 'LOOK_MS') / 1000),
+    adc_bits: String(hackrf.sample.bits), gain_rise_db: climb('RISE_DB'), gain_top_db: climb('TOP_DBFS'), gain_levels: String(Number(climb('LEVELS')) + 1), gain_settle_ms: climb('SETTLE_MS'),
+    call_answer_s: limit('native/server/rendezvous.rs', /answer: s\((\d+)\)/, 'of an answer'), call_gate_s: limit('native/server/gate.rs', /call: s\((\d+)\)/, 'of the gate'),
+    call_page_s: secs('src/remote.js', /CALL_MS = ([\d_]+)/, 'of the page'), call_open_s: secs('src/remote.js', /OPEN_MS = ([\d_]+)/, 'of the way'),
+    call_relay_s: limit('native/server/remote.rs', /relay: s\((\d+)\)/, 'of the relay'), call_stun_s: limit('native/server/remote.rs', /stun: s\((\d+)\)/, 'of STUN'),
+    call_gather_s: limit('native/server/remote.rs', /gather: s\((\d+)\)/, 'of gathering'), call_hold_s: limit('native/server/rendezvous.rs', /wait: s\((\d+)\)/, 'of a question'), call_seen_s: limit('native/server/rendezvous.rs', /seen: s\((\d+)\)/, 'of a radio'),
+    calls_a_minute: desk('PER_MINUTE'), key_min: String(constant(root, 'native/server/remote.rs', 'KEY_MIN')),
+    pause_first_s: secs('src/patience.js', /FIRST = (\d+)/, 'of the first pause'), pause_most_s: secs('src/patience.js', /MOST = (\d+)/, 'of the longest pause'), late_s: secs('src/remote.js', /maxPacketLifeTime: (\d+)/, 'of a packet'),
+    spectra: String(spectra), block_samples: String(spectra * fft), block_ms: (block * 1e3).toFixed(1), frame_ms: String(time('frame') * 1e3), settle_ms: String(time('settle') * 1e3),
+    room_frames: String(room('Frames')), room_audio: String(room('Audio')), room_iq: String(room('Iq')), room_frames_ms: String(room('Frames') * time('frame') * 1e3),
+    room_audio_s: (room('Audio') * block).toFixed(2), room_iq_s: (room('Iq') * 0.02).toFixed(2),
+    cushion_s: String(cushion('least')), cushion_most_s: String(cushion('most')), cushion_room_s: String(cushion('room')), cushion_calm_s: String(cushion('calm')),
+    engine_bound_ms: says('native/radio/bench.rs', /for every kind of reader", .*"ms", (\d+)\.0/, 'the bound of a second of the radio'),
+    window_db: says(chain, /no sidelobe above (-\d+) dB/, 'the window\'s sidelobes'), stage_db: says(chain, /rejecting by (\d+) dB/, 'a stage\'s rejection'),
+    target_snr_db: says(chain, /reaches (\d+) dB SNR/, 'the high blend\'s target'),
+    bench_alone_db: says(bench, /"alone", &clean, (\d+)\.0/, 'the floor alone'), bench_beside_db: says(bench, /&crowded, (\d+)\.0/, 'the floor beside a neighbour'),
+    neighbour_db: says(bench, /beside a neighbour (\d+) dB/, 'the neighbour\'s level'),
+    adr_old_db: says(adr, /with a station \+20 dB at 1\.9 MHz, \*\*([\d.]+) dB/, 'the first receiver\'s SINAD'), adr_new_db: says(adr, /SINAD ([\d.]+) dB with and without/, 'the new receiver\'s SINAD'),
     server_rates: list(rates.map(mega)), usb_rates: list(usbRates.map(mega)), fft_sizes: list(ffts),
     freq_min_mhz: mega(hackrf.freq.min), freq_max_ghz: String(hackrf.freq.max / 1e9),
     default_rate_ms: mega(rate), default_fft: String(fft), default_rbw_khz: (rate / fft / 1e3).toFixed(2),
@@ -147,14 +214,17 @@ export function facts(root) {
     lna_default: lna.default, vga_default: vga.default, baseband_pct: Math.round(bandwidth * 100), listen_pct: Math.round(listen * 100),
     filter_edge_pct: String(bandwidth * 50), usb_filter_pct: String(usbShare * 100),
     display_bins: String(constant(root, 'native/spectrum.rs', 'BINS')),
-    frame_hz: String(Math.round(1 / time('frame'))),
+    frame_hz: String(Math.round(1 / time('frame'))), frame_rows: String(kept('src/rows.js', 'PER_S') * time('frame')),
+    rows_s: String(kept('src/rows.js', 'PER_S')), fall_s: find(root, 'src/app.js', /WATERFALL_ROWS = (\d+) \* rowsOf\.PER_S/, 'the depth of the waterfall')[1],
+    ramp_db: String(kept('src/ramp.js', 'RANGE_DB')), ramp_under_db: String(kept('src/ramp.js', 'UNDER_DB')),
+    ffts_s: String(spectra / time('frame')), seen_pct: ((100 * block) / time('frame')).toFixed(0),
     idle_release_s: String(time('idle')),
     job_left_s: find(root, 'native/server/runner.rs', /\bleft: Duration::from_secs\((\d+)\)/, 'how long nobody reads a radio before its job starts')[1],
     job_gone_s: find(root, 'native/server/runner.rs', /\bgone: Duration::from_secs\((\d+)\)/, 'how long who took a radio over may be away')[1],
     job_hold_min: String(find(root, 'native/server/runner.rs', /\bhold: Duration::from_secs\((\d+)\)/, 'how long a take-over lasts at most')[1] / 60),
     job_row: String(constant(root, 'native/server/jobs/watch.rs', 'ROW')),
     job_look_ms: String(constant(root, 'native/server/jobs/scan.rs', 'LOOK_MS')), job_windows: String(constant(root, 'native/server/jobs/scan.rs', 'WINDOWS_MAX')),
-    job_readings: String(kept('READINGS')), job_readings_max: String(kept('READINGS_MAX')), job_age_h: String(kept('AGE_S') / 3600), job_age_max_d: String(kept('AGE_MAX_S') / 86400),
+    job_readings: String(decoding('READINGS')), job_readings_max: String(decoding('READINGS_MAX')), job_age_h: String(decoding('AGE_S') / 3600), job_age_max_d: String(decoding('AGE_MAX_S') / 86400),
     port: find(root, 'native/server/main.rs', /"WAVEGLASS_PORT", default_value_t = (\d+)/, 'the default port')[1],
     discovery_port: discovery('PORT'),
     beacon_every_s: discovery('EVERY'),

@@ -49,6 +49,8 @@ export function pickEntries(catalogue, map) {
 // The stages with the plate of each: a URL only where the entry is live.
 export function deriveStages(map, entries, base) {
   return map.stages.map((s) => {
+    // what only looks has no receiver, so no stage of a receiver runs in every mode
+    if (s.part === 'receiver' && !s.modes) throw new Error(`${s.id} is a stage of the receiver: name the modes it runs in`);
     let plate = { id: null, title: null, status: 'none', url: null };
     if (s.entry) {
       const e = entries[s.entry];
@@ -99,7 +101,7 @@ const NOTE = {
   none: 'no algoglyph plate yet',
 };
 const note = (plate) => NOTE[plate.status] || `${plate.status} in algoglyph`;
-const modeText = (s) => (s.modes ? s.modes.map((m) => m.toUpperCase()).join(', ') : s.part === 'spectrum' ? 'spectrum' : 'every mode');
+const modeText = (s) => (s.modes ? s.modes.map((m) => m.toUpperCase()).join(', ') : 'spectrum');
 
 // The page's DSP chain: one list item per stage, the stage's name the link to its live plate.
 export function renderChainHtml(stages) {

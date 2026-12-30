@@ -3,6 +3,29 @@ title: The topology: who connects to what
 description: The seven ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, your radio from the public page, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
 ---
 
+## Abstract
+
+A radio stands where its antenna is, and its listeners are somewhere else. This article describes the
+seven ways waveglass joins the two, and which protocol runs on each connection. It then takes the
+hardest of them apart: a radio at home, behind a network that nobody can call from outside. It says
+when two such networks find a direct way and when they cannot, how long each part of a call may take so that
+no part waits for one that has given up, how a page calls again without wearing the radio out, how many
+listeners the line of a house carries, and what the key of a radio proves without being sent. Three labs let you
+try the packets, the repeated calls and the line. The pauses between calls are the page's own code,
+and their bounds are proven.
+
+## The question, and how to read this
+
+Where can the samples, the receiver and the listener stand, and what has to be true of the network between
+them?
+
+- To choose a way to run waveglass, read the first section and then the one about your way.
+- To understand why a connection fails, read about the two NATs, and do the lab there.
+- To write a program that connects, go to the table of protocols near the end.
+
+In the equations $R$ is a rate in bits a second, $L$ the rate the line of a house can send, $n$ a number of
+listeners or attempts, and $p$ a probability.
+
 ## Seven ways to run it
 
 The same page runs in seven arrangements. What changes is where the IQ comes from and where the
@@ -65,6 +88,17 @@ A web server finds bridges in two ways, and reaches no other address:
   [server/bridge-beacon.schema.json](file:server/bridge-beacon.schema.json).
 - **By configuration** (`--bridges http://radio.example:8073`), for a network that carries no
   broadcast, such as a VPN or another subnet.
+
+A beacon is a single datagram and may be lost. With one every {{beacon_every_s}} s and {{beacon_expire_s}} s of patience a
+bridge is forgotten only when three in a row are lost. If each is lost with probability $p$, and
+independently, that happens with
+
+$$
+P_{\mathrm{forgotten}} = p^3
+$$
+<a id="eq-beacon"></a>
+
+at any given beacon: one in a thousand on a network that loses every tenth datagram.
 
 Discovery authenticates nobody. Whoever is on the network can announce a bridge and forge the
 address it seems to come from. A forged address can make the web server send it short,
@@ -149,6 +183,146 @@ lets one radio have. Only a refusal that a new call cannot change ends it: a wro
 wants one. A page that is left says so, and its place is free for the next listener. The link keeps the
 radio all the while: share `app/?remote=<radio>`, and it opens the radio whenever the radio is there.
 
+## When two NATs find a way
+
+A NAT lets many computers share one public address. It writes down which inner address a packet came from and
+gives it a public port, and it lets something in only through a port it has given. Two properties decide
+everything, and [Audet and Jennings, 2007](#ref-audet2007) name them. The first is the mapping: does a program
+keep its public port when it sends to somebody else, or get a new one for each address? The second is the
+filtering: may anybody answer through that port, only an address the program has sent to, or only that address
+and port?
+
+Each side asks a STUN server which port the world sees
+([Petit-Huguenin et al., 2020](#ref-petithuguenin2020)) and tells the other through the rendezvous. Then both
+send at once. The first packets may be turned away, but each opens the sender's own NAT for the answer. Call a NAT
+$E$ if it gives a new port for each address, and $F$ if it looks at the port of what comes in. Between the
+networks $a$ and $b$ there is no direct way exactly when
+
+$$
+(E_a \wedge F_b) \vee (E_b \wedge F_a)
+$$
+<a id="eq-nat"></a>
+
+because then one side sends from a port the other was never told, and the other's NAT insists on the one it was
+told. A NAT that gives a new port each time looks at ports as well, in practice, so two of them never meet. If the filter
+looks at the address only, the packet comes in, and the answer goes back to where it came from. A phone on mobile
+data and a radio behind a carrier's NAT are often a pair that has no direct way.
+
+<!-- lab:ways -->
+
+## Which way is taken
+
+There are usually several ways: over the home network, through the NATs, through a relay. ICE tries pairs of
+addresses and takes the best that answers. Each address has a priority, given by
+[Keranen et al., 2018](#ref-keranen2018) as
+
+$$
+p = 2^{24}\,t + 2^{8}\,l + (256 - c)
+$$
+<a id="eq-priority"></a>
+
+with $t$ the preference of its kind, $l$ that of the interface and $c$ the number of the component. A direct
+address has the highest $t$, a relayed one the lowest, so a relay is used only when nothing else answers.
+The relay is TURN ([Reddy et al., 2020](#ref-reddy2020)). It passes on packets it cannot read, because the
+encryption runs from end to end. When and why the radio waits at one is a decision with its measurements:
+[ADR 0014](file:.ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md).
+
+## The time limits of one call
+
+A call passes through four programs: the page, the gate, the rendezvous and the radio's side. Each keeps a time
+limit. If an outer one were shorter than an inner one, an answer could be made for a page that has already gone. The
+radio's side first gets a credential for the relay, then asks for its public address and for the relay at the
+same time:
+
+$$
+t_{\mathrm{answer}} \le t_{\mathrm{key}} + \max(t_{\mathrm{STUN}}, t_{\mathrm{gather}})
+$$
+<a id="eq-answer"></a>
+
+With {{call_relay_s}} s, {{call_stun_s}} s and {{call_gather_s}} s that is 9 s at the most. The limits around it
+are nested:
+
+$$
+t_{\mathrm{answer}} < t_{\mathrm{rendezvous}} < t_{\mathrm{gate}} < t_{\mathrm{page}}
+$$
+<a id="eq-nested"></a>
+
+that is, under 9 s, then {{call_answer_s}} s, {{call_gate_s}} s and {{call_page_s}} s. A refusal thus always arrives in the words of
+whoever refused. Both relations are proven in Lean
+([proofs/Waveglass/Budget.lean](file:proofs/Waveglass/Budget.lean)), and a test compares the numbers there with
+those in the code. The proof assumes that every part keeps its own limit.
+
+## Calling again
+
+A radio at home goes away: a power cut, a restart, a new address from the provider. A shared link has to open
+it when it returns, so the page never gives up. It must not call all the time either. The pause after attempt $n$
+doubles up to a limit, and chance $u$ between 0 and 1 takes up to a fifth off:
+
+$$
+w_n = \min\left(w_{\max},\; w_0\cdot 2^{n}\right)\left(1-\frac{u}{5}\right)
+$$
+<a id="eq-pause"></a>
+
+with $w_0$ = {{pause_first_s}} s and $w_{\max}$ = {{pause_most_s}} s. Growing pauses are what [Jacobson, 1988](#ref-jacobson1988) gave the senders of TCP, for the same reason:
+many who retry at a fixed pace keep a busy place busy. From the fifth attempt on a pause is 12 s at least, so one
+page calls at most
+
+$$
+\frac{60}{12} = 5
+$$
+<a id="eq-calls"></a>
+
+times a minute. This too is proven, whatever chance says
+([proofs/Waveglass/Patience.lean](file:proofs/Waveglass/Patience.lean)). The rendezvous passes {{calls_a_minute}} calls a
+minute to one radio, so up to six waiting pages never ask for more than that.
+
+The chance is there because all pages lose the radio in the same moment. With equal pauses they would call in
+step for good. After $m$ attempts their calls are spread over about
+
+$$
+\Delta_m = \frac{1}{5}\sum_{n=0}^{m-1} \min\left(w_{\max},\; w_0\cdot 2^{n}\right)
+$$
+<a id="eq-spread"></a>
+
+seconds. That is only a quarter of a second for the first call and about ten seconds after six. So chance does
+not help in the first moments. It helps when the radio has been away for a while, which is when everybody waits.
+
+<!-- lab:recall -->
+
+## What the line of a house carries
+
+Every listener has a connection of their own, so the house sends everything once for each. The sound is two channels
+of 16 bits at 48 kHz:
+
+$$
+R_{\mathrm{sound}} = 2\cdot 16\cdot 48000 = 1.536\ \mathrm{Mbit/s}
+$$
+<a id="eq-sound"></a>
+
+The spectrum was measured at about half a megabit a second. With $n$ listeners the line has to carry
+
+$$
+n\,(R_{\mathrm{sound}} + R_{\mathrm{spectrum}}) \le L
+$$
+<a id="eq-line"></a>
+
+which is about 8 Mbit/s for four, the number the radio's side lets in unless told otherwise. If the line is too slow,
+what does not fit waits, and the sound gets older with every second:
+
+$$
+a(t) = \left(\frac{R}{L}-1\right)t, \qquad R > L
+$$
+<a id="eq-old"></a>
+
+A live stream has no use for old sound. The channels of [Jesup et al., 2021](#ref-jesup2021) can be told to give a
+packet up after a time, and waveglass sets it to {{late_s}} s. The listener then hears gaps and not the past. The
+radio's side does the same before the packet leaves: when 256 KiB wait on a channel, what is live is dropped, in
+whole blocks of 20 ms, so that left and right never change places.
+
+<!-- lab:uplink -->
+
+## What the key proves
+
 To let somebody tune, connect with the key and press "Copy a link with the key". The link is
 `app/?remote=<radio>#key=<key>`. A browser sends what stands after the `#` to no server; the page reads it,
 takes it out of the address bar and, once the radio has taken it, keeps it in that browser, so the next
@@ -161,6 +335,30 @@ spectrum and hears the sound; a tune always needs the key. The key stays in the 
 the fingerprint of that browser's own end of the encrypted connection, so the proof is of no use to
 the rendezvous or on another connection. A direct connection shows each side the other's public
 address, and the stations a radio hears say roughly where it stands.
+
+In formulas: with the key $k$, the side's role and the fingerprint $f$ of its certificate, each side sends
+
+$$
+m = \mathrm{HMAC}_k(\mathrm{role} \parallel f)
+$$
+<a id="eq-proof"></a>
+
+after [Krawczyk et al., 1997](#ref-krawczyk1997). Whoever does not have $k$ cannot make $m$, and an $m$ that was
+overheard is bound to a certificate whose private half the eavesdropper does not have. The role is in it so that one
+side's proof cannot be handed back as the other's.
+
+There is one thing such a proof does give away: whoever holds it can try keys against it, at home and as fast as their
+computer goes. A key of $b$ random bits is found after
+
+$$
+t_{\mathrm{guess}} \approx \frac{2^{b-1}}{g}
+$$
+<a id="eq-guess"></a>
+
+at $g$ tries a second. Eight small letters are 38 bits, gone in a fraction of a second at a million million tries a
+second. Sixteen random letters and digits of 64 kinds are 96 bits, and take over a thousand million years. That is why a key of fewer
+than {{key_min}} characters is refused. The count holds for random keys only: a sentence out of a song has sixteen
+characters and very few bits.
 
 ## Agents everywhere: WebMCP
 
@@ -175,3 +373,37 @@ Every connection of the figure, with the arrangements it belongs to; an operatio
 API opens its page, with its parameters and responses.
 
 <!-- spec:connections -->
+
+## Limits
+
+- The NAT lab knows four kinds. Real ones mix the two properties in more ways, forget a port after a time, and
+  sometimes change their mind under load.
+- Equation [(2)](#eq-nat) speaks of one NAT on each side. A radio behind two in a row, its own and the
+  provider's, behaves as the stricter of the two.
+- The line lab treats the line as one steady rate. A real one also delays packets when it is not full.
+- The half megabit a second of the spectrum is the figure of ADR 0007, which does not say for which settings.
+- That a beacon is lost independently of the one before is an assumption. Wi-Fi often loses several together.
+- The proofs are about whole seconds and milliseconds of the program's own limits, not about how long a network takes.
+- The relay was tried from one home, against one provider. The decision record says what was measured, and what is not known.
+
+## Conclusion
+
+The page is the same everywhere, and only two things move: where the samples come from and where the receiver runs. A
+connection between two homes rests on facts neither of them chose. Whether there is a direct way is decided by two
+properties of each NAT, and a relay is the answer to the one case that has none. All the rest is
+patience in the right amount: limits that fit into each other, pauses that grow and differ, and packets that
+are dropped when they are late.
+
+Next: [what runs inside each program](guide:architecture), or [which radio to connect](guide:hardware).
+
+## References
+
+<!-- references:begin -->
+1. <a id="ref-audet2007"></a>F. Audet, C. Jennings: [Network Address Translation (NAT) Behavioral Requirements for Unicast UDP](https://doi.org/10.17487/RFC4787). *Request for Comments* RFC 4787, 2007.
+2. <a id="ref-petithuguenin2020"></a>M. Petit-Huguenin, G. Salgueiro, J. Rosenberg, D. Wing, R. Mahy, P. Matthews: [Session Traversal Utilities for NAT (STUN)](https://doi.org/10.17487/RFC8489). *Request for Comments* RFC 8489, 2020.
+3. <a id="ref-keranen2018"></a>A. Keranen, C. Holmberg, J. Rosenberg: [Interactive Connectivity Establishment (ICE): A Protocol for Network Address Translator (NAT) Traversal](https://doi.org/10.17487/RFC8445). *Request for Comments* RFC 8445, 2018.
+4. <a id="ref-reddy2020"></a>T. Reddy, A. Johnston, P. Matthews, J. Rosenberg: [Traversal Using Relays around NAT (TURN): Relay Extensions to Session Traversal Utilities for NAT (STUN)](https://doi.org/10.17487/RFC8656). *Request for Comments* RFC 8656, 2020.
+5. <a id="ref-jacobson1988"></a>V. Jacobson: [Congestion avoidance and control](https://doi.org/10.1145/52324.52356). *Symposium proceedings on Communications architectures and protocols* 314-329, 1988.
+6. <a id="ref-jesup2021"></a>R. Jesup, S. Loreto, M. Tüxen: [WebRTC Data Channels](https://doi.org/10.17487/RFC8831). *Request for Comments* RFC 8831, 2021.
+7. <a id="ref-krawczyk1997"></a>H. Krawczyk, M. Bellare, R. Canetti: [HMAC: Keyed-Hashing for Message Authentication](https://doi.org/10.17487/RFC2104). *Request for Comments* RFC 2104, 1997.
+<!-- references:end -->
