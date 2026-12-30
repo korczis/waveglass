@@ -509,6 +509,7 @@ function panel() {
   });
   await step('a key cut short says so, and a made-up one finds nobody', async () => {
     const other = await open('other', phone);
+    await other.addInitScript(() => { delete window.BroadcastChannel; }); // an older browser: the page works without it
     await other.goto(`${at.url}app/#shared=${new URL(link).hash.slice(8, -1)}`);
     await ready(other);
     await says(other, 'local-state', /^that link is not whole/);

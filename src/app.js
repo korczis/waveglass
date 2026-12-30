@@ -3102,7 +3102,7 @@
 
   // ---- devices shared by their owner, or with a guest (src/gear/share.js) ----------------------------
   const MEET = JSON.parse($('remote-spec').textContent).rendezvous;
-  const share = window.WaveglassShare({ $, say, heard, danger, gear, face, identity: (id) => nearby.identity(id), locks: navigator.locks || null, tabs: new BroadcastChannel('waveglass.share'), preset: JSON.parse($('program-spec').textContent).guest_presses, post: MEET && window.isSecureContext ? window.WaveglassRoom.gate(MEET) : null,
+  const share = window.WaveglassShare({ $, say, heard, danger, gear, face, identity: (id) => nearby.identity(id), locks: navigator.locks || null, tabs: window.BroadcastChannel ? new BroadcastChannel('waveglass.share') : null, preset: JSON.parse($('program-spec').textContent).guest_presses, post: MEET && window.isSecureContext ? window.WaveglassRoom.gate(MEET) : null,
     put: (found) => putShared(found), opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); },
     // the public page, wherever this one is served from; the key stands after the #, which reaches no server
     link: (key, radio) => `${document.querySelector('link[rel=canonical]').href}${radio ? `?${new URLSearchParams({ remote: radio.remote })}` : ''}#${new URLSearchParams({ ...(radio && { key: radio.key }), shared: key })}`,

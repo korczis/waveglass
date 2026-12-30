@@ -107,6 +107,8 @@
     const stillGood = () => say('The link is still good: this browser did not store that it is revoked. Revoke it again.');
     const unrevoked = () => say('Nobody can press anything here for as long as this page is open. The link itself is still good: this browser did not store that it is revoked. Revoke it again.');
     const unsaved = () => say('This browser did not store the change, so nothing has changed.');
+    /** The same where the tab that answers was asked, and may hold to it: this one does not know. */
+    const unheld = () => (tabs && turn === 'other' ? say('This browser did not store the change. The tab that answers your guests may hold to it for as long as it is open.') : unsaved());
     /** What this page holds against the guests though it is not stored, in words. It holds only while this page answers them:
      *  another tab that takes over goes by what is stored. */
     function holds() {
@@ -114,7 +116,7 @@
       const lost = !!halted && halted.key === own.key && halted.lost;
       if (lost && halted.revoked) return live ? unrevoked() : stillGood();
       const e = own.on.find((x) => out.get(x.d));
-      if (!live) return lost || e || strict ? unsaved() : '';
+      if (!live) return lost || e || strict ? unheld() : '';
       if (e) return say('Guests do not see {1} for as long as this page is open. The link still opens it: this browser did not store that it is out. Take it out again.', e.name);
       return strict ? say('Each press waits for you for as long as this page is open. This browser did not store it, so after that it is as it was before.') : '';
     }
@@ -234,6 +236,7 @@
       if (turn === 'other') return say('Another tab of this browser answers for this link now. This one takes over when that tab is closed.');
       if (turn === 'asking') return say('Opening the meeting place…');
       if (!live) return say('None of its devices is connected in this page, so it shows none now.');
+      if (!units.size) return say('This page shows your guests no device now. Other tabs of this browser wait for as long as it is open, or until the change is stored.');
       const door = live.gate();
       if (door === 'asking') return say('Opening the meeting place…');
       if (door === 'full') return say('There is no free place at the meeting place now, so it may be that nobody can open the link. This page tries again.');
@@ -301,13 +304,13 @@
       try { await navigator.clipboard.writeText($('share-link').value); text('share-copied', say('link copied')); } catch (_) { $('share-link').select(); text('share-copied', say('copy the selected link yourself: the browser did not')); }
     });
     /** The tab that answers the guests does the same as this one does, before it hears that anything was stored. */
-    const ask = (what, is) => { if (tabs && own && !live) tabs.postMessage({ what, is, key: own.key }); };
-    async function takeOut({ is, d, name }) {
-      ask('out', is);
+    const ask = (what, d) => { if (tabs && own && !live) tabs.postMessage({ what, d, key: own.key }); };
+    async function takeOut({ d, name }) {
+      ask('out', d);
       out.set(d, false);
       follow();
       news('');
-      const done = await through(keep((o) => ({ ...o, on: o.on.filter((e) => e.is !== is) }), false));
+      const done = await through(keep((o) => ({ ...o, on: o.on.filter((e) => e.d !== d) }), false)); // this entry: the same device shared again is another one
       out.set(d, !done);
       news(done ? say('The link does not open {1} any more.', name) : holds());
       return done;
@@ -360,7 +363,7 @@
       if (wait) ask('confirm');
       try { localStorage.setItem(PRESSES, wait ? 'confirm' : 'at-once'); strict = false; news(''); } catch (_) {
         strict = strict || wait;
-        news((wait && holds()) || unsaved());
+        news(wait ? holds() || unheld() : unsaved());
       }
       settle(); // the box shows what holds
     }
@@ -371,12 +374,12 @@
       hidden = false;
       const mine = live ? { key: own.key, lost: false } : null; // a page that does not answer the guests stops them by what it stores and by the tab that does
       halted = mine || halted;
-      if (await through(keep((o) => ({ ...o, stopped: true }), !!mine))) { halted = null; news(''); } else if (mine) { mine.lost = true; halted = mine; news(live ? '' : unsaved()); } else news(unsaved());
+      if (await through(keep((o) => ({ ...o, stopped: true }), !!mine))) { halted = null; news(''); } else if (mine) { mine.lost = true; halted = mine; news(live ? '' : unheld()); } else news(unheld());
       paint();
     }
     if (tabs) {
-      const does = { stop, revoke, confirm: () => choosePresses(true), out: (is) => { const e = own.on.find((x) => x.is === is); return e && takeOut(e); } };
-      tabs.onmessage = ({ data }) => (live && own && own.key === data.key ? does[data.what](data.is) : null);
+      const does = { stop, revoke, confirm: () => choosePresses(true), out: (d) => { const e = own.on.find((x) => x.d === d); return e && takeOut(e); } };
+      tabs.onmessage = ({ data }) => (live && own && Object.hasOwn(does, data?.what) && own.key === data.key ? does[data.what](data.d) : null); // a tab of another version may say more
     }
     for (const id of ['btn-share-stop', 'btn-share-live-stop']) {
       $(id).addEventListener('click', stop);
