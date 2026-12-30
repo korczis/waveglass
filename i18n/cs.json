@@ -1372,6 +1372,7 @@
   "The interpreter did not load: {1}": "Interpret se nenačetl: {1}",
   "nothing came for {1} s": "{1} s nic nepřišlo",
   "this browser has no memory left for it": "tomuto prohlížeči na to nezbývá paměť",
+  "Your own modules are still loading, and the link names a module that may be one of them.": "Vaše vlastní moduly se ještě načítají a odkaz jmenuje modul, který může být jedním z nich.",
   "The simulated radio of this page is still loading.": "Simulované rádio této stránky se ještě načítá.",
   "The simulated radio of this page has loaded. \"Simulated radio\" in the list of radios shows it.": "Simulované rádio této stránky se načetlo. Ukáže ho „Simulované rádio“ v seznamu rádií.",
   "The simulated radio of this page did not start: {1}": "Simulované rádio této stránky se nespustilo: {1}",

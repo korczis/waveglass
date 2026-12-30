@@ -888,6 +888,14 @@ const pages = () => new Promise((resolve) => {
       come();
       await page.waitForFunction(() => /^Mine was asked for and is not tuned: /.test(document.getElementById('dropped').textContent), null, { timeout: 25000 });
       assert.doesNotMatch(await page.textContent('#tune-error'), /has no module/);
+      // the page's own radio is tuned by it, so there the page says what it waits for
+      const waits = page.locator('#tune-error', { hasText: /^Your own modules are still loading/ });
+      await page.goto('about:blank');
+      await page.goto(`${APP}?module=own-mine`);
+      await waits.waitFor({ timeout: 25000 });
+      come();
+      await page.waitForFunction(() => window.__sdr.module === 'own-mine' && window.__sdr.last?.simulated, null, { timeout: 25000 });
+      await waits.waitFor({ state: 'hidden' });
     } finally { await page.unroute('**/rhai.wasm*', held); }
     await page.evaluate(() => localStorage.clear());
   });

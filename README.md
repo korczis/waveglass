@@ -802,7 +802,8 @@ If the page's own simulated radio does not load, the page says why and still cal
 radio* asks for it again. After three seconds the page says that it is still loading; a link goes on then, and so do the
 last radio and the one of a `#radio=` link. A radio chosen by hand does not wait for it at all. If it comes late it is
 shown, unless another radio is there or still called: then the page says that it has loaded. A file of the page may load
-for as long as something comes; after 15 seconds of nothing it is asked for again, three times in all.
+for as long as something comes; after 15 seconds of nothing it is asked for again, three times in all. A link that
+tunes to a module of your own waits until your modules are read, and the page says so.
 `GET /radios?covers=98&mode=wfm` lists the radios that receive a frequency.
 
 The rendezvous can stay at home too, with no port open

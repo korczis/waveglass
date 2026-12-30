@@ -704,7 +704,8 @@ function serve(args, env = {}) {
     await page.route('**/rhai.wasm*', slow);
     const asked = page.waitForRequest('**/rhai.wasm*');
     await page.goto(`${APP}?f=105.000&listen=105.1&m=wfm`);
-    await asked; // the page has a source by now, and its link is not tuned yet
+    await asked;
+    await page.waitForFunction(() => window.__sdr?.src); // and its link is not tuned yet
     await radios(page);
     const answered = page.waitForResponse(`${attic}/api/status`).catch(() => null);
     await page.click(`[data-address="${attic}"]`);

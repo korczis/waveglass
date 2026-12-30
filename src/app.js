@@ -228,7 +228,7 @@
   }
   // The simulated radio of this page may come at once, late, or not at all, and no other radio waits for it. What is
   // known of it stands here once: `radio` when it has come, `said` what became of it until it is shown, `coming` while
-  // it loads, `wish` the signal of whoever asked for it last, `last` the tuning it begins with when it comes late.
+  // it loads, `wish` the signal of whoever asked for the page's own radio last, `last` the tuning it begins with when it comes late.
   const sim = { radio: null, coming: null, said: '', wish: null, last: null };
   /** In its place until it is shown: the page has a radio of its own that answers every wish with what became of it. */
   const noRadio = (() => {
@@ -264,8 +264,9 @@
   async function cameLate() {
     await ready;
     const asked = sim.wish && !sim.wish.aborted; // who asked for it shows it (takeSimulated)
-    if (state.src === noRadio && !asked && !gear.get().devices.some((d) => d.phase === 'opening')) await showSimulated();
+    if (sim.radio && state.src === noRadio && !asked && !calling()) await showSimulated();
   }
+  const calling = () => gear.get().devices.some((d) => d.phase === 'opening');
   async function showSimulated() {
     if (state.home === noRadio) state.home = sim.radio;
     if (unheard === sim.said) sounds();
@@ -277,7 +278,6 @@
   }
   /** Shows it for whoever asked, `chosen` being the signal of that choice, and says what it waits for. */
   async function takeSimulated(chosen) {
-    sim.wish = chosen;
     const coming = simulatedRadio();
     if (!sim.radio) silent(sim.said);
     if (!await coming || chosen.aborted) return false;
@@ -2030,8 +2030,9 @@
     ask: askLive,
     jobs: window.WaveglassJobView({ $, say, word, heard, esc, ...JOBS, kinds: DEVICES.kinds, protocol: protocolPage, ask: askLive,
       server: () => setup.server, keyed: () => setup.keyed(), id: () => (state.src === live ? bridges.chosen() : ''), onKey: () => setup.open() }) });
+  let early = null; // the interpreter of the reader's own modules, asked for as the page starts
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
-    wasm: () => partOf('rhai.wasm'), kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
+    wasm() { const bytes = early || partOf('rhai.wasm'); early = null; return bytes; }, kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
     start: () => ({ hz: state.dial || state.params.freq, mode: mode(), label: say('My module') }),
     onChange(id, band) {
       if (!band && state.module === id) state.module = '';
@@ -2332,7 +2333,7 @@
     return startListening();
   }
   async function startListening() {
-    if (!state.params || kinds.draws(mode())) return undefined; // no radio has answered yet, or there is nothing to hear
+    if (state.src === noRadio || !state.params || kinds.draws(mode())) return undefined; // no radio has answered yet, or there is nothing to hear
     if (!state.params.listen && !(await toSignal(firstStation()))) return undefined; // the refused tune said why
     return startAudio();
   }
@@ -3141,11 +3142,12 @@
     paintRadios();
     return !!s;
   }
-  // a radio that was called and does not answer leaves the page to the simulated one that came meanwhile
-  gear.on((_, e) => { if (sim.radio && ['failed', 'closed'].includes(e.type) && e.id !== idOf(noRadio)) cameLate(); });
+  // a radio that was called and does not answer, however that ends, leaves the page to the simulated one that came meanwhile
+  let called = false;
+  gear.on(() => { const was = called; called = calling(); if (was && !called) cameLate(); });
   // What the page began with: this server's radio, or the simulator where there is no server.
   async function goHome() {
-    const chosen = selectRadio();
+    const chosen = sim.wish = selectRadio();
     await ready;
     if (await takeHome(chosen)) radios.close();
   }
@@ -3153,7 +3155,7 @@
    *  `chosen` is aborted by who chooses another meanwhile. */
   async function takeHome(chosen) {
     if (state.home !== noRadio) return take(state.home);
-    await take(noRadio);
+    if (!sim.radio) await take(noRadio);
     return !chosen.aborted && takeSimulated(chosen);
   }
   function paintRadios() {
@@ -3372,7 +3374,7 @@
     return simulated(board.get('tuning'));
   } });
   async function simulated(tuning) {
-    const chosen = selectRadio();
+    const chosen = sim.wish = selectRadio();
     await ready;
     if (!await (state.home.simulated ? takeHome(chosen) : takeSimulated(chosen))) return false;
     if (tuning) await tuneAsLast(tuning);
@@ -3512,9 +3514,9 @@
       let open = true;
       const coming = simulatedRadio();
       if (!url.remote) soon.then(() => { if (open && !sim.radio) { silent(sim.said); opens(); } });
-      const src = await Promise.race([coming, left, ...(url.remote ? [soon] : [])]);
+      await Promise.race([coming, left, ...(url.remote ? [soon] : [])]);
       open = false;
-      return { src: src || noRadio, status: null };
+      return { src: sim.radio || noRadio, status: null };
     };
     // a link does not wait for the one and then for the other
     if (url.remote) soon.then(() => { if (!over) simulatedRadio(); });
@@ -3571,6 +3573,7 @@
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const url = readUrl();
     const soon = after(SOON_MS); // one clock for all that a start may wait for
+    if (localStorage.getItem('waveglass.bands')) { early = partOf('rhai.wasm'); early.catch(() => {}); } // who uses it hears what went wrong
     let opened = false;
     const opens = () => { if (!opened) restore(url, linkOnly); opened = true; };
     paintSwitch(new URLSearchParams(location.search), url.stood); // the other language opens the same link
@@ -3605,9 +3608,15 @@
     paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
-    // a tuning is read by the bands there are, the reader's own among them; without one they may come later
+    // the reader's own modules may come later, but for a link that tunes to one the page does not know yet
     const views = { loading: true, done: ownViews().then(() => { views.loading = false; }) };
-    await unlessLeft(Promise.race([views.done, ...(url.remote ? [soon] : url.bare ? [after(SOON_MS)] : [])]));
+    await unlessLeft(Promise.race([views.done, soon]));
+    if (views.loading && !linkOnly.aborted && !url.remote && url.module && !VIEWS.some((b) => b.id === url.module)) {
+      const why = say('Your own modules are still loading, and the link names a module that may be one of them.');
+      shown(why);
+      await unlessLeft(views.done);
+      gone(why);
+    }
     if (url.remote) { // the radio shown until that one answers is not what the link is about, and that one is only offered it
       if (!linkOnly.aborted) {
         linked = url.remote;
