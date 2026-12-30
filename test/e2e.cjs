@@ -1523,7 +1523,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // thread and send IQ before its real module arrives, as a USB stream can. Explicit
       // reload lets the profiler observe startup even if Chrome won the initial race.
       const joining = page.waitForEvent('worker');
-      const radio = await page.evaluateHandle(() => window.WaveglassDsp.air());
+      // the page gives the script's address back once its Worker has it; here it is loaded a second time
+      const radio = await page.evaluateHandle(() => {
+        const { revokeObjectURL } = URL;
+        URL.revokeObjectURL = () => {};
+        try { return window.WaveglassDsp.air(); } finally { URL.revokeObjectURL = revokeObjectURL; }
+      });
       try {
         const thread = await joining;
         const why = await radio.evaluate((w) => new Promise((resolve) => {
