@@ -599,6 +599,7 @@ needs to set them by hand.
 | `WG_WAIT_MS` | `test/e2e.cjs` | a shorter wait for an element that is missing, while a change is in work |
 | `MIN_FREE_GIB` | the browser suites | the disk space, GiB, they need free before they start |
 | `WAVEGLASS_REAL_RADIO` | the suites for real hardware | `yes` lets them open a device; no other suite can |
+| `XDG_STATE_HOME` | `test/real-radio.mjs` | the folder for its notes of tunings that were not put back, where it is not `~/.local/state` |
 | `WAVEGLASS_PROGRAM` | `test/profiles.cjs` | the program to test, where it is not `server/native/waveglass` |
 | `WAVEGLASS_MODES1` | `test/aircraft-recording.test.mjs` | a recording of aircraft; without it the suite says that it did not run |
 | `WAVEGLASS_TURNSERVER` | `native/server/tests/remote.rs` | the TURN server it starts, where it is not `turnserver` |

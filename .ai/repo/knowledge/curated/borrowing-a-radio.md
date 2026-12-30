@@ -43,6 +43,10 @@ provenance:
   the first one may come during the ending. Send each signal at each stage, and kill the tool too.
 - **The record of the owner's tuning outlives the run** until the tuning is back whole, and the next
   run has to find it wherever that one writes. Otherwise it takes the leftover for the owner's.
+- **Open the next stream only when the last one is no longer counted.** An allowance for a stream that ended is
+  renewed by each new one, so a guest who came in its place was taken for it over 36 tunings.
+- **What puts the tuning back after a kill knows less than the run did.** `--restore` had no list of profiles, so
+  it dropped the open squelch without a word. Test that path by what it sends, not only by its end.
 - **Print only words of the tool's own.** A program's error can hold a station's name, a serial number
   or an address, and so can the message of a JSON parser.
 
@@ -71,6 +75,24 @@ provenance:
 - **Some frequencies are asked for to the hertz.** At 2 MS/s aircraft leave no room beside their own centre,
   and a centre moved by the radio's clock (9.4 ppm is 10 kHz there) is refused. Take the centre from
   `devices_need`, and call the program wrong only when it refuses what it asked for itself.
+- **A bin has a middle.** The 1024 bins of a frame are groups of the transform's, so bin `i` lies at
+  `(i + 0.5) / 1024 - 0.5` of the rate from the centre. Without the half everything is read 1.2 kHz too low at
+  2.4 MS/s. The test's made radio had the same mistake, and so did not show it.
+- **A carrier of unknown origin follows no raster.** One of 49 dB stood 10.5 kHz beside a channel, and a search every
+  25 kHz with 3 kHz to each side never looked at it. Go through the bins, and take the place from the strongest.
+- **A tuner stands elsewhere with each centre.** The same carrier moved by 160 Hz from centre to centre. What is held
+  against each other is measured at one centre, with only the dial moved.
+- **A wide signal is no beacon.** What a broadcast station leaves over the next band is steady and strong too. A
+  carrier is 20 dB down 25 kHz beside it, and only such a one may blame the receiver.
+- **Dense music looks like hiss.** Behind de-emphasis four strong stations were 2.8 to 4.2 dB unlike the hiss of an
+  empty place and varied by 1.6 to 3.5 dB, less than any bound that tells speech. Ask for what the empty place
+  lacks: the pilot, RDS, a clear signal; and for sound that is neither steady nor the hiss itself, since a pilot
+  says nothing about the sound. The clock is asked of every station that is one, not of those that sound like one.
+- **Tones of a selective call pass for speech in a short piece of sound**: they glide and come in syllables. Over
+  20 % of clean single tones above 900 Hz tells them (38 to 47 %, speech none).
+- **Aircraft want all the gain.** At 40 dB of a tuner neither the program nor dump1090 read one message in two
+  minutes, at its most dump1090 took 14. One pass, so likely and not proven. Take the most from the program's
+  own limits, since another tuner has another.
 - **Aviation's beacons may not be received at all.** Another steady carrier can then prove AFC and the
   sidebands, and cannot blame them: nobody knows that it is clean.
 - **A test that a mend is needed is run once without the mend.** Three of this suite's tests passed without it,

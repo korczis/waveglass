@@ -12,12 +12,16 @@
 //    uses it.
 // A step of voices listens for --minutes in all and goes round its bands: a call of a few seconds can still be missed,
 // so what is empty is said with how long was listened, and how many signals were not understood.
+// Known and left so: a carrier that comes and ends is sometimes "a signal, not known to be a voice" (46 of 192 on made
+// air, 11 of 192 that only end; never a voice), two whistles that beat can pass for a voice, and what stands within
+// 0.39 MHz of a strong carrier is lost, which is said.
 //
 // A whole run takes up to 6 times --minutes and about 3 to 5 minutes more: 21 to 23 minutes as it is where nobody
 // speaks, and less where voices are heard. --steps air,cb looks at some of it only.
 //
 // It is somebody's radio. It is refused while anybody reads it, and let go of when somebody comes. Its tuning is put
-// back at the end, also after a failure or Ctrl-C, and asked for minutes when the program is away. From before the first
+// back at the end, also after a failure or Ctrl-C, and asked for minutes when the program is away. What each step found
+// is written as it ends. From before the first
 // tuning it stands in <out>/real-radio.tuning.json; after a kill, or when the radio did not take it back:
 //   WAVEGLASS_REAL_RADIO=yes node test/real-radio.mjs --restore test/.out/real-radio.tuning.json
 // No other run begins on that radio before, wherever it writes (a line in ~/.local/state/waveglass/real-radio tells of
@@ -184,14 +188,29 @@ function keys(x) {
   return KEYS.reduce((sum, group) => sum + Math.max(...group.map(holds)), 0);
 }
 
+/** The one clean tone over 900 Hz that a piece of sound (8 kHz) is, or null: seven tenths of it are in one line. */
+function lone(x) {
+  const least = 0.7 * x.length * x.reduce((sum, v) => sum + v * v, 0) / 2;
+  if (!least) return null;
+  for (let hz = 900; hz < 3000; hz += 8) {
+    const turn = 2 * Math.cos((2 * Math.PI * hz) / 8000);
+    let [a, b] = [0, 0];
+    for (let i = 0; i < x.length; i++) [a, b] = [x[i] + turn * a - b, a];
+    if (a * a + b * b - turn * a * b > least) return hz;
+  }
+  return null;
+}
+
 /** What tells a voice from hiss, a tone, Morse and data (left and right, 16 bit, 48 kHz). `rhythm`: the share of its rise
  *  and fall at the pace of syllables, 1.5 to 8 a second; `depth`: how deep that is; `voiced`: the share of its loud parts
  *  with a pitch of 70 to 350 Hz; `moves`: how far that pitch goes, semitones; `glides`: the share of it outside its two
- *  most common notes; `keyed`: the share of its loud parts that are a telephone's keys. Singing has all of this too. */
+ *  most common notes; `keyed`: the share of its loud parts that are a telephone's keys; `toned`: of those that are one
+ *  clean tone over 900 Hz, which speech has none of; `called`: they are of three pitches or more, as the tones of a
+ *  selective call are. Singing has all of a voice too. */
 export function voice(pcm) {
   const low = Float64Array.from({ length: Math.floor(pcm.length / 12) }, (_, i) => mean(pcm.subarray(12 * i, 12 * i + 12)) / 32768); // 8 kHz
   const loud = Array.from({ length: Math.floor(low.length / 160) }, (_, i) => Math.sqrt(mean(low.subarray(160 * i, 160 * i + 160).map((x) => x * x))));
-  if (loud.length < 100) return { rhythm: 0, depth: 0, voiced: 0, moves: 0, glides: 0, keyed: 0, is: false };
+  if (loud.length < 100) return { rhythm: 0, depth: 0, voiced: 0, moves: 0, glides: 0, keyed: 0, toned: 0, called: false, is: false };
   const [usual, seconds] = [mean(loud), loud.length / 50];
   let [all, syllables] = [0, 0];
   for (let k = Math.ceil(0.5 * seconds); k <= 20 * seconds; k++) {
@@ -202,12 +221,15 @@ export function voice(pcm) {
   }
   const [least, pitches] = [Math.max(0.3 * quantile(loud, 0.9), 1e-3), []];
   let [parts, keyed] = [0, 0];
+  const clean = [];
   for (let at = 0; at + 480 <= low.length; at += 160) {
     if (loud[at / 160] < least) continue;
     parts++;
     const x = low.subarray(at, at + 480);
     const middle = mean(x);
     if (keys(x) > 0.6) keyed++;
+    const tone = lone(x);
+    if (tone) clean.push(tone);
     // how much it is like itself, so many samples later
     const like = Array.from({ length: 115 }, (_, lag) => {
       let [ab, aa, bb] = [0, 0, 1e-20];
@@ -227,8 +249,9 @@ export function voice(pcm) {
   for (const p of pitches) { const n = Math.round(24 * Math.log2(p)); notes[n] = (notes[n] ?? 0) + 1; }
   const [first = 0, second = 0] = Object.values(notes).sort((a, b) => b - a);
   const said = { rhythm: all ? syllables / all : 0, depth: usual ? Math.sqrt(mean(loud.map((x) => (x - usual) ** 2))) / usual : 0, voiced: parts ? pitches.length / parts : 0,
-    moves: pitches.length ? 12 * Math.log2(quantile(pitches, 0.8) / quantile(pitches, 0.2)) : 0, glides: pitches.length ? 1 - (first + second) / pitches.length : 0, keyed: parts ? keyed / parts : 0 };
-  return { ...said, is: said.rhythm > 0.35 && said.depth > 0.35 && said.voiced > 0.2 && said.moves > 0.7 && said.glides > 0.3 && said.keyed < 0.12 };
+    moves: pitches.length ? 12 * Math.log2(quantile(pitches, 0.8) / quantile(pitches, 0.2)) : 0, glides: pitches.length ? 1 - (first + second) / pitches.length : 0, keyed: parts ? keyed / parts : 0, toned: parts ? clean.length / parts : 0 };
+  const pitch = clean.sort((a, b) => a - b).filter((hz, i) => !i || hz - clean[i - 1] > 40).length;
+  return { ...said, called: said.toned > 0.2 && pitch > 2, is: said.rhythm > 0.35 && said.depth > 0.35 && said.voiced > 0.2 && said.moves > 0.7 && said.glides > 0.3 && said.keyed < 0.12 && said.toned <= 0.2 };
 }
 
 /** What a station sends beside its sound, by what its carrier says and not by the receiver: how far the pilot tone of
@@ -428,6 +451,20 @@ export class Radio {
     }
     return Object.fromEntries(READERS.map((k) => [k, this.open.filter((o) => o.kind === k).length]));
   }
+  /** Waits until the program no longer counts a stream of `kind` that ended. The next one is opened only then: else the
+   *  allowance for the one before would be renewed each time, and whoever came in its place would pass for it. */
+  async alone(kind) {
+    const ended = () => this.open.some((o) => o.kind === kind && o.left < Infinity);
+    for (; ended(); await after(50)) {
+      const now = await this.get('/api/status');
+      // one that is counted for longer than an ended one can be is somebody's
+      const why = unusable(now, this.driver, this.own(now.radio));
+      if (why && !ended()) {
+        this.guest = why;
+        throw new Refused(why);
+      }
+    }
+  }
   /** From now on the channel is written to all the time, and the program finds out at once that a stream ended: what
    *  ended before is allowed for only a sixth of the time, or whoever comes in its place would pass for it. */
   flows() {
@@ -477,7 +514,9 @@ export class Radio {
   async samples(path, seconds, perSecond) {
     const [parts, need] = [[], Math.round(seconds * perSecond) * 4];
     const ends = new AbortController();
-    const leaves = this.opens(path === '/api/iq' ? 'iq_listeners' : 'listeners');
+    const kind = path === '/api/iq' ? 'iq_listeners' : 'listeners';
+    await this.alone(kind);
+    const leaves = this.opens(kind);
     let bytes = 0;
     try {
       const res = await fetch(this.at(path), { signal: AbortSignal.any([this.signals(this.wait + seconds * 2000), ends.signal]) });
@@ -527,7 +566,7 @@ export class Radio {
     const receiver = this.profiles.find((p) => p.id === update.profile || p.aliases?.includes(update.mode));
     const usual = Object.fromEntries(Object.entries(receiver?.parameters ?? {}).map(([name, p]) => [name, p.default]));
     const shown = (hz) => (exact ? hz : Math.round(hz * (1 + this.ppm / 1e6)));
-    return this.tune({ freq: shown(freq), listen: shown(listen), ...update, ...(receiver && { parameters: { ...usual, ...parameters } }), ...(this.limits.gains.some((g) => g.id === 'tuner') && { gains: { tuner } }) });
+    return this.tune({ freq: shown(freq), listen: shown(listen), ...update, ...((receiver || parameters) && { parameters: { ...usual, ...parameters } }), ...(this.limits.gains.some((g) => g.id === 'tuner') && { gains: { tuner } }) });
   }
   /** The rate it has that is nearest to `want`. */
   rate(want) {
@@ -552,11 +591,20 @@ export function unusable(status, driver, own = {}) {
 // ---- looking for signals
 
 const FM = { mode: 'wfm' };
+/** The bin of a frame that holds `hz`. Bin i goes from i to i + 1, so its middle is half a bin above where it begins:
+ *  1.2 kHz at 2.4 MS/s. */
+const binOf = (frame, hz) => Math.floor(((hz - frame.freq) / frame.rate + 0.5) * frame.db.length);
 const level = (frame, hz, width) => {
-  const step = frame.rate / frame.db.length;
-  const at = (x) => Math.round((x - frame.freq) / step + frame.db.length / 2);
+  const at = (x) => binOf(frame, x);
   return dB(mean(frame.db.slice(Math.max(0, at(hz - width / 2)), at(hz + width / 2) + 1).map(power)));
 };
+/** The strongest bin within `reach` of `hz`: its middle, and how high it is. */
+function top(frame, hz, reach) {
+  const [first, last] = [Math.max(0, binOf(frame, hz - reach)), binOf(frame, hz + reach)];
+  const bins = frame.db.slice(first, last + 1);
+  const db = Math.max(...bins);
+  return { hz: frame.freq + ((first + bins.indexOf(db) + 0.5) / frame.db.length - 0.5) * frame.rate, db };
+}
 /** The noise floor of a frame at `hz`: straight between the places it is given for. */
 const floor = (frame, hz) => {
   const x = Math.min(Math.max((hz - frame.freq) / frame.rate + 0.5, 0), 1) * (frame.floors.length - 1);
@@ -588,8 +636,12 @@ export async function survey(radio, { from, to, step, width, count = 10, parts, 
     for (let hz = part.from; hz <= part.to; hz += step) {
       const above = frames.map((f) => level(f, hz, width) - floor(f, hz));
       channels.push({ hz, floor: median(frames.map((f) => floor(f, hz))), level: mean(frames.map((f) => level(f, hz, width))), above: dB(mean(above.map(power))), least: Math.min(...above), most: Math.max(...above),
+        // the highest bin anywhere in it, also beside its middle: what is strong deafens the radio wherever it stands
+        peak: Math.min(...frames.map((f) => top(f, hz, step / 2).db - floor(f, hz))),
+        // what is received 25 kHz to its sides: of a narrow line nothing
+        skirt: Math.max(...[-25_000, 25_000].map((by) => mean(frames.map((f) => level(f, hz + by, width) - floor(f, hz + by))))),
         // a row of lines, or what the radio itself leaves in the middle of its band
-        interference: frames.at(-1).peaks.some((p) => p.interference && Math.abs(p.hz - hz) < step / 2)
+        interference: frames.at(-1).peaks.some((p) => p.interference && Math.abs(p.hz - hz) < Math.max(step, width ? 0 : 5000) / 2)
           || (radio.limits.dc_spike && Math.abs(hz - frames[0].freq) < (step + width) / 2) });
     }
   }
@@ -599,20 +651,31 @@ export async function survey(radio, { from, to, step, width, count = 10, parts, 
 export const signals = (channels, by, least) => channels.filter((c, i) => c[by] >= least && !c.interference
   && c[by] >= (channels[i - 1]?.[by] ?? -99) && c[by] > (channels[i + 1]?.[by] ?? -99)
   && Math.abs(c.hz - Math.round(c.hz / CLOCK_HZ) * CLOCK_HZ) > 5000).sort((a, b) => b[by] - a[by]);
+/** Whether a line is narrow, as a carrier is: 20 dB down 25 kHz beside it, or gone there. What is left of a broadcast
+ *  station is wide, and stands over the beacons next to that band. */
+const narrow = (c) => c.skirt <= Math.max(c.least - 20, 6);
+/** The lines of a band wherever they stand, each bin looked at and no channels assumed: none within 12.5 kHz of a stronger one. */
+async function lines(radio, place, by) {
+  const found = signals(await survey(radio, { ...place, step: Math.floor(radio.rate(2_400_000) / 1024), width: 0 }), 'least', by);
+  return found.filter((c, i) => found.slice(0, i).every((s) => Math.abs(s.hz - c.hz) > 12_500));
+}
 /** The channel where the least was ever received, its neighbours among it. */
 export const emptiest = (channels) => channels.slice(1, -1).reduce((best, c, i) => {
   const most = Math.max(channels[i].most, c.most, channels[i + 2].most);
   return most < best.most ? { hz: c.hz, most } : best;
 }, { hz: channels[0].hz, most: Infinity });
 
-/** Whether a line stays where it is when the radio's centre moves: one that the radio makes itself goes with it. */
+/** Where a line stands, if it stays there when the radio's centre moves: one that the radio makes itself goes with it. */
 async function stays(radio, hz, width, tuning = {}) {
   const rate = radio.rate(2_400_000);
+  const places = [];
   for (const beside of [0.21, -0.17]) {
     await radio.go({ freq: Math.round(hz + beside * rate), listen: 0, rate, fft: 4096, ...tuning });
-    if (mean((await radio.frames(5)).map((f) => level(f, hz, width) - floor(f, hz))) < 8) return false;
+    const frames = await radio.frames(5);
+    if (mean(frames.map((f) => level(f, hz, width) - floor(f, hz))) < 8) return null;
+    places.push(...frames.map((f) => top(f, hz, width / 2).hz));
   }
-  return true;
+  return mean(places);
 }
 
 // ---- the steps
@@ -621,8 +684,9 @@ async function stays(radio, hz, width, tuning = {}) {
 export const PLACES = {
   rtlsdr: {
     // beacons of aviation: always on the air, on their frequency, 50 kHz apart. Where none is received, whatever else
-    // stands still over them does, and that is not known to be clean: it can prove the receiver and not blame it
-    carrier: [{ from: 108 * MHZ, to: 117.95 * MHZ, step: 50_000, width: 6000 }, { from: 118 * MHZ, to: 137 * MHZ, step: 25_000, width: 6000, least: 33, unknown: true }],
+    // stands still over them does, on a channel or between two, and that is not known to be clean: it can prove the receiver
+    // and not blame it
+    carrier: [{ from: 108 * MHZ, to: 117.95 * MHZ, step: 50_000, width: 6000 }, { from: 118 * MHZ, to: 137 * MHZ, width: 6000, least: 33, unknown: true }],
     // the downlinks of networks that may be TETRA; what is sent is not read
     points: { places: [[390, 395], [420, 430]], symbols: 18_000, step: 25_000, width: 16_000, profile: 'waveglass.profile.symbols.dqpsk-pi4' },
   },
@@ -665,15 +729,28 @@ function clock(radio, on, all) {
   radio.ppm = on.clock ?? 0;
   return ppm;
 }
+/** A signal so far over the noise, dB, is a station whatever it sends. */
+const CLEAR = 25;
 async function measured(radio, on) {
   const all = [];
-  for (const { hz } of (await broadcasting(radio, on)).slice(0, 3)) {
+  for (const { hz, above } of (await broadcasting(radio, on)).slice(0, 5)) {
     await radio.dial(hz, FM);
-    all.push(ppmOf(await radio.samples('/api/iq', 3, IQ_RATE), hz));
+    const iq = await radio.samples('/api/iq', 3, IQ_RATE);
+    if (above >= CLEAR || beside(iq).pilot >= 15) all.push(ppmOf(iq, hz));
   }
   clock(radio, on, all);
 }
 
+/** Whether a station of broadcasting is heard, by what an empty place does not have: its pilot, RDS whose check holds, or
+ *  a clear signal. These `witnesses` say that somebody sends. That it is heard takes sound as well, and not the hiss of
+ *  the empty place: dense music is near to it in shape and in how little it varies, so of neither much is asked, and
+ *  both are. A receiver that is broken gives silence, or a hiss that has that shape or is steady whatever its shape; what
+ *  is steady and no hiss has a line in it (`share`). */
+export function station(s, empty) {
+  const witnesses = Object.entries({ pilot: s.pilot_db >= empty.pilot + 10, RDS: s.rds, signal: s.snr >= CLEAR }).filter(([, is]) => is).map(([name]) => name);
+  const arrives = s.level > -60 && (s.sound || s.unlike >= 1.5) && (s.swing >= empty.sound.swing + 0.5 || s.share >= 0.2);
+  return { witnesses, heard: arrives && (witnesses.length > 0 || (s.sound && s.snr >= 15)) };
+}
 async function fm(radio, on) {
   const found = await broadcasting(radio, on);
   // there is no place without broadcasting: a silent band is an antenna that is not there
@@ -689,13 +766,16 @@ async function fm(radio, on) {
     const { channel, sound, voice: spoken } = await radio.hear(hz, FM, 6);
     const [last, iq] = [channel.at(-1), await radio.samples('/api/iq', 3, IQ_RATE)];
     const sends = beside(iq);
-    stations.push({ above: round(above), snr: round(median(channel.map((c) => c.snr))), pilot: median(channel.map((c) => c.pilot)) > 0, pilot_db: round(sends.pilot), rds_db: round(sends.rds), separation: round(median(channel.map((c) => c.separation ?? 0)), 2), side: round(sound.side), rds: Boolean(last.rds?.pi), name: Boolean(last.rds?.ps?.trim()),
-      sound: isSound(sound, empty.sound), unlike: round(apart(sound, empty.sound)), level: round(sound.level), swing: round(sound.swing), low: round(sound.low, 2), voice: spoken.is, ppm: round(ppmOf(iq, hz), 2) });
+    const one = { above: round(above), snr: round(median(channel.map((c) => c.snr))), pilot: median(channel.map((c) => c.pilot)) > 0, pilot_db: round(sends.pilot), rds_db: round(sends.rds), separation: round(median(channel.map((c) => c.separation ?? 0)), 2), side: round(sound.side), rds: Boolean(last.rds?.pi), name: Boolean(last.rds?.ps?.trim()),
+      sound: isSound(sound, empty.sound), unlike: round(apart(sound, empty.sound)), level: round(sound.level), swing: round(sound.swing), low: round(sound.low, 2), share: round(sound.share, 2), voice: spoken.is, ppm: round(ppmOf(iq, hz), 2) };
+    stations.push({ ...one, ...station(one, empty) });
   }
   const aside = on.beside && (await radio.hear(on.beside.hz, FM)).sound;
   const next = aside ? { above: round(on.beside.above), sound: isSound(aside, empty.sound), unlike: round(apart(aside, empty.sound)) } : null;
-  const good = stations.filter((s) => s.sound && s.snr >= 15);
-  const numbers = { stations, empty: { above: round(on.empty.most), pilot_db: empty.pilot, level: round(empty.sound.level), swing: round(empty.sound.swing), low: round(empty.sound.low, 2), rds_db: empty.rds }, beside: next, input: on.input, ppm: clock(radio, on, good.map((s) => s.ppm)) };
+  const good = stations.filter((s) => s.heard);
+  // the clock is asked of every one that surely is a station, also where its sound is not understood
+  const known = stations.filter((s) => s.heard || s.witnesses.length);
+  const numbers = { stations, empty: { above: round(on.empty.most), pilot_db: empty.pilot, level: round(empty.sound.level), swing: round(empty.sound.swing), low: round(empty.sound.low, 2), rds_db: empty.rds }, beside: next, input: on.input, ppm: clock(radio, on, known.map((s) => s.ppm)) };
   const stereo = good.filter((s) => s.pilot && s.pilot_db >= empty.pilot + 10);
   const count = (k) => good.filter((s) => s[k]).length;
   if (good.length * 2 < stations.length) return { verdict: WRONG, numbers, why: `${stations.length} stations stand in the spectrum and ${good.length} are heard` };
@@ -705,7 +785,7 @@ async function fm(radio, on) {
     why: `${good.length} stations are heard, ${stereo.length} in stereo and ${count('rds')} with RDS; ${missed.length ? `${missed.length} send what is not found` : 'none sends what is missing, so that is not tested'}` };
   if (Math.abs(numbers.ppm) > 100) return { verdict: WRONG, numbers, why: 'the carriers lie more than 100 ppm off' };
   const best = stereo[0];
-  return { verdict: HEARD, numbers, why: `There is sound, and it is a signal and not noise, at ${good.length} of ${stations.length} stations. The best one stands ${best.above} dB over the noise, an empty channel ${numbers.empty.above} dB at most; its pilot tone at 19 kHz stands ${best.pilot_db} dB out, on the empty channel ${empty.pilot} dB; its sound is ${best.unlike} dB unlike the hiss of the empty channel, with ${Math.round(100 * best.low)} % of it below 3.4 kHz and ${Math.round(100 * empty.sound.low)} % of the hiss`
+  return { verdict: HEARD, numbers, why: `There is sound, and it is a signal and not noise, at ${good.length} of ${stations.length} stations (told by ${good.map((s) => s.witnesses.join(' + ') || 'the sound alone').join(', ')}). The best one stands ${best.above} dB over the noise, an empty channel ${numbers.empty.above} dB at most; its pilot tone at 19 kHz stands ${best.pilot_db} dB out, on the empty channel ${empty.pilot} dB; its sound is ${best.unlike} dB unlike the hiss of the empty channel, with ${Math.round(100 * best.low)} % of it below 3.4 kHz and ${Math.round(100 * empty.sound.low)} % of the hiss`
     + `${next ? `, and beside it ${next.unlike} dB (${next.sound ? 'another station' : 'hiss again'})` : ''}. ${stereo.length} in stereo, ${count('rds')} with RDS, ${count('name')} with a name (separation told: ${good.map((s) => s.separation).join(', ')}); ${count('voice')} sound like a voice (speech or singing); the radio's clock is ${numbers.ppm} ppm off${on.input.near_limit ? `; the input was near its limit at gain ${on.input.tried[0].gain}: heard at gain ${on.input.gain}` : ''}` };
 }
 
@@ -744,19 +824,24 @@ async function carrier(radio, on, { places }) {
   for (const { least: gain, unknown = false, ...place } of places.carrier) {
     const more = gain === undefined ? {} : { least: gain };
     const found = [];
-    for (const line of signals(await survey(radio, { ...place, ...more }), 'least', unknown ? 20 : 12).slice(0, 6)) {
-      if (found.length < 3 && await stays(radio, line.hz, place.width, more)) found.push(line);
+    const looked = unknown ? await lines(radio, { ...place, ...more }, 20) : signals(await survey(radio, { ...place, ...more }), 'least', 12);
+    for (const line of looked.filter(narrow).slice(0, 6)) {
+      const stands = found.length < 3 ? await stays(radio, line.hz, place.width, more) : null;
+      // a beacon is on its frequency, and how far it seems beside is the radio's clock
+      if (stands !== null) found.push({ ...line, hz: unknown ? Math.round(stands) : line.hz });
     }
     for (const { hz, least } of found) {
+      // a tuner meets its frequency only so well, and each centre otherwise (160 Hz were seen): all of this has one
+      const freq = hz - BESIDE;
       const follow = async (by) => {
-        const { channel } = await radio.hear(hz + by, { mode: 'nfm', parameters: { afc: 2500 }, ...more }, 2);
+        const { channel } = await radio.hear(hz + by, { mode: 'nfm', parameters: { afc: 2500 }, freq, ...more }, 2);
         return median(channel.map((c) => c.moved));
       };
       const [above, below] = [await follow(1000), await follow(-1000)];
       // it may stand beside its channel: the sidebands are met by where it was followed to
       const beside = Math.round((above + below) / 2);
       const tone = async (mode, by) => {
-        const { sound } = await radio.hear(hz + beside + by, { mode, ...more }, 2);
+        const { sound } = await radio.hear(hz + beside + by, { mode, freq, ...more }, 2);
         return power(sound.level) * (Math.abs(sound.tone - 1000) < 250 ? sound.share : 0);
       };
       // the dial 1 kHz under the carrier: the upper sideband has a tone of 1 kHz, the lower one none; and over it the other way
@@ -798,12 +883,12 @@ async function listened(radio, band, receivers, minutes) {
   const channels = await survey(radio, { ...band, count: 15 });
   const refs = [];
   // what stood there all the time and is strong enough to deafen the radio beside it
-  radio.strong = signals(channels, 'least', 40).slice(0, 3).map((c) => c.hz);
+  radio.strong = signals(channels, 'peak', 45).slice(0, 3).map((c) => c.hz);
   // a strong station beside a channel can open its squelch: only one that leaks on two empty channels far apart is wrong
   const nearest = emptiest(channels).hz;
   let empty = nearest;
   const other = () => emptiest(channels.filter((c) => Math.abs(c.hz - nearest) >= (band.to - band.from) / 4)).hz;
-  const says = { ...await deafness(radio, channels, band), strong: radio.strong.length, seconds: 0, audible: 0, signals: 0, opened: 0, sound: 0, tones: 0, carriers: 0, voice: 0 };
+  const says = { ...await deafness(radio, channels, band), strong: radio.strong.length, seconds: 0, audible: 0, signals: 0, opened: 0, sound: 0, tones: 0, called: 0, carriers: 0, voice: 0 };
   const ends = (more) => ({ ...says, ...more, seconds: Math.round((performance.now() - began) / 1000) });
   for (const receiver of receivers) {
     const leaks = async () => {
@@ -845,7 +930,8 @@ async function listened(radio, band, receivers, minutes) {
           least = 1;
           says.opened++;
           if (h.channel.some((x) => x.tone)) says.tones++;
-          if (!h.voice.is && (!isSound(h.sound, refs[i]) || bare(h.sound, refs[i]))) { says.carriers++; continue; }
+          if (h.voice.called) says.called++;
+          else if (!h.voice.is && (!isSound(h.sound, refs[i]) || bare(h.sound, refs[i]))) { says.carriers++; continue; }
           sound = true;
           // what one receiver makes a sound of may be a voice in another
           if (h.voice.is) { says.voice++; break; }
@@ -867,7 +953,7 @@ const spoken = (bands) => async (radio, on, { minutes }) => {
   const all = Object.entries(numbers);
   const wrong = all.find(([, n]) => n.wrong);
   if (wrong) return { verdict: WRONG, numbers, why: `${wrong[0]}: ${wrong[1].wrong}` };
-  const why = all.map(([name, n]) => `${name}, ${lasted(n.seconds)}, ${noisy(n)}: ${n.signals} signals, ${n.signals && !n.sound ? `none understood (${n.opened} opened the squelch, ${n.carriers} with nothing but a carrier or what sounds like hiss, as digital speech does)` : `${n.opened} opened the squelch, ${n.sound} with sound: ${n.voice} a voice, ${n.sound - n.voice} a signal, not known to be a voice`}${n.tones ? `, ${n.tones} with a CTCSS tone` : ''}`).join('; ');
+  const why = all.map(([name, n]) => `${name}, ${lasted(n.seconds)}, ${noisy(n)}: ${n.signals} signals, ${n.signals && !n.sound ? `none understood (${n.opened} opened the squelch, ${n.carriers} with nothing but a carrier or what sounds like hiss, as digital speech does)` : `${n.opened} opened the squelch, ${n.sound} with sound: ${n.voice} a voice, ${n.sound - n.voice} a signal, not known to be a voice`}${n.called ? `, ${n.called} with tones, as a selective call has` : ''}${n.tones ? `, ${n.tones} with a CTCSS tone` : ''}`).join('; ');
   return { verdict: all.some(([, n]) => n.sound) ? HEARD : NOTHING, numbers, why: `an empty channel was heard ${round(100 * Math.max(...all.map(([, n]) => n.audible)))} % of the time at most; ${why}` };
 };
 const band = (from, to, step, ...receivers) => ({ from: from * MHZ, to: to * MHZ, step, width: 7000, receivers });
@@ -902,10 +988,11 @@ async function ssb(radio, on, { minutes }) {
 
 /** What devices said between the first frame and the last: counts and kinds, never which device. The centre is the one
  *  the program asks for, to the hertz: at 2 MS/s it leaves aircraft no room beside it, not even for the radio's clock.
+ *  `least`: the gain, where nobody names one.
  *  `unfit`: no centre does at the rates of this radio. `deaf`: the program does not take what it asked for itself. */
-async function devices(radio, freq, minutes, of) {
+async function devices(radio, freq, minutes, of, least) {
   const look = async (hz) => {
-    await radio.go({ freq: hz, listen: 0, rate: radio.rate(2_000_000), fft: 4096, exact: true });
+    await radio.go({ freq: hz, listen: 0, rate: radio.rate(2_000_000), fft: 4096, least, exact: true });
     return (await radio.frames(1))[0];
   };
   let first = await look(freq * MHZ);
@@ -930,7 +1017,8 @@ async function ism(radio, on, { minutes }) {
   return { verdict, numbers: n, why: `${n.bursts} bursts, ${n.read} readings of ${n.devices} devices (${n.proven} with a check that holds, ${n.again} read more than once${n.devices && !n.sure ? ': none is proven' : ''}) of ${Object.keys(n.kinds).length} kinds in ${minutes} min` };
 }
 async function aircraft(radio, on, { minutes }) {
-  const n = await devices(radio, 1090, minutes, (id) => id === 'mode-s');
+  // aircraft are weak and nothing strong is beside them: all the gain that the program offers for this radio
+  const n = await devices(radio, 1090, minutes, (id) => id === 'mode-s', radio.limits.gains.find((g) => g.id === 'tuner')?.max);
   if (n.unfit) return { verdict: NOTHING, why: UNFIT };
   if (n.deaf) return { verdict: WRONG, why: 'the program cannot read aircraft here, tuned as it asks' };
   return { verdict: n.read && n.proven ? HEARD : NOTHING, numbers: n, why: `${n.read} messages whose check holds, from ${n.devices} aircraft, in ${minutes} min` };
@@ -1135,6 +1223,7 @@ function settled(file, restored, say) {
 }
 /** What such a file says. One that says nothing is named, with what to do: nobody else can know whose tuning it was. */
 function recorded(file) {
+  if (!existsSync(file)) throw new Refused(`there is no file ${file}: --restore takes the one that the run named`);
   try {
     const left = JSON.parse(readFileSync(file, 'utf8'));
     if (!URL.canParse(left.url) || !left.before || !left.driver) throw new Told('it is not whole');
@@ -1171,7 +1260,7 @@ export async function restore(file, { say = () => {}, patience = 300_000, leaves
 }
 
 /** Runs the steps on the radio at `url` and puts its tuning back. */
-export async function run({ url, sim = false, steps = Object.keys(STEPS), minutes = 3, say = () => {}, signal, hurry, table: all = STEPS, leaves = LINGERS, patience = 300_000, file, state, ...how }) {
+export async function run({ url, sim = false, steps = Object.keys(STEPS), minutes = 3, say = () => {}, signal, hurry, table: all = STEPS, leaves = LINGERS, patience = 300_000, file, state, each = () => {}, ...how }) {
   const driver = sim ? 'sim' : 'rtlsdr';
   if (file && existsSync(file)) throw new Refused(`a run before this one did not put the tuning back: node test/real-radio.mjs --restore ${file}`);
   const radio = new Radio(url, { ...how, driver, signal });
@@ -1253,6 +1342,9 @@ export async function run({ url, sim = false, steps = Object.keys(STEPS), minute
       }
       done.steps.push({ id, name, ...said });
       say(`${name}: ${said.verdict}. ${said.why}`);
+      if (said.verdict === WRONG && said.numbers) say(`${name}, its numbers: ${JSON.stringify(said.numbers)}`);
+      // what a step found is kept as it ends: the run may be killed, or go on for long
+      try { each({ ...done, stopped: 'not at its end yet' }); } catch (why) { say(`the file of the results: ${words(why)}`); }
       const now = await usable();
       since ??= now.radio.since;
       Object.assign(done, { lost: now.radio.overflows, reopened: (done.reopened ?? 0) + (now.radio.since === since ? 0 : 1) });
@@ -1325,9 +1417,12 @@ export async function main(argv, env, { say: tell = console.log, on = process, s
       return restored === true ? 0 : 1;
     }
     mkdirSync(out, { recursive: true });
-    const done = await run({ ...how, ...asked, say, signal: stops.signal, hurry: hurries.signal, state, file: join(out, 'real-radio.tuning.json') });
-    writeFileSync(join(out, 'real-radio.json'), `${JSON.stringify(done, null, 1)}\n`);
-    writeFileSync(join(out, 'real-radio.md'), table(done));
+    const each = (done) => {
+      writeFileSync(join(out, 'real-radio.json'), `${JSON.stringify(done, null, 1)}\n`);
+      writeFileSync(join(out, 'real-radio.md'), table(done));
+    };
+    const done = await run({ ...how, ...asked, say, each, signal: stops.signal, hurry: hurries.signal, state, file: join(out, 'real-radio.tuning.json') });
+    each(done);
     say(`\n${table(done)}`);
     return code(done);
   } catch (why) {
