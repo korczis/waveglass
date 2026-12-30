@@ -2536,11 +2536,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
         assert.equal(await p.isChecked('#delay-steady'), true, 'after a reload');
         await listens();
         assert.equal(await held(), 'steady');
+        await choose('auto');
+        assert.equal(await held(), 'auto', 'and back to what it was before any choice');
+        await behind('auto');
       });
     } finally {
       if (MODE === 'sim') await page.evaluate((x) => window.__sdr.src.tune({ freq: x.freq, rate: x.rate, listen: x.listen, mode: x.mode }), before);
     }
-    // both engines, fed the same: what waits is as deep as was asked, and no gap is counted for the change
+    // both engines, fed the same: what waits is as deep as was asked, also just after a change of station, and a
+    // source that ends by itself is heard out
     const moves = (engine) => page.evaluate(async (which) => {
       const own = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'audioWorklet');
       if (which === 'buffers') Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { configurable: true, get: () => undefined });
@@ -2548,18 +2552,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const D = window.WaveglassDelays;
       let on = true;
       let player;
+      let over = false;
       try {
         player = await window.WaveglassAudio.createPlayer(async (push) => { // 20 ms of sound every 20 ms
           for (let n = 0, t0 = performance.now(); on; await wait(20)) for (; t0 + 20 * n <= performance.now(); n++) push(new Float32Array(1920));
-        }, null, { depth: D.steady });
+        }, (x) => { if (!x.running) over = true; }, { depth: D.steady });
         const comes = async (is) => { for (let i = 0; i < 400; i++) { if (is(player.stats.buffered)) return true; await wait(20); } return player.stats.buffered; };
         const deep = await comes((s) => s > 0.9);
+        player.tuned('one'); player.tuned('two');
         player.keep(D.short);
         const shallow = await comes((s) => s > 0 && s < 0.4);
-        return { used: player.stats.engine, deep, shallow, dropped: player.stats.dropped > 0.3 };
+        on = false;
+        for (let i = 0; i < 400 && !over; i++) await wait(20);
+        return { used: player.stats.engine, deep, shallow, dropped: player.stats.dropped > 0.3, over, failed: player.stats.error || '' };
       } finally { on = false; await player?.stop(); Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
     }, engine);
-    for (const engine of ['worklet', 'buffers']) assert.deepEqual(await moves(engine), { used: engine, deep: true, shallow: true, dropped: true });
+    for (const engine of ['worklet', 'buffers']) assert.deepEqual(await moves(engine), { used: engine, deep: true, shallow: true, dropped: true, over: true, failed: '' });
   });
 
   if (MODE === 'sim') await step('a sound that the server ends is over for the page too: it says so, and Listen brings it back', async () => {
