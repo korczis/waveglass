@@ -70,7 +70,12 @@ async function firstClick(browser, phone) {
 async function usbStartup(page, coverage) {
   const [program] = await Promise.all([
     page.waitForEvent('worker'),
-    page.evaluate(() => { window.program = window.WaveglassDsp.air(); }),
+    // the page gives the script's address back once its Worker has it; here it is loaded a second time
+    page.evaluate(() => {
+      const { revokeObjectURL } = URL;
+      URL.revokeObjectURL = () => {};
+      try { window.program = window.WaveglassDsp.air(); } finally { URL.revokeObjectURL = revokeObjectURL; }
+    }),
   ]);
   const [receiver] = await Promise.all([
     page.waitForEvent('worker'),
