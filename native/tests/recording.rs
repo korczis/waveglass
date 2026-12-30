@@ -58,6 +58,7 @@ fn pulses_and_gaps_are_one_stream_over_the_lines() {
     assert_eq!(of(&format!("RAW_Data: -900 300\nRAW_Data: 200 {eight} -30000 700\nRAW_Data: {eight}")), Ok(vec![(900, nine(500.0)), (35_400, nine(700.0))]));
     assert_eq!(of("RAW_Data: 500 -500 500"), Ok(vec![]), "too few to be a burst");
     assert_eq!(of("RAW_Data: 500 0"), Err("line 1: a pulse of no length".into()));
+    assert_eq!(of("Frequency: 433920000"), Err("the file holds no RAW_Data".into()));
     assert_eq!(of("a\nRAW_Data: 500 x"), Err("line 2: \"x\" is no length in microseconds".into()));
     // a burst longer than a decoder takes, noise without a quiet moment, is cut at its longest gaps: a
     // device in the middle of it is read, wherever the cuts fall, and every piece keeps its time
