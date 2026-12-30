@@ -718,6 +718,11 @@ function site() {
       try {
         radio('on', 'field');
         radio('job', 'field', 'scan', 'rate=2000000', 'from=430000000', 'to=446000000', 'look_ms=300');
+        // a job takes no radio from who looks at it: a page that opened before the scan ran would keep it waiting for good
+        const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'field') || {}).job || {};
+        for (const end = Date.now() + 30000; (await job()).state !== 'running' && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 100); });
+        const begun = await job();
+        assert.equal(begun.state, 'running', JSON.stringify(begun));
         const p = await counted('?bridge=field');
         await p.locator('#scan-switch [data-view="band"]').click({ timeout: 25000 });
         // the file is given in the moment the radio passes 433 MHz: the panel goes with the band
