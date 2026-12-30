@@ -521,7 +521,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/served-page.test.mjs` | pages | What a browser suite's own server answers (test/served-page.cjs), read without a browser: the data it puts into the page parses, and the parts the page asks for are there. |
 | `node --test test/setup-model.test.mjs` | test | What the set-up view decides about radios (src/setup-model.js). |
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
-| `node test/share.cjs` | test | Devices shared between two people, in the built page: the owner's browser has the modelled Flipper of test/fake-flipper.js on Web Serial and an invented device with a screen on USB, beside it a… |
+| `node test/share.cjs` | radios | Devices shared between two people, in the built page: the owner's browser has the modelled Flipper of test/fake-flipper.js on Web Serial and an invented device with a screen on USB, beside it a… |
 | `node --test test/share.test.mjs` | test | The two sides of a shared device as the page shows them (src/gear/share.js), over the real room, store and face, with a gate of a few lines. |
 | `node --test test/signals.test.mjs` | test | The signals in view (src/signals.js): the level of a channel, and its rows in jsdom, kept in place while frames come. |
 | `node test/site.cjs` | entities-1 | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |

@@ -139,3 +139,8 @@ model too (`test/flipper.test.mjs`).
 found nothing; without `--test-reporter=spec` Node prints another form, and it could have found nothing in any case.
 Counted properly, 1 in 168 failed, and that was a press that got lost without a word. In a test that forges what the
 other side says, wait for a mark of that very message: "something was heard" is also true of one still on its way.
+
+**A cancelled part may be a full one.** The part "Unit, gates, browser" of #180 was ended at 30 minutes with every
+suite green: on main it took 27, and the sharing suite had added 6 to it. Before a suite gets its line, read how long
+the parts take (`gh run view <id> --json jobs`), and put it where there is room; the limit stays, it is for a check
+that hangs. The sharing suite stands with the bridges now, which took 8.

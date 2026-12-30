@@ -312,8 +312,6 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs
       - name: Browser test, a guest's link from the command that prints it until it is revoked
         run: node test/guest.cjs
-      - name: Browser test, a device shared between two browsers through the real gate, its buttons pressed at once and with its owner's word
-        run: WG_COVERAGE=test/.out/cov-share.json node test/share.cjs
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs
       - name: Browser test, a receiver put in while it runs, on a server and in the public page (it starts its server itself)
@@ -397,6 +395,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs
       - name: Browser test, ADS-B on a radio of every sample rate (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-aircraft.json node test/aircraft.cjs
+      - name: Browser test, a device shared between two browsers through the real gate, its buttons pressed at once and with its owner's word
+        run: WG_COVERAGE=test/.out/cov-share.json node test/share.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
