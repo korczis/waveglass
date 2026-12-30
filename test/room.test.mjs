@@ -6,7 +6,7 @@ import '../src/gear/room.js';
 
 const S = globalThis.WaveglassRoom;
 const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
-const until = async (is, what) => { const end = Date.now() + 20_000; while (Date.now() < end) { if (is()) return; await later(3); } throw new Error(`never: ${what}`); };
+const until = async (is, what) => { const end = Date.now() + 20_000; while (Date.now() < end) { if (await is()) return; await later(3); } throw new Error(`never: ${what}`); };
 
 /** The gate: two lists for each room. `down` makes it fail; `fails` a request of a guest, and `slow` what that waits for; `items` is all that passed, as it saw it. */
 function place() {
@@ -980,7 +980,7 @@ test('a press over a picture its guest was not shown lets go what waits of their
   for (const more of [{ turn: 1 }, { turn: 2 }, { turn: 3, over: 99 }]) await jan.say({ ...press, ...more });
   await until(() => go, 'being made');
   let told = null;
-  for (let i = 0; i < 300 && !told; i++) { await later(20); told = await jan.last((x) => x.ended && x.ended.length); }
+  await until(async () => { told = await jan.last((x) => x.ended && x.ended.length); return told; }, 'told');
   const [, n, how] = told.ended[0];
   assert.deepEqual([n, how], [3, 'dropped'], 'the second of the three');
   go(); go = null;
@@ -996,7 +996,7 @@ test('where the press before a refused one fails after it, that is the first not
   await jan.say({ ...press, turn: 1 });
   await until(() => go, 'being made');
   await jan.say({ ...press, turn: 2, over: 99 });
-  const how = async (is) => { let told = []; for (let i = 0; i < 300 && told[2] !== is; i++) { await later(20); const x = await jan.last((y) => y.ended && y.ended.length); told = x ? x.ended[0] : []; } return told; };
+  const how = async (is) => { let told = []; await until(async () => { const x = await jan.last((y) => y.ended && y.ended.length); told = x ? x.ended[0] : []; return told[2] === is; }, is); return told; };
   const [, second] = await how('dropped');
   go(new Error('unplugged'));
   const [, first, is] = await how('failed');
@@ -1197,11 +1197,10 @@ test('a press said to another run of the host is none', async () => {
   const jan = await stranger(at, k, h);
   const m = await jan.last((x) => x.p);
   const press = { do: 'wish', d: 'a', key: 'ok', over: m.p, k: m.k, miss: 0, turn: 1, s: 0 };
-  await jan.say({ ...press, to: 'another' });
-  await later(40);
-  assert.deepEqual(pressed, []);
+  await jan.say({ ...press, key: 'up', to: 'another' });
   await jan.say(press);
-  await until(() => pressed.length === 1, 'the same one said to this run is');
+  await until(() => pressed.length, 'the one said to this run is'); // they are taken in order
+  assert.deepEqual(pressed.map(([, key]) => key), ['ok']);
 });
 test('a wish that got old is not raised again by what the host said before, so the next one can be made', async () => {
   const [at, t] = [place(), clock()];

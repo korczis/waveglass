@@ -27,7 +27,7 @@ import '../src/flipper/link.js';
 import '../src/gear/local.js';
 import '../src/flipper/view.js';
 import { cost } from '../bench/measure.mjs';
-import { byTest, covered, differs, jobs, judge, left, reported, twice, unbuilt, unseen } from '../scripts/proven.mjs';
+import { byTest, covered, differs, jobs, judge, left, output, reported, twice, unbuilt, unseen } from '../scripts/proven.mjs';
 import { SHARED, imports, names, short, touched } from '../scripts/touched.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
@@ -304,4 +304,14 @@ await check('an answer other than the proven one is named', async () => {
   }
   assert.doesNotMatch(readFileSync(join(root, 'bench/measure.mjs'), 'utf8'), /process\.env/, 'no variable loosens a bound');
   console.log('ok   a figure is the processor\'s time: others take nothing from it, and a slower code is refused');
+}
+{
+  const says = (code, maxBuffer = 2 ** 20) => output(process.execPath, ['-e', code], { maxBuffer });
+  assert.deepEqual(says("console.log('all')"), { said: 'all\n', wrong: null });
+  assert.equal(says("console.log('a'); console.error('b'); process.exitCode = 1").wrong, 'a\nb');
+  assert.equal(says('process.exitCode = 3').wrong, 'ended with 3');
+  // past the limit by a little: the program may end well, and what it said is cut all the same
+  for (const more of [1, 5000]) assert.match(says(`process.stdout.write('x'.repeat(${1000 + more}))`, 1000).wrong, /ENOBUFS/);
+  assert.match(output('/nonexistent/program', [], {}).wrong, /ENOENT/);
+  console.log('ok   what a program says is taken whole or not at all');
 }

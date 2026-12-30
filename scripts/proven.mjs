@@ -274,6 +274,12 @@ export function unbuilt(asked, files, read, native, there) {
   return `${lacks.join(', ')}: not built in this checkout, and ${readers.length} of the tests and benchmarks asked for read what is built. Build it with: scripts/native.sh --no-tests`;
 }
 
+/** What a program says, and what is wrong with it, if anything. Output past what is kept is cut, and the program may end well. */
+export function output(cmd, args, how) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 2 ** 28, ...how }); // the cases alone are over the megabyte Node keeps
+  const wrong = r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n') || `ended with ${r.status}`;
+  return { said: r.stdout || '', wrong: r.error || r.status !== 0 ? wrong : null };
+}
 /** What a short run left to the push and CI, in words; its names too when they are asked for. */
 export function left({ modules, benches, lean }, pages, named) {
   const [m, b] = [pages.map(([f]) => f).filter((f) => !modules.includes(f)), [...new Set(pages.map(([, r]) => r.bench))].filter((f) => !benches.includes(f))];
@@ -293,9 +299,9 @@ async function main() {
   let part = process.argv.includes('--list');
   if (!part && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
-      const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 2 ** 28 }); // the cases alone are over the megabyte Node keeps
-      if (r.status !== 0) wrong.push(`${what}:\n${r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n')}`);
-      return r.stdout || '';
+      const its = output(cmd, args, { cwd, env });
+      if (its.wrong !== null) wrong.push(`${what}:\n${its.wrong}`);
+      return its.said;
     };
     const all = Object.entries(registry).filter(([f]) => f.endsWith('.js'));
     let pages = all;
