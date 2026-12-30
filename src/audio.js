@@ -17,7 +17,7 @@
         this.cap = rate * 4; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
         this.at = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
         this.hand = cushion(rate); this.rise = 0;
-        this.port.onmessage = (e) => { if (e.data === 'wipe') this.wipe(); else this.push(e.data); };
+        this.port.onmessage = (e) => { if (e.data === 'wipe') this.wipe(); else if (e.data === 'fill') this.fill(); else this.push(e.data); };
       }
       // what waits is of another station: it fades to silence and keeps its length, so the cushion stays full
       wipe() {
@@ -25,6 +25,11 @@
           const w = (this.at + i) % this.cap; const g = Math.max(0, 1 - i / FADE);
           this.l[w] *= g; this.r[w] *= g;
         }
+      }
+      // silence behind what waits, as much as is missing of the cushion; one that is not playing yet fills by itself
+      fill() {
+        if (!this.hand.ready(0)) return;
+        for (let k = this.hand.lack(this.n); k > 0; k--) { const w = (this.at + this.n++) % this.cap; this.l[w] = 0; this.r[w] = 0; }
       }
       push(x) {
         for (let i = 0; i + 1 < x.length; i += 2) {
@@ -121,7 +126,11 @@
       veil.gain.setTargetAtTime(0, now, 0.002);
       veil.gain.setValueAtTime(1, Math.max(next, now + 0.02));
     };
-    return { play, wipe, veil };
+    const fill = () => {
+      const now = ctx.currentTime;
+      if (next > now) { next = Math.max(next, now + hand.target() / RATE); stats.buffered = next - now; }
+    };
+    return { play, wipe, fill, veil };
   }
 
   function makeContext() {
@@ -150,6 +159,8 @@
     let deliver;
     let sound; // before the volume, for an encoder of the browser's own
     let wipe;
+    let fill;
+    let station = null; // of the last frame
     if (ctx.audioWorklet && ctx.sampleRate === RATE) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
       await ctx.audioWorklet.addModule(url);
@@ -160,9 +171,10 @@
       node.port.onmessage = (e) => { Object.assign(stats, e.data); if (onStats) onStats(stats); };
       deliver = (f32) => node.port.postMessage(f32, [f32.buffer]);
       wipe = () => node.port.postMessage('wipe');
+      fill = () => node.port.postMessage('fill');
       stats.engine = 'worklet';
     } else {
-      ({ play: deliver, wipe, veil: sound } = bufferEngine(ctx, gain, stats, onStats));
+      ({ play: deliver, wipe, fill, veil: sound } = bufferEngine(ctx, gain, stats, onStats));
       stats.engine = 'buffers';
     }
     if (!pressed && !await runs(ctx, patience)) {
@@ -195,7 +207,13 @@
       setVolume(v) { gain.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
       /** The station the radio took, and the one a frame is of: between two of them it is silent. */
       tuned(key) { if (hush.tuned(key)) wipe(); },
-      heard(key) { if (hush.heard(key)) wipe(); },
+      heard(key) {
+        if (hush.heard(key)) wipe();
+        // no sound came while the radio settled, and from here on just as much comes as is played: what is missing
+        // would be missing for good, and the next pause of the network be heard. It is silent now, so nobody hears it
+        if (key !== station && station !== null) fill();
+        station = key;
+      },
       tap(fn) { taps.add(fn); return () => taps.delete(fn); },
       stream() {
         const to = ctx.createMediaStreamDestination();

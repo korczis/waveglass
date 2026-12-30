@@ -101,7 +101,8 @@ bar says what each part is.
   `/api/stream`). The simulator sends one such station, QPSK at 1296.2 MHz.
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
-  anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
+  anywhere on the spectrum or waterfall to listen there (it means what the picture showed when you
+  pressed, though the radio moves before you let go), `/` to type a frequency. Space plays and
   stops. `?` lists every shortcut.
 - **Finds its gain.** **Find the gain** on the radio's pane climbs from the least gain and stops where the
   noise off the antenna outgrows the converter's own, or before a strong station fills it. It
@@ -139,7 +140,8 @@ bar says what each part is.
 - **Plays through a network that pauses.** The player keeps 0.6 s of audio in hand, more than the
   pauses of 0.35 to 0.56 s measured on a home Wi-Fi (`src/cushion.js`). When a pause
   runs it dry it fills half as deep again, up to 1.5 s, before it plays on, so the next pause of that
-  length is not heard; calm minutes shrink it back.
+  length is not heard; calm minutes shrink it back. A change of station or centre costs some of it, and it is
+  whole again before the new sound begins.
 - **Scans the band.** `A` or **Scan** takes the dial from one transmission to the next. The radio
   sees its whole span at once, so the scan never waits on an empty channel: it stays while somebody
   speaks, waits a moment for the reply, and moves on; from one that never stops it moves after the

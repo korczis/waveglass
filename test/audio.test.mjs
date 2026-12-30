@@ -203,7 +203,7 @@ test('the AudioWorklet node is fed, wiped and read through its port', async () =
   heard.player.heard('b');
   assert.equal(node.port.got.length, 2, 'the station it was tuned to is no other one');
   heard.player.heard('c');
-  assert.equal(node.port.got.length, 3);
+  assert.deepEqual(node.port.got.slice(2).map(([m]) => m), ['wipe', 'fill'], 'and what the change cost is put back');
   node.port.onmessage({ data: { buffered: 0.7 } });
   assert.deepEqual(said, [0.7]);
   const deaf = await fed({ worklet: true });
@@ -228,6 +228,39 @@ test('sound nobody pressed for begins where the browser lets it, and is an error
   const p = await createPlayer(async () => { fetched += 1; }, null, { pressed: false });
   assert.deepEqual([fetched, p.ctx.state], [1, 'running']);
   await p.stop();
+});
+test('each change of centre costs the sound 130 ms, and what is kept in hand is whole again after it', async () => {
+  let node;
+  const Made = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = class extends Made { constructor(...a) { super(...a); node = this; } };
+  const { give, player: p } = await fed({ worklet: true });
+  globalThis.AudioWorkletNode = Made;
+  const ring = new (player(window.WaveglassCushion, RATE))();
+  const come = () => { for (const [m] of node.port.got.splice(0)) push(ring, m); };
+  const frames = (ms) => (RATE * ms) / 1000;
+  p.tuned('a');
+  p.heard('a');
+  give(block(600));
+  come();
+  play(ring, 128); // it plays, and from here on as much comes as is played
+  give(new Float32Array(256));
+  come();
+  assert.equal(ring.n, frames(600));
+  const left = [];
+  for (const key of ['b', 'c', 'd', 'e']) {
+    p.tuned(key);
+    come();
+    play(ring, frames(130)); // the radio settles: nothing comes
+    p.heard(key);
+    p.heard(key); // the next frame of the same tuning adds nothing
+    for (let i = 0; i < 5; i++) { give(block(100, 0.25)); come(); play(ring, frames(100)); }
+    left.push(ring.n / RATE);
+  }
+  assert.deepEqual([left, ring.underruns, ring.dropped], [[0.6, 0.6, 0.6, 0.6], 0, 0]);
+  // one that fills anyway is left alone: it does not play before the sound is there
+  const fresh = new (player(window.WaveglassCushion, RATE))();
+  push(fresh, 'fill');
+  assert.equal(fresh.n, 0);
 });
 test('without one, blocks are scheduled one behind the other, the first behind the cushion though the clock has not started', async () => {
   const said = [];
@@ -256,6 +289,16 @@ test('without one, blocks are scheduled one behind the other, the first behind t
   p.tuned('b');
   assert.deepEqual(veil.did.map(([k]) => k), ['cancelScheduledValues', 'setTargetAtTime', 'setValueAtTime']);
   assert.ok(veil.did[2][2] > 6.4);
+  // the first frame of another tuning: the next block has the whole cushion before it again
+  p.heard('b');
+  ctx.currentTime = 6.2;
+  p.heard('c');
+  near(p.stats.buffered, 0.9);
+  give(block(10));
+  near(ctx.buffers.at(-1).at, 7.1);
+  ctx.currentTime = 9; // dry: the next block waits for the cushion by itself
+  p.heard('d');
+  near(p.stats.buffered, 0.91);
 });
 test('a browser that cannot run at 48 kHz schedules buffers too, and nobody need listen to the counters', async () => {
   const { give, player: p, ctx } = await fed({ rate: 44100, worklet: true });

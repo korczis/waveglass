@@ -14,14 +14,13 @@
     canvas.setAttribute('aria-label', say('How often each level was seen at each frequency; darker is more often'));
     box.querySelector('[data-note]').textContent = say('Higher is stronger, darker is more often. What is always on makes a line, what flashes leaves a faint trace.');
     root.append(box);
-    let last = null;
-    canvas.addEventListener('click', (e) => {
-      if (last) listen(at(last, e.offsetX, canvas.clientWidth));
-    });
+    let drawn = null; // the frame whose span the drawing shows: a click means that one, not a newer one only read
+    window.WaveglassPan.presses(canvas, (x) => drawn && at(drawn, x, canvas.clientWidth), listen);
     const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
     return {
-      read(frame) { d.read(frame); last = frame; },
+      read(frame) { d.read(frame); },
       paint({ frame }) {
+        drawn = frame;
         const [low, high] = [frame.freq - frame.rate / 2, frame.freq + frame.rate / 2].map((f) => `${mhz(f)} MHz`);
         box.querySelector('[data-low]').textContent = low;
         box.querySelector('[data-high]').textContent = high;

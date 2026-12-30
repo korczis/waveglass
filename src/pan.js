@@ -127,18 +127,24 @@
     return { held: () => !!(drag && drag.on) };
   }
 
-  /** Calls onPress(x, y), from the corner of `el`, for every press that ends where it began. A chart's own click
+  /** Calls onPress(what) for every press that ends where it began. `meant(x, y)`, from the corner of `el`, says
+   *  what it means and is asked when it comes down: the radio may go elsewhere before the release, and the picture
+   *  with it, but the reader aimed at the one before. Null is a press that means nothing. A chart's own click
    *  needs the same shape under the pointer at both ends, and a live line moves away in between. */
-  function presses(el, onPress) {
+  function presses(el, meant, onPress) {
     let from = null;
     const far = (ev) => Math.hypot(ev.clientX - from.x, ev.clientY - from.y) >= DRAG_PX;
-    el.addEventListener('pointerdown', (ev) => { from = ev.isPrimary && !ev.button ? { x: ev.clientX, y: ev.clientY } : null; });
+    el.addEventListener('pointerdown', (ev) => {
+      const box = el.getBoundingClientRect();
+      const what = ev.isPrimary && !ev.button ? meant(ev.clientX - box.left, ev.clientY - box.top) : null;
+      from = what === null ? null : { x: ev.clientX, y: ev.clientY, what };
+    });
     el.addEventListener('pointermove', (ev) => { if (from && ev.isPrimary && far(ev)) from = null; }); // there and back is a drag
     el.addEventListener('click', (ev) => {
       if (!from || far(ev)) return;
+      const { what } = from;
       from = null;
-      const box = el.getBoundingClientRect();
-      onPress(ev.clientX - box.left, ev.clientY - box.top);
+      onPress(what);
     });
   }
 
