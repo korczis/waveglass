@@ -1,6 +1,6 @@
 # A source moves, changes or goes. Once a week every quotation of the knowledge base is looked for again in
 # the document it is cited from; a run is red when one is no longer there. A site that refuses the runner
-# is named and judges nothing.
+# is named and judges nothing. A page that breaks off is read three times and named: only what is found in it counts.
 name: Quotations
 
 on:

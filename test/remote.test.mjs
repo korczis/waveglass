@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import '../src/cushion.js';
+import '../src/sound-delay.js';
 import '../src/patience.js';
 import '../src/remote-keys.js';
 import '../src/whole.js';
@@ -19,7 +20,7 @@ const { window } = new JSDOM(PAGE, { url: 'https://radio.example/app/', pretendT
 const { document } = window;
 Object.assign(globalThis, { window, document, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window) });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassRemoteKeys', 'WaveglassWhole']) window[k] = globalThis[k];
+for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassDelays', 'WaveglassRemoteKeys', 'WaveglassWhole']) window[k] = globalThis[k];
 window.isSecureContext = true;
 Object.defineProperty(document.getElementById('remote'), 'offsetParent', { get: () => (looking ? document.body : null) });
 let looking = false;
@@ -219,6 +220,18 @@ test('a radio is reached without a key and listened to', async () => {
   press('btn-remote-leave');
   await until(() => p.left === 1);
   assert.deepEqual([p.chosen(), state(), pc.closed], ['', 'disconnected', 1]);
+});
+test('whose key it is says the radio, and the page asks no more of it', async () => {
+  const p = pane();
+  const { radio } = world;
+  for (const says of ['guest', 'main', undefined]) {
+    world.radio = (q) => (q.do === 'hello' ? { ok: { radio: RADIO, tune: true, key: says } } : radio(q));
+    assert.equal(await run(p.whose('attic', KEY)), says);
+    assert.equal(pcs.at(-1).closed, 1, 'the connection is left');
+  }
+  world.call = () => answer({ error: 'no such radio here' }, { ok: false, status: 404 });
+  assert.match((await run(p.whose('attic', KEY))).message, /./, 'or why it could not be asked');
+  assert.deepEqual([p.sources, p.chosen()], [[], ''], 'none of it is a choice');
 });
 test('no STUN server, an offer with no way in from outside: it is waited for longer, and sent as it is', async () => {
   world.gathers = false;

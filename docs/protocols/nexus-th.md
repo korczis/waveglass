@@ -87,7 +87,7 @@ One in 255 is not much of a guard, for a word with a single wrong bit is far fro
 
 ## Twelve times the same
 
-What the word cannot do, the repetition must. waveglass shows a reading only when at least three words of a burst are equal in all 36 bits. A fault that happens by chance does not happen three times in the same place. If a bit is wrong with the chance $p$, three words are wrong in one and the same bit with $36\,p^3$ at most, and with one wrong bit in a hundred that is four in a hundred thousand.
+What the word cannot do, the repetition must. waveglass shows a reading only when at least three words are equal in all 36 bits, each heard no more than two seconds after the one before. A fault that happens by chance does not happen three times in the same place. If a bit is wrong with the chance $p$, three words are wrong in one and the same bit with $36\,p^3$ at most, and with one wrong bit in a hundred that is four in a hundred thousand.
 
 Doing a thing three times and comparing is a classic of building sure things from unsure parts, and [Lyons and Vanderkulk, 1962](#ref-lyons1962) showed what it gains and where it stops: it helps only against faults that come independently. If something is wrong with the sensor itself, it says the wrong thing twelve times.
 

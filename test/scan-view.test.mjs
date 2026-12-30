@@ -12,6 +12,7 @@ Object.assign(globalThis, { window, document: window.document });
 await import('../src/panels/kit.js');
 await import('../src/panels/found.js');
 await import('../src/scan-view.js');
+await import('../src/recording.js');
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url));
 const { bands } = JSON.parse(read('server/bands.json'));
@@ -127,4 +128,43 @@ test('a server that is away leaves what is known, and another question is anothe
   assert.deepEqual(memory.ask('survey', { a: 1 }), { q: 'api/survey?a=1' });
   assert.equal(asked.length, 2, 'not again within two seconds');
   assert.equal(memory.ask('survey', { a: 2 }), null);
+});
+
+test('only a scan that runs moves the radio by itself', () => {
+  const { scan } = page();
+  const moves = (now) => { scan.show(now); return scan.moves(); };
+  assert.equal(scan.moves(), false, 'before anything is known');
+  assert.deepEqual([null, job(), job({ state: 'paused' }), { kind: 'decode', state: 'running' }, job({ last: undefined })].map(moves), [false, true, false, false, true]);
+});
+
+test('a file that is read is seen and stopped in the place of the scan, and its answer waits for the reader there', async () => {
+  const { scan, seen, press } = page();
+  const root = $('recording-notice');
+  const runs = [];
+  const reading = window.WaveglassReading({ recorded: (file, said, how) => new Promise((done) => { runs.push({ how, done }); }) });
+  // the reader had the Devices tab open, and the form in it
+  const { paint } = window.WaveglassRecordingNotice({ root, say, reading, where: () => ({ open: true, can: true, band: 'ISM', id: 'ism', moves: scan.moves() }), go: () => scan.leave() });
+  reading.open(true);
+  // what the class of its place hides while a scan stands there
+  const shown = () => { paint(); return seen('recording-notice') && (!$('band-view').hasAttribute('data-scan') || root.matches('.scan-part')); };
+  reading.read({ name: 'a.cu8' }, {});
+  assert.equal(shown(), false, 'the panel shows it');
+  scan.show(job());
+  assert.equal(shown(), true);
+  $('recording-stop').click();
+  assert.deepEqual([runs[0].how.signal.aborted, shown()], [true, false]);
+  reading.read({ name: 'b.cu8' }, {});
+  runs[1].done({ status: 'no_match' });
+  await settle();
+  assert.equal(shown(), true, 'an answer that came meanwhile was not seen');
+  press('band');
+  assert.equal(shown(), false, 'now it is');
+  press('scan');
+  assert.equal(shown(), false, 'and it is not told again');
+  reading.read({ name: 'c.cu8' }, {});
+  runs[2].done({ status: 'no_match' });
+  await settle();
+  assert.equal(shown(), true);
+  $('recording-show').click();
+  assert.deepEqual([$('band-view').hasAttribute('data-scan'), seen('scan-view'), shown()], [false, false, false], 'it leads to the band, where the answer stands');
 });

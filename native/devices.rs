@@ -192,6 +192,8 @@ pub struct Devices {
     unread: Vec<Unread>,
     /// How many kinds of unread burst there were, kept or not.
     kinds: u64,
+    /// How many of them the full list let go to take a new one.
+    crowded: u64,
     waiting: Vec<Waiting>,
     joint: Joint,
     /// Breaks in the stream while the radio stood still, and the samples known to be missing.
@@ -217,10 +219,20 @@ impl Devices {
         records.iter().any(|r| carrier::reads(r, rate, freq.round() as i64))
     }
 
+    /// How many devices were ever heard, those no longer in the list included.
+    pub fn named(&self) -> u64 {
+        self.named
+    }
+
+    /// How many kinds of unread burst its full list let go. One that a later burst completed is none of them: it was read.
+    pub fn crowded(&self) -> u64 {
+        self.crowded
+    }
+
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
-        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, partial: 0, ambiguous: 0, unsure: Vec::new(), unread: Vec::new(), kinds: 0, waiting: Vec::new(), joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, partial: 0, ambiguous: 0, unsure: Vec::new(), unread: Vec::new(), kinds: 0, crowded: 0, waiting: Vec::new(), joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
     }
 
     /// The receivers of the band around `centre`, by the records whose frequency it holds.
@@ -350,6 +362,7 @@ impl Devices {
             new.like = ranked.as_array().into_iter().flatten().filter(|r| r["fit"].as_f64() >= Some(LIKELY)).cloned().collect();
             if self.unread.len() == UNREAD {
                 self.unread.remove(0);
+                self.crowded += 1;
             }
         }
         self.unread.push(new);
@@ -680,6 +693,29 @@ mod tests {
             assert!(d.again(&said(&i.to_string()), 3.0).is_none());
         }
         assert_eq!(d.waiting.len(), UNSURE);
+    }
+
+    /// What docs/protocols says of the words of the two chips that carry no check, and of the thermometer.
+    #[test]
+    fn equal_words_count_up_to_two_seconds_apart_and_at_no_clock_the_record_does_not_take() {
+        for id in ["ev1527", "ht12e", "nexus-th"] {
+            let r = record(id);
+            let mut one = r.clone();
+            one["frame"]["repeats"] = json!(1);
+            let v = r["example"]["values"].clone();
+            let word = air(&[(one, v)], 0.35, -50.0);
+            // each is heard no more than two seconds after the one before, and the third makes a reading
+            for (every, read) in [(1.8, [0, 0, 1]), (2.2, [0, 0, 0])] {
+                let mut d = Devices::new(RATE, records()).unwrap();
+                assert_eq!([0.0, 1.0, 2.0].map(|k| listen(&mut d, &word, k * every)), read, "{id} every {every} s: {}", d.report());
+            }
+        }
+        // the slowest clock the record of the HT12E takes, and one that is slower: that is none of its words
+        let r = record("ht12e");
+        let runs: Vec<f64> = protocol::encode(&r, &r["example"]["values"]).unwrap()["runs"].as_array().unwrap().iter().filter_map(Value::as_f64).collect();
+        let unit = runs.iter().step_by(2).copied().fold(f64::INFINITY, f64::min);
+        let read = |to: f64| protocol::examine(&[r.clone()], &json!({ "runs": runs.iter().map(|x| x * to / unit).collect::<Vec<_>>() })).unwrap()["status"].clone();
+        assert_eq!([read(640.0), read(700.0)], [json!("valid"), json!("no_match")]);
     }
 
     #[test]

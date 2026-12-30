@@ -171,7 +171,7 @@
       const seen = findPeaks(db, params.freq, params.rate);
       const { floor } = seen;
       const { rules } = pick.how;
-      const ask = asks(rules);
+      const ask = asks(rules, params);
       const by = window.WaveglassRules.floors(ask, seen);
       const floors = by && by.value;
       const { peaks } = floors ? findPeaks(db, params.freq, params.rate, undefined, undefined, undefined, window.WaveglassFloor.bins({ bins: 1024, floor, floors })) : seen;

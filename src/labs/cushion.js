@@ -4,7 +4,7 @@
   const TICK = 480; // 10 ms
   const SECONDS = 180;
   g.WaveglassLabs.cushion = {
-    title: 'Keep the sound whole over a bad network', height: 'h-96', label: 'The audio in hand over three minutes, and the depth the player aims at', uses: ['cushion.js'],
+    title: 'Keep the sound whole over a bad network', height: 'h-96', label: 'The audio in hand over three minutes, and the depth the player aims at', uses: ['cushion.js', 'sound-delay.js'],
     caption: 'Three minutes of playing, computed in your browser by the very function the radio\'s player uses. The clocks differ here far more than real ones do.',
     controls: [
       { type: 'range', name: 'pause', label: 'The network pauses for', min: 0, max: 3, step: 0.1, value: 0.4, unit: ' s' },
@@ -13,7 +13,7 @@
     outputs: { gaps: 'gaps in the sound', silence: 'silence in them', depth: 'depth it aims at in the end', dropped: 'audio dropped' },
     run(s) {
       const [pause, every, drift] = [Number(s.pause), Number(s.every), Number(s.drift)];
-      const hand = g.WaveglassCushion(RATE);
+      const hand = g.WaveglassCushion(RATE, g.WaveglassDelays.auto);
       const [points, aims] = [[], []];
       let [n, held, sent, gaps, silent, dropped, started] = [0, 0, 0, 0, 0, 0, false];
       for (let k = 1; k <= (SECONDS * RATE) / TICK; k++) {

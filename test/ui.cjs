@@ -132,7 +132,9 @@ async function use(page, el, kind) {
     } catch (e) { failed.push(`${route || '/'}: ${e.message.split('\n')[0]}`); }
     page.off('pageerror', note);
   });
-  const mine = [...controls.values()].filter((c) => c.kind !== 'form' && c.key.includes(ONLY) && (c.kind === 'link' || !/^app\/|^cs\/app\//.test(c.route)));
+  // what a library draws stands once it has loaded, so by chance here: test/site.cjs uses all of it
+  const { drawn } = await record.readRules();
+  const mine = [...controls.values()].filter((c) => c.kind !== 'form' && !drawn.some((d) => c.key.includes(d.within)) && c.key.includes(ONLY) && (c.kind === 'link' || !/^app\/|^cs\/app\//.test(c.route)));
   console.log(`ui: ${all.length} pages opened, ${mine.length} controls to use on them`);
 
   const fresh = async (page, route) => {

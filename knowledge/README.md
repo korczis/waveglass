@@ -63,6 +63,10 @@ letter; run it after adding a record. It runs weekly too (`.github/workflows/quo
 moves or changes. On 26 December 2026 it found 672 of 675 quotations; the other three stand only in a drawn
 figure and were read by eye.
 
+A source that does not answer is named and judges nothing. So does an HTML page that breaks off, without its
+`</html>`: it is read up to three times, what is found in it stands, and what is not found is not read rather than
+missing. The report names it every week as `cut short`, until it comes whole or the record cites another copy.
+
 ## What is refused
 
 A fact without a source, a source nobody cites, a quotation of more than 30 words, a key that is not in

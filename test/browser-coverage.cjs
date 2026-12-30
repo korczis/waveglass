@@ -9,6 +9,12 @@
 // that only its last moment ran would be said never to have run. One that closes itself (close() inside it) tells
 // nobody first, so it still loses what it ran since the last of those readings. A document's coverage is read before
 // each page.goto and page.reload, since a navigation takes the old document's with it.
+//
+// While V8 counts, it holds the counters of every function, and through the literals in them the function's whole
+// document with its Wasm memories: a page once left stayed until the renderer had no address space, after some 60
+// loads of the app. The end of the counting lets them go, but its next beginning takes hold of all that is not yet
+// collected, so between the two the page collects its garbage. The document of now is held again, from before the
+// navigation on: what it runs while it leaves is read at the next reading.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -89,6 +95,15 @@ async function beforeTheEnd(page, read) {
   return () => lastOf.get(page).delete(read);
 }
 
+/** From this load on the documents of a page are judged: until then the few that any page holds may be as many.
+ *  The app holds 10 at every load up to the 80th (measured 2026-12-30). */
+const JUDGED = 30;
+/** Refuses a page whose old documents stay. `documents` counts all of its renderer, those of pictures and templates too;
+ *  one that lets the old ones go has as many at the last load as at the tenth. */
+function letGo(loads, documents) {
+  if (loads >= JUDGED && documents >= loads) throw new Error(`the page keeps what it left: ${documents} documents stand after ${loads} loads, and the renderer breaks after some 60 of the app (test/browser-coverage.cjs)`);
+}
+
 /** Start recording `page` and its Workers; `stop()` returns { 'src/x.js': {covered, uncovered} }. */
 async function record(page) {
   await require('./ui-record.cjs').watch(page); // the controls beside the lines
@@ -145,14 +160,21 @@ async function record(page) {
     await Promise.all([...workers.keys()].map(take));
     for (const e of await page.coverage.stopJSCoverage()) if (e.source) absorb(paintings, e.source, e.functions);
   };
-  // Read what ran so far and go on recording.
+  // Read what ran so far and go on recording, without the documents left before (see the top).
   const keep = async () => {
     await flush();
+    await page.requestGC();
     await page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: true });
   };
+  let loads = 0;
   for (const name of ['goto', 'reload']) {
     const orig = page[name].bind(page);
-    page[name] = async (...a) => { await keep(); return orig(...a); };
+    page[name] = async (...a) => {
+      await keep();
+      letGo(loads, (await cdp.send('Memory.getDOMCounters')).documents);
+      loads += 1;
+      return orig(...a);
+    };
   }
   return {
     keep, // before a click that leaves the page: even a navigation the test aborts loses the counts

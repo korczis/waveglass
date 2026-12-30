@@ -5,6 +5,8 @@ import { raw } from './numbered.mjs';
 import { floating, line } from './whole-line.mjs';
 
 globalThis.window = globalThis;
+await import('../src/cushion.js');
+await import('../src/sound-delay.js');
 await import('../src/whole.js');
 await import('../src/audio.js');
 

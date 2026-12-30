@@ -23,6 +23,7 @@ import '../src/tree.js';
 import '../src/typed.js';
 import '../src/band-tree.js';
 import '../src/cushion.js';
+import '../src/sound-delay.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/air.js';
@@ -30,6 +31,9 @@ import '../src/gear/params.js';
 import '../src/gear/types.js';
 import '../src/gear/own.js';
 import '../src/gear/local.js';
+import '../src/gear/room.js';
+import '../src/gear/share.js';
+import '../src/gear/face.js';
 import '../src/flipper/view.js';
 import '../src/ramp.js';
 import '../src/gear/state.js';
@@ -87,7 +91,10 @@ for (let i = 0; i < 100; i++) LINES.read(EVEN, LOOKED);
 const hush = globalThis.WaveglassHush({ rate: 48000 });
 const SOUND = new Float32Array(1920).fill(0.5);
 const AIR = Array.from({ length: 40 }, (_, i) => ({ hz: 87500000 + ((i * 17) % 40) * 200000, name: i % 5 ? `Radio ${i % 9}` : '', level: i % 13 }));
-const hand = cushion(48000);
+const hand = cushion(48000, globalThis.WaveglassDelays.auto);
+let chosen = 'auto'; let toldOfDelay;
+const delay = globalThis.WaveglassSoundDelay({ rows: ['auto', 'short', 'steady'].map((value) => ({ value, addEventListener() {} })), player: () => ({ keep: (d) => { sink += d.most; } }),
+  board: { get: () => chosen, on: (_, fn) => { toldOfDelay = fn; } } });
 const wall = rows();
 const STAGES = [{ id: 'lna', min: 0, max: 40, step: 8 }, { id: 'vga', min: 0, max: 62, step: 2 }];
 const shown = { classList: { remove() { sink += 1; } } };
@@ -111,10 +118,22 @@ const RECORDING = new TextEncoder().encode(`Frequency: 433920000\nPreset: FuriHa
 const flipper = globalThis.fakeFlipper();
 await flipper.port.open({ baudRate: 230400 });
 const link = await open(flipper.port);
-const pane = flipperPage(['ok']);
+const pane = flipperPage();
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
-const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {} };
+globalThis.localStorage = { getItem: () => null };
+const VOICE = await globalThis.WaveglassRoom.voice();
+const sealed = await globalThis.WaveglassRoom.room(VOICE.id);
+const FRAME = { do: 'is', screen: 'A'.repeat(1366) };
+const wishes = globalThis.WaveglassRoom.desk('ask');
+const presses = globalThis.WaveglassRoom.desk('press');
+let made = 0;
+wishes.show('a', 1);
+const pageFace = globalThis.WaveglassFace({ $: pane.$, say: (t) => t, open: () => 'a', failed() {} });
+const shownFace = pageFace.put('a', { width: 128, height: 64, keys: [{ key: 'ok', label: 'OK', on: 'Enter', at: 5 }], press() {} });
+const BITS = Uint8Array.from({ length: 1024 }, (_, i) => i % 251);
+const SHARING = { $: pane.$, say: (t) => t, danger() {}, gear: { get: () => ({ devices: [] }), on() {} }, face: pageFace, identity: () => null, put() {}, post: null, every() {} };
+const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, face: pageFace, fault() {} };
 const DEVICES = Array.from({ length: 20 }, (_, i) => ({ id: `a:${i}`, name: `Radio ${i}`, can: [gear.SPECTRUM] }));
 const KNOWN = gear.next(gear.next(gear.START, { type: 'seen', way: 'a', devices: DEVICES }), { type: 'open', id: 'a:7' });
 const list = devices.make();
@@ -202,7 +221,7 @@ const { kinds: KINDS } = JSON.parse(readFileSync(at('server/kinds.json'), 'utf8'
 const dom = new JSDOM('<html lang="en"><main></main></html>').window;
 for (const file of ['src/panels/kit.js', 'src/device-panel.js', 'src/recording.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
 const devicesPanel = dom.WaveglassPanels.devices.make({ root: dom.document.querySelector('main'), say: (s, ...v) => s + v, word: (s) => s, listen() {}, kinds: KINDS, aircraft: { sent: () => true, why: () => null, mend() {} },
-  protocol: (id) => ({ title: id, href: '#', panel: [], range: () => [0, 1], says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
+  reading: dom.WaveglassReading({}), protocol: (id) => ({ title: id, href: '#', panel: [], range: () => [0, 1], says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
 const TABLES = [0, 1].map((n) => ({ now: 1e12 + n * 1000, frame: { devices: { bursts: 64 + n, read: 64, devices: Array.from({ length: 64 }, (_, i) => ({ device: i, protocol: 'mode-s', hz: 1090e6,
   level_db: -40 - n, snr_db: null, last: 1e9, readings: 5 + n, values: { callsign: `SIM${i}`, altitude: 30000 + n * 25, speed: 400, track: 90 } })) } } }));
 devicesPanel.paint(TABLES[0]);
@@ -281,6 +300,8 @@ export const FIGURES = [
   { module: 'src/ramp.js', name: 'the table of a theme', bound: 500e3, run: () => { sink += WaveglassRamp.table(WaveglassRamp.RAMPS.dark)[700]; }, rounds: 500 },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
+  // each choice of the listener
+  { module: 'src/sound-delay.js', name: 'another delay chosen', bound: 20000, run: (i) => { chosen = i % 2 ? 'short' : 'steady'; toldOfDelay(); sink += delay.depth().least; } },
   // once a search
   { module: 'src/auto-gain.js', name: 'the levels of two stages', bound: 60000, run: () => { sink += gain.levels(STAGES).length; }, rounds: 2000 },
   // once an attempt to reach a radio, twelve seconds apart
@@ -327,6 +348,16 @@ export const FIGURES = [
   { module: 'src/wave.js', name: 'the wave of AIS, computed and laid out', bound: 60e6, run: () => { sink += wave.option(wave.ask(waves, GMSK, 40), DRAWN, { colours: ['a', 'b', 'c'] }, { width: 900, height: 576 }).series.length; }, rounds: 40 },
   // once an attempt to reach a radio, twelve seconds apart
   { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
+  // each frame of a device's screen, ten a second at most
+  { module: 'src/gear/face.js', name: 'a frame drawn', bound: 5000000, run: () => { shownFace.draw(BITS); sink += 1; }, rounds: 200 },
+  // each frame that leaves for a guest, four a second
+  { module: 'src/gear/room.js', name: 'a frame signed, sealed and opened', bound: 10000000, run: async () => { sink += (await sealed.open('host', await sealed.close('host', FRAME, VOICE))).what.screen.length; }, rounds: 200 },
+  // each wish of a guest, from the word that brings it to the owner's
+  { module: 'src/gear/room.js', name: 'a wish shown, looked at and confirmed', bound: 20000, run: (i) => { const w = wishes.add({ guest: 'g', d: 'a', key: 'ok', until: i + 1, over: 1 }); wishes.stand(w.id); sink += wishes.take(w.id, i).id; }, rounds: 5000 },
+  // each press of a guest that is made at once
+  { module: 'src/gear/room.js', name: 'a press taken into the line and out of it', bound: 20000, run: () => { made += 1; presses.sent({ guest: 'g', d: 'a', key: 'ok', n: made, at: 0, miss: 0, turn: made, era: presses.era() }, 0); sink += presses.next(0).w.n; }, rounds: 5000 },
+  // once a page
+  { module: 'src/gear/share.js', name: 'the sharing made ready', bound: 500000, run: () => { sink += globalThis.WaveglassShare(SHARING).acts({ phase: 'idle' }).length; }, rounds: 500 },
   { module: 'src/flipper/view.js', name: 'the driver made ready', bound: 200000, run: () => { handheld.make(PANE); sink += 1; }, rounds: 2000 },
   // each frame of the spectrum, ten a second, and each second of the clock
   { module: 'src/gear/state.js', name: 'a second of twenty devices', bound: 100000, run: () => { sink += gear.next(KNOWN, { type: 'tick' }).devices.length; }, rounds: 5000 },

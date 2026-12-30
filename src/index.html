@@ -118,6 +118,13 @@
         </form>
       <p id="local-state" role="status" class="px-2 text-xs font-medium text-heading empty:hidden"></p>
       <p id="address-state" role="status" class="px-2 empty:hidden text-xs font-medium text-heading"></p>
+      <section id="share-standing" aria-labelledby="share-standing-title" class="hidden p-3 space-y-1 border border-default rounded-base">
+        <h3 id="share-standing-title" class="text-sm font-semibold text-heading">Your link for a friend</h3>
+        <p id="share-standing-opens" class="text-xs font-medium text-heading"></p>
+        <p id="share-standing-who" class="text-xs text-body"></p>
+        <button id="btn-share-standing-revoke" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Revoke the link</button>
+      </section>
+      <p id="share-standing-ended" role="status" class="px-2 text-xs font-medium text-heading empty:hidden"></p>
       <section id="remote" aria-label="Radios over the internet">
         <h3 x-data x-show="!$store.gear.groups.some((g) => g.way === 'remote')" class="px-2 mb-1 text-xs font-medium text-body">Over the internet</h3>
         <p id="remote-none" class="px-2 text-sm text-body">No radio is waiting now.</p>
@@ -128,7 +135,7 @@
         </div>
         <div id="remote-share" class="hidden px-2 mt-1">
           <button id="btn-remote-share" type="button" aria-describedby="remote-share-help" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Copy a link with the key</button>
-          <p id="remote-share-help" class="mt-1 text-xs text-body">Whoever has the link can tune this radio until its owner changes the key.</p>
+          <p id="remote-share-help" class="mt-1 text-xs text-body">Whoever has the link can tune this radio as you can, until its owner takes the key back. With the main key it is for your own devices only: a friend gets a key of their own, by waveglass guest add &lt;name&gt; at the radio.</p>
         </div>
         <details id="remote-key" class="px-2"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">I have a key</summary>
         <form id="remote-key-form" class="hidden mt-1 pb-2">
@@ -312,17 +319,55 @@
           <section id="unit-device" aria-labelledby="unit-screen-title" class="hidden px-2" x-show="$store.gear.can('screen')">
             <div class="flex items-center justify-between"><h2 id="unit-screen-title" class="mb-1 text-sm font-semibold text-heading">Its screen</h2><button id="unit-large" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Full screen</button></div>
             <div id="unit-stage" class="flex mt-2 items-center justify-center bg-neutral-primary-soft">
-              <canvas id="unit-screen" width="128" height="64" tabindex="0" role="img" aria-label="The device's screen: arrows, Enter and Backspace are its buttons" class="block w-full aspect-2/1 object-contain rounded-base [image-rendering:pixelated] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand"></canvas>
+              <canvas id="unit-screen" tabindex="0" role="img" aria-label="The device's screen: with the focus here, the keyboard works its buttons" class="block w-full object-contain rounded-base [image-rendering:pixelated] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand"></canvas>
             </div>
-            <div role="group" aria-label="The device's buttons" class="grid grid-cols-3 gap-2 mt-2">
-              <button type="button" data-unit-key="up" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Up</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-              <button type="button" data-unit-key="left" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-1 inline-flex items-center justify-center"><span class="sr-only">Left</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-              <button type="button" data-unit-key="ok" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium" translate="no">OK</button>
-              <button type="button" data-unit-key="right" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Right</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-              <button type="button" data-unit-key="down" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Down</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-              <button type="button" data-unit-key="back" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Back</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-5-5 5-5M4 9h11a5 5 0 010 10h-3"/></svg></button>
-            </div>
+            <div id="unit-keys" role="group" aria-label="The device's buttons" class="grid grid-cols-3 gap-2 mt-2"></div>
             <p class="mt-2 text-xs text-body">Hold a button for a long press. These are the device's own buttons: its menus can transmit too.</p>
+          </section>
+          <section id="unit-ask" aria-labelledby="unit-ask-title" class="px-2" x-show="$store.gear.can('asks')">
+            <h2 id="unit-ask-title" class="mb-1 text-sm font-semibold text-heading">Its owner sees what you press</h2>
+            <p id="unit-word" role="status" class="text-xs font-medium text-heading"></p>
+            <p id="unit-may" class="mt-1 text-xs text-body"></p>
+            <p class="mt-1 text-xs text-body">The owner sees this sign beside your name, so they know that it is you: <strong id="unit-sign" translate="no" class="font-mono text-heading"></strong></p>
+            <label for="in-unit-name" class="block mt-2 text-sm font-medium text-heading">Your name, for the owner</label>
+            <input id="in-unit-name" type="text" maxlength="40" autocomplete="nickname" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2 placeholder:text-body">
+          </section>
+          <section id="share" aria-labelledby="share-title" class="px-2" x-show="$store.gear.can('screen') && $store.gear.can('buttons')">
+            <h2 id="share-title" class="mb-1 text-sm font-semibold text-heading">Share it with a friend</h2>
+            <p class="text-xs text-body">One link opens all you add to it. Anyone with your link sees your devices live and presses their buttons at once. You see each press and can stop them all.</p>
+            <p id="share-reach" class="mt-1 text-xs font-medium text-heading"></p>
+            <label class="flex min-h-11 items-center gap-2 mt-1 text-sm text-heading"><input id="share-confirm" type="checkbox" aria-describedby="share-from" class="h-4 w-4 shrink-0 rounded-xs border border-default-medium bg-neutral-secondary-medium text-brand focus:ring-2 focus:ring-brand">Confirm each press</label>
+            <p id="share-from" role="status" class="text-xs text-body"></p>
+            <div id="share-off" class="mt-2">
+              <button id="btn-share" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Make a link</button>
+              <p id="share-revoked" role="status" class="mt-2 text-xs font-medium text-heading empty:hidden"></p>
+              <p id="share-none" class="mt-2 text-xs text-body">Sharing is not available here: this page has no public meeting place.</p>
+            </div>
+            <div id="share-on" class="hidden mt-2 space-y-2">
+              <label for="share-link" class="block text-sm font-medium text-heading">The link</label>
+              <input id="share-link" type="text" readonly translate="no" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2 placeholder:text-body">
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btn-share-copy" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium">Copy the link</button>
+                <button id="btn-share-revoke" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Revoke the link</button>
+                <button id="btn-share-end" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-span-2">Take this device out of it</button>
+              </div>
+              <p id="share-copied" role="status" class="text-xs font-medium text-heading empty:hidden"></p>
+              <p id="share-opens" class="text-xs font-medium text-heading"></p>
+              <p id="share-who" class="text-xs text-body"></p>
+              <button id="btn-share-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Stop guests' presses</button>
+              <button id="btn-share-resume" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden w-full">Let guests press again</button>
+              <details class="text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">A radio of yours in the same link</summary>
+                <p>Make your friend a key of their own beside the radio, with waveglass guest add &lt;name&gt;, and paste the link it prints. The radio's main key is refused here.</p>
+                <form id="share-radio-form" class="mt-2 space-y-2">
+                  <label for="in-share-radio" class="block text-sm font-medium text-heading">The guest's link to the radio</label>
+                  <input id="in-share-radio" type="password" autocomplete="off" aria-describedby="share-radio-state" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2 placeholder:text-body">
+                  <button id="btn-share-radio" type="submit" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Add the radio</button>
+                </form>
+                <button id="btn-share-radio-out" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden w-full mt-2">Take the radio out</button>
+                <p id="share-radio-state" role="status" class="mt-2 text-xs font-medium text-heading empty:hidden"></p>
+              </details>
+              <p class="text-xs text-body">It has no end: it works until you revoke it. A device is shown while this page is open and the device is connected; the radio also without this page. The meeting place is public: somebody who floods it with connections can keep everybody out for as long as that goes on.</p>
+            </div>
           </section>
           <section id="unit-card" aria-labelledby="unit-card-title" class="hidden px-2" x-show="$store.gear.can('files')">
             <h2 id="unit-card-title" class="mb-1 text-sm font-semibold text-heading">Recordings on its card</h2>
@@ -357,6 +402,22 @@
                 <label for="rx-browser" class="inline-flex flex-wrap min-h-11 items-center gap-x-1 ps-2 text-sm text-heading">this browser <span class="text-xs text-body">(the channel's IQ, 1.6 MB/s)</span></label>
               </div>
               <p class="mt-1 text-xs text-body">Both run the same algoglyph receiver. In this browser, the server sends the channel itself at 400 kS/s and the receiver, compiled to wasm, demodulates it in a Worker on your machine: the stereo, RDS and SNR under the frequency are then your browser's own readings. Under the spectrum, Receiver shows its share of real time and the network's rate; a stream that breaks is opened again, and after three failures in a row the server's receiver takes over.</p>
+            </fieldset>
+            <fieldset id="sound-delay" class="mb-3">
+              <legend class="mb-1 text-sm font-medium text-heading">Sound delay</legend>
+              <div class="flex items-center">
+                <input id="delay-auto" type="radio" name="sound-delay" value="auto" checked class="w-4 h-4 text-fg-brand bg-neutral-tertiary-medium border-default-medium focus:ring-brand focus:ring-2">
+                <label for="delay-auto" class="inline-flex flex-1 flex-wrap min-h-11 items-center gap-x-1 ps-2 text-sm text-heading">Auto <span class="text-xs text-body">(0.6 s, more after a pause of the network)</span></label>
+              </div>
+              <div class="flex items-center">
+                <input id="delay-short" type="radio" name="sound-delay" value="short" class="w-4 h-4 text-fg-brand bg-neutral-tertiary-medium border-default-medium focus:ring-brand focus:ring-2">
+                <label for="delay-short" class="inline-flex flex-1 flex-wrap min-h-11 items-center gap-x-1 ps-2 text-sm text-heading">Short <span class="text-xs text-body">(0.15 s, for a network without pauses)</span></label>
+              </div>
+              <div class="flex items-center">
+                <input id="delay-steady" type="radio" name="sound-delay" value="steady" class="w-4 h-4 text-fg-brand bg-neutral-tertiary-medium border-default-medium focus:ring-brand focus:ring-2">
+                <label for="delay-steady" class="inline-flex flex-1 flex-wrap min-h-11 items-center gap-x-1 ps-2 text-sm text-heading">Steady <span class="text-xs text-body">(1.2 s, over long pauses)</span></label>
+              </div>
+              <p class="mt-1 text-xs text-body">This is how much sound the page keeps in hand, and so how far it runs behind the radio. With less in hand a new station is heard sooner, and a pause of the network is heard as a gap. The choice is kept in this browser.</p>
             </fieldset>
             <p id="width-explained" class="mb-3 text-xs text-body"><span class="font-medium text-heading">Channel width.</span> The shaded channel is as wide as the receiver's filter: drag its edges, use the Width slider or <kbd class="px-1 font-semibold">−</kbd> <kbd class="px-1 font-semibold">+</kbd>. Narrower rejects a close neighbour and its hiss; wider keeps a strong station whole. Narrower than the station's own deviation, the audio distorts and stereo fades: the audio SNR and the STEREO share show it.</p>
             <div class="mb-3">
@@ -717,6 +778,7 @@
         <p id="band-about" class="mt-1 min-h-12 text-xs text-body lg:min-h-8 lg:line-clamp-2"></p>
         <!-- of a band with many it shows two rows and scrolls: the panel under it takes the height that is left -->
         <p id="band-devices" class="hidden shrink-0 max-h-28 calm-scroll overflow-y-auto lg:max-h-14 flex-wrap items-center gap-x-3 text-xs text-body" title="The devices whose frames waveglass knows on this band. Those heard stand in the Devices tab; each page here builds a frame and reads it back."></p>
+        <div id="recording-notice" class="scan-part hidden shrink-0 flex-wrap items-center gap-x-3 gap-y-1 mt-1 px-2 text-xs text-body bg-neutral-secondary-medium border border-default-medium rounded-base"></div>
         <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex flex-wrap min-h-[37px] mt-1 mb-2 border-b border-default"></div>
         <div id="band-panels" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
@@ -739,6 +801,29 @@
           <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
           <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
           <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
+        </div>
+        <div id="unit-held" class="hidden pointer-events-auto w-full p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-danger-subtle sm:max-w-sm">
+          <p id="unit-held-said" role="alert" class="font-medium text-fg-danger-strong break-words"></p>
+          <button id="btn-unit-held" type="button" class="mt-2 min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Dismiss</button>
+        </div>
+        <div id="share-live" role="group" aria-labelledby="share-live-said" class="hidden pointer-events-auto w-full flex flex-wrap items-center gap-2 p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-default-medium sm:max-w-sm">
+          <p id="share-live-said" role="status" class="min-w-0 basis-full break-words text-heading"></p>
+          <ol id="share-live-list" tabindex="0" aria-label="The presses of your guests, the last one first" class="hidden min-w-0 basis-full max-h-32 overflow-y-auto space-y-1 text-xs text-body tabular-nums break-words rounded-base focus-visible:outline-2 focus-visible:outline-brand"></ol>
+          <button id="btn-share-live-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Stop guests' presses</button>
+          <button id="btn-share-live-hide" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Hide until the next press</button>
+        </div>
+        <div id="share-bar" role="group" aria-labelledby="share-said" class="hidden pointer-events-auto w-full max-h-[80dvh] overflow-y-auto p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-warning-subtle sm:max-w-sm">
+          <p class="font-medium text-heading"><span id="share-said" role="status"></span> <span id="share-left" class="tabular-nums"></span></p>
+          <p id="share-twin" role="status" class="mt-1 text-xs font-medium text-fg-danger-strong empty:hidden"></p>
+          <canvas id="share-screen" width="128" height="64" role="img" aria-label="The device's screen now" class="block w-full mt-2 object-contain rounded-base [image-rendering:pixelated]"></canvas>
+          <p id="share-moved" role="status" class="mt-2 text-xs font-medium text-fg-danger-strong empty:hidden"></p>
+          <p class="mt-2 text-xs text-body">It is pressed once, and does what the device does: it can transmit, or type into this computer as a keyboard. Look at the picture first.</p>
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button id="btn-share-press" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium">Press it once</button>
+            <button id="btn-share-looked" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden">I have looked at the new picture</button>
+            <button id="btn-share-drop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Drop it</button>
+          </div>
+          <p id="share-more" class="mt-2 text-xs text-body empty:hidden"></p>
         </div>
         <p id="tune-error" class="hidden pointer-events-auto max-w-sm break-words p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle" role="alert"></p>
       </div>
@@ -864,6 +949,8 @@
   </aside>
 
   <script id="remote-spec" type="application/json" translate="no"><!--REMOTE--></script>
+  <!-- the program that serves this page writes here what its operator chose (native/server/front.rs) -->
+  <script id="program-spec" type="application/json" translate="no">{}</script>
   <script id="stations" type="application/json" translate="no"><!--STATIONS--></script>
   <script id="survey-wasm" type="application/wasm;base64"><!--SURVEY_WASM--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
@@ -889,6 +976,7 @@
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./cushion.js"></script>
+  <script data-inline-src="./sound-delay.js"></script>
   <script data-inline-src="./flac.js"></script>
   <script data-inline-src="./whole.js"></script>
   <script data-inline-src="./recorder.js"></script>
@@ -903,6 +991,7 @@
   <script data-inline-src="./demo.js"></script>
   <script data-inline-src="./gear/types.js"></script>
   <script data-inline-src="./gear/local.js"></script>
+  <script data-inline-src="./gear/face.js"></script>
   <script data-inline-src="./crystal.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./flipper/wire.js"></script>
@@ -945,6 +1034,8 @@
   <script data-inline-src="./keep-up.js"></script>
   <script data-inline-src="./remote-keys.js"></script>
   <script data-inline-src="./remote.js"></script>
+  <script data-inline-src="./gear/room.js"></script>
+  <script data-inline-src="./gear/share.js"></script>
   <script data-inline-src="./auto-gain.js"></script>
   <script data-inline-src="./ramp.js"></script>
   <script data-inline-src="./waterfall.js"></script>

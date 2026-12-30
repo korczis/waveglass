@@ -183,17 +183,25 @@
     $('rx-cost').textContent = text;
     danger($('rx-cost'), !!(p && browserListening() && p.load > 0.8));
   }
-  /** A file that came with this page. A line that drops for a moment is asked again; then it is said. */
+  const STILL_MS = 15000; // nothing more of a file for so long, and it is asked for again
+  /** A file that came with this page. A line that drops for a moment is asked again; then it is said. A download may
+   *  take as long as it needs while it moves: rhai.wasm has 4 MB, which a poor line brings in minutes. */
   async function partOf(file, waits = [300, 1500]) {
+    const still = new AbortController();
+    let timer = 0;
+    const moves = () => { clearTimeout(timer); timer = setTimeout(() => still.abort(new Error(say('nothing came for {1} s', STILL_MS / 1000))), STILL_MS); };
     try {
-      const res = await fetch(file);
+      moves();
+      const res = await fetch(file, { signal: still.signal });
       if (!res.ok) throw new Error(String(res.status));
-      return await res.arrayBuffer();
+      const [parts, reader] = [[], res.body.getReader()];
+      for (let part = await reader.read(); !part.done; part = await reader.read()) { moves(); parts.push(part.value); }
+      return await new Blob(parts).arrayBuffer();
     } catch (e) {
       if (!waits.length) throw new Error(say('a part of this page did not load ({1}: {2}): load the page again', file, e.message));
       await new Promise((r) => setTimeout(r, waits[0]));
       return partOf(file, waits.slice(1));
-    }
+    } finally { clearTimeout(timer); }
   }
   let interpreter = null;
   window.WaveglassDsp.rules = () => {
@@ -217,6 +225,64 @@
   async function demoSource() {
     const stations = JSON.parse($('stations').textContent).stations;
     return window.WaveglassDemo.createDemo(stations, DEVICES.protocols, await ownProfiles());
+  }
+  // The simulated radio of this page may come at once, late, or not at all, and no other radio waits for it. What is
+  // known of it stands here once: `radio` when it has come, `said` what became of it until it is shown, `coming` while
+  // it loads, `wish` the signal of whoever asked for the page's own radio last, `last` the tuning it begins with when it comes late.
+  const sim = { radio: null, coming: null, said: '', wish: null, last: null };
+  /** In its place until it is shown: the page has a radio of its own that answers every wish with what became of it. */
+  const noRadio = (() => {
+    const none = async () => { throw new Error(sim.said); };
+    return { simulated: true, get unloaded() { return sim.said; }, status: none, tune: none, plan: none, audioSource: () => none,
+      connect(_, ended) { ended(sim.said, true); return () => {}; } };
+  })();
+  /** What became of it, in the one place; the page and the list of radios say it anew where they said the state before. */
+  function becomes(text) {
+    const was = sim.said;
+    sim.said = text;
+    if (was && unheard === was) silent(text);
+    if (state.src === noRadio) gear.send({ type: 'failed', id: idOf(noRadio), why: text });
+  }
+  /** Asks for it, or joins who has: the radio, or null when it did not come. It fails for everybody at once and can be asked for again. */
+  function simulatedRadio() {
+    if (sim.radio) return Promise.resolve(sim.radio);
+    if (sim.coming) return sim.coming;
+    becomes(say('The simulated radio of this page is still loading.'));
+    sim.coming = demoSource().then((radio) => {
+      sim.radio = radio;
+      becomes(say('The simulated radio of this page has loaded. "Simulated radio" in the list of radios shows it.'));
+      cameLate();
+      return radio;
+    }, (e) => {
+      sim.coming = null;
+      becomes(say('The simulated radio of this page did not start: {1}', heard(e.message)));
+      return null;
+    });
+    return sim.coming;
+  }
+  /** It has come after the page went on without it: it is shown where nothing else is, or is on its way. */
+  async function cameLate() {
+    await ready;
+    const asked = sim.wish && !sim.wish.aborted; // who asked for it shows it (takeSimulated)
+    if (sim.radio && state.src === noRadio && !asked && !calling()) await showSimulated();
+  }
+  /** Whether a radio is on its way; a device that gives the page no band may be waited for as well. */
+  const calling = () => gear.get().devices.some((d) => d.phase === 'opening' && d.can.includes(window.WaveglassGear.SPECTRUM));
+  async function showSimulated() {
+    if (state.home === noRadio) state.home = sim.radio;
+    if (unheard === sim.said) sounds();
+    if (!await take(sim.radio)) return false;
+    const last = sim.last;
+    sim.last = null;
+    if (last) await tuneAsLast(last);
+    return true;
+  }
+  /** Shows it for whoever asked, `chosen` being the signal of that choice, and says what it waits for. */
+  async function takeSimulated(chosen) {
+    const coming = simulatedRadio();
+    if (!sim.radio) silent(sim.said);
+    if (!await coming || chosen.aborted) return false;
+    return showSimulated();
   }
 
   // ---- theme tokens -------------------------------------------------------------------------------
@@ -1882,7 +1948,7 @@
     }
     honesty(frame);
     const broke = (frame.rules && frame.rules.wrong) || (frame.channel && frame.channel.wrong);
-    if ($('rules-wrong')) $('rules-wrong').textContent = broke ? say('The rule is not followed: {1}. The usual decision stands.', broke) : '';
+    if ($('rules-wrong')) $('rules-wrong').textContent = broke ? say('The rule is not followed: {1}. The usual decision stands.', heard(broke)) : '';
     // the invented stations have pages; a real band's do not: links follow what is on the air
     if (frame.simulated !== state.airSim) { state.airSim = frame.simulated; memories.paint(); paintNow(); }
     if (state.explain) paintReadings();
@@ -1914,6 +1980,7 @@
     receiveQuietly();
     if (state.words) paintPath();
     bandView.frame(frame, state.signals, state.dial, air.settled());
+    readingNotice.paint();
     scanView.paint(state.dial);
     if (state.words) { paintNowPlaying(frame); paintHearing(band); }
     tuner.frame({ band: bandNow() || nowhere(band), signals: lines.split(state.signals).air, channels: lines.split(bandView.activity.channels()).air, dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
@@ -1947,13 +2014,22 @@
     return { known: records.length > 0, title: e ? e.title : records.length ? records[0].label : id, href: e ? pageOf(e) : '',
       says: [...new Set(fields.map((f) => f.name))], panel: parts.filter((p, i) => parts.findIndex((q) => q.show === p.show && q.of === p.of) === i), range };
   }
+  // One for the page: a panel goes with its band, the reading of a file goes on.
+  const reading = window.WaveglassReading({ recorded: async (file, said, how) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, file, said, how) });
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), receiver: () => profile(), chart: panelChart, survey: () => survey,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
-    heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
+    heard, reading,
     kinds: DEVICES.kinds, protocol: protocolOf } });
+  const readingNotice = window.WaveglassRecordingNotice({ root: $('recording-notice'), say, reading, go(id) {
+      scanView.leave();
+      if (!id) return bandView.go('devices');
+      board.set('panels', { ...board.get('panels'), [id]: 'devices' }); // the tab that band opens with
+      return openBand(VIEWS.find((b) => b.id === id)); // the scan has the radio: the page asks before it takes it
+    },
+    where() { const band = bandView.band(); return band && { open: bandView.open() === 'devices', can: band.panels.includes('devices'), band: word(band.label), id: band.id, moves: scanView.moves() }; } });
   // What a radio that scans has found, over its whole range; its server remembers it.
   const protocolPage = (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e) }; };
   // What a radio's job may be, and what this page knows of the receivers and devices a job names.
@@ -1965,8 +2041,9 @@
     ask: askLive,
     jobs: window.WaveglassJobView({ $, say, word, heard, esc, ...JOBS, kinds: DEVICES.kinds, protocol: protocolPage, ask: askLive,
       server: () => setup.server, keyed: () => setup.keyed(), id: () => (state.src === live ? bridges.chosen() : ''), onKey: () => setup.open() }) });
+  let early = null; // the interpreter of the reader's own modules, asked for as the page starts
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
-    wasm: () => partOf('rhai.wasm'), kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
+    wasm() { const bytes = early || partOf('rhai.wasm'); early = null; return bytes; }, kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
     start: () => ({ hz: state.dial || state.params.freq, mode: mode(), label: say('My module') }),
     onChange(id, band) {
       if (!band && state.module === id) state.module = '';
@@ -2005,7 +2082,7 @@
     try {
       const broken = await bandEditor.own((id, band) => { putView(id, band); paintBands(); });
       if (broken) notice(say('Modules of yours that do not run: {1}. The button beside the band\'s name opens the editor, which says why.', broken));
-    } catch (e) { notice(say('The interpreter did not load: {1}', e.message)); }
+    } catch (e) { notice(say('The interpreter did not load: {1}', heard(e.message))); }
   };
   // The receivers somebody added, where they belong: this page's server, or this browser.
   const added = () => kinds.list.filter((p) => p.origin && p.origin !== 'shipped');
@@ -2014,7 +2091,8 @@
   window.WaveglassProfileEditor({ $, say, word, heard, esc, start: $('profile-example').textContent.trim(), target: () => (state.src === live
     ? { where: say('For everybody who uses this server\'s radio.'), own: added, ...onServer }
     : state.src.remote || state.src.address ? { where: say('This radio stands elsewhere: who runs it adds its receivers.'), own: added, install: elsewhereOnly, remove: elsewhereOnly }
-      : { where: say('Kept in this browser, for the simulated radio and one plugged into this computer.'), own: () => mine.own().map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })), install: mine.install, remove: mine.remove }) });
+      : { where: say('Kept in this browser, for the simulated radio and one plugged into this computer.'), own: () => (mine ? mine.own() : []).map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })),
+        install: async (...a) => (await ownProfiles()).install(...a), remove: async (id) => (await ownProfiles()).remove(id) }) });
   async function elsewhereOnly() { throw new Error(say('This radio stands elsewhere: who runs it adds its receivers.')); }
   const signalList = window.WaveglassSignals({ list: $('signals-list'), tally: (all) => tallyOf($('signals-count'), all), genre, name: (hz) => nameAt(hz), line: (s) => { const n = lineAt(s); return n && { words: lineWords(n), why: lineWhy(n) }; },
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
@@ -2266,7 +2344,7 @@
     return startListening();
   }
   async function startListening() {
-    if (!state.params || kinds.draws(mode())) return undefined; // no radio has answered yet, or there is nothing to hear
+    if (state.src === noRadio || !state.params || kinds.draws(mode())) return undefined; // no radio has answered yet, or there is nothing to hear
     if (!state.params.listen && !(await toSignal(firstStation()))) return undefined; // the refused tune said why
     return startAudio();
   }
@@ -2318,9 +2396,10 @@
       if (!its && !locked() && !goesOn) await takeOwn(); // a radio left with another receiver than its band has
       if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
       await Promise.allSettled([stopping]);
-      const player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid, { pressed: !goesOn });
+      const player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid, { pressed: !goesOn, depth: delay.depth() });
       if (!still()) { stopping = player.stop(); return; }
       state.player = player;
+      player.keep(delay.depth()); // it may have been chosen while the player was made
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
       applyVolume();
       $('radio-state').textContent = say('playing {1}', profile().short);
@@ -2341,16 +2420,16 @@
     }
     if (state.player) playerSaid(state.player.stats); // its source may have failed while the player was still made
   }
-  /** What the player says of itself. One whose source failed plays no more, so it goes: the next press makes another. */
+  /** What the player says of itself. One whose source failed, or ended, plays no more, so it goes: the next press makes another. */
   function playerSaid(s) {
     state.audio = s;
     $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
     $('audio-underruns').textContent = String(s.underruns || 0);
-    if (!s.error || state.player?.stats !== s) return;
+    if (s.running || state.player?.stats !== s) return;
     // the browser's receiver lost the server's channel for good: back to the server's
-    if (state.rxWhere === 'browser' && serverRadio()) { fallBack(s.error); return; }
+    if (s.error && state.rxWhere === 'browser' && serverRadio()) { fallBack(s.error); return; }
     stopAudio();
-    silent(say('audio stopped: {1}', heard(s.error)));
+    silent(s.error ? say('audio stopped: {1}', heard(s.error)) : say('The sound ended: the server closed its stream. Press Listen to hear it again.'));
   }
   async function stopAudio() {
     if (!state.player) return;
@@ -2365,6 +2444,7 @@
     paintReceiverCost();
     $('radio-state').textContent = state.waits ? say('waiting') : say('stopped');
   }
+  const delay = window.WaveglassSoundDelay({ rows: document.querySelectorAll('input[name="sound-delay"]'), board, player: () => state.player });
   // ---- clips: record what you hear, in the format of your choice (src/clip.js) ---------------------
   const clip = window.WaveglassClip({ $, say, board, rate: window.WaveglassAudio.RATE, channels: window.WaveglassAudio.CHANNELS,
     player: () => state.player, facts: () => ({ freq: state.params.listen || state.dial, mode: mode(), label: profile().short }) });
@@ -3053,7 +3133,7 @@
     state.demo = src.simulated;
     if (survey) survey.begin();
     if (old !== src || again) taken.leave();
-    $('demo-banner').classList.toggle('hidden', !state.demo);
+    $('demo-banner').classList.toggle('hidden', !state.demo || !!src.unloaded);
     await stopped;
     // chosen again meanwhile, the one before is the page's once more and stays open
     if (old !== src && old !== state.src && old.close) await old.close();
@@ -3062,6 +3142,7 @@
     const s = await refreshStatus(status);
     if (version !== sourceVersion) return false;
     gear.send({ type: s ? 'opened' : 'lost', id });
+    if (s && unheard && unheard === sim.said) sounds(); // a radio answers here: what became of the simulated one is no news
     if (s) { takeLimits(s.limits); state.params = s.params; }
     state.hand = !!kept; // what was picked for another radio is not for this one
     const theirs = kept === null && heedOthers(s);
@@ -3078,11 +3159,21 @@
     paintRadios();
     return !!s;
   }
+  // a radio that was called and does not answer, however that ends, leaves the page to the simulated one that came meanwhile
+  let called = false;
+  gear.on(() => { const was = called; called = calling(); if (was && !called) cameLate(); });
   // What the page began with: this server's radio, or the simulator where there is no server.
   async function goHome() {
-    selectRadio();
+    const chosen = sim.wish = selectRadio();
     await ready;
-    if (await take(state.home)) radios.close();
+    if (await takeHome(chosen)) radios.close();
+  }
+  /** Shows the page's own radio. The one shown before is let go of at once, also while the simulated one is still to come;
+   *  `chosen` is aborted by who chooses another meanwhile. */
+  async function takeHome(chosen) {
+    if (state.home !== noRadio) return take(state.home);
+    if (!sim.radio) await take(noRadio);
+    return !chosen.aborted && takeSimulated(chosen);
   }
   function paintRadios() {
     const own = state.home === live;
@@ -3101,19 +3192,25 @@
   // opened by a click only, and closed by one. One that does not is worked in its own pane beside it.
   // what is said about a radio stands where it was asked for: under Connect, else over the lists
   const teller = (id) => (text, bad = false) => { if (adding && adding.sending()) adding.tell(text, bad); else { $(id).textContent = text; danger($(id), bad); } };
-  const tellLocal = teller('local-state');
+  /** Of a device on this computer. While the form "Add a radio" connects one the word stands there, and what the pane said before is over. */
+  const tellLocal = (...word) => { $('local-state').textContent = ''; teller('local-state')(...word); };
   let adding = null;
   let served = null; // the drivers of this page's server (GET /api/drivers), when it has one that manages its radios
   const ownDrivers = window.WaveglassOwnDrivers({ board, shipped: RECORDS, rhai: async () => { host = host || await window.WaveglassBands.interpreter(await partOf('rhai.wasm')); return host; } });
   let host = null;
   const records = () => ({ shipped: RECORDS, server: served || {}, own: ownDrivers.records() });
   const browser = window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {};
+  const tellUnit = (text, bad = false) => { $('unit-state').textContent = text; danger($('unit-state'), bad); };
+  // the screen and the buttons of the device whose pane is open, wherever it is
+  const fault = (e, id) => { if (id === face.open()) tellUnit(heard(e.message), true); };
+  const face = window.WaveglassFace({ $, say, heard, name: (id) => { const d = gear.get().devices.find((x) => x.id === id); return d.title || d.name; }, open: () => (window.WaveglassGear.opened(gear.get()) || {}).id, failed: fault });
+  gear.on(() => face.follow());
   const unit = window.WaveglassFrontEnd({ box: $('unit-params'), esc, word, say, prefix: 'unit', onSet: async (u, d) => {
     const link = nearby.link(gear.get().inspected);
     let said = '';
     try { await link.set(u, d); } catch (e) { said = heard(e.message); }
     unit.fill(link.values()); // what is in force, whatever was asked for
-    $('unit-state').textContent = said;
+    tellUnit(said);
   } });
   let begun = null; // called once
   const ready = new Promise((resolve) => { begun = resolve; }); // the page has a source of its own to give up
@@ -3127,7 +3224,7 @@
   }
   const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
     async take(source) { await ready; return take(source); },
-    context: { $, say, heard, danger, records: DEVICES.protocols,
+    context: { $, say, heard, danger, face, fault, records: DEVICES.protocols,
       crystals: { get: (serial) => board.get('crystals')[serial] || 0, set: (serial, ppm) => board.set('crystals', { ...board.get('crystals'), [serial]: ppm }) },
       // the tuning goes along; another radio keeps its own stages, switches and correction
       async tuning() { await ready; const { gains, switches, settings, ppm, ...tuning } = state.params || {}; return tuning; }, profiles: ownProfiles,
@@ -3137,12 +3234,28 @@
   function initLocal() {
     let inspected = null;
     gear.on((s, e) => { // the settings of a device worked by itself
-      if (s.inspected !== inspected) { inspected = s.inspected; $('unit-state').textContent = ''; } // what was said of another one
+      if (s.inspected !== inspected) { inspected = s.inspected; tellUnit(''); } // what was said of another one
       const link = ['inspect', 'opened'].includes(e.type) && nearby.link(s.inspected);
       if (link && link.params) { unit.paint({ params: link.params }); unit.fill(link.values()); }
     });
     window.addEventListener('pagehide', () => nearby.letGo());
     return nearby.refresh();
+  }
+
+  // ---- devices shared by their owner, or with a guest (src/gear/share.js) ----------------------------
+  const MEET = JSON.parse($('remote-spec').textContent).rendezvous;
+  const share = window.WaveglassShare({ $, say, heard, danger, gear, face, identity: (id) => nearby.identity(id), locks: navigator.locks || null, tabs: window.BroadcastChannel ? new BroadcastChannel('waveglass.share') : null, preset: JSON.parse($('program-spec').textContent).guest_presses, post: MEET && window.isSecureContext ? window.WaveglassRoom.gate(MEET) : null,
+    put: (found) => putShared(found), opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); },
+    // the public page, wherever this one is served from; the key stands after the #, which reaches no server
+    link: (key, radio) => `${document.querySelector('link[rel=canonical]').href}${radio ? `?${new URLSearchParams({ remote: radio.remote })}` : ''}#${new URLSearchParams({ ...(radio && { key: radio.key }), shared: key })}`,
+    whose: (id, key) => remotes.whose(id, key) });
+  const putShared = window.WaveglassDevicesPage.way('room', { title: say('Shared with you'), choose: (id) => share.choose(id), acts: (d) => share.acts(d) });
+  /** A link to somebody's device: its key leaves the address bar once it is read; the rest of the link stays. */
+  function openShared() {
+    const rest = new URLSearchParams(location.hash.slice(1));
+    const key = rest.get('shared');
+    if (key) { rest.delete('shared'); history.replaceState(null, '', location.pathname + location.search + (rest.size ? `#${rest}` : '')); }
+    return share.join(key);
   }
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
@@ -3161,14 +3274,7 @@
       if (state.src !== source) return;
       comeBack(source.remote);
       if (waits && !(resume && hears())) { state.waits = waits; heedSound(); }
-      const ask = offer.of(source.remote);
-      const its = ask && placeOf(ask);
-      const beyondIt = its && !its.hz;
-      const hz = its ? its.hz : before;
-      dropped = hz && hz !== dialled() ? hz : 0;
-      droppedBand = (ask && ask.band) || null;
-      paintDropped();
-      if (beyondIt) { shown(ask.band ? beyond(ask.band) : say('The link asked for {1} MHz. This radio receives {2} to {3} MHz.', typed.shown(ask.tune.listen || ask.tune.freq), ...state.limits.freq.map((x) => x / 1e6))); offer.end(); }
+      const { ask, its, hz } = askedOf(source.remote, before);
       if (choice && choice === requested && source.remote === choice.id && source.mayTune) {
         cancelRequest();
         const ok = await (choice.band ? tuneTo(choice.band) : its && hz === choice.hz ? bringTo(ask) : setDial(choice.hz, true));
@@ -3206,6 +3312,33 @@
   const isThere = (its) => window.WaveglassOffer.stands(its, state.params, (a, b) => kinds.get(a).id === kinds.get(b).id);
   /** Whether a tuning to it brought the radio there: a band that is only looked at has its centre where its devices are read. */
   const cameTo = (its) => isThere(its.tuning && !its.tuning.listen ? { ...its, ...window.WaveglassBandList.edges(its.band) } : its);
+  /** What a link asked of the radio shown: the place it names there, and beside the key what is not tuned without it. */
+  function askedOf(id, before = 0) {
+    const ask = offer.of(id);
+    const its = ask && placeOf(ask);
+    const hz = its ? its.hz : before;
+    dropped = hz && hz !== dialled() ? hz : 0;
+    droppedBand = (ask && ask.band) || null;
+    paintDropped();
+    if (its && !its.hz) { shown(ask.band ? beyond(ask.band) : say('The link asked for {1} MHz. This radio receives {2} to {3} MHz.', typed.shown(ask.tune.listen || ask.tune.freq), ...state.limits.freq.map((x) => x / 1e6))); offer.end(); }
+    return { ask, its, hz };
+  }
+  /** What a link asks of a radio far away. A module of the reader's own may still be loading (`views`): the link goes on
+   *  without its name, and is asked anew once it is there or known to be missing. */
+  function linkAsks(url, link, views) {
+    const named = VIEWS.some((b) => b.id === url.module);
+    const puts = (its) => { if (url.stood) stood = its; else offer.asks(its); return its; };
+    const asked = (band) => window.WaveglassOffer.asked(url.remote, url, band, link);
+    if (named || !url.module || !views.loading) { puts(asked(namedBy(url))); return; }
+    const first = puts(asked());
+    views.done.then(() => {
+      if (remotes.wanted() !== url.remote) return; // another radio was chosen
+      if (url.stood ? stood !== first : first && offer.open() !== first) return; // it is answered
+      if (!puts(asked(namedBy(url))) || url.stood || state.src.remote !== url.remote) return;
+      const { its } = askedOf(url.remote);
+      if (its) offerLinked(its);
+    });
+  }
   function offerLinked(its) {
     const job = jobNow();
     if (locked()) offer.hide(); // said beside the way to the key
@@ -3279,16 +3412,16 @@
     return simulated(board.get('tuning'));
   } });
   async function simulated(tuning) {
-    selectRadio();
+    const chosen = sim.wish = selectRadio();
     await ready;
-    if (!await take(state.home.simulated ? state.home : await demoSource())) return false;
-    if (tuning) {
-      const { hand, ...last } = tuning;
-      state.hand = !!hand;
-      if (await tune(last)) setStep(ownStep());
-    }
+    if (!await (state.home.simulated ? takeHome(chosen) : takeSimulated(chosen))) return false;
+    if (tuning) await tuneAsLast(tuning);
     radios.close();
     return true;
+  }
+  async function tuneAsLast({ hand, ...last }) {
+    state.hand = !!hand;
+    if (await tune(last)) setStep(ownStep());
   }
   const addresses = window.WaveglassAddresses({ board, say, heard, tell: teller('address-state'), at: serverSource, select: selectRadio,
     calling: (url) => gear.send({ type: 'open', id: `address:${url}` }),
@@ -3342,7 +3475,8 @@
   // the way from a radio's own page to the public one, with this radio's address after the #: a
   // browser never sends that part to anybody
   $('radio-public').href = `${ENTITIES.site}${LANG === 'en' ? '' : `${LANG}/`}app/#radio=${encodeURIComponent(location.origin)}`;
-  async function restore(url) {
+  /** What the page opens by itself once it has started; `chosen` is aborted when its reader has chosen a radio meanwhile. */
+  async function restore(url, chosen) {
     const link = new URLSearchParams(location.hash.slice(1)).get('radio');
     if (link) {
       history.replaceState(null, '', location.pathname + location.search);
@@ -3354,10 +3488,10 @@
     }
     const last = board.get('radio');
     // the last one again, when the page was opened plainly and the browser needs not ask first
-    if (!url.bare || !last.startsWith('at:')) return;
+    if (!url.bare || chosen.aborted || !last.startsWith('at:')) return;
     const at = last.slice(3);
-    if (addresses.remote(at) && await addresses.permission() !== 'granted') return;
-    await addresses.choose(at, false);
+    const may = !addresses.remote(at) || await addresses.permission() === 'granted';
+    if (may && !chosen.aborted) await addresses.choose(at, false);
   }
 
   /** The key a link carries, after the # or as a parameter; it leaves the address bar as it is read. */
@@ -3404,15 +3538,28 @@
   // ---- boot -----------------------------------------------------------------------------------------
   const PATIENCE_MS = 10000; // after this the page says that it waits for its server
   const ASK_MS = 60000;      // an answer that takes longer is asked for again
+  const SOON_MS = 3000;      // what loads longer than this is said to be loading, and holds up nothing that can do without it
+  const after = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
   /** The radio the page begins with, and its status where that is known. The simulator comes by itself only where
    *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for, but not by
    *  who came for a radio over the internet: that one needs no word of it, so its link goes on. Nor by who chooses
-   *  another radio meanwhile (`left`): that one opens, and this server's stays the page's own. */
-  async function pickSource(url, left) {
-    const demo = async () => ({ src: await demoSource(), status: null });
+   *  another radio meanwhile (`left`): that one opens, and this server's stays the page's own. The simulator may hang
+   *  while it loads: a link waits until `soon` and who chose another not at all, the stand-in is the page's own then, and
+   *  it loads on. Who came for nothing else waits for it, and what the page opens by itself (`opens`) goes on. */
+  async function pickSource(url, left, soon, opens) {
+    let over = false;
+    const demo = async () => {
+      let open = true;
+      const coming = simulatedRadio();
+      if (!url.remote) soon.then(() => { if (open && !sim.radio) { silent(sim.said); opens(); } });
+      await Promise.race([coming, left, ...(url.remote ? [soon] : [])]);
+      open = false;
+      return { src: sim.radio || noRadio, status: null };
+    };
+    // a link does not wait for the one and then for the other
+    if (url.remote) soon.then(() => { if (!over) simulatedRadio(); });
     if (url.demo && !url.remote) return demo();
     let waits = false;
-    let over = false;
     let letGo = null;
     const chosen = new Promise((resolve) => { letGo = resolve; });
     const wait = () => {
@@ -3462,19 +3609,23 @@
     const left = new Promise((resolve) => { linkOnly.addEventListener('abort', () => resolve(false), { once: true }); });
     const unlessLeft = (work) => Promise.race([work, left]);
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
+    openShared(); // nor keep back a device that comes from its owner's page
     const url = readUrl();
+    const soon = after(SOON_MS); // one clock for all that a start may wait for
+    if (localStorage.getItem('waveglass.bands')) { early = partOf('rhai.wasm'); early.catch(() => {}); } // who uses it hears what went wrong
+    let opened = false;
+    const opens = () => { if (!opened) restore(url, linkOnly); opened = true; };
     paintSwitch(new URLSearchParams(location.search), url.stood); // the other language opens the same link
     state.rxWhere = url.rxWhere;
     let first = null; // what its server has said already
-    try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) {
-      $('tune-error').textContent = e.message;
-      $('tune-error').classList.remove('hidden');
-      begin();
-      return;
-    }
+    ({ src: state.src, status: first } = await pickSource(url, left, soon, opens));
+    if (state.src === noRadio) {
+      silent(sim.said);
+      if (url.bare) sim.last = board.get('tuning');
+    } else if (unheard && unheard === sim.said) sounds(); // it took its time
     state.home = state.src;
     state.demo = state.src.simulated;
-    $('demo-banner').classList.toggle('hidden', !state.demo);
+    $('demo-banner').classList.toggle('hidden', !state.demo || !!state.src.unloaded);
     paintRadios();
     onPage();
     const said = refreshStatus(first); // the answer it began with: a second one could come late, and the link needs it
@@ -3496,12 +3647,20 @@
     paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
-    await unlessLeft(ownViews());
+    // the reader's own modules may come later, but for a link that tunes to one the page does not know yet
+    const views = { loading: true, done: ownViews().then(() => { views.loading = false; }) };
+    await unlessLeft(Promise.race([views.done, soon]));
+    if (views.loading && !linkOnly.aborted && !url.remote && url.module && !VIEWS.some((b) => b.id === url.module)) {
+      const why = say('Your own modules are still loading, and the link names a module that may be one of them.');
+      shown(why);
+      await unlessLeft(views.done);
+      gone(why);
+    }
     if (url.remote) { // the radio shown until that one answers is not what the link is about, and that one is only offered it
       if (!linkOnly.aborted) {
         linked = url.remote;
-        const its = window.WaveglassOffer.asked(url.remote, url, namedBy(url), link);
-        if (url.stood) stood = its; else { offer.asks(its); url.step = null; }
+        linkAsks({ ...url }, link, views);
+        if (!url.stood) url.step = null;
       }
       url.tune = {};
     } else if (!linkOnly.aborted) {
@@ -3546,10 +3705,14 @@
       if (state.home.simulated) askWaiting();
     }
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
+    window.addEventListener('hashchange', () => {
+      const given = new URLSearchParams(location.hash.slice(1)); // each takes its own out of the address
+      if (given.has('shared')) openShared();
+      if (given.has('key')) openRemote(readUrl().remote, takeKey());
+    });
     paintRadios();
     askServer();
-    restore(url);
+    opens();
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
     setInterval(() => { if (remotes.wanted()) gear.send({ type: 'trying', id: `remote:${remotes.wanted()}` }); gear.send({ type: 'tick' }); }, 1000);

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 const HEAD_MAX: usize = 16 * 1024;
 const HEADERS_MAX: usize = 64;
 /// Connections at once; one more is closed unanswered.
-const CONNECTIONS_MAX: usize = 256;
+pub(crate) const CONNECTIONS_MAX: usize = 256;
 /// The time to send a whole request, and to take the answer.
 const SEND: Duration = Duration::from_secs(10);
 /// The time a reader gets to close first: closed under unread bytes, a connection loses its last answer.
@@ -173,6 +173,16 @@ impl Asked {
     /// A header by its name in lower case, or "".
     pub fn header(&self, name: &str) -> &str {
         self.headers.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v)
+    }
+
+    /// The last one of that name: what a proxy added stands behind what its client sent.
+    pub fn last_header(&self, name: &str) -> &str {
+        self.headers.iter().rfind(|(n, _)| n == name).map_or("", |(_, v)| v)
+    }
+
+    /// The other end of the connection: a proxy, where one stands before this server.
+    pub fn there(&self) -> io::Result<SocketAddr> {
+        self.stream.0.peer_addr()
     }
 
     /// This server's own address, as the asker reached it.

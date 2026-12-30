@@ -19,6 +19,7 @@ use waveglass::gateway::{self, Gateway};
 use waveglass::web::{Own, Radios, Web};
 use waveglass::guests::Guests;
 use waveglass::http::Server;
+use waveglass::rooms::Rooms;
 use waveglass::front::{digest, Front, Settings};
 use waveglass::hub::{Bounds, Hub, Next};
 use waveglass::manage;
@@ -142,6 +143,13 @@ fn main() {
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (at, serving) = (server.addr(), server.clone());
     std::thread::spawn(move || serving.serve(&[], |_| (200, Some("{}".into()))));
+    let rooms = Rooms::new(std::time::Duration::ZERO, std::time::Duration::from_secs(90));
+    let item = json!({ "after": 0, "say": ["x".repeat(2000)] }).to_string();
+    figure("native/server/rooms.rs: a frame said and heard", fastest(200, || {
+        for side in [0, 1] {
+            assert_eq!(rooms.exchange("0123456789abcdef0123456789abcdef", side, &item, None).0, 200);
+        }
+    }), 5.0);
     figure("native/server/http.rs: a request and its answer", fastest(100, || {
         let mut to = TcpStream::connect(at).expect("it listens");
         to.write_all(b"GET / HTTP/1.1\r\n\r\n").expect("it reads");
@@ -302,7 +310,7 @@ fn main() {
         }
     }), 2000.0);
     let root = root_of();
-    let set = Settings { protocols: Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.join("protocols"))), profiles: Arc::new(waveglass::profiles::Profiles::open(dir.join("profiles")).expect("a folder")), page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
+    let set = Settings { protocols: Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.join("protocols"))), profiles: Arc::new(waveglass::profiles::Profiles::open(dir.join("profiles")).expect("a folder")), page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), presses: None, token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
     let front = Front::new(set, registry, supervisor);
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (url, serving) = (format!("http://{}", server.addr()), server.clone());
@@ -328,7 +336,7 @@ fn main() {
         assert!(all.left_out.is_empty() && all.records.len() > 30);
     }), 2000.0);
     let own = Own::open("driver=sim", "attic", false, &Drivers::new(root_of().join("drivers"), dir.join("drivers")), &|_| String::new(), root_of()).expect("a simulated radio");
-    let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new() });
+    let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new(), presses: None });
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (url, serving) = (format!("http://{}/api/params", server.addr()), server.clone());
     std::thread::spawn(move || serving.serve(&[], move |asked| web.answer(asked)));

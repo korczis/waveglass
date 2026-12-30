@@ -117,3 +117,6 @@ import Waveglass.Whole
 import Waveglass.Width
 import Waveglass.Words
 import Waveglass.Ws
+import Waveglass.Face
+import Waveglass.Rooms
+import Waveglass.Share

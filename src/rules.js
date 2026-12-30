@@ -5,7 +5,7 @@
 //   const asks = WaveglassRules.of(bytes)      the interpreter's module, its bytes or compiled
 //   const ask = asks({ squelch: '...' })       of one profile; null for a profile without rules
 //   ask('squelch', given)                      { value, wrong? }, or null where there is no such rule
-//   WaveglassRules.late(load)                  asks(rules), its interpreter loaded when a profile has rules
+//   WaveglassRules.late(load)                  asks(rules, tuning), its interpreter loaded when a profile has rules
 //   WaveglassRules.floors(ask, frame)          the floors a frame is to stand on; null: as they are
 (function (g) {
   function factory(root) {
@@ -22,19 +22,29 @@
     root.WaveglassRules = { of };
   }
   factory(g);
+  // An instance reserves gigabytes of addresses, which only the collector gives back, and it keeps nothing from one
+  // asking to the next (native/rhai/rules.rs). So all the radios of a page ask the same one.
+  const asked = new WeakMap(); // the interpreter's module -> its one instance here
+  const sharedBy = (module) => {
+    if (!asked.has(module)) asked.set(module, g.WaveglassRules.of(module, g.WaveglassBands.asker));
+    return asked.get(module);
+  };
   /** asks(rules) over an interpreter that is loaded with the first profile that has rules. Until it is there,
-   *  and where it does not load, the usual decisions stand; another tuning tries again. What it said when it did
-   *  not load stands in `wrong` of every answer, and of `ask` itself, until it is there. */
+   *  and where it does not load, the usual decisions stand; another `tuning` (any object that is new with each
+   *  tune, the rules' own if none is given) tries again. What it said when it did not load stands in `wrong` of every
+   *  answer, and of `ask` itself, until it is there. */
   g.WaveglassRules.late = (load) => {
     let asks = null;
     let tried = null;
+    let loads = false;
     let wrong = '';
-    return (rules) => {
+    return (rules, tuning = rules) => {
       if (!rules) return null;
       if (asks) return asks(rules);
-      if (tried !== rules) {
-        tried = rules;
-        load().then((module) => { asks = g.WaveglassRules.of(module, g.WaveglassBands.asker); }, (e) => { wrong = e.message; });
+      if (tried !== tuning && !loads) {
+        tried = tuning;
+        loads = true;
+        load().then((module) => { asks = sharedBy(module); }).catch((e) => { wrong = e.message; loads = false; });
       }
       return wrong ? Object.assign((name, given) => (rules[name] ? { value: given.usual, wrong } : null), { wrong }) : null;
     };

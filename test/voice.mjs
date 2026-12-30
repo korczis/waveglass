@@ -256,6 +256,10 @@ test('a Worker asks a profile\'s rules once the page has sent the interpreter, a
   await self.onmessage({ data: { rules: interpreter } });
   await feed(eight.subarray(half));
   assert.deepEqual([said.at(-1).open, said.at(-1).wrong], [false, null]);
+  // one that finds no room is said to the page, and the receiver goes on
+  self.postMessage = (m) => said.push(m);
+  await self.onmessage({ data: { rules: 'no module' } });
+  assert.match(said.at(-1).unruled.message, /WebAssembly\.Instance/);
 });
 test('the interpreter goes to the Worker once, with the first profile that has rules, and is asked for again when it failed', async () => {
   const got = []; const notes = [];
@@ -270,15 +274,19 @@ test('the interpreter goes to the Worker once, with the first profile that has r
   Dsp.rules = () => answers.shift();
   const done = Dsp.receive(() => plan, () => {}, (n) => notes.push(n))(() => {}, stop.signal);
   await settle();
+  const [worker] = Dsp.air.mock.calls.map((c) => c.result);
   const sentRules = () => got.filter((m) => m.rules);
   assert.equal(answers.length, 2, 'a profile without rules needs none');
-  for (const [n, rules, left] of [[1, [], 1], [2, [{ rules: 'the interpreter' }], 0], [3, [{ rules: 'the interpreter' }], 0]]) {
+  const its = { rules: 'the interpreter' };
+  answers.push(Promise.resolve('the interpreter'));
+  for (const [n, rules, left] of [[1, [], 2], [2, [its], 1], [3, [its], 1], [4, [its, its], 0], [5, [its, its], 0]]) {
+    if (n === 4) worker.onmessage({ data: { unruled: { message: 'Out of memory' } } }); // the Worker found no room for it
     plan = { how: { values: {}, rules: { squelch: `${n} > 0` } } };
     poll();
     await settle();
     assert.deepEqual([sentRules(), answers.length], [rules, left], `${n}`);
   }
-  assert.deepEqual(notes, ['no rhai']);
+  assert.deepEqual(notes, ['no rhai', 'Out of memory']);
   stop.abort();
   await done;
   delete Dsp.rules;

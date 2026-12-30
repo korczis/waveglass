@@ -4,9 +4,10 @@
 //
 //   { code, api: 'usb' | 'serial', may: [ability],
 //     back,                      true: it is connected again by itself when it is plugged in again
-//     make(context) → { open(handle, { note(text), gone(why), settings, limits }) → { note, close(), left?(), source?, params?, values?, set? },
+//     make(context) → { open(handle, { id, note(text), gone(why), settings, limits }) → { note, identity?, close(), left?(), source?, params?, values?, set? },
 //                       why(error) → text } }      (what `set(update, descriptor)` leaves in force, `values()` says)
 //
+// `identity` is which device it is, by its own word: the row and the port may be another's next time.
 // `source` is given by a device that receives a band (src/usb.js), `params` by one that is set. `limits` is what the
 // record says of it, `left()` is what its reader must do about it after it was closed, or '', `settings` what the reader set before it was connected. What was allowed before is listed
 // without a question; the browser's own window opens by a click only.
@@ -36,15 +37,18 @@
       if (!names.has(handle)) { counts[driver.id] = (counts[driver.id] || 0) + 1; names.set(handle, `${WAY}:${driver.id}-${counts[driver.id]}`); }
       return names.get(handle);
     };
-    async function refresh() {
+    /** The devices there are now; `chosen` is one the browser's own window just gave, over `chosen.api`. A list the
+     *  browser refuses is told of, but not when a device was `opened` meanwhile: that is the last word then. */
+    async function refresh({ chosen, opened: works = false } = {}) {
       const found = [];
       for (const api of Object.keys(APIS)) {
         if (!browser[api]) continue;
         let handles;
         try { handles = await browser[api][APIS[api].list](); } catch (e) { // what was known of it stays, and the page goes on
           handles = [...known.values()].filter((k) => k.driver.api === api).map((k) => k.handle);
-          tell(heard(e.message), true);
+          if (!works) tell(heard(e.message), true);
         }
+        if (chosen && chosen.api === api) handles = new Set([...handles, chosen.handle]); // it may be used, whatever the list says
         for (const handle of handles) {
           const held = known.get(names.get(handle));
           // one in use stays what it is, whatever becomes of its record
@@ -96,7 +100,7 @@
       k.wanted = true; // a cable that comes loose while it is being opened is no farewell
       k.returned = k.left = false;
       try {
-        k.link = await driver.open(k.handle, { settings, limits: k.driver.limits, note: (note) => gear.send({ type: 'trying', id, note }),
+        k.link = await driver.open(k.handle, { id, settings, limits: k.driver.limits, note: (note) => gear.send({ type: 'trying', id, note }),
           gone: (why) => { k.link = null; gear.send({ type: 'failed', id, why }); refresh(); } });
         if (choice && choice.aborted) { const { link } = k; k.link = null; await link.close(); gear.send({ type: 'closed', id }); warn(id, link); return; }
         const { source, params } = k.link;
@@ -105,7 +109,7 @@
         if (choice && choice.aborted) return; // the one chosen since then closed it
         gear.send({ type: 'opened', id });
         gear.send({ type: 'inspect', id });
-        await refresh();
+        await refresh({ opened: true });
         opened(id);
       } catch (e) {
         gear.send({ type: 'failed', id, why: driver.why(e) });
@@ -156,7 +160,8 @@
       // no second opening, and what was set here did not reach it
       if (['opening', 'on', 'lost'].includes(phase(names.get(handle)))) return say('{1} is in use already, and nothing was set: set it in the pane Device, or disconnect it first', known.get(names.get(handle)).driver.name);
       kinds.set({ ...kinds.get(), [numbers(api, handle)]: id });
-      await refresh();
+      await refresh({ chosen: { api, handle } });
+      if (handle.connected === false) throw new Error(say('the chosen device is not connected: plug it in, and choose it again'));
       const at = names.get(handle);
       await connect(at, settings);
       const d = gear.get().devices.find((x) => x.id === at);
@@ -190,6 +195,8 @@
     return { refresh, connect, disconnect, forget, add,
       /** The controls of a connected device that is set by itself, not by a tuning. */
       link: (id) => (known.has(id) ? known.get(id).link : null),
+      /** Which device it is, by its own word; null for one that does not say. */
+      identity: (id) => { const { link } = known.get(id) || {}; return (link && link.identity) || null; },
       acts: (d) => (['on', 'lost'].includes(d.phase) || (known.has(d.id) && known.get(d.id).link) ? [{ act: 'disconnect', label: say('Disconnect'), run: (key) => disconnect(`${WAY}:${key}`) }]
         : d.phase === 'opening' ? [] : [{ act: 'forget', label: say('Forget'), run: (key) => forget(`${WAY}:${key}`) }]),
       /** Best effort: a closing page may not finish this. */

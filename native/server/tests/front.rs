@@ -59,7 +59,7 @@ fn run_by(program: PathBuf, name: &str, radios: Value, token: &str, admin: &str,
     let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
     let profiles = Arc::new(Profiles::open(dir.0.join("profiles")).unwrap());
     let protocols = Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.0.join("protocols")));
-    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], presses: None, token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
     let front = Front::new(set, Registry::open(file), supervised(times, root, program, drivers, profiles, protocols));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());

@@ -73,7 +73,8 @@ A field no part shows is listed under the panel. A device without a panel has th
 `waveglass read <file>` answers in JSON what the records make of a recording: `--format`, `--rate` (samples a
 second) and `--centre` (hertz) say what the file and its name do not. The Devices tab of the radio does the
 same in the browser. `layers` says what ran: a file of samples passes the whole chain, a Flipper's pulses
-begin after it.
+begin after it. The file may be of any length, and `-` reads it from a pipe, by way of a temporary copy. A SigMF recording
+is not read: give its samples alone, with those three.
 
 | Status | What it means |
 |---|---|
@@ -82,9 +83,18 @@ begin after it.
 | `partial` | nearly a reading: too few equal rows, or its check does not hold |
 | `no_match` | nothing a record knows |
 | `unsupported` | a format or a modulation nothing here reads; `why` says which |
-| `error` | the file is not what it says, or the rate or the centre is missing |
+| `error` | the file is not what it says, it changed while it was read, or the rate or the centre is missing |
 
 A device's own number is left out of the answer.
+
+The answer itself has bounds, and says when it met one:
+
+| Field | What it holds |
+|---|---|
+| `report.devices` | the devices still in the receiver's list at the end, at most 64, each with its last 32 points |
+| `earlier` | devices that had left the list by then, silent for longer than their record allows or one too many: at most 256, as they were last looked at (every ten seconds of the recording, or more often), without their points |
+| `heard` | of a file of pulses the first 64 bursts, those that say something before the others; `bursts` counts all |
+| `left_out` | how many the answer has no room for: `devices`, `bursts`, bursts several records read (`unsure`), kinds of burst nobody read that are not listed (`unread`), and devices whose oldest points are gone (`trends`). It is there only when there are some |
 
 ## What a script has
 

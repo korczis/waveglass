@@ -7,7 +7,9 @@ Wants=network-online.target
 User=waveglass
 Group=plugdev
 WorkingDirectory=/opt/waveglass
-# Station-specific settings (listen addresses, token, station name) live outside the repository.
+# Station-specific settings (listen addresses, token, station name) live outside the repository, one a line:
+#   WAVEGLASS_ADDR=127.0.0.1
+#   WAVEGLASS_GUEST_PRESSES=confirm    a guest's press on a device shared from the page waits for its owner (default at-once)
 EnvironmentFile=-/etc/waveglass.env
 Environment=WAVEGLASS_PAGE=/opt/waveglass/dist/app/index.html
 ExecStart=/opt/waveglass/server/native/waveglass bridge

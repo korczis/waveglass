@@ -704,7 +704,8 @@ function serve(args, env = {}) {
     await page.route('**/rhai.wasm*', slow);
     const asked = page.waitForRequest('**/rhai.wasm*');
     await page.goto(`${APP}?f=105.000&listen=105.1&m=wfm`);
-    await asked; // the page has a source by now, and its link is not tuned yet
+    await asked;
+    await page.waitForFunction(() => window.__sdr?.src); // and its link is not tuned yet
     await radios(page);
     const answered = page.waitForResponse(`${attic}/api/status`).catch(() => null);
     await page.click(`[data-address="${attic}"]`);
@@ -773,6 +774,33 @@ function serve(args, env = {}) {
     await gone();
   });
 
+  await step('a radio chosen while the page starts is not replaced by the one of last time', async () => {
+    await radios(page);
+    await connect(barn);
+    await name('Barn');
+    await gone();
+    assert.equal((await kept()).radio, `at:${barn}`);
+    let answer;
+    const held = new Promise((done) => { answer = done; });
+    const slow = async (route) => { await held; await route.fulfill({ status: 404, body: '' }); };
+    await page.route(`${SITE}/app/api/status`, slow);
+    const asked = [];
+    const note = (q) => { if (q.url().startsWith(barn)) asked.push(q.url()); };
+    await page.goto(APP);
+    page.on('request', note);
+    await radios(page);
+    const answered = page.waitForResponse(`${attic}/api/status`);
+    await page.click(`[data-address="${attic}"]`);
+    await (await answered).finished();
+    answer();
+    await name('Attic');
+    await frames();
+    await page.waitForTimeout(1000); // the last one would be called by now
+    page.off('request', note);
+    assert.deepEqual([asked, await page.textContent('#radio-name'), (await kept()).radio], [[], 'Attic', `at:${attic}`]);
+    await page.unroute(`${SITE}/app/api/status`, slow);
+  });
+
   await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
     await page.addInitScript(() => {
       if (!new URLSearchParams(location.search).has('refuses')) return;
@@ -784,6 +812,12 @@ function serve(args, env = {}) {
     assert.deepEqual(await page.evaluate(() => [[...new Set(window.asked)], location.hash]), [[''], '']);
     await page.click('[data-pane-open="radio"]');
     await page.waitForFunction(() => document.getElementById('local-state').textContent.includes('no list today'));
+    // the device its reader chooses in the browser's own window is opened all the same
+    await add(page, 'hackrf', { way: 'usb' });
+    await name('HackRF').catch(async () => { throw new Error(await page.textContent('#add-state')); });
+    await press(page, 'hackrf', 'disconnect');
+    await name('Simulated radio');
+    await page.keyboard.press('Escape');
   });
 
   await step('a link to an FM station, opened on a radio that stands elsewhere: the footer is in the sidebar', async () => {
@@ -795,6 +829,30 @@ function serve(args, env = {}) {
     await page.goto(`${APP}?f=98.000&listen=99.1&m=wfm`);
     await frames();
     await page.waitForSelector('.fm-desk #sidebar footer'); // and in the FM view it stands beside the page too
+  });
+
+  await step('a server that names its drivers late takes neither the focus nor the caret from who fills in the form', async () => {
+    const drivers = JSON.parse(await page.textContent('#drivers'));
+    const focused = () => page.evaluate(() => { const e = document.activeElement; return [e.name, e.value, e.type === 'text' ? [e.selectionStart, e.selectionEnd] : e.checked]; });
+    for (const at of ['#add-radio-address', '[name="add-way"][value="address"]']) {
+      let answer;
+      const held = new Promise((done) => { answer = done; });
+      const late = async (route) => { await held; await route.fulfill({ json: { drivers } }); };
+      await page.route(`${attic}/api/drivers`, late);
+      await page.goto(attic);
+      await frames();
+      await kind(page, 'hackrf', 'address');
+      await page.fill('#add-radio-address', 'attic.local');
+      await page.focus(at);
+      await page.evaluate(() => { const e = document.activeElement; if (e.type === 'text') e.setSelectionRange(2, 5); });
+      const before = await focused();
+      assert.equal(await page.isDisabled('[name="add-way"][value="server"]'), true, 'the server has said nothing yet');
+      answer();
+      await page.waitForFunction(() => !document.querySelector('[name="add-way"][value="server"]').disabled);
+      assert.deepEqual([await focused(), await page.inputValue('#add-radio-address')], [before, 'attic.local']);
+      await page.unroute(`${attic}/api/drivers`, late);
+    }
+    await page.keyboard.press('Escape');
   });
 
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));

@@ -7,6 +7,7 @@
 //!   pause=0 (ms in which nothing passes, once)   after=0 (s recorded once the sound is back)
 //!   takes=- (kB a second the line carries)   withheld=0 (ms of live sound the recorder is not given: it asks for them)
 //!   most=400 (ms of sound asked for at a time at the most)
+#[allow(dead_code)]
 #[path = "../tests/lossy/mod.rs"]
 mod lossy;
 

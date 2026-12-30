@@ -49,6 +49,11 @@ with a broken display is a whole device again.
   shown and not sent. A copy opens nothing, and it can put the owner's own remote out of step.
 - **No agent transmits by itself.** A tool for agents that transmits needs the same word of a person in
   the page. A shared radio transmits for its owner only, never for a visitor.
+- **One exception: the owner's own device, shared by the owner** (ADR 0019, the owner's decision of 2026-12-29). Who has
+  the link presses the buttons of a device the owner put into it, and its own menus can transmit. The page says that where
+  the link is made, shows who pressed what, and stops it by one control; **Confirm each press** makes the owner press each
+  one instead. It holds for buttons alone: the page's own sending of a file asks for its word as before, and no agent
+  presses anything.
 
 ## Consequences
 

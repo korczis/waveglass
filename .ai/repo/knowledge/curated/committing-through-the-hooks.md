@@ -30,12 +30,20 @@ provenance:
   refused at once.
 - **Ask git whether there is a commit.** A hook's refusal behind a pipe leaves the pipe's exit code: read
   `git log -1`, not the end of the output.
-- **A busy machine fails two kinds of checks.** A figure "past its bound" is the load: commit again when it is under 90.
-  A test that fails only then waits on the machine's own clock (`test/keep-up.test.mjs` did, 4 runs of 12): it is
-  given a clock it turns itself, never a longer wait.
+- **A busy machine fails a test that waits on the machine's own clock.** `test/keep-up.test.mjs` did, 4 runs of 12: it
+  is given a clock it turns itself, never a longer wait. A figure "past its bound" is not the load: `bench/measure.mjs`
+  counts the processor's time, so look at the code.
+- **Green tests and less than 100 % of functions is a test that rests on luck.** A callback given to a filter runs only
+  when the list holds something: two of `src/gear/room.js` ran only when a second press came within 20 ms, and the push
+  failed under load. Delay what the test takes for granted, and the lcov report names the line (`FNDA:0`); then wait
+  until the other side has it.
 - **The site audit starts Chrome**, so no hook runs it; CI does, before each deploy.
 - **A test that waits for ever is first a question to the code.** On 2026-12-30 a test stood still for ten minutes and
   held up every other build: a question to the radio that nobody answered was never given up, so in the page the
   recording would never have closed. `src/whole.js` bounds it, and `test/whole.test.mjs` asks a radio that is silent.
 - **A build that others wait for ends by itself.** Give Node's tests `--test-timeout`, the whole call a time limit, and
   free a shared lock in a `trap` on `EXIT`, never in a line after the command.
+- **`lake build` does not read `proofs/Cases.lean`.** Its errors came first out of the hook, minutes into a commit. Ask
+  it alone in seconds: `cd proofs && lake env lean --run Cases.lean > /dev/null`.
+- **A conflict may carry a third marker.** Where git shows the base too, a line `||||||| <commit>` stays behind when only
+  the other three are taken out. `git diff --check HEAD` names it.

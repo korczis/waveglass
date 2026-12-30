@@ -30,6 +30,8 @@
   function heard(text) {
     const whole = word(text);
     if (whole !== String(text)) return whole;
+    // a browser's own words, the one failure of its engine that whoever does nothing wrong meets
+    if (/^(?:WebAssembly\.\w+\(\): )?out of memory/i.test(text)) return say('this browser has no memory left for it');
     shapes = shapes || Object.keys(messages).filter((k) => /\{\d+\}/.test(k)).sort((a, b) => b.length - a.length).map((k) => [k,
       new RegExp(`^${k.split(/\{\d+\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`)]);
     for (const [k, re] of shapes) {

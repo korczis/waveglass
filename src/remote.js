@@ -152,6 +152,14 @@
     try { return [l, (await Promise.all([l.ask('hello'), l.ask('status')]))[0]]; } catch (e) { l.close(); throw e; }
   }
 
+  /** Whose key it is, by the radio's own word: 'main', 'guest', or undefined for one that opens nothing or a radio
+   *  whose program is too old to say. */
+  async function whose(config, id, key) {
+    const [l, hello] = await greeted(config, id, key);
+    l.close();
+    return hello.key;
+  }
+
   /** The radio `id` as a source. `onState(text)` says how the connection fares; `onEnd(error)` that it
    *  refuses this page now. A connection that is lost is asked for again until it is back. */
   async function createRemote(config, id, { key, onState, onEnd }) {
@@ -450,7 +458,7 @@
       if (performance.now() - asked > EVERY_MS || !asked) refresh();
       if (source && !wanted && performance.now() > until) paintSource();
     }, 1000);
-    return { choose, chosen, letGo,
+    return { choose, chosen, letGo, whose: (id, key) => whose(config, id, key).catch((e) => { throw new Error(heard(e.message)); }),
       /** The real radios this reader can hear, asked for once and by nobody's click: no answer is no news. */
       async waiting() {
         try {

@@ -179,7 +179,8 @@ export function facts(root) {
   const engine = (re, what) => Number(find(root, 'native/radio/engine.rs', re, what)[1]);
   const spectra = constant(root, 'native/radio/engine.rs', 'SPECTRA');
   const room = (kind) => engine(new RegExp(`Kind::${kind} => i\\.\\w+\\.join\\((\\d+)\\)`), `the queue of ${kind}`);
-  const cushion = (name) => Number(pick(read(root, 'src/cushion.js'), new RegExp(`const ${name} = (?:Math\\.round\\()?rate \\* ([\\d.]+)`), `the cushion's ${name}`)[1]);
+  const calm = Number(pick(read(root, 'src/cushion.js'), /const calm = rate \* ([\d.]+)/, 'the calm of the cushion')[1]);
+  const cushion = (name, choice = 'auto') => Number(pick(read(root, 'src/sound-delay.js'), new RegExp(`\\b${choice}: \\{[^}]*\\b${name}: ([\\d.]+)`), `the ${name} of the delay ${choice}`)[1]);
   const block = (spectra * fft) / rate;
   const desk = (name) => String(constant(root, 'native/server/rendezvous.rs', name));
   const limit = (file, re, what) => says(file, re, `the time limit ${what}`);
@@ -200,7 +201,8 @@ export function facts(root) {
     spectra: String(spectra), block_samples: String(spectra * fft), block_ms: (block * 1e3).toFixed(1), frame_ms: String(time('frame') * 1e3), settle_ms: String(time('settle') * 1e3),
     room_frames: String(room('Frames')), room_audio: String(room('Audio')), room_iq: String(room('Iq')), room_frames_ms: String(room('Frames') * time('frame') * 1e3),
     room_audio_s: (room('Audio') * block).toFixed(2), room_iq_s: (room('Iq') * 0.02).toFixed(2),
-    cushion_s: String(cushion('least')), cushion_most_s: String(cushion('most')), cushion_room_s: String(cushion('room')), cushion_calm_s: String(cushion('calm')),
+    cushion_s: String(cushion('least')), cushion_most_s: String(cushion('most')), cushion_room_s: String(cushion('room')), cushion_calm_s: String(calm),
+    cushion_short_s: String(cushion('least', 'short')), cushion_steady_s: String(cushion('least', 'steady')), cushion_steady_room_s: String(cushion('room', 'steady')),
     engine_bound_ms: says('native/radio/bench.rs', /for every kind of reader", .*"ms", (\d+)\.0/, 'the bound of a second of the radio'),
     window_db: says(chain, /no sidelobe above (-\d+) dB/, 'the window\'s sidelobes'), stage_db: says(chain, /rejecting by (\d+) dB/, 'a stage\'s rejection'),
     target_snr_db: says(chain, /reaches (\d+) dB SNR/, 'the high blend\'s target'),

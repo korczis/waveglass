@@ -67,11 +67,12 @@ export function twice(text) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto, again, whole,
-  gear, params, evenRow, jobs, labs, crystal,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto, again, delays, whole,
+  gear, params, room, evenRow, jobs, labs, crystal,
 }) {
   const wall = rows();
-  const hand = cushion(48000);
+  const hand = cushion(48000, { least: 0.6, most: 1.5, room: 0.5 }); // the depth its lines are of
+  const hands = {}; // one of each delay a listener may choose
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
     let said; let proven;
@@ -138,6 +139,23 @@ export async function differs(lines, {
       }
       const at = (d) => (d ? d.phase + (d.phase === 'opening' ? d.left : '') : '-');
       said = [...[0, 1, 2].map((n) => at(gear.find(s, n))), s.current ?? '-'].join(' '); proven = c[1];
+    } else if (kind === 'share') {
+      const desk = room.desk();
+      const pressed = [];
+      const does = { wish: (guest, d, key, until, over) => desk.add({ guest, d, key, until, over }), picture: (d, p) => desk.show(d, p), shown: (id) => desk.stand(id), looked: (id) => desk.look(id),
+        confirm(id, at) { const w = desk.take(id, at); if (w) pressed.push([w.guest, w.d, w.key, w.id]); }, drop: (id) => desk.out((w) => w.id === id), revoke: () => desk.out(() => true) };
+      for (const d of [0, 1]) desk.show(d, 0);
+      for (const [type, ...what] of c[0]) does[type](...what);
+      said = pressed; proven = c[1];
+    } else if (kind === 'presses') {
+      const desk = room.desk('press');
+      const out = [];
+      const does = { sent: (guest, d, key, at, miss, turn, era, until, over, now) => desk.sent({ guest, d, key, at: at * 1000, miss, turn, era, until, over }, now * 1000), still: (at, era, now) => out.push([desk.not({ at: at * 1000, era }, now * 1000) ? 0 : 1]), failed: (g) => desk.cut((w) => w.guest === g, g), choose: (m) => desk.choose(m),
+        next(now) { const x = desk.next(now * 1000); if (x && !x.how) out.push([x.w.guest, x.w.d, x.w.key]); }, picture: (d, p) => desk.show(d, p), shown: (id) => desk.stand(id), looked: (id) => desk.look(id),
+        confirm(id, at) { const w = desk.take(id, at); if (w) out.push([w.guest, w.d, w.key, w.id]); } };
+      for (const d of [0, 1]) desk.show(d, 0);
+      for (const [type, ...what] of c[0]) does[type](...what);
+      said = out; proven = c[1];
     } else if (kind === 'stay') {
       said = steady.stay(c[0]); proven = c[1];
     } else if (kind === 'even') {
@@ -176,6 +194,12 @@ export async function differs(lines, {
       const kinds = { has: (r) => r < 3, get: (r) => ({ id: r }), name: (r) => r, hears: (r) => r < 2 };
       const at = { hand, now, band: { mode, audible } };
       said = [auto.next(at, kinds) ?? now, auto.silent(at, kinds), auto.theirs({ ...at, radio: { viewers: Number(at.hand) } }, kinds)]; proven = answer;
+    } else if (kind === 'delay') {
+      const [id, room, event, ...answer] = c;
+      const its = hands[[id, room]] ||= cushion(48000, { ...delays[id], room: room / 48000 });
+      if (event) event === 'd' ? its.dry() : its.played(48000 * 60);
+      const t = its.target();
+      said = [t, its.excess(t + room), its.excess(t + room + 1)]; proven = answer;
     } else if (kind === 'again') {
       const [waits, plays, own, moved, was, now, hears, ...answer] = c;
       const a = again.next({ waits, plays, own, moved, was, now, hears });
@@ -273,6 +297,12 @@ export function unbuilt(asked, files, read, native, there) {
   return `${lacks.join(', ')}: not built in this checkout, and ${readers.length} of the tests and benchmarks asked for read what is built. Build it with: scripts/native.sh --no-tests`;
 }
 
+/** What a program says, and what is wrong with it, if anything. Output past what is kept is cut, and the program may end well. */
+export function output(cmd, args, how) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 2 ** 28, ...how }); // the cases alone are over the megabyte Node keeps
+  const wrong = r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n') || `ended with ${r.status}`;
+  return { said: r.stdout || '', wrong: r.error || r.status !== 0 ? wrong : null };
+}
 /** What a short run left to the push and CI, in words; its names too when they are asked for. */
 export function left({ modules, benches, lean }, pages, named) {
   const [m, b] = [pages.map(([f]) => f).filter((f) => !modules.includes(f)), [...new Set(pages.map(([, r]) => r.bench))].filter((f) => !benches.includes(f))];
@@ -292,9 +322,9 @@ async function main() {
   let part = process.argv.includes('--list');
   if (!part && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
-      const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
-      if (r.status !== 0) wrong.push(`${what}:\n${r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n')}`);
-      return r.stdout || '';
+      const its = output(cmd, args, { cwd, env });
+      if (its.wrong !== null) wrong.push(`${what}:\n${its.wrong}`);
+      return its.said;
     };
     const all = Object.entries(registry).filter(([f]) => f.endsWith('.js'));
     let pages = all;
@@ -350,6 +380,7 @@ async function main() {
       await import('../src/flipper/view.js');
       await import('../src/gear/state.js');
       await import('../src/gear/params.js');
+      await import('../src/gear/room.js');
       await import('../src/job-model.js');
       await import('../src/order.js');
       await import('../src/steady.js');
@@ -365,6 +396,7 @@ async function main() {
       await import('../src/auto-receiver.js');
       await import('../src/listening-again.js');
       await import('../src/whole.js');
+      await import('../src/sound-delay.js');
       await import('../src/stations.js');
       await import('../src/crystal.js');
       const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
@@ -372,8 +404,8 @@ async function main() {
         link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
         selector: globalThis.WaveglassRadios,
         order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
-        gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
-        carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver, again: globalThis.WaveglassListeningAgain, whole: globalThis.WaveglassWhole,
+        gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, room: globalThis.WaveglassRoom, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
+        carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver, again: globalThis.WaveglassListeningAgain, delays: globalThis.WaveglassDelays, whole: globalThis.WaveglassWhole,
         stations: globalThis.WaveglassStations, labs: globalThis.WaveglassLabKit, crystal: globalThis.WaveglassCrystal }) : 'proofs/Cases.lean gave no case';
       if (off) wrong.push(off);
       else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);

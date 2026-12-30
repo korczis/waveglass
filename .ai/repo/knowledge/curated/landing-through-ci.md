@@ -29,6 +29,14 @@ Retry-After asks (three tries, at most 30 s), then proves a GitHub blob link thr
 raw.githubusercontent.com at the same commit; a link still unread is `unknown` and fails. It is
 used by `test/landing.cjs` and answered case by case in `test/links.test.mjs`.
 
+**A page that came with 200 may still be cut.** The weekly check of quotations was red on main (run 52535950086) over
+two quotations of the Bluetooth Core Specification. The publisher answers 200 and breaks the page off at another place
+each time, so the section with both was not in it, and no error said so. Its last word tells: of 33 HTML sources the
+other 32 end with `</html>`, on 2026-12-30. `scripts/quotes.mjs` reads such a page three times, keeps the longest and
+names it as `cut short`; what is not found in it is unread, never missing. The record cites the publisher's PDF now,
+where both stand. A check that reads somebody else's page
+proves that it has the whole page before it says that something is not there.
+
 **One failed step must not fail the steps after it.** Five failures of one CI run (49340619810)
 were one cause: the steps after a failed one started from the width, receiver and `/api/iq` route
 it left, and the expected count of logged 400s assumed its provocation. Each step of
@@ -64,6 +72,19 @@ run.** Main went red at 48588aba over the line of `src/dsp.js` that lets a stati
 count went with its Worker, which the page ended before the next of the readings, 200 ms apart. While coverage is
 recorded a Worker is now read before it ends (`test/browser-coverage.cjs`, held by `test/browser-coverage.test.mjs`).
 
+**A suite that loads one page some 60 times broke its renderer, and the recorder of its lines was the cause.** Read on
+2026-12-30 after a red step of `test/remote.cjs` (62 loads): with `WG_COVERAGE` every document left behind stayed with
+its Wasm memories, without it they went; a visitor has no recorder. While V8 counts, it holds the counters of every
+function, and the literals in them hold the function's document. To end the counting and begin it again is not enough:
+the new beginning takes hold of all that is not collected yet. The recorder now collects the garbage between the two at
+each `goto` and `reload`, and begins again before the navigation, so what a page runs while it leaves still counts.
+Measured in a real browser over 80 loads of the app in one page: 9 to 13 large reservations, flat from the 10th load on
+(before: 128 at the 60th, then broken), and a renderer of about 300 MB instead of 1.6 GB, with no loss of time seen. From
+the 30th load on it refuses a page that has as many documents as loads ("the page keeps what it left"; the app has 10 at every load): look then for
+what holds them, never for a higher number. It was found and is held without a browser: Node's V8 answers the same words
+(`Profiler.startPreciseCoverage`, `HeapProfiler.collectGarbage`), and a `vm` context with a Wasm memory stands for a
+document (`test/browser-coverage.test.mjs`). A page that the page itself leaves, by a link, goes at the next `goto`.
+
 **A failure message carries the decisive part.** `assert` cuts the input it shows at 10 000
 characters; the coverage gate's self-test failed once on CI with the file it looked for sorting
 after the cut. It now prints what it asked, the gate's summary line and the tail of its stderr.
@@ -84,3 +105,37 @@ host reports its commit as `revision` in `api/status`; it serves no `revision.tx
 **The mesh declaration is public.** `.ai/repo/mesh/mesh.yaml` lives in a public repository: keys
 only, no address and no host name (45a9283). The leak scan with the private denylist runs before
 every push.
+
+**A step that only runs into its limit may crawl, not hang.** A browser draws a tab that lies behind another
+about once a second, though the page answers at once. `test/entities.cjs` left a blank page open in front of
+the one it judged, and a later step ran into 600 s twice, at the same place (runs 52659861051 and 52674856095).
+Time several frames (`requestAnimationFrame`) before looking for a loop. Each step there is now refused if it
+leaves a page open.
+
+**A check through a helper names the page it reads.** The same step drew the figures in one page and measured
+another, so it passed whatever they looked like, from 24 to 30 December 2026.
+
+**A suite behind a red one is judged by nobody.** `test/site.cjs` runs after `test/entities.cjs` in one job. Three
+runs of #177 stopped in the first, and only the fourth showed that the navbar's new link had left the search field
+133 px of the 160 it needs. The second suite now runs whatever the first said, and the job is red all the same.
+
+**`page.unroute` sends a held request to the network.** A request that a step's route still holds is not handed to the
+context's route, even where that one matches (playwright-core 1.65): it leaves for the real address. A step of
+`test/e2e.cjs` revoked a link and took its route away while the room said goodbye, and 4 minutes later "no console
+errors" was red with two addresses not found. What a page may ask at any time is answered on the context for as long as
+it lives (`nobodyWaits` in `test/panes.cjs`). A console error of a request now names the host and the first part of the path.
+
+**A page says "done" when it is stored.** The same step was red in the demo: the words "The link opens nothing any more"
+stood there while the write still waited for its lock, so a tab closed then kept a good link. Test each such word with a
+lock that comes late and with one that fails (`test/share.test.mjs`), and let a browser step wait for the word alone.
+
+**A suite with a line in CI may never have run.** `test/share.cjs` had its line, but its job was cancelled in one run and
+stopped at an earlier step in the next, so nobody saw that its own server broke the page's data and no step could pass.
+Its first real run then found a queue without a limit and a model whose cursor left the screen. Read whether the step
+ran, not only which step is red. What that suite serves is now read in Node (`test/served-page.test.mjs`), and the
+model too (`test/flipper.test.mjs`).
+
+**A run under load counts what passed.** 480 runs of one property were read as clean because the search for "Error:"
+found nothing; without `--test-reporter=spec` Node prints another form, and it could have found nothing in any case.
+Counted properly, 1 in 168 failed, and that was a press that got lost without a word. In a test that forges what the
+other side says, wait for a mark of that very message: "something was heard" is also true of one still on its way.

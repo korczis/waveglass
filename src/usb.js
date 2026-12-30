@@ -271,7 +271,7 @@
       count = 0;
       const seen = look.take(params.freq, params.rate);
       const { rules } = pick.how;
-      const ask = asks(rules);
+      const ask = asks(rules, params);
       const by = window.WaveglassRules.floors(ask, seen);
       const { db, averages, floor, floors, noise, peaks } = (by && look.stand(params.freq, params.rate, by.value)) || seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
