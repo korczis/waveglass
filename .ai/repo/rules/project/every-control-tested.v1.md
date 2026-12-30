@@ -27,6 +27,9 @@ can run because a test called it, while the button that should call it is covere
 - A parameter is found when the page asks its own address for it, and used when the address had it.
 - `test/ui.cjs` opens every page of the build and follows one link of each kind on each kind of page.
 - `ui/tested.rhai` says what a control is, which event proves it, and what is untried and why.
+- What a library draws (`drawn` in the policy: Swagger UI in the page of the API) is named by its tag and first
+  class, and only inside that library's box: its ids are new at each load. `test/site.cjs` opens every operation
+  of both documents there and uses each kind of control.
 - A new control needs a stable id, a name or a `data-*` attribute, so that it can be told from others.
 
 # Failure behaviour

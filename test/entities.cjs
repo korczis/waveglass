@@ -48,6 +48,7 @@ let stuck = async () => ''; // what the page's own script is at, when it answers
 const says = (line) => { results.push(line); console.log(line); };
 let whole = 0; // the steps without a list, which the parts take in turn
 let begin; // brings the page back to the width every step starts from
+let end; // refuses a page that the step left open
 // A step that takes `mine` runs in every part and judges mine(list), the part's share of what it walks;
 // one that does not is a single part's.
 async function step(name, fn) {
@@ -57,7 +58,7 @@ async function step(name, fn) {
   const mine = (list, weight) => { const own = share(list, PART, weight); had.push(`${own.length} of ${list.length}`); return own; };
   const took = () => `(${[...had, `${Math.round((Date.now() - since) / 1000)} s`].join(', ')})`;
   console.log(`     ${new Date().toISOString().slice(11, 19)} ${name}`);
-  try { await within((async () => { await begin(); await fn(mine); })(), STEP_MS); says(`ok   ${name} ${took()}`); }
+  try { await within((async () => { await begin(); await fn(mine); await end(); })(), STEP_MS); says(`ok   ${name} ${took()}`); }
   catch (e) {
     failures += 1;
     const line = (/entities\.cjs:(\d+)/.exec(e.stack) || [])[1];
@@ -99,6 +100,13 @@ async function step(name, fn) {
   // the step before may be another part's, so none may count on the width it left
   const [desk, now] = [page.viewportSize(), () => page.viewportSize()];
   begin = async () => { if (now().width !== desk.width || now().height !== desk.height) await page.setViewportSize(desk); };
+  // a page left open lies in front of this one, which the browser then draws about once a second: the steps after it crawl
+  end = async () => {
+    const others = page.context().pages().filter((p) => p !== page);
+    const left = others.map((p) => p.url());
+    await Promise.all(others.map((p) => p.close()));
+    assert.deepEqual(left, [], 'the step left a page open in front of the one that is judged');
+  };
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const L = (expr, arg) => page.evaluate(expr, arg);
   const at = (p) => new globalThis.URL(p, URL).href;
@@ -497,7 +505,7 @@ async function step(name, fn) {
       assert.notEqual(en, cs, `${f}: the Czech drawing says what the English one does`);
       for (const svg of [en, cs]) {
         await drawing.setContent(`<body style="margin:0">${svg}`);
-        assert.deepEqual(await L(() => {
+        assert.deepEqual(await drawing.evaluate(() => {
           const box = document.querySelector('svg').getBoundingClientRect();
           const words = [...document.querySelectorAll('text')].filter((e) => e.textContent.trim()).map((e) => ({ s: e.textContent, r: e.getBoundingClientRect() }));
           return words.flatMap((a, i) => [
@@ -507,6 +515,7 @@ async function step(name, fn) {
         }), [], f);
       }
     }
+    await drawing.close();
   });
 
   await step('a guide reads like a text: lines of a readable length, in the theme\'s colours, beside its heading', async () => {
