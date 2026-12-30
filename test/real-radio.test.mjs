@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { bare, changes, code, isSound, kept, likeness, main, offset, options, pilot, Radio, remembered, restore, run, spectrum, station, STEPS, survey, table, Told, unusable, voice, windows, within, words as plain } from './real-radio.mjs';
+import { bare, changes, code, full, isSound, kept, likeness, main, offset, options, pilot, Radio, remembered, repeats, restore, run, spectrum, station, STEPS, survey, table, Told, unusable, voice, windows, within, words as plain } from './real-radio.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'real-radio-'));
 after(() => rmSync(dir, { recursive: true }));
@@ -58,6 +58,8 @@ const TALK = (() => {
   });
 })();
 const talk = (t) => TALK[Math.round(t * RATE)];
+/** A station: it is never quite silent, and the same at the same time. */
+const programme = (t) => talk(t) + 0.003 * Math.sin(2 * Math.PI * 3217.3 * t);
 const speech = (t) => (Math.sin(2 * Math.PI * 3 * t) > 0 ? 0.3 : 0.002) * Math.sin(2 * Math.PI * 440 * t);
 
 const PROFILES = Object.entries({
@@ -71,8 +73,8 @@ const PROFILES = Object.entries({
 
 /** The air: broadcasting, a beacon, voices, two sensors, aircraft, a digital carrier. */
 const AIR = () => [
-  { hz: 91.1e6, db: 40, wide: 150_000, pilot: 1, rds: { pi: 1, ps: 'A' }, says: speech },
-  { hz: 95.5e6, db: 30, wide: 150_000, says: speech },
+  { hz: 91.1e6, db: 40, wide: 150_000, pilot: 1, rds: { pi: 1, ps: 'A' }, says: programme },
+  { hz: 95.5e6, db: 30, wide: 150_000, says: programme }, { hz: 100.3e6, db: 28, wide: 150_000, says: programme },
   { hz: 112.3e6, db: 30, steady: true }, { hz: 446.05625e6, db: 30, says: talk, tone: 88.5 }, { hz: 124.45e6, db: 30, says: speech },
   { hz: 27.205e6, db: 30, says: speech }, { hz: 28.4e6, db: 30, says: speech }, { hz: 392.05e6, db: 30, symbols: 18_000 },
 ];
@@ -174,7 +176,8 @@ async function radio(how = {}) {
       r.on('close', () => { clearInterval(beat); it.viewers--; });
       it.stream = r;
     } else if (q.path === '/api/audio') {
-      r.end(Buffer.from(heard(6.2).buffer));
+      // what a receiver gives has the noise of its input in it, and never comes again; silence is none
+      r.end(Buffer.from(heard(6.2).map((x) => (x && !it.exact ? x + 8 * noise() : x)).buffer));
     } else {
       const turn = 2 * Math.PI * ((at() ? shown(at()) - it.params.listen : 0) / 400_000);
       const swing = at()?.pilot || at()?.sends ? 0.4 : 0;
@@ -234,7 +237,7 @@ test('everything on the air is heard, by a clock 20 ppm off, and the tuning is p
   assert.ok(it.asked.freq === 51e6 && !('biastee' in it.asked) && said.at(-1) === 'its tuning is back');
   // the places are met by the clock that was measured, and what was heard is in the program's memory no more
   assert.ok(by.nfm.PMR446.voice === 1 && by.air['air band'].voice === 0 && by.air['air band'].sound === 1, JSON.stringify([by.nfm, by.air]));
-  assert.match(done.steps[0].why, /There is sound, and it is a signal and not noise, at 2 of 2 stations/);
+  assert.match(done.steps[0].why, /There is sound, and it is a signal and not noise, at 3 of 3 stations/);
   assert.deepEqual([done.memory, it.memory], [null, [1085e6 * 1.00002, 1085e6 * 1.00002, 1085e6 * 1.00002].map(Math.round)].map((x) => x), JSON.stringify(it.memory));
   // nothing in the results tells where the radio stands
   assert.doesNotMatch(JSON.stringify(done) + table(done), /91\.1|95\.5|112\.3|91100000|112300000|"ps"|"pi"/);
@@ -255,9 +258,15 @@ const wrong = (what, step, how, why) => test(what, async () => {
   assert.match(said, why);
 });
 const only = (...hz) => AIR().filter((c) => hz.includes(c.hz));
-wrong('stations that are not heard', 'fm', { hoarse: true }, /2 stations stand in the spectrum and 0 are heard/);
-wrong('stations that give no sound at all', 'fm', { mute: true }, /2 stations stand in the spectrum and 0 are heard/);
+wrong('stations that are not heard', 'fm', { hoarse: true }, /3 stations stand in the spectrum and 0 are heard/);
+wrong('stations that give no sound at all', 'fm', { mute: true }, /3 stations stand in the spectrum and 0 are heard/);
 wrong('stations whose stereo and RDS the receiver misses', 'fm', { air: [{ ...only(91.1e6)[0], pilot: 0, sends: true, rds: null }] }, /1 stations are heard, 0 in stereo and 0 with RDS; 1 send what is not found/);
+const tuned = (says) => ({ air: AIR().slice(0, 3).map((c, i) => ({ ...c, says: says(i) })) });
+wrong('one tone at every station', 'fm', tuned(() => tone(1000)), /not what the stations send: it is one tone at every station/);
+wrong('a hum at every station', 'fm', tuned(() => tone(50)), /it is one tone at every station/);
+wrong('blocks that come twice', 'fm', { exact: true, ...tuned((i) => (t) => programme(Math.floor(t * 5) / 5 + (t % 0.1) + 0.2 * i)) }, /a piece of it comes again, number by number/);
+wrong('sound that is cut off at its highest level', 'fm', tuned(() => (t) => Math.max(-1, Math.min(1, 10 * programme(t)))), /it is cut off at its highest level$/);
+wrong('the same sound at two stations', 'fm', { exact: true }, /two stations have the same sound/);
 wrong('a clock far off', 'fm', { ppm: 150 }, /more than 100 ppm off/);
 wrong('samples of the old frequency after a retune', 'retune', { stale: 1 }, /50 of 50 first frames with samples of the frequency before/);
 wrong('a channel that does not follow its carrier', 'carrier', { lazy: true }, /none is followed/);
@@ -338,11 +347,11 @@ test('what a step found is written as it ends', async () => {
   assert.ok(said.includes('the file of the results: a file cannot be read or written (ENOSPC)'), said.join('\n'));
 });
 test('stations that send neither stereo nor RDS prove nothing against the receiver, and one further down that does is looked for', async () => {
-  const plain = [89.3, 91.5, 93.7, 95.9, 98.1].map((mhz, i) => ({ hz: mhz * 1e6, db: 45 - i, wide: 150_000, says: speech }));
+  const plain = [89.3, 91.5, 93.7, 95.9, 98.1].map((mhz, i) => ({ hz: mhz * 1e6, db: 45 - i, wide: 150_000, says: programme }));
   const [verdict, why] = first(await on(await radio({ air: plain }), ['fm']));
   assert.equal(verdict, 'nothing on the air');
   assert.match(why, /5 stations are heard, 0 in stereo and 0 with RDS; none sends what is missing/);
-  const [found, said] = first(await on(await radio({ air: [...plain, { hz: 101.1e6, db: 25, wide: 150_000, pilot: 1, rds: { pi: 1 }, says: speech }] }), ['fm']));
+  const [found, said] = first(await on(await radio({ air: [...plain, { hz: 101.1e6, db: 25, wide: 150_000, pilot: 1, rds: { pi: 1 }, says: programme }] }), ['fm']));
   assert.deepEqual([found, /at 6 of 6 stations/.test(said)], ['heard', true], said);
 });
 
@@ -411,7 +420,7 @@ test('aircraft are received with all the gain the radio offers, unless one is na
 });
 test('where no beacon is received, another steady carrier proves the receiver, and never blames it', async () => {
   // it stands 700 Hz beside its channel
-  const air = [...AIR().slice(0, 2), { hz: 125.0007e6, db: 60 }];
+  const air = [...AIR().slice(0, 3), { hz: 125.0007e6, db: 60 }];
   const [verdict, why] = first(await on(await radio({ air }), ['carrier']));
   assert.equal(verdict, 'heard', why);
   assert.match(why, /followed by 2000; .*what the carrier is, is not known/);
@@ -425,7 +434,7 @@ test('a steady carrier between two channels is found, met at one centre and told
   const own = { hz: 131e6, db: 49, line: true };
   const drift = (freq) => (Math.round(freq / 1000) % 3) * 300 - 300;
   for (const by of [9450, 10_500, 11_600, 12_500]) {
-    const it = await radio({ air: [...AIR().slice(0, 2), { ...own, hz: own.hz + by }], ppm: -9.41, drift });
+    const it = await radio({ air: [...AIR().slice(0, 3), { ...own, hz: own.hz + by }], ppm: -9.41, drift });
     const [verdict, why] = first(await on(it, ['carrier']));
     assert.equal(verdict, 'heard', `${by}: ${why}`);
     assert.match(why, /followed by 2000; .*what the carrier is, is not known/);
@@ -445,12 +454,18 @@ test('a bin holds the frequencies from its beginning to the next one, and what s
 });
 test('what is left of a broadcast station over the beacons is none of them, and nothing is blamed for it', async () => {
   const left = { hz: 108.3e6, db: 30, wide: 150_000, says: speech };
-  const [verdict, why] = first(await on(await radio({ air: [...AIR().slice(0, 2), left] }), ['carrier']));
-  assert.deepEqual([verdict, why], ['nothing on the air', 'no steady carrier to measure by']);
+  const [verdict, why] = first(await on(await radio({ air: [...AIR().slice(0, 3), left] }), ['carrier']));
+  assert.deepEqual([verdict, why], ['nothing on the air', 'no steady carrier to measure by: none that stands alone, for what is there has something 25 kHz beside it or is wide']);
   // a beacon beside it is still met, and blamed where the receiver does not follow it
-  const air = [...AIR().slice(0, 3), left];
+  const air = [...AIR().slice(0, 4), left];
   assert.equal(first(await on(await radio({ air }), ['carrier']))[0], 'heard');
   assert.equal(first(await on(await radio({ air, lazy: true }), ['carrier']))[0], 'wrong');
+});
+test('two lines 25 kHz apart in the band of beacons are said to be there, and that none stands alone', async () => {
+  const line = (hz) => ({ hz, db: 40, line: true });
+  const text = async (...air) => first(await on(await radio({ air: [...AIR().slice(0, 3), ...air] }), ['carrier']));
+  assert.deepEqual(await text(line(112.3e6), line(112.325e6)), ['nothing on the air', 'no steady carrier to measure by: none that stands alone, for what is there has something 25 kHz beside it or is wide']);
+  assert.deepEqual(await text(), ['nothing on the air', 'no steady carrier to measure by']);
 });
 test('a strong carrier between two channels deafens the radio too, and is said', async () => {
   const it = await radio({ air: [{ hz: 125.0095e6, db: 60, line: true }] });
@@ -504,6 +519,41 @@ test('the keys of a telephone are no voice', () => {
   assert.ok(said.keyed > 0.3 && !said.is, JSON.stringify(said));
   assert.ok(voice(sound(6, talk)).keyed < 0.05);
 });
+test('a piece of sound that comes again is found, and a rest is not one', () => {
+  const [one, two] = [0, 1].map(() => sound(2, (t) => talk(t) + 0.001 * noise()));
+  assert.deepEqual([repeats(one), repeats(two, [one])], [false, false]);
+  const twice = one.slice();
+  twice.copyWithin(2 * 60_000, 2 * 20_000, 2 * 20_960); // 20 ms of it, later
+  assert.deepEqual([repeats(twice), repeats(two.map((x, i) => (i > 90_000 && i < 92_000 ? one[i + 6] : x)), [one])], [true, true]);
+  // the same number before each of two silences
+  assert.equal(repeats(sound(1, (t) => (Math.round(t * RATE) % 24_000 <= 48 ? 0.01 : 0))), false);
+  assert.deepEqual([full(one), full(Int16Array.from([32767, -32768, 1, 2]))], [0, 0.5]);
+});
+test('a voice is one over a steady whistle and after the tones of a call', () => {
+  const whistle = voice(sound(2.5, (t) => 2 * talk(t) + 0.15 * Math.sin(2 * Math.PI * 1700 * t)));
+  assert.deepEqual([whistle.is, whistle.called], [true, false], JSON.stringify(whistle));
+  // five tones of 100 ms, and what is said after them
+  const table = [1124, 1275, 1446, 1640, 1860];
+  const after5 = voice(sound(2.5, (t) => (t < 0.5 ? 0.4 * Math.sin(2 * Math.PI * table[Math.floor(t * 10)] * t) : talk(t))));
+  assert.deepEqual([after5.is, after5.called], [true, true], JSON.stringify(after5));
+});
+test('the clock is known when three stations agree about it, and one that does not moves nothing', async () => {
+  const one = (mhz, off = 0) => ({ hz: mhz * 1e6 + off, db: 40, wide: 150_000, says: programme, pilot: 1, rds: { pi: 1 } });
+  const beacon = { hz: 112.3e6, db: 30 };
+  const step = async (air, id = 'fm', how = {}) => (await on(await radio({ air, ppm: -8.7, ...how }), [id])).steps[0];
+  // 7 kHz are about 70 ppm
+  const good = await step([one(91.1), one(93.7), one(95.9), one(98.1), one(101.1, 7000)]);
+  assert.ok(Math.abs(good.numbers.ppm + 8.7) < 0.5, String(good.numbers.ppm));
+  for (const air of [[one(91.1), one(95.9, 7000)], [one(91.1), one(95.9)], [one(91.1), one(95.9), one(98.1, 7000)]]) {
+    const step1 = await step(air);
+    assert.equal(step1.numbers.ppm, null);
+    assert.match(step1.why, /clock is not known: fewer than three stations agree/);
+  }
+  // so a beacon that is met beside its place blames nobody, and the step says why
+  const lost = await step([one(91.1), one(95.9, 7000), beacon], 'carrier', { lazy: true });
+  assert.equal(lost.verdict, 'nothing on the air');
+  assert.match(lost.why, /how far the clock is off is not known, so nothing is blamed/);
+});
 test('the tones of a selective call are no voice, and are said', async () => {
   // five of a table, 70 ms each, again and again, as they were called a voice in 2.5 s of listening
   const table = [1060, 1160, 1270, 1400, 1530, 1670, 1830, 2000, 2200, 2400];
@@ -518,7 +568,7 @@ test('the tones of a selective call are no voice, and are said', async () => {
   assert.equal(voice(sound(2.5, (t) => (t % 0.4 < 0.2 ? tone(1500)(t) : 0))).called, false);
   const [verdict, why] = first(await on(await radio({ air: [{ hz: 27.205e6, db: 30, says: call(1, 1) }] }), ['cb']));
   assert.equal(verdict, 'heard', why);
-  assert.match(why, /: 0 a voice, 1 a signal, not known to be a voice, [12] with tones, as a selective call has/);
+  assert.match(why, /: 0 a voice, 1 a signal, not known to be a voice, [12] times opened with tones, as a selective call has/);
 });
 test('a strong carrier is received in one piece of the band only, and every channel is looked at', () => {
   const [rate, place, strong] = [2.4e6, { from: 118e6, to: 136.975e6, step: 25_000 }, 125e6];
@@ -1102,7 +1152,7 @@ test('the pilot of a station stands out at 19 kHz, and nowhere without one', () 
   assert.ok(pilot(iq(0.4)) > 20 && pilot(iq(0)) < 10);
 });
 test('an input that is driven into its limit is heard with less gain', async () => {
-  const it = await radio({ air: AIR().slice(0, 2), frame: (me) => (me.params.mode === 'wfm' && me.params.gains.tuner > 25 ? { db: Array.from({ length: 1024 }, (_, i) => (i % 200 > 40 ? -8 : -45)) } : {}) });
+  const it = await radio({ air: AIR().slice(0, 3), frame: (me) => (me.params.mode === 'wfm' && me.params.gains.tuner > 25 ? { db: Array.from({ length: 1024 }, (_, i) => (i % 200 > 40 ? -8 : -45)) } : {}) });
   const [{ numbers, why }] = (await on(it, ['fm'])).steps;
   assert.deepEqual([numbers.input.near_limit, numbers.input.gain], [true, 20], JSON.stringify(numbers.input));
   assert.match(why, /near its limit at gain 30: heard at gain 20/);

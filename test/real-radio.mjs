@@ -14,7 +14,10 @@
 // so what is empty is said with how long was listened, and how many signals were not understood.
 // Known and left so: a carrier that comes and ends is sometimes "a signal, not known to be a voice" (46 of 192 on made
 // air, 11 of 192 that only end; never a voice), two whistles that beat can pass for a voice, and what stands within
-// 0.39 MHz of a strong carrier is lost, which is said.
+// 0.39 MHz of a strong carrier is lost, which is said. Weak or short calls on the air band are missed more often than
+// not (heard on made air: 3 of 8 at 15 dB, 2 of 8 that last 1.5 s), so "nothing on the air" is not "nobody spoke".
+// Of broadcasting it is told that sound arrives which is no single tone, does not repeat and is not cut off; how it is
+// distorted otherwise (one channel gone, parts missing, a wrong de-emphasis) is not judged.
 //
 // A whole run takes up to 6 times --minutes and about 3 to 5 minutes more: 21 to 23 minutes as it is where nobody
 // speaks, and less where voices are heard. --steps air,cb looks at some of it only.
@@ -108,6 +111,33 @@ export function spectrum(block) {
 const BLOCK = 4096;
 const BANDS = Array.from({ length: 13 }, (_, i) => 200 * 10 ** (i / 10)); // 200 to 3170 Hz, ten to the decade
 
+/** The share of a sound that is in one line, wherever that stands: of a test tone and of a hum all of it. */
+function single(sum) {
+  const [all, wide] = [sum.slice(1).reduce((a, b) => a + b, 0), Math.round((60 * BLOCK) / 48_000)];
+  const at = sum.indexOf(Math.max(...sum.slice(1)));
+  return all ? sum.slice(Math.max(1, at - wide), at + wide + 1).reduce((a, b) => a + b, 0) / all : 0;
+}
+/** Whether a piece of 10 ms or more of `pcm` comes in it once more, or stands in one of `others`, number by number:
+ *  what a receiver makes of a station has the noise of its input in it, and never does. Silence is left out. */
+export function repeats(pcm, others = []) {
+  const [step, need] = [16, 480]; // in pairs: every 16th is a place to begin from
+  const key = (x, n) => (x[2 * n] === x[2 * n + 2] && x[2 * n] === x[2 * n + 4] ? null : ((x[2 * n] + 32768) * 65536 + x[2 * n + 2] + 32768) * 65536 + x[2 * n + 4] + 32768);
+  const known = new Map();
+  const learns = (x, n) => { const k = key(x, n); if (k !== null) known.set(k, [x, n]); };
+  for (const x of others) for (let n = 0; 2 * n + 5 < x.length; n += step) learns(x, n);
+  for (let n = 0; 2 * n + 5 < pcm.length; n++) {
+    const [x, from] = known.get(key(pcm, n)) ?? [];
+    if (x) {
+      let [same, moves] = [0, 0];
+      while (same < need && 2 * (from + same) + 1 < x.length && pcm[2 * (n + same)] === x[2 * (from + same)] && pcm[2 * (n + same) + 1] === x[2 * (from + same) + 1]) { moves += pcm[2 * (n + same)] !== pcm[2 * (n + same) + 2]; same++; }
+      if (same === need && moves > need / 2) return true;
+    }
+    if (n % step === 0) learns(pcm, n);
+  }
+  return false;
+}
+/** The share of the numbers that stand at the end of their range: the sound was cut off there. */
+export const full = (pcm) => pcm.reduce((n, x) => n + (x >= 32767 || x <= -32767), 0) / (pcm.length || 1);
 /** What sound (left and right, 16 bit, 48 kHz) is like: its level, how it comes and goes, its shape and its strongest tone. */
 export function likeness(pcm) {
   const mono = Array.from({ length: pcm.length >> 1 }, (_, i) => (pcm[2 * i] + pcm[2 * i + 1]) / 65536);
@@ -120,7 +150,7 @@ export function likeness(pcm) {
   for (let i = 0; i + BLOCK <= mono.length; i += BLOCK) spectrum(mono.slice(i, i + BLOCK)).forEach((p, k) => { sum[k] += p; });
   // a squelch that opens and shuts makes hiss come and go: how it varies is asked of what stands between two silences
   const open = levels.filter((l, i) => Math.min(l, levels[i - 1] ?? 0, levels[i + 1] ?? 0) > -70);
-  if (!levels.length) return { level: -90, audible: 0, swing: 0, shape: BANDS.slice(1).map(() => 0), tone: 0, share: 0, low: 0, side: -90 };
+  if (!levels.length) return { level: -90, audible: 0, swing: 0, shape: BANDS.slice(1).map(() => 0), tone: 0, share: 0, line: 0, low: 0, side: -90 };
   const bin = 48_000 / BLOCK;
   const within = (from, to) => sum.slice(Math.ceil(from / bin), Math.ceil(to / bin));
   const bands = BANDS.slice(1).map((to, i) => dB(mean(within(BANDS[i], to))));
@@ -132,6 +162,7 @@ export function likeness(pcm) {
     level: dB(mean(levels.map(power))), audible: shareOf(levels, (l) => l > -70), swing: open.length ? Math.sqrt(mean(open.map((l) => (l - mean(open)) ** 2))) : 0,
     low: all ? within(60, 3400).reduce((a, b) => a + b, 0) / all : 0, side: dB(apartness / (both || 1)),
     shape: kept.map((b) => b - mean(kept)), tone, share: all ? within(tone - 60, tone + 60).reduce((a, b) => a + b, 0) / all : 0,
+    line: single(sum),
   };
 }
 /** The sound without its silences and without what a squelch lets through as it opens and shuts: a carrier that ends has
@@ -206,11 +237,22 @@ function lone(x) {
  *  with a pitch of 70 to 350 Hz; `moves`: how far that pitch goes, semitones; `glides`: the share of it outside its two
  *  most common notes; `keyed`: the share of its loud parts that are a telephone's keys; `toned`: of those that are one
  *  clean tone over 900 Hz, which speech has none of; `called`: they are of three pitches or more, as the tones of a
- *  selective call are. Singing has all of a voice too. */
+ *  selective call are, and not of one, as a whistle under a voice is. What is said beside such tones is judged without
+ *  them. Singing has all of a voice too. */
 export function voice(pcm) {
   const low = Float64Array.from({ length: Math.floor(pcm.length / 12) }, (_, i) => mean(pcm.subarray(12 * i, 12 * i + 12)) / 32768); // 8 kHz
+  const { tones, ...said } = judged(low, 100);
+  if (!said.called) return said;
+  // from the first of the tones to the last: two of them in one piece are no clean one
+  const out = new Set();
+  tones.forEach((at, i) => { for (let k = at - 1; k < (tones[i + 1] - at < 10 ? tones[i + 1] : at + 4); k++) out.add(k); });
+  const rest = low.filter((_, i) => !out.has(Math.floor(i / 160)));
+  return { ...said, is: judged(rest, 70).is };
+}
+/** The same of sound at 8 kHz that is `shortest` pieces of 20 ms long or more; `tones`: the pieces that are one. */
+function judged(low, shortest) {
   const loud = Array.from({ length: Math.floor(low.length / 160) }, (_, i) => Math.sqrt(mean(low.subarray(160 * i, 160 * i + 160).map((x) => x * x))));
-  if (loud.length < 100) return { rhythm: 0, depth: 0, voiced: 0, moves: 0, glides: 0, keyed: 0, toned: 0, called: false, is: false };
+  if (loud.length < shortest) return { tones: [], rhythm: 0, depth: 0, voiced: 0, moves: 0, glides: 0, keyed: 0, toned: 0, called: false, is: false };
   const [usual, seconds] = [mean(loud), loud.length / 50];
   let [all, syllables] = [0, 0];
   for (let k = Math.ceil(0.5 * seconds); k <= 20 * seconds; k++) {
@@ -221,7 +263,7 @@ export function voice(pcm) {
   }
   const [least, pitches] = [Math.max(0.3 * quantile(loud, 0.9), 1e-3), []];
   let [parts, keyed] = [0, 0];
-  const clean = [];
+  const [clean, tones] = [[], []];
   for (let at = 0; at + 480 <= low.length; at += 160) {
     if (loud[at / 160] < least) continue;
     parts++;
@@ -229,7 +271,7 @@ export function voice(pcm) {
     const middle = mean(x);
     if (keys(x) > 0.6) keyed++;
     const tone = lone(x);
-    if (tone) clean.push(tone);
+    if (tone) { clean.push(tone); tones.push(at / 160); }
     // how much it is like itself, so many samples later
     const like = Array.from({ length: 115 }, (_, lag) => {
       let [ab, aa, bb] = [0, 0, 1e-20];
@@ -251,7 +293,8 @@ export function voice(pcm) {
   const said = { rhythm: all ? syllables / all : 0, depth: usual ? Math.sqrt(mean(loud.map((x) => (x - usual) ** 2))) / usual : 0, voiced: parts ? pitches.length / parts : 0,
     moves: pitches.length ? 12 * Math.log2(quantile(pitches, 0.8) / quantile(pitches, 0.2)) : 0, glides: pitches.length ? 1 - (first + second) / pitches.length : 0, keyed: parts ? keyed / parts : 0, toned: parts ? clean.length / parts : 0 };
   const pitch = clean.sort((a, b) => a - b).filter((hz, i) => !i || hz - clean[i - 1] > 40).length;
-  return { ...said, called: said.toned > 0.2 && pitch > 2, is: said.rhythm > 0.35 && said.depth > 0.35 && said.voiced > 0.2 && said.moves > 0.7 && said.glides > 0.3 && said.keyed < 0.12 && said.toned <= 0.2 };
+  const called = said.toned > 0.2 && pitch > 2;
+  return { ...said, tones, called, is: !called && said.rhythm > 0.35 && said.depth > 0.35 && said.voiced > 0.2 && said.moves > 0.7 && said.glides > 0.3 && said.keyed < 0.12 };
 }
 
 /** What a station sends beside its sound, by what its carrier says and not by the receiver: how far the pilot tone of
@@ -542,7 +585,7 @@ export class Radio {
     const frames = await this.frames(1, (f) => f.channel && f.came > began + this.settle);
     const channel = frames.map((f) => f.channel);
     const heard = pcm.subarray(skipped * 96_000);
-    return { frames, channel, open: shareOf(channel, (c) => c.open === true), sound: { ...likeness(within(heard)), audible: likeness(heard).audible, changes: changes(heard) }, voice: voice(heard) };
+    return { frames, channel, heard, open: shareOf(channel, (c) => c.open === true), sound: { ...likeness(within(heard)), audible: likeness(heard).audible, changes: changes(heard) }, voice: voice(heard) };
   }
   /** The centre to listen to `hz` with: beside it, and where a `strong` carrier would be received too, so far to the
    *  other side of the channel that it is not. Right beside the carrier no centre does that. */
@@ -724,7 +767,9 @@ async function broadcasting(radio, on) {
 const ppmOf = (iq, hz) => (offset(iq) / hz) * 1e6;
 /** How far the radio's clock is off, by its stations: the narrow channels are met by it. */
 function clock(radio, on, all) {
-  const ppm = all.length ? round(median(all), 2) : null;
+  // one station may say anything: three agree within 5 ppm of the middle, and more do than do not, or it is not known
+  const near = all.filter((x) => Math.abs(x - median(all)) <= 5);
+  const ppm = near.length >= 3 && near.length * 2 > all.length ? round(median(near), 2) : null;
   on.clock = ppm !== null && Math.abs(ppm) <= 100 ? ppm : null; // null: it was asked, and is not known
   radio.ppm = on.clock ?? 0;
   return ppm;
@@ -760,15 +805,20 @@ async function fm(radio, on) {
   const nobody = (await radio.hear(on.empty.hz, FM)).sound;
   const [quiet, stations] = [beside(await radio.samples('/api/iq', 2, IQ_RATE)), []];
   const empty = { sound: nobody, pilot: round(quiet.pilot), rds: round(quiet.rds) };
+  const [heard, broken] = [[], new Set()];
   for (const { hz, above } of found) {
     // the five strongest; and where none of them sends stereo or RDS, the ones after them until one does
     if (stations.length >= 5 && stations.some((s) => s.pilot) && stations.some((s) => s.rds)) break;
-    const { channel, sound, voice: spoken } = await radio.hear(hz, FM, 6);
+    const { channel, heard: pcm, sound, voice: spoken } = await radio.hear(hz, FM, 6);
     const [last, iq] = [channel.at(-1), await radio.samples('/api/iq', 3, IQ_RATE)];
     const sends = beside(iq);
     const one = { above: round(above), snr: round(median(channel.map((c) => c.snr))), pilot: median(channel.map((c) => c.pilot)) > 0, pilot_db: round(sends.pilot), rds_db: round(sends.rds), separation: round(median(channel.map((c) => c.separation ?? 0)), 2), side: round(sound.side), rds: Boolean(last.rds?.pi), name: Boolean(last.rds?.ps?.trim()),
-      sound: isSound(sound, empty.sound), unlike: round(apart(sound, empty.sound)), level: round(sound.level), swing: round(sound.swing), low: round(sound.low, 2), share: round(sound.share, 2), voice: spoken.is, ppm: round(ppmOf(iq, hz), 2) };
+      sound: isSound(sound, empty.sound), unlike: round(apart(sound, empty.sound)), level: round(sound.level), swing: round(sound.swing), low: round(sound.low, 2), share: round(sound.share, 2), line: round(sound.line, 2), full: round(full(pcm), 3), voice: spoken.is, ppm: round(ppmOf(iq, hz), 2) };
     stations.push({ ...one, ...station(one, empty) });
+    // the simulated radio sends tones, and those do repeat
+    if (radio.driver !== 'sim' && repeats(pcm)) broken.add('a piece of it comes again, number by number');
+    if (radio.driver !== 'sim' && repeats(pcm, heard)) broken.add('two stations have the same sound');
+    heard.push(pcm);
   }
   const aside = on.beside && (await radio.hear(on.beside.hz, FM)).sound;
   const next = aside ? { above: round(on.beside.above), sound: isSound(aside, empty.sound), unlike: round(apart(aside, empty.sound)) } : null;
@@ -779,6 +829,9 @@ async function fm(radio, on) {
   const stereo = good.filter((s) => s.pilot && s.pilot_db >= empty.pilot + 10);
   const count = (k) => good.filter((s) => s[k]).length;
   if (good.length * 2 < stations.length) return { verdict: WRONG, numbers, why: `${stations.length} stations stand in the spectrum and ${good.length} are heard` };
+  if (radio.driver !== 'sim' && good.every((s) => s.line > 0.9)) broken.add('it is one tone at every station');
+  if (good.filter((s) => s.full > 0.01).length * 2 >= good.length) broken.add('it is cut off at its highest level');
+  if (broken.size) return { verdict: WRONG, numbers, why: `sound arrives and is not what the stations send: ${[...broken].join('; ')}` };
   // the receiver has to find what the samples hold; what no station sends proves nothing against it
   const missed = good.filter((s) => (s.pilot_db >= empty.pilot + 15 && !stereo.includes(s)) || (s.rds_db >= empty.rds + 10 && !s.rds));
   if (!stereo.length || !count('rds')) return { verdict: missed.length ? WRONG : NOTHING, numbers,
@@ -786,7 +839,7 @@ async function fm(radio, on) {
   if (Math.abs(numbers.ppm) > 100) return { verdict: WRONG, numbers, why: 'the carriers lie more than 100 ppm off' };
   const best = stereo[0];
   return { verdict: HEARD, numbers, why: `There is sound, and it is a signal and not noise, at ${good.length} of ${stations.length} stations (told by ${good.map((s) => s.witnesses.join(' + ') || 'the sound alone').join(', ')}). The best one stands ${best.above} dB over the noise, an empty channel ${numbers.empty.above} dB at most; its pilot tone at 19 kHz stands ${best.pilot_db} dB out, on the empty channel ${empty.pilot} dB; its sound is ${best.unlike} dB unlike the hiss of the empty channel, with ${Math.round(100 * best.low)} % of it below 3.4 kHz and ${Math.round(100 * empty.sound.low)} % of the hiss`
-    + `${next ? `, and beside it ${next.unlike} dB (${next.sound ? 'another station' : 'hiss again'})` : ''}. ${stereo.length} in stereo, ${count('rds')} with RDS, ${count('name')} with a name (separation told: ${good.map((s) => s.separation).join(', ')}); ${count('voice')} sound like a voice (speech or singing); the radio's clock is ${numbers.ppm} ppm off${on.input.near_limit ? `; the input was near its limit at gain ${on.input.tried[0].gain}: heard at gain ${on.input.gain}` : ''}` };
+    + `${next ? `, and beside it ${next.unlike} dB (${next.sound ? 'another station' : 'hiss again'})` : ''}. ${stereo.length} in stereo, ${count('rds')} with RDS, ${count('name')} with a name (separation told: ${good.map((s) => s.separation).join(', ')}); ${count('voice')} sound like a voice (speech or singing); ${radio.driver === 'sim' ? 'the simulated radio sends tones, so whether the sound is the right one is not judged' : 'how the sound is distorted is not judged beyond that it is no single tone, does not repeat and is not cut off'}; the radio's clock is ${numbers.ppm === null ? 'not known: fewer than three stations agree about it' : `${numbers.ppm} ppm off`}${on.input.near_limit ? `; the input was near its limit at gain ${on.input.tried[0].gain}: heard at gain ${on.input.gain}` : ''}` };
 }
 
 /** Fifty times from the strongest station to an empty place and back: whose samples does the first frame hold? */
@@ -821,10 +874,12 @@ async function retune(radio, on) {
 /** A carrier that always stands: the channel follows it, and each sideband receiver hears its own side alone. */
 async function carrier(radio, on, { places }) {
   const all = [];
+  let crowded = 0;
   for (const { least: gain, unknown = false, ...place } of places.carrier) {
     const more = gain === undefined ? {} : { least: gain };
     const found = [];
     const looked = unknown ? await lines(radio, { ...place, ...more }, 20) : signals(await survey(radio, { ...place, ...more }), 'least', 12);
+    crowded += looked.length - looked.filter(narrow).length;
     for (const line of looked.filter(narrow).slice(0, 6)) {
       const stands = found.length < 3 ? await stays(radio, line.hz, place.width, more) : null;
       // a beacon is on its frequency, and how far it seems beside is the radio's clock
@@ -853,9 +908,9 @@ async function carrier(radio, on, { places }) {
     const good = all.find((t) => t.holds);
     if (good) return { verdict: HEARD, numbers: { carriers: all }, why: `a dial moved by 2000 Hz is followed by ${good.followed}; the other sideband is ${good.upper} and ${good.lower} dB weaker; ${good.unknown ? 'what the carrier is, is not known' : `${good.ppm} ppm off`}` };
   }
-  if (!all.length) return { verdict: NOTHING, why: 'no steady carrier to measure by' };
+  if (!all.length) return { verdict: NOTHING, why: `no steady carrier to measure by${crowded ? ': none that stands alone, for what is there has something 25 kHz beside it or is wide' : ''}` };
   const blame = on.clock !== null && all.some((t) => !t.unknown);
-  return { verdict: blame ? WRONG : NOTHING, numbers: { carriers: all }, why: `${all.length} steady carriers, and none is followed and told apart by its sidebands${blame ? '' : ': none of them is known to be clean and on its frequency'}` };
+  return { verdict: blame ? WRONG : NOTHING, numbers: { carriers: all }, why: `${all.length} steady carriers, and none is followed and told apart by its sidebands${blame ? '' : all.some((t) => !t.unknown) ? ': how far the clock is off is not known, so nothing is blamed' : ': none of them is known to be clean and on its frequency'}` };
 }
 
 /** How much a band is drowned in noise: its floor, the gain, and how far that stands over a quiet place at the same gain.
@@ -888,7 +943,7 @@ async function listened(radio, band, receivers, minutes) {
   const nearest = emptiest(channels).hz;
   let empty = nearest;
   const other = () => emptiest(channels.filter((c) => Math.abs(c.hz - nearest) >= (band.to - band.from) / 4)).hz;
-  const says = { ...await deafness(radio, channels, band), strong: radio.strong.length, seconds: 0, audible: 0, signals: 0, opened: 0, sound: 0, tones: 0, called: 0, carriers: 0, voice: 0 };
+  const says = { ...await deafness(radio, channels, band), strong: radio.strong.length, seconds: 0, audible: 0, signals: 0, opened: 0, sound: 0, tones: 0, tone_openings: 0, carriers: 0, voice: 0 };
   const ends = (more) => ({ ...says, ...more, seconds: Math.round((performance.now() - began) / 1000) });
   for (const receiver of receivers) {
     const leaks = async () => {
@@ -930,8 +985,8 @@ async function listened(radio, band, receivers, minutes) {
           least = 1;
           says.opened++;
           if (h.channel.some((x) => x.tone)) says.tones++;
-          if (h.voice.called) says.called++;
-          else if (!h.voice.is && (!isSound(h.sound, refs[i]) || bare(h.sound, refs[i]))) { says.carriers++; continue; }
+          if (h.voice.called) says.tone_openings++;
+          if (!h.voice.is && !h.voice.called && (!isSound(h.sound, refs[i]) || bare(h.sound, refs[i]))) { says.carriers++; continue; }
           sound = true;
           // what one receiver makes a sound of may be a voice in another
           if (h.voice.is) { says.voice++; break; }
@@ -953,7 +1008,7 @@ const spoken = (bands) => async (radio, on, { minutes }) => {
   const all = Object.entries(numbers);
   const wrong = all.find(([, n]) => n.wrong);
   if (wrong) return { verdict: WRONG, numbers, why: `${wrong[0]}: ${wrong[1].wrong}` };
-  const why = all.map(([name, n]) => `${name}, ${lasted(n.seconds)}, ${noisy(n)}: ${n.signals} signals, ${n.signals && !n.sound ? `none understood (${n.opened} opened the squelch, ${n.carriers} with nothing but a carrier or what sounds like hiss, as digital speech does)` : `${n.opened} opened the squelch, ${n.sound} with sound: ${n.voice} a voice, ${n.sound - n.voice} a signal, not known to be a voice`}${n.called ? `, ${n.called} with tones, as a selective call has` : ''}${n.tones ? `, ${n.tones} with a CTCSS tone` : ''}`).join('; ');
+  const why = all.map(([name, n]) => `${name}, ${lasted(n.seconds)}, ${noisy(n)}: ${n.signals} signals, ${n.signals && !n.sound ? `none understood (${n.opened} opened the squelch, ${n.carriers} with nothing but a carrier or what sounds like hiss, as digital speech does)` : `${n.opened} opened the squelch, ${n.sound} with sound: ${n.voice} a voice, ${n.sound - n.voice} a signal, not known to be a voice`}${n.tone_openings ? `, ${n.tone_openings} times opened with tones, as a selective call has` : ''}${n.tones ? `, ${n.tones} with a CTCSS tone` : ''}`).join('; ');
   return { verdict: all.some(([, n]) => n.sound) ? HEARD : NOTHING, numbers, why: `an empty channel was heard ${round(100 * Math.max(...all.map(([, n]) => n.audible)))} % of the time at most; ${why}` };
 };
 const band = (from, to, step, ...receivers) => ({ from: from * MHZ, to: to * MHZ, step, width: 7000, receivers });

@@ -88,8 +88,17 @@ provenance:
   empty place and varied by 1.6 to 3.5 dB, less than any bound that tells speech. Ask for what the empty place
   lacks: the pilot, RDS, a clear signal; and for sound that is neither steady nor the hiss itself, since a pilot
   says nothing about the sound. The clock is asked of every station that is one, not of those that sound like one.
+- **"Sound arrives" is not "the sound is right".** A test tone at every station, a hum, blocks played twice and
+  clipping all passed. Those are asked for by name: one line at every station, a piece that comes again number by
+  number, two stations with the same numbers, samples at the end of their range. What is not asked for is said.
+- **One station does not set the clock.** Of two, one 70 ppm off made a sound receiver look broken. Three have to
+  agree within 5 ppm of the middle, and be more than those that do not; else the clock is not known, and nothing is
+  blamed.
+- **A stand-in that repeats itself hides the check for repeats.** The made radio gave every listener the same
+  numbers. Give it the noise that a real input has.
 - **Tones of a selective call pass for speech in a short piece of sound**: they glide and come in syllables. Over
-  20 % of clean single tones above 900 Hz tells them (38 to 47 %, speech none).
+  20 % of clean single tones above 900 Hz tells them (38 to 47 %, speech none), and three pitches of them: a steady whistle under a voice has one. Cut the
+  tones out and judge again, or they hide the sentence after them.
 - **Aircraft want all the gain.** At 40 dB of a tuner neither the program nor dump1090 read one message in two
   minutes, at its most dump1090 took 14. One pass, so likely and not proven. Take the most from the program's
   own limits, since another tuner has another.
