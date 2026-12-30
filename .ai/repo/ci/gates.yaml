@@ -37,8 +37,9 @@ gates:
   - id: markdown
     job: test
     stage: [pre-commit, pre-push]
+    at-finish: true
     runs: node scripts/markdown.mjs && node scripts/figures.mjs --check
-    summary: README.md and docs/ have no relative link to a missing file, no anchor no heading defines, no skipped heading level outside scripts/markdown-baseline.json, and the README's figures and regions are current
+    summary: README.md and docs/ have no broken link, anchor or heading level, tell every command, setting, route, tool, script and suite and none that is gone, a changed source came with its document (rule project.markdown-in-sync), and what is derived in them is current
   - id: every-control-tested
     job: pages
     runs: node test/ui-tested.test.mjs && node test/browser-coverage.test.mjs && node test/own-page.test.mjs
@@ -73,6 +74,14 @@ gates:
     job: pages
     runs: node test/surface-gates.test.mjs
     summary: the surface gates refuse an unlisted failure, a stale entry and a grown baseline, the vendored audit is the skill's file, and the hooks select the gates gates.yaml declares
+  # Asked by `majordomus finish`, not by CI, which commits and pushes nothing: a clone whose git does not
+  # run .githooks/ gets no warning before a push, and nothing else would say so.
+  - id: hooks-wired
+    job: test
+    at-finish: true
+    on-demand: true
+    runs: node scripts/surface-hook.mjs wired
+    summary: git in this clone runs .githooks/, so the gates with a stage are asked before a commit and a push
   # Production after each deploy, from GitHub's host: a failure is the deploy's failure. Never
   # planned for a change (on-demand): before the deploy, production serves the previous build.
   - id: site-audit-production
@@ -94,7 +103,7 @@ classes:
     gates: full
   # What the hooks select by (scripts/surface-hook.mjs); in CI the class above runs everything.
   - id: published-markdown
-    paths: ['README.md', 'docs/**', 'scripts/markdown.mjs', 'scripts/markdown-baseline.json', 'scripts/surface-baseline.mjs', 'scripts/figures.mjs']
+    paths: ['**/*.md', 'docs/**', 'scripts/**', 'test/**', 'native/**', 'server/*.json', 'drivers/**', 'profiles/**', 'deploy/**', 'src/usb.js', 'src/tree.d.ts', '.github/workflows/**', 'package.json']
     gates: [markdown]
   - id: python
     paths: ['**/*.py', 'server/**', 'scripts/python.mjs', 'scripts/python-baseline.json']

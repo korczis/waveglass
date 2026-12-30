@@ -1,4 +1,4 @@
-
+//! Whether a radio keeps time: one that delivers its samples faster than they last is told within a second.
 use spectrum_core::pace::Pace;
 
 const RATE: u32 = 8_000_000;

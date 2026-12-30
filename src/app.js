@@ -118,13 +118,6 @@
       audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : at('api/audio')),
     };
   }
-  // What is sent again after a question names no switch that puts a voltage on the antenna: its "on" may be an old one.
-  function harmless(update) {
-    const { switches, ...rest } = update;
-    const volts = ((state.limits && state.limits.switches) || []).filter((s) => s.powers_antenna).map((s) => s.id);
-    const without = (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !volts.includes(id)));
-    return { ...without(rest), ...(switches && { switches: without(switches) }) };
-  }
   // a radio at work for its job, and who took it over (src/taken.js)
   // what a link asked of a radio far away (src/offer.js)
   const offer = window.WaveglassOffer({ $, say, shown: (hz) => `${typed.shown(hz)} MHz`, ended(passed) { if (passed) taken.drop(); writeUrl(); },
@@ -132,7 +125,7 @@
     go: async (ask) => await bringTo(ask) || (window.WaveglassTaken.atWork(state.refused) && 'asks') }); // the take-over card asks then
   /** The job the shown radio works for now, else null. */
   const jobNow = () => (works() ? state.job : null);
-  const taken = window.WaveglassTaken({ $, harmless, say, word: (s) => word(s), ask: () => refreshStatus(), left: () => { if (offer.passed()) offer.end(); },
+  const taken = window.WaveglassTaken({ $, harmless: (u) => frontEnd.harmless(u), say, word: (s) => word(s), ask: () => refreshStatus(), left: () => { if (offer.passed()) offer.end(); },
     async tune(u, hand = state.hand) {
       return offer.through(() => handed(hand, () => tune(u)));
     },
@@ -452,6 +445,13 @@
     $('remote-key-form').scrollIntoView({ block: 'nearest' }); // whole, with what stands under the field
     return false;
   }
+  /** The radio refused a tune for want of its access token: the reader is brought to the field it goes into, as for a key. */
+  function askToken() {
+    $('token-form').classList.remove('hidden');
+    radios.open();
+    $('in-token').focus({ preventScroll: true });
+    $('token-form').scrollIntoView({ block: 'nearest' });
+  }
   $('btn-unlock').addEventListener('click', () => askKey(dropped, droppedBand));
   let latest = 0;
   let sending = 0;
@@ -556,6 +556,7 @@
       if (!taken.refused(e.message, asked, state.hand)) {
         err.textContent = heard(e.message);
         err.classList.remove('hidden');
+        if (e.message === 'tuning needs the bearer token' && state.src.token) askToken();
       }
       if (state.src.usb && state.params) await inForce(); // it may have taken a part, and is where it says
       if (state.params && !pending) { // show what is in force

@@ -9,7 +9,8 @@
 //
 // The change is the diff from a base: COVERAGE_BASE when set (CI: the commit before the push, or
 // the pull request's base), else the merge base with origin/main; where that is HEAD itself,
-// HEAD when the working tree holds the change, else HEAD's first parent. Untracked files count
+// HEAD when the working tree holds the change, else HEAD's first parent. In CI a base that was given
+// and cannot be read refuses. Untracked files count
 // whole.
 //
 // A line that cannot run under the tests says why, on itself or alone on the line above:
@@ -28,6 +29,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lost } from './surface-baseline.mjs';
 
 // COVERAGE_ROOT judges another repository (test/coverage-gate.test.mjs: one with no base).
 const ROOT = process.env.COVERAGE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -260,6 +262,12 @@ function judgeWhole() {
 function main() {
   if (process.argv.includes('--whole')) {
     process.exitCode = judgeWhole() ? 0 : 1;
+    return;
+  }
+  const gone = lost(ROOT, process.env, 'COVERAGE_BASE'); // another base would judge other lines than the change's
+  if (gone) {
+    console.error(`coverage: ${gone}`);
+    process.exitCode = 1;
     return;
   }
   const from = base();

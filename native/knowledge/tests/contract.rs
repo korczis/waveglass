@@ -220,6 +220,19 @@ fn the_program_writes_checks_and_refuses() {
     assert_eq!(run(&["--check"]).0, Some(0));
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(root.join("server/knowledge.json")).unwrap()).unwrap();
     assert_eq!(kept, load(&scripts(&root.join("knowledge")).unwrap(), &plan()).unwrap());
+    // a record git was never given stays out of what is published
+    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&root).env_remove("GIT_DIR").env_remove("GIT_INDEX_FILE").output().unwrap().status.success(), "{args:?}");
+    git(&["init", "-q"]);
+    git(&["add", "knowledge"]);
+    put("knowledge/signals/private.rhai", "#{");
+    let (code, told) = run(&["--check"]);
+    assert!(code == Some(0) && told.contains("left out: signals/private.rhai"), "{told}");
+    git(&["add", "knowledge"]);
+    assert_eq!(run(&["--check"]).0, Some(2), "staged, it is read");
+    std::fs::remove_file(root.join("knowledge/signals/private.rhai")).unwrap();
+    std::fs::write(root.join(".git/HEAD"), "x").unwrap();
+    assert!(run(&["--check"]).1.contains("git: fatal"));
+    std::fs::remove_dir_all(root.join(".git")).unwrap();
     put("knowledge/signals/beep.rhai", "#{");
     assert!(run(&["--check"]).1.contains("signals/beep.rhai"));
     put("knowledge/signals/beep.rhai", &tree()["signals/beep"]);
