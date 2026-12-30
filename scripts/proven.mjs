@@ -67,11 +67,12 @@ export function twice(text) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, keepUp, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto, again, delays,
   gear, params, evenRow, jobs, labs, crystal,
 }) {
   const wall = rows();
-  const hand = cushion(48000);
+  const hand = cushion(48000, { least: 0.6, most: 1.5, room: 0.5 }); // the depth its lines are of
+  const hands = {}; // one of each delay a listener may choose
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
     let said; let proven;
@@ -176,6 +177,16 @@ export async function differs(lines, {
       const kinds = { has: (r) => r < 3, get: (r) => ({ id: r }), name: (r) => r, hears: (r) => r < 2 };
       const at = { hand, now, band: { mode, audible } };
       said = [auto.next(at, kinds) ?? now, auto.silent(at, kinds), auto.theirs({ ...at, radio: { viewers: Number(at.hand) } }, kinds)]; proven = answer;
+    } else if (kind === 'delay') {
+      const [id, room, event, ...answer] = c;
+      const its = hands[[id, room]] ||= cushion(48000, { ...delays[id], room: room / 48000 });
+      if (event) event === 'd' ? its.dry() : its.played(48000 * 60);
+      const t = its.target();
+      said = [t, its.excess(t + room), its.excess(t + room + 1)]; proven = answer;
+    } else if (kind === 'again') {
+      const [waits, plays, own, moved, was, now, hears, ...answer] = c;
+      const a = again.next({ waits, plays, own, moved, was, now, hears });
+      said = [a.waits, a.act, a.told]; proven = answer;
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));
@@ -347,6 +358,8 @@ async function main() {
       await import('../src/carrier.js');
       await import('../src/band-gain.js');
       await import('../src/auto-receiver.js');
+      await import('../src/listening-again.js');
+      await import('../src/sound-delay.js');
       await import('../src/stations.js');
       await import('../src/crystal.js');
       const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
@@ -355,7 +368,7 @@ async function main() {
         selector: globalThis.WaveglassRadios,
         order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
         gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, jobs: globalThis.WaveglassJobModel, modules: globalThis.WaveglassModules,
-        carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
+        carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver, again: globalThis.WaveglassListeningAgain, delays: globalThis.WaveglassDelays,
         stations: globalThis.WaveglassStations, labs: globalThis.WaveglassLabKit, crystal: globalThis.WaveglassCrystal }) : 'proofs/Cases.lean gave no case';
       if (off) wrong.push(off);
       else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);

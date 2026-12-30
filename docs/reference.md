@@ -458,6 +458,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/landing.cjs` | test, verify | End-to-end test of the landing (site/templates/index.html, rendered into dist/index.html) in a real browser (Chrome via playwright-core), against the static site. |
 | `node --test test/landing.test.mjs` | test | The landing's script (src/landing.js) in jsdom: the live band over the demo's own simulator, the matrix from its data, and the address that carries both. |
 | `node test/links.test.mjs` | pages | scripts/links.mjs on recorded answers: every verdict, each from the answers that cause it. |
+| `node --test test/listening-again.test.mjs` | build, test | What becomes of a listener's sound when somebody else retunes the shared radio (src/listening-again.js), and the part of src/app.js that carries it out, with a player and a page made up here. |
 | `node test/lockfiles.test.mjs` | build | Every package this public repository installs resolves from a public registry. |
 | `node test/many.cjs` | radios | One server, many radios, in a real browser: the Rust server (native/server/front.rs) starts a process for each simulated radio, the page lists them, two readers hear different ones, and an operator… |
 | `node --test test/map.test.mjs` | test | The "map" panel places on a real map the aircraft the decoder already placed, and loads its map library only when opened. |
@@ -513,6 +514,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
 | `node --test test/signals.test.mjs` | test | The signals in view (src/signals.js): the level of a channel, and its rows in jsdom, kept in place while frames come. |
 | `node test/site.cjs` | entities-1 | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |
+| `node --test test/sound-delay.test.mjs` | build, test | How far the sound runs behind, as the listener chooses (src/sound-delay.js), every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/sources.test.mjs` | build | The list of the decoders other projects have (scripts/sources.mjs): the upstreams here are small repositories made for the test, so nothing of theirs is kept in this one and no network is needed. |
 | `node test/static-waveform.test.mjs` | demo | The static burst on a device's entity page (scripts/pages.mjs + site/templates/components.html + styles/app.css + src/entity.js): every OOK protocol draws its own waveform from example.runs at build… |
 | `node test/stations.test.mjs` | test | src/stations.js: the one reading of the air every part of the page shows, with no DOM and a clock the test holds. |

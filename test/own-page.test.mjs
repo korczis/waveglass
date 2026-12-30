@@ -10,14 +10,14 @@ const SOURCE = readFileSync(new URL('../src/keep-up.js', import.meta.url), 'utf8
 
 function fakeBrowser(more = {}) {
   const log = [];
-  const cdp = Object.assign(new EventEmitter(), { send: async () => {} });
+  const cdp = Object.assign(new EventEmitter(), { send: async (what) => (what === 'Memory.getDOMCounters' ? { documents: 1 } : undefined) });
   const browser = { newContext() {}, async newPage(options) {
     log.push(`open ${options.viewport.width}`);
     const page = Object.assign(new EventEmitter(), {
       context: () => ({ browser: () => browser, exposeBinding() {}, addInitScript() {}, newCDPSession: async () => cdp }),
       exposeBinding: async () => {}, addInitScript: async () => {},
       coverage: { startJSCoverage() {}, stopJSCoverage: async () => [{ source: SOURCE, functions: [{ ranges: [{ startOffset: 0, endOffset: SOURCE.length, count: 1 }] }] }] },
-      goto: async (url) => { log.push(`goto ${url}`); }, reload() {},
+      goto: async (url) => { log.push(`goto ${url}`); }, reload() {}, requestGC: async () => {},
       evaluate: async () => ({ note: '8 lines' }), async close() { log.push('close'); }, ...more,
     });
     return page;
@@ -68,7 +68,7 @@ test('a wait that ran out says which one it was and what the page showed, and on
 // a context whose pages remember where they are; `more` is of the first page alone
 function fakeContext(more = {}) {
   const log = [];
-  const context = { exposeBinding() {}, addInitScript() {}, newCDPSession: async () => Object.assign(new EventEmitter(), { send: async () => {} }), browser: () => browser };
+  const context = { exposeBinding() {}, addInitScript() {}, newCDPSession: async () => Object.assign(new EventEmitter(), { send: async (what) => (what === 'Memory.getDOMCounters' ? { documents: 1 } : undefined) }), browser: () => browser };
   const browser = { newContext() {}, newPage() {} };
   let n = 0;
   context.newPage = async () => {
@@ -79,7 +79,7 @@ function fakeContext(more = {}) {
       async setViewportSize(s) { size = s; },
       exposeBinding: async () => {}, addInitScript: async () => {},
       coverage: { startJSCoverage() {}, stopJSCoverage: async () => [{ source: SOURCE, functions: [{ ranges: [{ startOffset: 0, endOffset: SOURCE.length, count: 1 }] }] }] },
-      async goto(url) { address = url; log.push(`${id} goto ${url}`); this.emit('domcontentloaded'); }, reload() {}, async close() { log.push(`${id} close`); }, ...(id === 1 && more),
+      async goto(url) { address = url; log.push(`${id} goto ${url}`); this.emit('domcontentloaded'); }, reload() {}, requestGC: async () => {}, async close() { log.push(`${id} close`); }, ...(id === 1 && more),
     });
   };
   return { context, log };

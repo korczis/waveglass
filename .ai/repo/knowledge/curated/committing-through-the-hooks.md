@@ -34,3 +34,7 @@ provenance:
   A test that fails only then waits on the machine's own clock (`test/keep-up.test.mjs` did, 4 runs of 12): it is
   given a clock it turns itself, never a longer wait.
 - **The site audit starts Chrome**, so no hook runs it; CI does, before each deploy.
+- **`lake build` does not read `proofs/Cases.lean`.** Its errors came first out of the hook, minutes into a commit. Ask
+  it alone in seconds: `cd proofs && lake env lean --run Cases.lean > /dev/null`.
+- **A conflict may carry a third marker.** Where git shows the base too, a line `||||||| <commit>` stays behind when only
+  the other three are taken out. `git diff --check HEAD` names it.

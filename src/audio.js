@@ -9,15 +9,42 @@
   const CHANNELS = 2;
   // The player's ring. The AudioWorklet is given this function as text, so it uses nothing from around it.
   // untested-begin: runs in the AudioWorklet's thread, which no profiler of the browser reads; test/audio.test.mjs runs all of it
-  function player(cushion, rate) {
+  function player(cushion, rate, first) {
     const FADE = rate * 0.005;
     return class extends AudioWorkletProcessor {
       constructor() {
         super();
         this.cap = rate * 4; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
         this.at = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
-        this.hand = cushion(rate); this.rise = 0;
-        this.port.onmessage = (e) => { if (e.data === 'wipe') this.wipe(); else if (e.data === 'fill') this.fill(); else this.push(e.data); };
+        this.hand = cushion(rate, first); this.rise = 0;
+        this.last = false; this.over = false; // nothing more comes; and all of it was played
+        this.port.onmessage = (e) => { if (e.data === 'wipe') this.wipe(); else if (e.data === 'fill') this.fill(); else if (e.data === 'end') this.last = true; else if (e.data.least) this.keep(e.data); else this.push(e.data); };
+      }
+      // another depth while it plays: what is in hand becomes exactly as deep, the oldest given up or silence put before it
+      keep(depth) {
+        const plays = this.hand.ready(0);
+        this.hand = cushion(rate, depth);
+        if (!plays) return;
+        const lack = this.hand.target() - this.n;
+        // what was about to be heard fades into what is heard instead
+        const over = Math.min(-lack, this.n + lack, FADE);
+        for (let i = 0; i < over; i++) {
+          const from = (this.at + i) % this.cap; const w = (from - lack) % this.cap; const g = i / over;
+          this.l[w] = this.l[w] * g + this.l[from] * (1 - g); this.r[w] = this.r[w] * g + this.r[from] * (1 - g);
+        }
+        this.at = (this.at - lack + this.cap) % this.cap; this.n += lack;
+        this.dropped += Math.max(0, -lack);
+        // the silence begins with the sound it interrupts, fading, and that sound comes back rising
+        const heard = Math.min(this.n - lack, lack, FADE);
+        for (let i = 0; i < lack; i++) {
+          const w = (this.at + i) % this.cap; const from = (w + lack) % this.cap; const g = i < heard ? 1 - i / heard : 0;
+          this.l[w] = g && this.l[from] * g; this.r[w] = g && this.r[from] * g;
+        }
+        for (let i = 0; i < heard; i++) {
+          const w = (this.at + lack + i) % this.cap;
+          this.l[w] *= i / heard; this.r[w] *= i / heard;
+        }
+        this.hand.ready(this.n);
       }
       // what waits is of another station: it fades to silence and keeps its length, so the cushion stays full
       wipe() {
@@ -42,7 +69,7 @@
       }
       process(_in, outputs) {
         const [ol, or] = outputs[0];
-        const play = this.hand.ready(this.n) ? Math.min(this.n, ol.length) : 0;
+        const play = this.hand.ready(this.n) || this.last ? Math.min(this.n, ol.length) : 0;
         for (let i = 0; i < play; i++) {
           const g = Math.min(1, ++this.rise / FADE, this.n / FADE);
           ol[i] = this.l[this.at] * g; if (or) or[i] = this.r[this.at] * g;
@@ -50,14 +77,16 @@
         }
         ol.fill(0, play); if (or) or.fill(0, play);
         this.hand.played(play);
-        if (this.hand.ready(0) && play < ol.length) { this.underruns++; this.hand.dry(); this.rise = 0; }
+        if (this.last) {
+          if (!this.n && !this.over) this.port.postMessage({ ended: this.over = true });
+        } else if (this.hand.ready(0) && play < ol.length) { this.underruns++; this.hand.dry(); this.rise = 0; }
         if (++this.tick % 50 === 0) this.port.postMessage({ buffered: this.n / sampleRate, underruns: this.underruns, dropped: this.dropped / sampleRate });
         return true;
       }
     };
   }
   // untested-end
-  const WORKLET = `registerProcessor('pcm-player', (${player})(${window.WaveglassCushion}, ${RATE}));`;
+  const WORKLET = `registerProcessor('pcm-player', (${player})(${window.WaveglassCushion}, ${RATE}, ${JSON.stringify(window.WaveglassDelays.auto)}));`;
 
   // Little-endian 16-bit PCM to floats, whole frames only (`channels` samples each); the bytes
   // of a split frame are carried to the next chunk.
@@ -94,15 +123,29 @@
   // AudioBuffers: the same latency target, the same counters.
   function bufferEngine(ctx, out, stats, onStats) {
     let next = 0;
-    const hand = window.WaveglassCushion(RATE);
+    let hand = window.WaveglassCushion(RATE, window.WaveglassDelays.auto);
+    const LEAD = 0.02; // what is asked of the sound card's thread for sooner than this may come too late for it
+    const FADE = 0.005;
+    let waits = []; // what is scheduled: each buffer, the time of its first sample and the time from which it is heard
+    let veiled = 0; // until then it is of another station
     const veil = ctx.createGain(); // over what is scheduled already, when it is of another station
     veil.connect(out);
+    const another = () => { const g = ctx.createGain(); g.connect(veil); return g; };
+    let way = another(); // a depth chosen while it plays schedules what waits anew, on a way of its own, and the old one fades
+    const schedule = (buf, at, from) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(way);
+      src.start(from, from - at);
+      waits.push({ src, buf, at, from });
+    };
     const play = (f32) => {
       const now = ctx.currentTime;
       if (!next || next < now) { // the clock may still stand at 0 as the first block comes
         if (next > 0) { stats.underruns += 1; hand.dry(); }
         next = now + hand.target() / RATE;
       }
+      waits = waits.filter((w) => w.at + w.buf.duration > now);
       const frames = f32.length / CHANNELS;
       if (hand.excess((next - now) * RATE)) { stats.dropped += frames / RATE; if (onStats) onStats(stats); return; }
       const buf = ctx.createBuffer(CHANNELS, frames, RATE);
@@ -111,10 +154,7 @@
         for (let i = 0; i < frames; i++) ch[i] = f32[i * CHANNELS + c];
         buf.copyToChannel(ch, c);
       }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(veil);
-      src.start(next);
+      schedule(buf, next, next);
       next += buf.duration;
       hand.played(frames);
       stats.buffered = next - now;
@@ -124,13 +164,49 @@
       const now = ctx.currentTime;
       veil.gain.cancelScheduledValues(now);
       veil.gain.setTargetAtTime(0, now, 0.002);
-      veil.gain.setValueAtTime(1, Math.max(next, now + 0.02));
+      veil.gain.setValueAtTime(1, veiled = Math.max(next, now + LEAD));
+    };
+    // another depth while it plays: what is scheduled moves by what is missing or too much, the oldest given up or
+    // silence put before it, as in the ring
+    const keep = (depth) => {
+      hand = window.WaveglassCushion(RATE, depth);
+      const now = ctx.currentTime;
+      if (next <= now) return;
+      const by = hand.target() / RATE - (next - now);
+      const t = now + LEAD;
+      const first = t + Math.max(0, -by); // the first of the old times that is heard at the new ones
+      way.gain.setValueAtTime(1, t);
+      way.gain.linearRampToValueAtTime(0, t + FADE);
+      way = another();
+      // the silence of a choice just before may still last: it rises with the sound, not within that silence; and there
+      // may be no sound at all, when what waits is only what `fill` put there
+      const begins = Math.max(first, ...waits.slice(0, 1).map((w) => w.from)) + by;
+      way.gain.setValueAtTime(0, begins);
+      way.gain.linearRampToValueAtTime(1, begins + FADE);
+      const were = waits;
+      waits = [];
+      for (const { src, buf, at, from } of were) {
+        src.stop(t + FADE);
+        const on = Math.max(from, first);
+        if (on < at + buf.duration) schedule(buf, at + by, on + by);
+      }
+      if (veiled > t) {
+        veil.gain.cancelScheduledValues(t);
+        veil.gain.setValueAtTime(1, veiled = Math.max(t + FADE, veiled + by)); // not while the old way still fades
+      }
+      next += by;
+      stats.dropped += Math.max(0, -by);
+      stats.buffered = next - now;
+    };
+    /** Nothing more comes: waits until all that is scheduled was heard. */
+    const finish = async () => {
+      while (ctx.state !== 'closed' && ctx.currentTime < next) await new Promise((r) => { setTimeout(r, Math.min(250, (next - ctx.currentTime) * 1000)); });
     };
     const fill = () => {
       const now = ctx.currentTime;
       if (next > now) { next = Math.max(next, now + hand.target() / RATE); stats.buffered = next - now; }
     };
-    return { play, wipe, fill, veil };
+    return { play, wipe, fill, veil, keep, finish };
   }
 
   function makeContext() {
@@ -138,8 +214,19 @@
     catch (_) { return new AudioContext({ latencyHint: 'playback' }); } // a context that will not run at 48 kHz
   }
 
+  const PRESS_MS = 3000; // a context that may sound runs long before
+  // A browser may let sound begin only at a press, and then says nothing: its context just does not run.
+  async function runs(ctx, ms) {
+    let timer;
+    await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => { timer = setTimeout(r, ms); })]);
+    clearTimeout(timer);
+    return ctx.state === 'running';
+  }
+
   // source: a URL to fetch PCM from, or a function(push, signal) that pushes Float32Arrays.
-  async function createPlayer(source, onStats) {
+  // depth: how much is kept in hand (src/sound-delay.js); keep() changes it while it plays.
+  // Without `pressed` nobody pressed anything for it: a browser that wants a press is an error with `needsPress`.
+  async function createPlayer(source, onStats, { pressed = true, patience = PRESS_MS, depth = window.WaveglassDelays.auto } = {}) {
     const ctx = makeContext();
     const gain = ctx.createGain();
     const analyser = ctx.createAnalyser();
@@ -149,7 +236,9 @@
     let deliver;
     let sound; // before the volume, for an encoder of the browser's own
     let wipe;
+    let deepen;
     let fill;
+    let finish; // resolves when all that came was heard
     let station = null; // of the last frame
     if (ctx.audioWorklet && ctx.sampleRate === RATE) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
@@ -158,14 +247,25 @@
       const node = new AudioWorkletNode(ctx, 'pcm-player', { outputChannelCount: [CHANNELS] });
       node.connect(gain);
       sound = node;
-      node.port.onmessage = (e) => { Object.assign(stats, e.data); if (onStats) onStats(stats); };
+      let ended;
+      const heardOut = new Promise((r) => { ended = r; });
+      node.port.onmessage = (e) => { if (e.data.ended) { ended(); return; } Object.assign(stats, e.data); if (onStats) onStats(stats); };
+      finish = () => { node.port.postMessage('end'); return heardOut; };
       deliver = (f32) => node.port.postMessage(f32, [f32.buffer]);
       wipe = () => node.port.postMessage('wipe');
+      deepen = (d) => node.port.postMessage(d);
       fill = () => node.port.postMessage('fill');
       stats.engine = 'worklet';
     } else {
-      ({ play: deliver, wipe, fill, veil: sound } = bufferEngine(ctx, gain, stats, onStats));
+      ({ play: deliver, wipe, fill, veil: sound, keep: deepen, finish } = bufferEngine(ctx, gain, stats, onStats));
       stats.engine = 'buffers';
+    }
+    let kept = window.WaveglassDelays.auto; // what both engines begin with
+    const keep = (d) => { if (d && d !== kept) deepen(kept = d); };
+    keep(depth);
+    if (!pressed && !await runs(ctx, patience)) {
+      await ctx.close();
+      throw Object.assign(new Error('the browser starts sound only after a press'), { needsPress: true });
     }
     const abort = new AbortController();
     // Taps see every block before it is handed to the engine (which takes its buffer).
@@ -179,7 +279,10 @@
     };
     (async () => {
       try {
+        const left = new Promise((r) => { abort.signal.addEventListener('abort', r); });
         await readSource(source, push, abort.signal);
+        // the source ended and nothing failed: what is in hand is still heard, unless the listener stops it
+        if (!abort.signal.aborted) await Promise.race([finish(), left]);
       } catch (e) {
         if (e.name !== 'AbortError') stats.error = e.message;
       } finally {
@@ -189,7 +292,8 @@
     })();
     await ctx.resume();
     return {
-      ctx, analyser, stats,
+      ctx, analyser, stats, keep,
+      depth: () => kept,
       setVolume(v) { gain.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
       /** The station the radio took, and the one a frame is of: between two of them it is silent. */
       tuned(key) { if (hush.tuned(key)) wipe(); },

@@ -1,5 +1,6 @@
 // The recorder of the browser suites (test/browser-coverage.cjs) beside a page of its own making.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,6 +14,7 @@ function fakePage(answer) {
   const cdp = new EventEmitter();
   const asked = [];
   cdp.send = async (method, { sessionId, message } = {}) => {
+    if (method === 'Memory.getDOMCounters') return { documents: 1 };
     if (method !== 'Target.sendMessageToTarget') return;
     const { id, method: what } = JSON.parse(message);
     asked.push(what);
@@ -29,7 +31,7 @@ function fakePage(answer) {
   } });
   window.window = window;
   const page = { context: () => context, window, exposeBinding: async (name, f) => { assert.ok(!(name in window), 'a name is bound once'); window[name] = async () => f({ page }); },
-    addInitScript: async (f, arg) => { runInContext(`(${f})(${JSON.stringify(arg)})`, window); }, coverage: { startJSCoverage() {}, stopJSCoverage: async () => [] }, goto: async (url) => url, reload: async () => 'again' };
+    addInitScript: async (f, arg) => { runInContext(`(${f})(${JSON.stringify(arg)})`, window); }, coverage: { startJSCoverage() {}, stopJSCoverage: async () => [] }, requestGC: async () => {}, goto: async (url) => url, reload: async () => 'again' };
   return { page, cdp, asked };
 }
 const worker = { sessionId: 'w1', targetInfo: { type: 'worker' } };
@@ -138,4 +140,88 @@ test('a Worker that answers nothing ends all the same, and a page nobody records
   new page.window.Worker('blob:z').terminate();
   await new Promise((r) => { setTimeout(r, 50); });
   assert.equal(gone, 2);
+});
+
+/** V8 itself under the recorder, in a process of its own: each load is a context with a Wasm memory, as each load of the
+ *  app is a document with one. What the browser does for `page.coverage` and `page.requestGC` is asked of V8 with the
+ *  same words. `gc` false is a page that collects nothing. Says how many memories stood after each load, why
+ *  it was refused, and the lines. */
+function loadsUnderV8(loads, gc) {
+  const run = async (n, collects) => {
+    const { Session } = await import('node:inspector/promises');
+    const { createRequire: from } = await import('node:module');
+    const vm = await import('node:vm');
+    const fs = await import('node:fs');
+    const { record: rec } = from(`${process.cwd()}/`)('./test/browser-coverage.cjs');
+    const v8 = new Session();
+    v8.connect();
+    const sources = new Map();
+    v8.on('Debugger.scriptParsed', ({ params }) => { if (params.url === 'app') sources.set(params.scriptId, null); });
+    const memories = [];
+    const alive = () => memories.filter((m) => m.deref()).length;
+    const app = fs.readFileSync('src/keep-up.js', 'utf8');
+    let now = null;
+    const load = async () => {
+      now = vm.createContext({ WebAssembly });
+      vm.runInContext('const memory = new WebAssembly.Memory({ initial: 1 }); const lit = (i) => ({ a: [i], b: { i } }); for (let i = 0; i < 9; i += 1) lit(i); globalThis.memory = memory;', now);
+      vm.runInContext(app, now, { filename: 'app' });
+      memories.push(new WeakRef(now.memory));
+    };
+    const browser = { newContext() {} };
+    const page = {
+      context: () => ({ browser: () => browser, exposeBinding() {}, addInitScript() {}, newCDPSession: async () => ({ on() {}, send: async (what) => (what === 'Memory.getDOMCounters' ? { documents: alive() } : {}) }) }),
+      exposeBinding: async () => {}, addInitScript: async () => {}, goto: load, reload: load,
+      requestGC: async () => {
+        await new Promise((r) => { setTimeout(r, 1); }); // what `alive` asked is held until the turn ends
+        if (collects) await v8.post('HeapProfiler.collectGarbage');
+      },
+      coverage: { // as playwright-core does it
+        async startJSCoverage() {
+          await v8.post('Profiler.enable');
+          await v8.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+          await v8.post('Debugger.enable');
+          for (const [id] of sources) sources.set(id, (await v8.post('Debugger.getScriptSource', { scriptId: id })).scriptSource);
+        },
+        async stopJSCoverage() {
+          for (const [id, text] of sources) if (text === null) sources.set(id, (await v8.post('Debugger.getScriptSource', { scriptId: id })).scriptSource);
+          const { result } = await v8.post('Profiler.takePreciseCoverage');
+          await v8.post('Profiler.stopPreciseCoverage');
+          await v8.post('Profiler.disable');
+          await v8.post('Debugger.disable');
+          const read = result.filter((s) => sources.has(s.scriptId)).map((s) => ({ ...s, source: sources.get(s.scriptId) }));
+          sources.clear();
+          return read;
+        },
+      },
+    };
+    const stood = [];
+    let refused = '';
+    const recorder = await rec(page);
+    try {
+      for (let i = 0; i < n; i += 1) { await page[i % 2 ? 'reload' : 'goto'](); stood.push(alive()); }
+    } catch (e) { refused = e.message; }
+    const lines = await recorder.stop();
+    process.stdout.write(JSON.stringify({ stood, refused, lines: lines['src/keep-up.js'] }));
+    process.exit(0);
+  };
+  // V8 counts for one asker at a time: the coverage of this test's own process is not kept in there
+  const { NODE_V8_COVERAGE: _, ...env } = process.env;
+  const said = spawnSync(process.execPath, ['--input-type=module', '-e', `await (${run})(${loads}, ${gc});`], { cwd: new URL('..', import.meta.url), env, encoding: 'utf8' });
+  assert.equal(said.status, 0, said.stderr);
+  return JSON.parse(said.stdout);
+}
+
+test('a page that is left goes while its lines are counted, and the lines are the same after one load and after forty', { timeout: 120000 }, () => {
+  const many = loadsUnderV8(40, true);
+  assert.equal(many.refused, '');
+  // two are the rule; the asker is on the stack here, which V8 searches too, so one may outlive a collection or a few
+  assert.ok(Math.max(...many.stood) < 15, `memories that stood after each load: ${many.stood}`);
+  assert.ok(many.lines.covered.length > 5);
+  assert.deepEqual(many.lines, loadsUnderV8(1, true).lines);
+});
+
+test('a page that keeps what it left is refused by name, long before the renderer breaks', { timeout: 120000 }, () => {
+  const kept = loadsUnderV8(40, false);
+  assert.equal(kept.stood.length, 30, 'refused before the load after the thirtieth');
+  assert.match(kept.refused, /^the page keeps what it left: 30 documents stand after 30 loads/);
 });

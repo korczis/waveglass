@@ -579,5 +579,39 @@ test('a source ends with its Worker\'s failure, whichever way it is said, and at
   assert.equal(worker_.ended, true);
 });
 
+test('fifty starts leave no receiver behind: one instance for each Worker, none on the page, and each Worker ended', async (t) => {
+  let instances = 0;
+  const { instantiate } = WebAssembly;
+  t.mock.method(WebAssembly, 'instantiate', (...a) => { instances += 1; return instantiate(...a); });
+  t.mock.method(globalThis, 'setInterval', () => 0);
+  const all = [];
+  const its = Dsp.air;
+  const pretended = () => { const w = { ended: 0, got: [], postMessage: (m) => w.got.push(m), terminate: () => { w.ended += 1; } }; all.push(w); return w; };
+  t.after(() => { Dsp.air = its; });
+  const lives = () => all.filter((w) => !w.ended).length;
+  for (let i = 0; i < 50; i++) {
+    const stop = new AbortController();
+    let at = 1;
+    Dsp.air = pretended;
+    const done = Dsp.receive(() => ({ ...NFM, feed: true, listen: at }))(() => {}, stop.signal);
+    done.catch(() => {});
+    Dsp.air = its;
+    const w = all.at(-1);
+    assert.equal(lives(), 1);
+    if (i % 3 === 1) { stop.abort(); await done; } // stopped before the module is there
+    else {
+      await Dsp.module();
+      const air = worker();
+      const before = instances;
+      await air.tell(w.got[0]);
+      for (at = 2; at < 5; at++) await air.tell({ plan: { ...NFM, feed: true, listen: at } }); // retuned as it plays
+      assert.equal(instances - before, 1);
+      if (i % 3) { w.onmessage({ data: { error: 'it failed' } }); await assert.rejects(done, /it failed/); } else { stop.abort(); await done; }
+    }
+    assert.deepEqual([lives(), w.ended], [0, 1]);
+  }
+  assert.equal(instances, 33, 'and the page made none of its own');
+});
+
 // ---- what a voice receiver decides, and a profile's rules ---------------------------------------------
 await import('./voice.mjs');

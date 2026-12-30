@@ -358,6 +358,22 @@
               </div>
               <p class="mt-1 text-xs text-body">Both run the same algoglyph receiver. In this browser, the server sends the channel itself at 400 kS/s and the receiver, compiled to wasm, demodulates it in a Worker on your machine: the stereo, RDS and SNR under the frequency are then your browser's own readings. Under the spectrum, Receiver shows its share of real time and the network's rate; a stream that breaks is opened again, and after three failures in a row the server's receiver takes over.</p>
             </fieldset>
+            <fieldset id="sound-delay" class="mb-3">
+              <legend class="mb-1 text-sm font-medium text-heading">Sound delay</legend>
+              <div class="flex items-center">
+                <input id="delay-auto" type="radio" name="sound-delay" value="auto" checked class="w-4 h-4 text-fg-brand bg-neutral-tertiary-medium border-default-medium focus:ring-brand focus:ring-2">
+                <label for="delay-auto" class="inline-flex flex-1 flex-wrap min-h-11 items-center gap-x-1 ps-2 text-sm text-heading">Auto <span class="text-xs text-body">(0.6 s, more after a pause of the network)</span></label>
+              </div>
+              <div class="flex items-center">
+                <input id="delay-short" type="radio" name="sound-delay" value="short" class="w-4 h-4 text-fg-brand bg-neutral-tertiary-medium border-default-medium focus:ring-brand focus:ring-2">
+                <label for="delay-short" class="inline-flex flex-1 flex-wrap min-h-11 items-center gap-x-1 ps-2 text-sm text-heading">Short <span class="text-xs text-body">(0.15 s, for a network without pauses)</span></label>
+              </div>
+              <div class="flex items-center">
+                <input id="delay-steady" type="radio" name="sound-delay" value="steady" class="w-4 h-4 text-fg-brand bg-neutral-tertiary-medium border-default-medium focus:ring-brand focus:ring-2">
+                <label for="delay-steady" class="inline-flex flex-1 flex-wrap min-h-11 items-center gap-x-1 ps-2 text-sm text-heading">Steady <span class="text-xs text-body">(1.2 s, over long pauses)</span></label>
+              </div>
+              <p class="mt-1 text-xs text-body">This is how much sound the page keeps in hand, and so how far it runs behind the radio. With less in hand a new station is heard sooner, and a pause of the network is heard as a gap. The choice is kept in this browser.</p>
+            </fieldset>
             <p id="width-explained" class="mb-3 text-xs text-body"><span class="font-medium text-heading">Channel width.</span> The shaded channel is as wide as the receiver's filter: drag its edges, use the Width slider or <kbd class="px-1 font-semibold">−</kbd> <kbd class="px-1 font-semibold">+</kbd>. Narrower rejects a close neighbour and its hiss; wider keeps a strong station whole. Narrower than the station's own deviation, the audio distorts and stereo fades: the audio SNR and the STEREO share show it.</p>
             <div class="mb-3">
               <h3 id="profile-name" class="text-sm font-medium text-heading">Receiver</h3>
@@ -889,6 +905,7 @@
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./cushion.js"></script>
+  <script data-inline-src="./sound-delay.js"></script>
   <script data-inline-src="./flac.js"></script>
   <script data-inline-src="./recorder.js"></script>
   <script data-inline-src="./clip.js"></script>
@@ -959,6 +976,7 @@
   <script data-inline-src="./allocations.js"></script>
   <script data-inline-src="./modules.js"></script>
   <script data-inline-src="./auto-receiver.js"></script>
+  <script data-inline-src="./listening-again.js"></script>
   <script data-inline-src="./modulations.js"></script>
   <script data-inline-src="./band-path.js"></script>
   <script data-inline-src="./tree.js"></script>

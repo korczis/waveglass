@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/cushion.js';
+import '../src/sound-delay.js';
 import '../src/patience.js';
 import '../src/labs/kit.js';
 import '../src/keep-up.js';
@@ -88,6 +89,9 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([frame.replace('22,', '4,')], page), /the page says reply/);
   assert.equal(await differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]', '["rows",1000,1]', '["rows",1100,3]'], page), '');
   assert.match(await differs(['["rows",1000,2]'], page), /the page says 1/);
+  page.delays = globalThis.WaveglassDelays;
+  assert.equal(await differs(['["delay","short",7200,"",7200,0,7201]', '["delay","short",7200,"d",10800,0,7201]', '["delay","short",7200,"c",9720,0,7201]', '["delay","steady",72000,"",57600,0,72001]'], page), '');
+  assert.match(await differs(['["delay","short",7200,"",7200,0,7200]'], page), /the page says 7200,0,7201/);
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
   assert.equal(await differs(['["alias",150,200,-50]'], page), '');
   assert.match(await differs(['["alias",150,200,50]'], page), /the page says -50/);

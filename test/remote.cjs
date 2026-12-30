@@ -480,6 +480,28 @@ const pages = () => new Promise((resolve) => {
     } finally { await page.unroute('**/app/api/status*'); }
   });
 
+  await step('a link opens its radio though the simulated one of the page does not load, and that one is asked for again', async () => {
+    const gone = (route) => route.fulfill({ status: 503, body: '' });
+    const FAILED = /^The simulated radio of this page did not start: .*\(profile\.wasm: 503\)/;
+    const failed = (visible = true) => page.locator('#tune-error', { hasText: FAILED }).waitFor({ state: visible ? 'visible' : 'hidden', timeout: 25000 });
+    await page.route('**/profile.wasm', gone);
+    try {
+      await page.goto(`${APP}?remote=attic`);
+      await failed();
+      await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+      await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+      await radios(page);
+      await page.click('#btn-remote-leave');
+      await page.waitForFunction(() => window.__sdr.src?.unloaded);
+      await failed();
+      assert.equal(await page.isVisible('#demo-banner'), false, 'nothing is simulated');
+    } finally { await page.unroute('**/profile.wasm', gone); }
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await page.waitForFunction(() => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated);
+    await failed(false);
+  });
+
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
     await stop(attic);
     await page.goto(`${APP}?remote=attic`);
@@ -1024,6 +1046,26 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-play');
     await page.waitForFunction(() => !window.__sdr.player);
     await somebody(HELD);
+  });
+
+  await step('a listener whose station somebody else left goes on waiting for it over a key, and hears it when it is back', async () => {
+    const plays = () => page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 25000 });
+    await somebody(HELD);
+    await page.evaluate(() => localStorage.clear());
+    await link('remote=attic');
+    await state(/listening only: tuning needs its key$/, CALLED);
+    await page.click('#btn-play');
+    await plays();
+    await somebody({ freq: 105e6, listen: 0, mode: 'wfm' });
+    await page.locator('#tune-error:visible', { hasText: /^The sound stopped because somebody else changed this radio: / }).waitFor({ timeout: 25000 });
+    await useKey(KEY); // another connection to the same radio
+    await state(MAY, CALLED);
+    await page.waitForFunction(() => window.__sdr.src?.mayTune && window.__sdr.waits === 99.1e6 && !window.__sdr.player, null, { timeout: 25000 });
+    await page.keyboard.press('Escape');
+    await somebody(HELD);
+    await plays();
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !window.__sdr.player && window.__sdr.waits === 0);
   });
 
   await step('while its radio is still called, a link stays a link to that radio, and a press the connection lost can be repeated', async () => {

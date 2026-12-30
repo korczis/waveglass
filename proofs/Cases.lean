@@ -160,6 +160,12 @@ def main : IO Unit := do
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
+  for (d, room) in Cushion.delays.flatMap (fun d => [7200, 24000, 48000, 72000].map (d, ·)) do
+    let mut deep := d.least
+    IO.println s!"[\"delay\",\"{d.name}\",{room},\"\",{deep},{Cushion.excess room deep (deep + room)},{Cushion.excess room deep (deep + room + 1)}]"
+    for e in "dddcdcccccccccccccccccc".toList do
+      deep := if e == 'd' then Cushion.dry d.most deep else Cushion.calm d.least deep
+      IO.println s!"[\"delay\",\"{d.name}\",{room},\"{e}\",{deep},{Cushion.excess room deep (deep + room)},{Cushion.excess room deep (deep + room + 1)}]"
   for n in List.range 10 do
     IO.println s!"[\"stay\",{n},{Steady.stay 15000 n}]"
   for (d, tol, r, xs) in [((960 : Int), (30 : Int), (125 : Int), ([0, 960, 1920, 2880, 3840] : List Int)), (960, 30, 125, [0, 960, 1920, 2880]),
@@ -292,6 +298,16 @@ def main : IO Unit := do
           let has := fun r => decide (r < 3)
           let band := some (AutoReceiver.Band.mk mode audible)
           IO.println s!"[\"receiver\",{hand},{now},{mode},{audible},{AutoReceiver.after has hand now band},{AutoReceiver.silent (fun r => decide (r < 2)) hand now band},{AutoReceiver.theirs has (if hand then 1 else 0) now band}]"
+  -- a listener's sound and a tuning of the shared radio, over no frequency and two of them
+  for waits in [0, 1, 2] do
+    for plays in [false, true] do
+      for (own, moved) in [(false, false), (false, true), (true, false), (true, true)] do
+        for was in [0, 1, 2] do
+          for (now, hears) in [(0, false), (1, false), (1, true), (2, true)] do
+            let a := ListeningAgain.next waits plays ⟨own, moved, was, now, hears⟩
+            let act := match a.act with | .none => "" | .start => "start" | .stop => "stop"
+            let told := match a.told with | .none => "" | .gone => "gone" | .elsewhere => "elsewhere"
+            IO.println s!"[\"again\",{waits},{plays},{own},{moved},{was},{now},{hears},{a.waits},\"{act}\",\"{told}\"]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]
