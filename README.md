@@ -304,6 +304,10 @@ bar says what each part is.
   levels are labelled uncalibrated dBFS; a simulated source says SIMULATED, everywhere.
 - **Shares one radio.** The device opens when the first viewer or listener arrives and is released
   a few seconds after the last one leaves, so other SDR software can use it in between.
+  When somebody retunes it to where there is nothing to hear, the page of whoever listened stops the sound and
+  says why. The sound begins again once the same frequency can be heard ([proven](proofs/Waveglass/ListeningAgain.lean)).
+  **Stop** ends the waiting, another radio or a reload forgets it, and where the browser wants a press for sound,
+  the page asks for it. At another frequency the page only says where the radio is.
   The server only receives. What transmits is a
   [Flipper Zero on your own computer](#a-flipper-zero-on-this-computer-web-serial), one agreed send at a time.
 

@@ -43,7 +43,7 @@
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
     view: null, zoom: [0, 100], wfRows: 0, yMin: -100, yMax: -20, scale: null, texted: 0, maximized: false, demo: false, player: null, audio: null,
     fps: 0, signals: [], dial: 0, hand: false, looks: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
-    aimed: {}, rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
+    waits: 0, aimed: {}, rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
   };
   window.__sdr = state; // read by the end-to-end test
 
@@ -529,7 +529,7 @@
       err.classList.add('hidden');
       if (own) showStep(own.step);
       if (['freq', 'rate', 'listen', 'mode'].some((k) => k in body)) offer.moved(params, null); // by the reader
-      adopt(params, before);
+      adopt(params, before, true);
       if (state.lacking) { // said until the next tune
         sayLacking();
       } else if (state.notice) notice(state.notice);
@@ -585,8 +585,8 @@
     const p = state.params;
     if (state.demo && p) board.set('tuning', { freq: p.freq, rate: p.rate, listen: p.listen || 0, mode: p.mode, width: p.width, hand: state.hand });
   }
-  // The tuning in force, whoever asked for it: this page, another viewer or an agent.
-  function adopt(params, before) {
+  // The tuning in force, whoever asked for it: this page (`own`), another viewer or an agent.
+  function adopt(params, before, own = false) {
     state.params = params;
     settled(params);
     if (before) offer.moved(params, jobNow());
@@ -597,10 +597,10 @@
     keepPlace();
     fillForm();
     writeUrl();
-    if (!state.player) return;
-    state.player.tuned(station(params));
-    if (!params.listen || nothingToHear()) stopAudio(); // nothing is demodulated: a silent player would say it plays
-    else if (before && before.mode !== params.mode) $('radio-state').textContent = say('playing {1}', profile().short);
+    if (state.player) state.player.tuned(station(params));
+    const { freq, listen } = before || params;
+    heedSound({ own, moved: freq !== params.freq || listen !== params.listen, was: listen });
+    if (state.player && before && before.mode !== params.mode) $('radio-state').textContent = say('playing {1}', profile().short);
   }
   // One radio is shared: when another viewer or an agent retunes it, this page follows. A tune of
   // its own on the way outranks what the status said before it. `configuration` is the number of the change
@@ -626,7 +626,7 @@
     const theirs = s.params.mode !== before.mode && !works() && !!receiverAt({}, { hand: false, params: s.params });
     if (s.params.mode !== before.mode) state.hand = theirs;
     adopt(s.params, before);
-    if (theirs) sayTheirs();
+    if (theirs && (!state.waits || soundComes())) sayTheirs(); // why there is no sound is said first
   }
   function sayTheirs() {
     notice(say('Another listener chose the receiver {1} for this radio. Auto goes back to the one for the frequency.', profile().short));
@@ -2093,7 +2093,7 @@
       .map((m) => ({ ...m, name: nameAt(m.hz, m.mode) || m.name })),
     tune: (hz) => setDial(hz, true),
     retune: ({ freq, listen }) => { if (locked()) return askKey(listen); state.dial = listen; renderDial(); return tune({ freq, listen }); },
-    hear: (band) => { if (band.audible && !state.player) togglePlay(); },
+    hear: (band) => { if (band.audible && !state.player) startListening(); },
     onScan: (s) => { state.seeking = s.looking; applyVolume(); } });
   // A band says whether it can be heard. Where it cannot, its pulse stands in for the controls,
   // unless you ask for them or something still plays.
@@ -2101,9 +2101,9 @@
   const pulse = window.WaveglassPulse({ canvas: $('pulse'), tokens });
   function paintHearing(band) {
     const draws = kinds.draws(mode());
-    const sound = !draws && (band.audible || !!state.player || state.hearAnyway === band.id);
+    const sound = !!state.waits || (!draws && (band.audible || !!state.player || state.hearAnyway === band.id)); // Stop ends the waiting, so it stays in reach
     $('hear-none').textContent = draws ? say('Points, not sound: see the constellation.') : say('Data, not sound.');
-    if (state.silent !== draws) { state.silent = draws; $('btn-play').disabled = draws; $('btn-play').title = draws ? say('This receiver gives points, and nothing to hear') : LISTEN; }
+    if (state.silent !== draws) { state.silent = draws; paintPlay(); $('btn-play').title = draws ? say('This receiver gives points, and nothing to hear') : LISTEN; }
     for (const el of document.querySelectorAll('[data-hear]')) {
       const on = (el.dataset.hear === 'sound') === sound;
       el.classList.toggle('invisible', !on);
@@ -2211,7 +2211,8 @@
 
   // ---- audio ----------------------------------------------------------------------------------------
   function paintPlay() {
-    const on = !!state.player;
+    const on = !!state.player || !!state.waits;
+    $('btn-play').disabled = !state.waits && (starting || kinds.draws(mode()));
     $('play-label').textContent = on ? say('Stop') : say('Listen');
     $('play-icon').classList.toggle('hidden', on);
     $('stop-icon').classList.toggle('hidden', !on);
@@ -2259,41 +2260,83 @@
     return best ? window.WaveglassProfiles.dialFor(profile(), best) : state.dial || state.params.freq;
   }
   async function togglePlay() {
+    if (state.waits) return giveUp();
     if (state.player) return stopAudio();
+    return startListening();
+  }
+  async function startListening() {
     if (!state.params || kinds.draws(mode())) return undefined; // no radio has answered yet, or there is nothing to hear
     if (!state.params.listen && !(await toSignal(firstStation()))) return undefined; // the refused tune said why
     return startAudio();
   }
+  // ---- a shared radio that somebody else takes to where there is nothing to hear (src/listening-again.js) ----
+  const hears = () => !!state.params.listen && !nothingToHear();
+  const soundComes = () => window.WaveglassListeningAgain.comes({ waits: state.waits, now: state.params.listen, hears: hears() });
+  /** What the tuning in force is to the sound, and to the wish for it that is kept in `state.waits`. */
+  function heedSound({ own = false, moved = false, was = state.params.listen } = {}) {
+    if (!state.player && !state.waits) return;
+    const { listen: now, freq } = state.params;
+    const { waits, act, told } = window.WaveglassListeningAgain.next({ waits: state.waits, plays: !!state.player, own, moved, was, now, hears: hears() });
+    if (state.waits && !waits) giveUp();
+    state.waits = waits;
+    paintPlay();
+    if (act === 'stop') stopAudio();
+    const [at, awaited] = [now || freq, waits].map(typed.shown);
+    if (told === 'gone') silent(say('The sound stopped because somebody else changed this radio: at {1} MHz there is nothing to hear now. It begins again when {2} MHz can be heard. Stop ends the waiting.', at, awaited));
+    if (told === 'elsewhere') silent(say('This radio is at {1} MHz now and you listened to {2} MHz, so the sound does not begin by itself here. It begins when {2} MHz can be heard. Stop ends the waiting.', at, awaited));
+    if (act === 'start') { sounds(); startAudio(true); }
+  }
+  /** The listener waits for the sound no more: they said so, or it cannot come. */
+  function giveUp() {
+    if (!state.waits) return;
+    state.waits = 0;
+    sounds();
+    paintPlay();
+    $('radio-state').textContent = say('stopped');
+  }
   let starting = false;
+  let stopping = null; // the player that is being let go of
   /** `goesOn`: nobody pressed Play, the sound comes back after a new connection. Then it is what the radio gives as it is. */
   async function startAudio(goesOn = false) {
     if (starting || state.player) return; // a key pressed again while the player is made: there is one
+    if (!goesOn) giveUp(); // a press asks for what the radio gives now
     if (goesOn && nothingToHear()) return;
     if (locked() && nothingToHear()) { // to hear anything here the radio must be tuned, and Play is no request for that
       brief(heard('tuning this radio needs its key'));
       return;
     }
-    starting = $('btn-play').disabled = true;
+    const { src, waits } = state;
+    // what was waited for may be given up, or gone again, while the player is made
+    const still = () => !waits || (state.src === src && soundComes());
+    starting = true;
+    paintPlay();
     try {
       // what only looks at the band gives nothing to hear: the band says what to hear it with
       // a radio whose job is a station has that station's receiver: to hear it changes nothing
       const its = works() && state.job.kind === 'listen';
       if (!its && !locked() && !goesOn) await takeOwn(); // a radio left with another receiver than its band has
       if (!its && nothingToHear()) await pickMode(kinds.hears(mode()) ? mode() : heardWith(bandNow() || elsewhere()));
-      state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid);
+      await Promise.allSettled([stopping]);
+      const player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), playerSaid, { pressed: !goesOn });
+      if (!still()) { stopping = player.stop(); return; }
+      state.player = player;
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
       applyVolume();
       $('radio-state').textContent = say('playing {1}', profile().short);
       sounds();
       drawScope();
+      state.waits = 0;
     } catch (e) {
       state.player = null;
-      silent(say('audio failed: {1}', heard(e.message)));
+      if (still()) {
+        giveUp();
+        silent(e.needsPress ? say('This browser starts sound only after a press. Press Listen.') : say('audio failed: {1}', heard(e.message)));
+      }
     } finally {
       starting = false;
-      $('btn-play').disabled = kinds.draws(mode());
       paintPlay();
       clip.paint();
+      if (waits) heedSound(); // the radio may have gone and come back meanwhile
     }
     if (state.player) playerSaid(state.player.stats); // its source may have failed while the player was still made
   }
@@ -2315,11 +2358,11 @@
     paintPlay();
     clip.finish();
     clip.paint();
-    await pl.stop();
+    await (stopping = pl.stop());
     state.local = null;
     state.perf = null;
     paintReceiverCost();
-    $('radio-state').textContent = say('stopped');
+    $('radio-state').textContent = state.waits ? say('waiting') : say('stopped');
   }
   // ---- clips: record what you hear, in the format of your choice (src/clip.js) ---------------------
   const clip = window.WaveglassClip({ $, say, board, rate: window.WaveglassAudio.RATE, channels: window.WaveglassAudio.CHANNELS,
@@ -2992,6 +3035,7 @@
     supersede(); // a reply of the radio before is not this one's
     state.view = wanted = null;
     const stopped = stopAudio();
+    giveUp(); // the station waited for is the other radio's
     quiet.want(null);
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
@@ -3100,13 +3144,16 @@
     wants: () => state.params && { covers: String((state.params.listen || state.params.freq) / 1e6), mode: mode() },
     async join(source) {
       await ready;
-      const resume = state.src.remote === source.remote && !!state.player;
+      const same = state.src.remote === source.remote;
+      const resume = same && !!state.player;
+      const waits = same && (resume ? state.params.listen : state.waits); // its key brings another connection, not another radio
       const choice = requested;
       const before = linked === source.remote ? 0 : locked() ? dropped : dialled(); // who came by a link asked for what the link names, and for nothing else
       linked = '';
       await take(source);
       if (state.src !== source) return;
       comeBack(source.remote);
+      if (waits && !(resume && hears())) { state.waits = waits; heedSound(); }
       const ask = offer.of(source.remote);
       const its = ask && placeOf(ask);
       const beyondIt = its && !its.hz;

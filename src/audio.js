@@ -129,8 +129,18 @@
     catch (_) { return new AudioContext({ latencyHint: 'playback' }); } // a context that will not run at 48 kHz
   }
 
+  const PRESS_MS = 3000; // a context that may sound runs long before
+  // A browser may let sound begin only at a press, and then says nothing: its context just does not run.
+  async function runs(ctx, ms) {
+    let timer;
+    await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => { timer = setTimeout(r, ms); })]);
+    clearTimeout(timer);
+    return ctx.state === 'running';
+  }
+
   // source: a URL to fetch PCM from, or a function(push, signal) that pushes Float32Arrays.
-  async function createPlayer(source, onStats) {
+  // Without `pressed` nobody pressed anything for it: a browser that wants a press is an error with `needsPress`.
+  async function createPlayer(source, onStats, { pressed = true, patience = PRESS_MS } = {}) {
     const ctx = makeContext();
     const gain = ctx.createGain();
     const analyser = ctx.createAnalyser();
@@ -154,6 +164,10 @@
     } else {
       ({ play: deliver, wipe, veil: sound } = bufferEngine(ctx, gain, stats, onStats));
       stats.engine = 'buffers';
+    }
+    if (!pressed && !await runs(ctx, patience)) {
+      await ctx.close();
+      throw Object.assign(new Error('the browser starts sound only after a press'), { needsPress: true });
     }
     const abort = new AbortController();
     // Taps see every block before it is handed to the engine (which takes its buffer).

@@ -458,6 +458,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/landing.cjs` | test, verify | End-to-end test of the landing (site/templates/index.html, rendered into dist/index.html) in a real browser (Chrome via playwright-core), against the static site. |
 | `node --test test/landing.test.mjs` | test | The landing's script (src/landing.js) in jsdom: the live band over the demo's own simulator, the matrix from its data, and the address that carries both. |
 | `node test/links.test.mjs` | pages | scripts/links.mjs on recorded answers: every verdict, each from the answers that cause it. |
+| `node --test test/listening-again.test.mjs` | build, test | What becomes of a listener's sound when somebody else retunes the shared radio (src/listening-again.js), and the part of src/app.js that carries it out, with a player and a page made up here. |
 | `node test/lockfiles.test.mjs` | build | Every package this public repository installs resolves from a public registry. |
 | `node test/many.cjs` | radios | One server, many radios, in a real browser: the Rust server (native/server/front.rs) starts a process for each simulated radio, the page lists them, two readers hear different ones, and an operator… |
 | `node --test test/map.test.mjs` | test | The "map" panel places on a real map the aircraft the decoder already placed, and loads its map library only when opened. |

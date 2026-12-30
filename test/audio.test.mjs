@@ -36,7 +36,7 @@ globalThis.AudioContext = class {
   createMediaStreamDestination() { return Object.assign(new Node_(this, 'stream'), { stream: 'a stream' }); }
   createBuffer(channels, frames, rate) { return { data: Array(channels), duration: frames / rate, copyToChannel(x, c) { this.data[c] = [...x]; } }; }
   createBufferSource() { const s = new Node_(this, 'source'); s.start = (at) => { s.at = at; this.buffers.push(s); }; return s; }
-  async resume() { this.state = 'running'; }
+  async resume() { if (can.refuses) await can.refuses(); this.state = 'running'; }
   async close() { this.state = 'closed'; }
 };
 globalThis.AudioWorkletNode = class extends Node_ {
@@ -216,6 +216,18 @@ test('the AudioWorklet node is fed, wiped and read through its port', async () =
   await turn();
   assert.equal(heard.player.stats.error, undefined, 'stopped is no failure');
   globalThis.AudioWorkletNode = Made;
+});
+test('sound nobody pressed for begins where the browser lets it, and is an error that says so where it does not', async () => {
+  const unasked = (refuses) => { can = { worklet: true, refuses }; return createPlayer(() => assert.fail('nothing is fetched for it'), null, { pressed: false, patience: 20 }); };
+  for (const refuses of [() => new Promise(() => {}), async () => { throw new Error('not allowed'); }]) { // it never answers, or it refuses
+    await assert.rejects(unasked(refuses), (e) => e.needsPress === true && /only after a press/.test(e.message));
+    assert.equal(asked.contexts.at(-1).state, 'closed');
+  }
+  can = { worklet: true };
+  let fetched = 0;
+  const p = await createPlayer(async () => { fetched += 1; }, null, { pressed: false });
+  assert.deepEqual([fetched, p.ctx.state], [1, 'running']);
+  await p.stop();
 });
 test('without one, blocks are scheduled one behind the other, the first behind the cushion though the clock has not started', async () => {
   const said = [];
