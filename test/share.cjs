@@ -807,6 +807,7 @@ function panel() {
   const presses = async (key) => {
     const went = await guest.evaluate((k) => { const b = document.querySelector(`[data-unit-key="${k}"]`); const can = !b.disabled; b.click(); return can; }, key);
     console.log(`     the friend ${went ? 'pressed before they knew' : 'could not press any more'}`);
+    return went;
   };
   await step('Stop in a tab that waits: the one that answers makes no press from then on, before it is stored', async () => {
     await comes(answers);
@@ -821,10 +822,12 @@ function panel() {
     const hears = await deaf();
     await waits.click('#btn-share-stop');
     await says(answers, 'share-live-said', /^Guests cannot press anything now\./);
-    await presses('ok');
+    const went = await presses('ok');
     assert.ok(!(await keeps(waits)).stopped, 'it is not stored yet');
     await hears();
     await saw(guest, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
+    // a press made before its friend has read that this one was refused is not made either, and their page says so (test/share.test.mjs)
+    if (went) await says(guest, 'unit-word', /^OK was not pressed: /, 30000);
     console.log(`     and reads: ${await guest.textContent('#unit-word')}`);
     await store();
     await saw(waits, 'it is stored', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === true);
@@ -832,7 +835,8 @@ function panel() {
     await waits.click('#btn-share-resume:enabled');
     await guest.waitForSelector('[data-unit-key="left"]:enabled');
     await guest.tap('[data-unit-key="left"]');
-    await saw(answers, 'the next press is made', () => window.__flipper.log.includes('key 3 2'));
+    await saw(answers, 'the next press is made', () => window.__flipper.log.includes('key 3 2'))
+      .catch(async (e) => { throw new Error(`${e.message}; the friend reads "${await guest.textContent('#unit-word')}"`); });
     assert.deepEqual([await took(answers), await took(waits)], [['key 2 2', 'key 3 2'], []]);
   });
   await step('the tab that answers closes, and the one that waited goes on with the Stop that is stored', async () => {

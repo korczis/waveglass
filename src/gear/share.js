@@ -374,9 +374,11 @@
       stoppedAt = now();
       hidden = false;
       const mine = live ? { key: own.key, lost: false } : null; // a page that does not answer the guests stops them by what it stores and by the tab that does
-      halted = mine || halted;
-      if (await through(keep((o) => ({ ...o, stopped: true }), !!mine))) { halted = null; news(''); } else if (mine) { mine.lost = true; halted = mine; news(live ? '' : unheld()); } else news(unheld());
-      paint();
+      const mark = mine || halted;
+      halted = mark;
+      if (await through(keep((o) => ({ ...o, stopped: true }), !!mine))) { if (halted === mark) halted = null; news(''); } // a later Stop or revoke holds until it is stored itself
+      else if (mine) { mine.lost = true; halted = mine; news(live ? '' : unheld()); } else news(unheld());
+      settle(); // another tab may have let them press again before this one heard that it is stored
     }
     if (tabs) {
       const does = { stop, revoke, confirm: () => choosePresses(true), out: (d) => { const e = own.on.find((x) => x.d === d); return e && takeOut(e, (x) => x.d === d); } }; // a late word means that entry: shared again, the device has another one

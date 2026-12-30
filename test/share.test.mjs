@@ -1358,3 +1358,67 @@ test('Stop holds at once, whatever keeps this page from storing it', async () =>
   await Promise.all([busy, stored]);
   assert.equal(JSON.parse(o.kept[0].getItem('waveglass.share')).stopped, true);
 });
+test('guests may press again once another tab lets them, also where this page hears only then that its Stop is stored', async () => {
+  const gate = place();
+  const locks = manyLocks();
+  const told = [];
+  let slow = false;
+  const late = { async request(...ask) { const is = await locks.request(...ask); if (slow) await new Promise((r) => { told.push(r); }); return is; } };
+  const heard = [];
+  globalThis.addEventListener = (type, fn) => heard.push([type, fn]);
+  const o = owner(gate.post, clock, null, { locks: late, preset: 'at-once' });
+  globalThis.addEventListener = () => {};
+  await o.does('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'here');
+  slow = true;
+  const stopped = o.does('btn-share-stop');
+  await until(() => told.length === 1 && f.button('ok').disabled, 'it is stored, and this page has no word of that yet');
+  const resumes = () => {
+    o.kept[0].setItem('waveglass.share', JSON.stringify({ ...stands(o), stopped: false })); // the other tab
+    globalThis.localStorage = o.kept[0];
+    for (const [type, fn] of heard) if (type === 'storage') fn({ key: 'waveglass.share' });
+  };
+  // a second Stop holds until this page hears that this one is stored, whatever becomes known of the first
+  const again = o.does('btn-share-live-stop');
+  await until(() => told.length === 2, 'the second one too');
+  resumes();
+  told[0]();
+  await stopped;
+  assert.deepEqual([o.$('btn-share-live-stop').disabled, o.hidden('btn-share-resume')], [true, false], 'the second one holds');
+  told[1]();
+  await again;
+  assert.equal(o.hidden('btn-share-resume'), true, 'the page says that they may');
+  await until(() => !f.button('ok').disabled, 'its friend can press');
+  await f.button('ok').fire('click');
+  await until(() => o.pressed.length === 1, 'and the press is made');
+});
+test('a press made right after Resume, before the friend heard that the one before it was refused, is not made and their page says so', async () => {
+  const gate = place();
+  const o = owner(gate.post, clock, null, { preset: 'at-once' });
+  o.own.end();
+  o.own = o.add(1, 'Thing', 'number 1', [...KEYS, { key: 'left', label: 'Left', on: 'ArrowLeft', at: 4 }]);
+  await o.does('btn-share');
+  let go = null;
+  const slow = new Promise((r) => { go = r; });
+  let holds = false;
+  const f = side(async (id, who, what) => { if (holds && what.say.length) { holds = false; await slow; } return gate.post(id, who, what); });
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'here');
+  holds = true;
+  f.button('ok').fire('click'); // it is on its way while the owner stops them, and lets them press again
+  await o.does('btn-share-stop');
+  await until(() => f.button('left').disabled, 'the friend hears of the Stop');
+  o.wait();
+  await o.does('btn-share-resume');
+  await until(() => !f.button('left').disabled, 'and may press again');
+  f.button('left').fire('click');
+  assert.match(f.text('unit-word'), /On its way: Left$/);
+  go();
+  await until(() => /^OK was not pressed: the owner had just changed what a press does\. What you pressed after it was not pressed either\.$/.test(f.text('unit-word')), 'both are said not to be pressed');
+  assert.deepEqual(o.pressed, []);
+  await f.button('left').fire('click');
+  await until(() => o.pressed.length === 1, 'the next one is made');
+  assert.deepEqual(o.pressed, [[1, 'left', false]]);
+});
