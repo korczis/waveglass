@@ -416,6 +416,7 @@ jobs:
       - name: The entity pages in a real browser, part 1 of 2 of every route (rule project.every-entity-has-a-page)
         run: WG_COVERAGE=test/.out/cov-entities-1.json node test/entities.cjs --part 1/2
       - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
+        if: ${{ !cancelled() }}  # a red suite before it hides nothing of this one
         run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
