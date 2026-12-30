@@ -799,8 +799,10 @@ with the key* gives the link that carries it. The rendezvous is `waveglass rende
 https host with the line above in `WAVEGLASS_RADIOS`, name it in `server/remote.json` and build the page. The
 published page asks the project's own, which takes only the radios enrolled there.
 If the page's own simulated radio does not load, the page says why and still calls the radio of the link; *Simulated
-radio* asks for it again. A link gives it three seconds, and a radio chosen by hand does not wait for it. A file of
-the page may load for as long as something comes; after 15 seconds of nothing it is asked for again, three times in all.
+radio* asks for it again. After three seconds the page says that it is still loading; a link goes on then, and so do the
+last radio and the one of a `#radio=` link. A radio chosen by hand does not wait for it at all. If it comes late it is
+shown, unless another radio is there or still called: then the page says that it has loaded. A file of the page may load
+for as long as something comes; after 15 seconds of nothing it is asked for again, three times in all.
 `GET /radios?covers=98&mode=wfm` lists the radios that receive a frequency.
 
 The rendezvous can stay at home too, with no port open

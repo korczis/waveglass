@@ -226,15 +226,62 @@
     const stations = JSON.parse($('stations').textContent).stations;
     return window.WaveglassDemo.createDemo(stations, DEVICES.protocols, await ownProfiles());
   }
-  /** In the place of the simulated radio when it did not load, or without `why` when nobody waits for it: the page
-   *  stands without it, so that another radio is still called, and whoever comes back to this one has it asked for
-   *  again (takeHome). */
-  function unloaded(why) {
-    const e = new Error(why ? say('The simulated radio of this page did not start: {1}', heard(why.message))
-      : say('The simulated radio of this page was still loading, so the other radio is called without it. "Simulated radio" in the list of radios shows it once it has loaded.'));
-    const none = async () => { throw e; };
-    return { simulated: true, unloaded: e.message, status: none, tune: none, plan: none, audioSource: () => none,
-      connect(_, said) { said(e.message, true); return () => {}; } };
+  // The simulated radio of this page may come at once, late, or not at all, and no other radio waits for it. What is
+  // known of it stands here once: `radio` when it has come, `said` what became of it until it is shown, `coming` while
+  // it loads, `wish` the signal of whoever asked for it last, `last` the tuning it begins with when it comes late.
+  const sim = { radio: null, coming: null, said: '', wish: null, last: null };
+  /** In its place until it is shown: the page has a radio of its own that answers every wish with what became of it. */
+  const noRadio = (() => {
+    const none = async () => { throw new Error(sim.said); };
+    return { simulated: true, get unloaded() { return sim.said; }, status: none, tune: none, plan: none, audioSource: () => none,
+      connect(_, ended) { ended(sim.said, true); return () => {}; } };
+  })();
+  /** What became of it, in the one place; the page and the list of radios say it anew where they said the state before. */
+  function becomes(text) {
+    const was = sim.said;
+    sim.said = text;
+    if (was && unheard === was) silent(text);
+    if (state.src === noRadio) gear.send({ type: 'failed', id: idOf(noRadio), why: text });
+  }
+  /** Asks for it, or joins who has: the radio, or null when it did not come. It fails for everybody at once and can be asked for again. */
+  function simulatedRadio() {
+    if (sim.radio) return Promise.resolve(sim.radio);
+    if (sim.coming) return sim.coming;
+    becomes(say('The simulated radio of this page is still loading.'));
+    sim.coming = demoSource().then((radio) => {
+      sim.radio = radio;
+      becomes(say('The simulated radio of this page has loaded. "Simulated radio" in the list of radios shows it.'));
+      cameLate();
+      return radio;
+    }, (e) => {
+      sim.coming = null;
+      becomes(say('The simulated radio of this page did not start: {1}', heard(e.message)));
+      return null;
+    });
+    return sim.coming;
+  }
+  /** It has come after the page went on without it: it is shown where nothing else is, or is on its way. */
+  async function cameLate() {
+    await ready;
+    const asked = sim.wish && !sim.wish.aborted; // who asked for it shows it (takeSimulated)
+    if (state.src === noRadio && !asked && !gear.get().devices.some((d) => d.phase === 'opening')) await showSimulated();
+  }
+  async function showSimulated() {
+    if (state.home === noRadio) state.home = sim.radio;
+    if (unheard === sim.said) sounds();
+    if (!await take(sim.radio)) return false;
+    const last = sim.last;
+    sim.last = null;
+    if (last) await tuneAsLast(last);
+    return true;
+  }
+  /** Shows it for whoever asked, `chosen` being the signal of that choice, and says what it waits for. */
+  async function takeSimulated(chosen) {
+    sim.wish = chosen;
+    const coming = simulatedRadio();
+    if (!sim.radio) silent(sim.said);
+    if (!await coming || chosen.aborted) return false;
+    return showSimulated();
   }
 
   // ---- theme tokens -------------------------------------------------------------------------------
@@ -3077,7 +3124,7 @@
     const s = await refreshStatus(status);
     if (version !== sourceVersion) return false;
     gear.send({ type: s ? 'opened' : 'lost', id });
-    if (s && unheard && unheard === state.home?.unloaded) sounds(); // a radio answers here: what became of the simulated one is no news
+    if (s && unheard && unheard === sim.said) sounds(); // a radio answers here: what became of the simulated one is no news
     if (s) { takeLimits(s.limits); state.params = s.params; }
     state.hand = !!kept; // what was picked for another radio is not for this one
     const theirs = kept === null && heedOthers(s);
@@ -3094,21 +3141,20 @@
     paintRadios();
     return !!s;
   }
+  // a radio that was called and does not answer leaves the page to the simulated one that came meanwhile
+  gear.on((_, e) => { if (sim.radio && ['failed', 'closed'].includes(e.type) && e.id !== idOf(noRadio)) cameLate(); });
   // What the page began with: this server's radio, or the simulator where there is no server.
   async function goHome() {
     const chosen = selectRadio();
     await ready;
     if (await takeHome(chosen)) radios.close();
   }
-  /** Shows the page's own radio. The one shown before is let go of at once, and a simulated radio that did not load is
-   *  asked for again; `chosen` is aborted by who chooses another meanwhile. */
+  /** Shows the page's own radio. The one shown before is let go of at once, also while the simulated one is still to come;
+   *  `chosen` is aborted by who chooses another meanwhile. */
   async function takeHome(chosen) {
-    if (!state.home.unloaded) return take(state.home);
-    await take(state.home);
-    state.home = await demoSource().catch(unloaded);
-    if (chosen.aborted) return false;
-    if (state.home.unloaded) silent(state.home.unloaded); else sounds();
-    return take(state.home);
+    if (state.home !== noRadio) return take(state.home);
+    await take(noRadio);
+    return !chosen.aborted && takeSimulated(chosen);
   }
   function paintRadios() {
     const own = state.home === live;
@@ -3188,14 +3234,7 @@
       if (state.src !== source) return;
       comeBack(source.remote);
       if (waits && !(resume && hears())) { state.waits = waits; heedSound(); }
-      const ask = offer.of(source.remote);
-      const its = ask && placeOf(ask);
-      const beyondIt = its && !its.hz;
-      const hz = its ? its.hz : before;
-      dropped = hz && hz !== dialled() ? hz : 0;
-      droppedBand = (ask && ask.band) || null;
-      paintDropped();
-      if (beyondIt) { shown(ask.band ? beyond(ask.band) : say('The link asked for {1} MHz. This radio receives {2} to {3} MHz.', typed.shown(ask.tune.listen || ask.tune.freq), ...state.limits.freq.map((x) => x / 1e6))); offer.end(); }
+      const { ask, its, hz } = askedOf(source.remote, before);
       if (choice && choice === requested && source.remote === choice.id && source.mayTune) {
         cancelRequest();
         const ok = await (choice.band ? tuneTo(choice.band) : its && hz === choice.hz ? bringTo(ask) : setDial(choice.hz, true));
@@ -3233,6 +3272,33 @@
   const isThere = (its) => window.WaveglassOffer.stands(its, state.params, (a, b) => kinds.get(a).id === kinds.get(b).id);
   /** Whether a tuning to it brought the radio there: a band that is only looked at has its centre where its devices are read. */
   const cameTo = (its) => isThere(its.tuning && !its.tuning.listen ? { ...its, ...window.WaveglassBandList.edges(its.band) } : its);
+  /** What a link asked of the radio shown: the place it names there, and beside the key what is not tuned without it. */
+  function askedOf(id, before = 0) {
+    const ask = offer.of(id);
+    const its = ask && placeOf(ask);
+    const hz = its ? its.hz : before;
+    dropped = hz && hz !== dialled() ? hz : 0;
+    droppedBand = (ask && ask.band) || null;
+    paintDropped();
+    if (its && !its.hz) { shown(ask.band ? beyond(ask.band) : say('The link asked for {1} MHz. This radio receives {2} to {3} MHz.', typed.shown(ask.tune.listen || ask.tune.freq), ...state.limits.freq.map((x) => x / 1e6))); offer.end(); }
+    return { ask, its, hz };
+  }
+  /** What a link asks of a radio far away. A module of the reader's own may still be loading (`views`): the link goes on
+   *  without its name, and is asked anew once it is there or known to be missing. */
+  function linkAsks(url, link, views) {
+    const named = VIEWS.some((b) => b.id === url.module);
+    const puts = (its) => { if (url.stood) stood = its; else offer.asks(its); return its; };
+    const asked = (band) => window.WaveglassOffer.asked(url.remote, url, band, link);
+    if (named || !url.module || !views.loading) { puts(asked(namedBy(url))); return; }
+    const first = puts(asked());
+    views.done.then(() => {
+      if (remotes.wanted() !== url.remote) return; // another radio was chosen
+      if (url.stood ? stood !== first : first && offer.open() !== first) return; // it is answered
+      if (!puts(asked(namedBy(url))) || url.stood || state.src.remote !== url.remote) return;
+      const { its } = askedOf(url.remote);
+      if (its) offerLinked(its);
+    });
+  }
   function offerLinked(its) {
     const job = jobNow();
     if (locked()) offer.hide(); // said beside the way to the key
@@ -3308,14 +3374,14 @@
   async function simulated(tuning) {
     const chosen = selectRadio();
     await ready;
-    if (!await (state.home.simulated ? takeHome(chosen) : take(await demoSource()))) return false;
-    if (tuning) {
-      const { hand, ...last } = tuning;
-      state.hand = !!hand;
-      if (await tune(last)) setStep(ownStep());
-    }
+    if (!await (state.home.simulated ? takeHome(chosen) : takeSimulated(chosen))) return false;
+    if (tuning) await tuneAsLast(tuning);
     radios.close();
     return true;
+  }
+  async function tuneAsLast({ hand, ...last }) {
+    state.hand = !!hand;
+    if (await tune(last)) setStep(ownStep());
   }
   const addresses = window.WaveglassAddresses({ board, say, heard, tell: teller('address-state'), at: serverSource, select: selectRadio,
     calling: (url) => gear.send({ type: 'open', id: `address:${url}` }),
@@ -3432,24 +3498,28 @@
   // ---- boot -----------------------------------------------------------------------------------------
   const PATIENCE_MS = 10000; // after this the page says that it waits for its server
   const ASK_MS = 60000;      // an answer that takes longer is asked for again
-  const LINK_MS = 3000;      // a link's radio waits no longer for what this page loads for its own
-  const linkWaits = (url) => (url.remote ? [new Promise((resolve) => { setTimeout(resolve, LINK_MS); })] : []);
+  const SOON_MS = 3000;      // what loads longer than this is said to be loading, and holds up nothing that can do without it
+  const after = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
   /** The radio the page begins with, and its status where that is known. The simulator comes by itself only where
    *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for, but not by
    *  who came for a radio over the internet: that one needs no word of it, so its link goes on. Nor by who chooses
    *  another radio meanwhile (`left`): that one opens, and this server's stays the page's own. The simulator may hang
-   *  while it loads, so neither of the two waits for that: a stand-in is the page's own, and it loads on. */
-  async function pickSource(url, left) {
+   *  while it loads: a link waits until `soon` and who chose another not at all, the stand-in is the page's own then, and
+   *  it loads on. Who came for nothing else waits for it, and what the page opens by itself (`opens`) goes on. */
+  async function pickSource(url, left, soon, opens) {
+    let over = false;
     const demo = async () => {
-      const loading = demoSource();
-      const src = await Promise.race([loading, Promise.race([left, ...linkWaits(url)]).then(() => unloaded())]);
-      // it fails later than anybody waited: that is what stands where "still loading" did
-      if (src.unloaded) loading.catch((e) => { const was = src.unloaded; src.unloaded = unloaded(e).unloaded; if (unheard === was) silent(src.unloaded); });
-      return { src, status: null };
+      let open = true;
+      const coming = simulatedRadio();
+      if (!url.remote) soon.then(() => { if (open && !sim.radio) { silent(sim.said); opens(); } });
+      const src = await Promise.race([coming, left, ...(url.remote ? [soon] : [])]);
+      open = false;
+      return { src: src || noRadio, status: null };
     };
+    // a link does not wait for the one and then for the other
+    if (url.remote) soon.then(() => { if (!over) simulatedRadio(); });
     if (url.demo && !url.remote) return demo();
     let waits = false;
-    let over = false;
     let letGo = null;
     const chosen = new Promise((resolve) => { letGo = resolve; });
     const wait = () => {
@@ -3500,11 +3570,17 @@
     const unlessLeft = (work) => Promise.race([work, left]);
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const url = readUrl();
+    const soon = after(SOON_MS); // one clock for all that a start may wait for
+    let opened = false;
+    const opens = () => { if (!opened) restore(url, linkOnly); opened = true; };
     paintSwitch(new URLSearchParams(location.search), url.stood); // the other language opens the same link
     state.rxWhere = url.rxWhere;
     let first = null; // what its server has said already
-    try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) { state.src = unloaded(e); }
-    if (state.src.unloaded) silent(state.src.unloaded);
+    ({ src: state.src, status: first } = await pickSource(url, left, soon, opens));
+    if (state.src === noRadio) {
+      silent(sim.said);
+      if (url.bare) sim.last = board.get('tuning');
+    } else if (unheard && unheard === sim.said) sounds(); // it took its time
     state.home = state.src;
     state.demo = state.src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo || !!state.src.unloaded);
@@ -3529,12 +3605,14 @@
     paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
-    await unlessLeft(Promise.race([ownViews(), ...linkWaits(url)]));
+    // a tuning is read by the bands there are, the reader's own among them; without one they may come later
+    const views = { loading: true, done: ownViews().then(() => { views.loading = false; }) };
+    await unlessLeft(Promise.race([views.done, ...(url.remote ? [soon] : url.bare ? [after(SOON_MS)] : [])]));
     if (url.remote) { // the radio shown until that one answers is not what the link is about, and that one is only offered it
       if (!linkOnly.aborted) {
         linked = url.remote;
-        const its = window.WaveglassOffer.asked(url.remote, url, namedBy(url), link);
-        if (url.stood) stood = its; else { offer.asks(its); url.step = null; }
+        linkAsks({ ...url }, link, views);
+        if (!url.stood) url.step = null;
       }
       url.tune = {};
     } else if (!linkOnly.aborted) {
@@ -3582,7 +3660,7 @@
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
     askServer();
-    restore(url, linkOnly);
+    opens();
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
     setInterval(() => { if (remotes.wanted()) gear.send({ type: 'trying', id: `remote:${remotes.wanted()}` }); gear.send({ type: 'tick' }); }, 1000);

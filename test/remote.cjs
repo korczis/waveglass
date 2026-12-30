@@ -503,11 +503,12 @@ const pages = () => new Promise((resolve) => {
     await failed(false);
   });
 
+  /** What the page says of its simulated radio, or that it says that no more. */
+  const ofSimulated = (what, visible = true) => page.locator('#tune-error', { hasText: new RegExp(`^The simulated radio of this page ${what}\\.`) }).waitFor({ state: visible ? 'visible' : 'hidden', timeout: 25000 });
   await step('a link opens its radio though the simulated one of the page hangs while it loads, and that one is asked for again', async () => {
     const asked = [];
     const hangs = () => { asked.push(Date.now()); };
-    const LOADS = /^The simulated radio of this page was still loading, so the other radio is called without it\./;
-    const loads = (visible) => page.locator('#tune-error', { hasText: LOADS }).waitFor({ state: visible ? 'visible' : 'hidden', timeout: 25000 });
+    const loads = (visible) => ofSimulated('is still loading', visible);
     await page.route('**/profile.wasm', hangs);
     try {
       await page.goto(`${APP}?remote=attic`);
@@ -522,6 +523,35 @@ const pages = () => new Promise((resolve) => {
     await radios(page);
     await page.click('#btn-remote-leave');
     await page.waitForFunction(() => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated, null, { timeout: 60000 });
+  });
+
+  await step('the simulated radio that loads late is shown, but not while the radio of a link is still called', async () => {
+    let come;
+    const held = async (route) => { await new Promise((done) => { come = done; }); await route.continue().catch(() => {}); };
+    const simulates = () => page.waitForFunction(() => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated, null, { timeout: 25000 });
+    await stop(attic);
+    await page.route('**/profile.wasm', held);
+    try {
+      await page.goto(`${APP}?remote=attic`);
+      await ofSimulated('is still loading');
+      await state(/^could not connect yet/, 60000);
+      come();
+      await ofSimulated('has loaded');
+      assert.equal(await page.evaluate(() => !!window.__sdr.src.unloaded), true, 'the link\'s radio is still called');
+      await page.click('#btn-remote-leave');
+      await simulates();
+      await ofSimulated('has loaded', false);
+      // nobody asked for another one: it is shown as it comes, where it was last
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 105.1, mode: 'wfm' }));
+      await page.goto('about:blank');
+      await page.goto(APP);
+      await ofSimulated('is still loading');
+      come();
+      await simulates();
+      await ofSimulated('is still loading', false);
+      assert.equal(await page.evaluate(() => window.__sdr.params.listen), 105.1e6);
+    } finally { await page.unroute('**/profile.wasm', held); }
+    attic = await remote('attic', 'Attic', 'all');
   });
 
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
@@ -843,6 +873,22 @@ const pages = () => new Promise((resolve) => {
     const { freq, rate, mode } = await (await fetch(`${host.url}/api/params`)).json();
     assert.deepEqual({ freq, rate, mode }, { freq: 125e6, rate: 8e6, mode: 'am' }, 'the radio has the whole module, not the page alone');
     await page.evaluate((p) => window.__sdr.src.tune({ freq: p.freq, rate: p.rate, listen: p.listen, mode: p.mode, width: p.width }), before);
+    await page.evaluate(() => localStorage.clear());
+  });
+
+  await step('a module of one\'s own that is read late is what the link asks for, and is not said to be missing', async () => {
+    let come;
+    const held = async (route) => { await new Promise((done) => { come = done; }); await route.continue().catch(() => {}); };
+    await page.evaluate(() => localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-mine': '#{ label: "Mine", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Mine")] }' })));
+    await page.route('**/rhai.wasm*', held);
+    try {
+      await page.goto(`${APP}?remote=attic&module=own-mine`);
+      await state(/listening only: tuning needs its key$/, 60000);
+      assert.doesNotMatch(await page.textContent('#tune-error'), /has no module/);
+      come();
+      await page.waitForFunction(() => /^Mine was asked for and is not tuned: /.test(document.getElementById('dropped').textContent), null, { timeout: 25000 });
+      assert.doesNotMatch(await page.textContent('#tune-error'), /has no module/);
+    } finally { await page.unroute('**/rhai.wasm*', held); }
     await page.evaluate(() => localStorage.clear());
   });
 

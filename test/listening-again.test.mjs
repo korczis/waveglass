@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import '../src/board.js';
+import '../src/gear/state.js';
 import '../src/listening-again.js';
 import '../src/sound-delay.js';
 import '../src/typed.js';
@@ -260,141 +261,190 @@ test('a page that was just loaded, and one whose listener went elsewhere, stay s
 });
 
 // ---- the start of the page -------------------------------------------------------------------------
-const START = part('  function unloaded(why)', '  // ---- theme tokens') + part('  async function goHome()', '  function paintRadios()') + part('  const PATIENCE_MS', '  window.WaveglassApp =');
-const TAKE = part('  async function take(src', '  // What the page began with');
-const FILE = part('  const STILL_MS', '  let interpreter = null;');
-/** src/app.js's start with a page made up around it: what is not named here does nothing and answers nothing. */
-function starts({ url, demo, link = {}, take = false }) {
+const START = [['  // The simulated radio of this page may', '  // ---- theme tokens'], ['  /** The module a link names, if', '  /** What a link to this page'], ['  async function take(src', '  function paintRadios()'],
+  ['  /** What a link asks of a radio far away', '  function offerLinked('], ['  async function simulated(tuning)', '  const addresses = '], ['  /** What the page opens by itself once', '  /** The key a link carries'],
+  ['  const PATIENCE_MS', '  window.WaveglassApp =']].map(([from, to]) => part(from, to)).join('\n');
+const answering = (more) => ({ status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {}, ...more });
+/** src/app.js's start with a page made up around it: what is not named here does nothing and answers nothing.
+ *  `last` is what this browser kept, `server` what the page's own server answers (nothing: there is none). */
+function starts({ url = {}, last = {}, hash = '', views = async () => {}, server = async () => ({ status: 404, headers: { get: () => 'text/html' } }) } = {}) {
   let choice = null; // as src/radios.js: another choice ends the one before
   const choose = () => { choice?.abort(); choice = new AbortController(); return choice.signal; };
-  const seen = { said: '', hidden: {}, called: [], took: [], gear: [], begun: 0, timers: [] };
+  const gear = globalThis.WaveglassGear.create();
+  const met = (id) => gear.send({ type: 'met', id, way: id.split(':')[0], name: id, can: ['spectrum'] });
+  const seen = { said: '', hidden: {}, called: [], tuned: [], loads: [], offered: [], shown: [], asked: 0, timers: [] };
   const state = { params: null, src: null, paused: false };
+  let wanted = '';
+  let ask = null;
+  let begin = null;
+  const bands = [];
   const nothing = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => '' : nothing()), apply: () => undefined, set: () => true });
-  const env = { state, say: (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: String, demoSource: demo, live: {}, fetch: async () => ({ status: 404, headers: { get: () => 'text/html' } }), AbortSignal, clearTimeout() {},
-    silent: (s) => { env.unheard = seen.said = s; }, sounds: () => { env.unheard = seen.said = ''; }, unheard: '', begin: () => { seen.begun += 1; }, ready: null, selectRadio: choose, takeKey: () => 'k',
-    readUrl: () => ({ tune: {}, ...url }), $: (id) => ({ classList: { toggle(_, on) { seen.hidden[id] = on; }, add() {}, remove() {} }, addEventListener() {} }),
-    refreshStatus: () => state.src.status().catch(() => null), profile: () => ({ presentation: { step: 1 } }), SHIPPED: [], idOf: () => 'home:sim', gear: { get: () => ({}), send: (e) => { seen.gear.push(e.type); } }, gone: (s) => { if (seen.said === s) seen.said = ''; }, sourceVersion: 0,
-    connect: () => { state.src.connect(null, (why, over) => seen.gear.push([why, over])); }, openRemote: async (...a) => { seen.called.push(a); }, remotes: { wanted: () => '' },
-    take: async (src) => { seen.took.push(src); state.src = src; return !src.unloaded; }, ownViews: async () => {}, initWebmcp: async () => {}, setInterval() {}, setTimeout: (f, ms) => { if (ms === 30) f(); else seen.timers.push([ms, f]); },
-    window: { WaveglassDemo: { LIMITS: {} }, WaveglassOffer: { asked: () => link }, addEventListener() {} }, location: { search: '', hash: '' }, performance: { getEntriesByType: () => [] },
-    Promise, Object, Error, URLSearchParams, String };
-  const its = new Function('env', `with (env) { ${START}; ${take ? TAKE : ''}; return { boot, goHome, take }; }`)(new Proxy(env, { has: (_, k) => k !== 'env' && typeof k === 'string', get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : (o[k] = nothing())) }));
-  return { ...its, state, seen, choose, env };
+  const env = { state, gear, say: (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: String, live: answering(), fetch: async (...a) => { seen.asked += 1; return server(...a); }, AbortSignal, clearTimeout() {},
+    demoSource: () => new Promise((load, fail) => { seen.loads.push({ load, fail }); }),
+    silent: (s) => { env.unheard = seen.said = s; }, sounds: () => { env.unheard = seen.said = ''; }, notice: (s) => { seen.notice = s; }, unheard: '', ready: new Promise((r) => { begin = r; }), begin: () => begin(), selectRadio: choose, takeKey: () => 'k',
+    readUrl: () => ({ tune: {}, bare: !Object.keys(url).length, ...url }), $: (id) => ({ classList: { toggle(_, on) { seen.hidden[id] = on; }, add() {}, remove() {} }, addEventListener() {} }),
+    refreshStatus: (known) => (known ? Promise.resolve(known) : state.src.status()).catch(() => null), profile: () => ({ presentation: { step: 1 } }), SHIPPED: [], VIEWS: bands,
+    idOf: (src) => (src.remote ? `remote:${src.remote}` : src.address ? `address:${src.address}` : src.simulated ? 'home:sim' : 'home:server'), sourceVersion: 0,
+    connect: () => { state.src.connect(null, (why, over) => gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why })); }, board: { get: (k) => ({ tuning: null, radio: '', ...last })[k], set() {} },
+    // the radio of a link is called until it answers, another one is chosen, or it is let go of
+    openRemote: async (id) => { seen.called.push(id); const signal = choose(); wanted = id; met(`remote:${id}`); gear.send({ type: 'open', id: `remote:${id}` }); signal.addEventListener('abort', () => { wanted = ''; gear.send({ type: 'closed', id: `remote:${id}` }); }); },
+    remotes: { wanted: () => wanted || (state.src && state.src.remote) || '', dropped() { wanted = ''; }, waiting: async () => [] },
+    offer: { asks: (its) => { ask = its; }, open: () => ask, of: (id) => (ask && ask.id === id ? ask : null), end: () => { ask = null; } }, askedOf: (id) => { seen.shown.push(ask); return { its: env.offer.of(id) }; }, offerLinked() {},
+    tune: async (t) => { seen.tuned.push([state.src.unloaded ? 'none' : idOf(state.src), t]); return !state.src.unloaded; }, ownViews: () => views(bands), initWebmcp: async () => {}, setInterval() {}, setTimeout: (f, ms) => { if (ms === 30) f(); else seen.timers.push([ms, f]); },
+    addresses: { page: (x) => x, remote: () => false, choose: async (at) => { p.calls(at); } }, adding: { offer: (at) => seen.offered.push(at) }, initLocal: async () => {},
+    window: { WaveglassDemo: { LIMITS: {} }, WaveglassOffer: { asked: (id, { module, tune }, band) => (tune.freq ? { id, module, tune } : band ? { id, band } : null) }, addEventListener() {} }, location: { search: '', hash }, performance: { getEntriesByType: () => [] },
+    Promise, Object, Error, URLSearchParams, String, Set };
+  const { idOf } = env;
+  met('home:sim');
+  met('home:server');
+  const its = new Function('env', `with (env) { ${START}; return { boot, goHome, take, simulated, sim, noRadio }; }`)(new Proxy(env, { has: (_, k) => k !== 'env' && typeof k === 'string', get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : (o[k] = nothing())) }));
+  const good = answering({ simulated: true });
+  const p = { ...its, state, seen, env, good, gear, choose,
+    calls(at) { const signal = choose(); met(`address:${at}`); gear.send({ type: 'open', id: `address:${at}` }); return signal; },
+    phase: () => gear.get().devices.find((d) => d.id === 'home:sim'),
+    // what may happen to the page, one word each
+    async does(what) {
+      const [act, at] = what.split(' ');
+      await ({ starts: () => { p.over = p.boot(); }, loads: () => seen.loads.at(-1).load(good), fails: () => seen.loads.at(-1).fail(new Error(OUT)), soon: () => { for (const [ms, f] of seen.timers.splice(0)) if (ms === 3000) f(); else seen.timers.push([ms, f]); },
+        calls: () => p.calls(at), silent: () => gear.send({ type: 'failed', id: `address:${at}`, why: 'no answer' }), leaves: () => { p.goHome(); }, wants: () => { p.simulated(last.tuning || null); },
+        answers: () => env.ready.then(() => p.take(answering(at === 'attic' ? { remote: at } : { address: at }))) }[act])();
+      await settle();
+    },
+    shows: () => (!state.src ? 'nothing' : state.src.unloaded ? 'none' : idOf(state.src)) };
+  return p;
 }
 const OUT = 'WebAssembly.instantiate(): Out of memory: Cannot allocate Wasm memory for new instance';
-const SAID = `The simulated radio of this page did not start: ${OUT}`;
-test('a link to a real radio is called though the simulated radio of the page does not load, and the page says what failed', async () => {
-  const p = starts({ url: { remote: 'attic' }, demo: async () => { throw new RangeError(OUT); } });
-  await p.boot();
-  assert.deepEqual(p.seen.called, [['attic', 'k']]);
-  assert.deepEqual([p.seen.said, p.seen.begun, p.seen.hidden['demo-banner']], [SAID, 1, true], 'and no banner speaks of a simulation');
-  assert.deepEqual(p.seen.gear, ['lost', [SAID, true]]);
-  for (const ask of ['status', 'tune', 'plan']) await assert.rejects(p.state.src[ask](), { message: SAID });
-  await assert.rejects(p.state.src.audioSource()(), { message: SAID });
-});
-test('without a link the page begins too, and whoever comes back to its simulated radio has it asked for again', async () => {
-  let fails = true;
-  const good = { simulated: true, status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {} };
-  const p = starts({ url: {}, demo: async () => { if (fails) throw new Error(OUT); return good; } });
-  await p.boot();
-  assert.deepEqual([p.seen.called, p.seen.said, p.seen.begun], [[], SAID, 1]);
-  await p.goHome();
-  assert.deepEqual([p.seen.took.at(-1).unloaded, p.seen.said], [SAID, SAID], 'it fails again');
-  fails = false;
-  await p.goHome();
-  assert.deepEqual([p.seen.took.at(-1) === good, p.state.home === good, p.seen.said], [true, true, '']);
-  await p.goHome();
-  assert.equal(p.seen.took.length, 5, 'one that is there is asked for once');
-});
-test('a radio chosen while the page starts wins over the link, and one chosen while the simulated radio is asked for again stays', async () => {
-  let fail;
-  const p = starts({ url: { remote: 'attic' }, demo: () => new Promise((_, reject) => { fail = () => reject(new Error(OUT)); }) });
-  const begins = p.boot();
-  await settle();
-  p.choose();
-  fail();
-  await begins;
-  assert.deepEqual([p.seen.called, p.seen.begun], [[], 1], 'the link calls nothing, and the page begins for the radio that was chosen');
-  p.seen.said = '';
-  const back = p.goHome();
-  await settle();
-  p.choose();
-  fail();
-  await back;
-  assert.deepEqual([p.seen.took.map((s) => s.unloaded), p.seen.said], [[SAID], ''], 'the radio that was left is let go of, and nothing takes the place of the one chosen');
-});
-test('a page whose simulated radio loads begins as before, with a link and without one', async () => {
-  const good = { simulated: true, status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {} };
-  for (const url of [{}, { remote: 'attic' }]) {
-    const p = starts({ url, demo: async () => good });
-    await p.boot();
-    assert.deepEqual([p.state.src === good, p.seen.said, p.seen.begun, p.seen.called.length, p.seen.hidden['demo-banner']], [true, '', 1, url.remote ? 1 : 0, false]);
+const FAILED = `The simulated radio of this page did not start: ${OUT}`;
+const LOADING = 'The simulated radio of this page is still loading.';
+const LOADED = 'The simulated radio of this page has loaded. "Simulated radio" in the list of radios shows it.';
+const LINK = { url: { remote: 'attic' } };
+const BARE = {};
+const KEPT = { last: { radio: 'at:cellar' } };
+const [SIM, ATTIC, CELLAR] = ['home:sim', 'remote:attic', 'address:cellar'];
+
+// What happens to a page, in order, and after each: the radio it shows and what it says over the page. Every order in
+// which the simulated radio, another one and the reader can come.
+const ORDERS = [
+  ['it loads at once', BARE, ['starts', 'nothing', ''], ['loads', SIM, '']],
+  ['it loads at once, with a link', LINK, ['starts', 'nothing', ''], ['loads', SIM, ''], ['answers attic', ATTIC, '']],
+  ['it fails at once, and is asked for again', BARE, ['starts', 'nothing', ''], ['fails', 'none', FAILED], ['wants', 'none', LOADING], ['fails', 'none', FAILED], ['wants', 'none', LOADING], ['loads', SIM, '']],
+  ['it fails at once, with a link', LINK, ['starts', 'nothing', ''], ['fails', 'none', FAILED], ['answers attic', ATTIC, ''], ['leaves', 'none', LOADING], ['loads', SIM, '']],
+  ['it is late', BARE, ['starts', 'nothing', ''], ['soon', 'nothing', LOADING], ['loads', SIM, '']],
+  ['it fails late', BARE, ['starts', 'nothing', ''], ['soon', 'nothing', LOADING], ['fails', 'none', FAILED]],
+  ['the link\'s radio is away and it is late', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['loads', 'none', LOADED], ['answers attic', ATTIC, '']],
+  ['the link\'s radio is away, it is late, and the link is left', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['loads', 'none', LOADED], ['leaves', SIM, '']],
+  ['the link\'s radio is away, it is late, and it is asked for', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['loads', 'none', LOADED], ['wants', SIM, '']],
+  ['the link\'s radio is away and it fails late', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['fails', 'none', FAILED], ['answers attic', ATTIC, '']],
+  ['the link\'s radio answers first', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['answers attic', ATTIC, ''], ['loads', ATTIC, ''], ['leaves', SIM, '']],
+  ['the link\'s radio answers first and it fails', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['answers attic', ATTIC, ''], ['fails', ATTIC, ''], ['leaves', 'none', LOADING], ['loads', SIM, '']],
+  ['Disconnect while it hangs', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['answers attic', ATTIC, ''], ['leaves', 'none', LOADING], ['fails', 'none', FAILED]],
+  ['one chosen while it loads does not answer', BARE, ['starts', 'nothing', ''], ['calls cellar', 'none', LOADING], ['silent cellar', 'none', LOADING], ['loads', SIM, '']],
+  ['one chosen while it loads does not answer, after it has come', BARE, ['starts', 'nothing', ''], ['calls cellar', 'none', LOADING], ['loads', 'none', LOADED], ['silent cellar', SIM, '']],
+  ['one chosen while it loads answers', BARE, ['starts', 'nothing', ''], ['calls cellar', 'none', LOADING], ['answers cellar', CELLAR, ''], ['loads', CELLAR, '']],
+  ['one chosen while it loads answers after it has come', BARE, ['starts', 'nothing', ''], ['calls cellar', 'none', LOADING], ['loads', 'none', LOADED], ['answers cellar', CELLAR, '']],
+  ['it is pressed while it loads', BARE, ['starts', 'nothing', ''], ['wants', 'none', LOADING], ['loads', SIM, '']],
+  ['it is pressed while it loads, and another one after it', BARE, ['starts', 'nothing', ''], ['wants', 'none', LOADING], ['calls cellar', 'none', LOADING], ['loads', 'none', LOADED], ['silent cellar', SIM, '']],
+  ['another one is chosen over a link', LINK, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['calls cellar', 'none', LOADING], ['answers cellar', CELLAR, ''], ['loads', CELLAR, '']],
+  ['the last radio is called though it hangs', KEPT, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['answers cellar', CELLAR, ''], ['fails', CELLAR, '']],
+  ['the last radio is away and it is late', KEPT, ['starts', 'nothing', ''], ['soon', 'none', LOADING], ['silent cellar', 'none', LOADING], ['loads', SIM, '']],
+];
+for (const [name, how, ...steps] of ORDERS) {
+  test(`the start of the page: ${name}`, async () => {
+    const p = starts(how);
+    const loads = [];
+    for (const [i, [what, src, said]] of steps.entries()) {
+      await p.does(what);
+      assert.deepEqual([p.shows(), p.seen.said], [src, said], `after ${steps.slice(0, i + 1).map((s) => s[0]).join(', ')}`);
+      if (p.shows() === 'none') { // it answers every wish with what the page says
+        for (const ask of ['status', 'tune', 'plan']) await assert.rejects(p.state.src[ask](), { message: p.sim.said });
+        await assert.rejects(p.state.src.audioSource()(), { message: p.sim.said });
+        assert.equal(p.seen.hidden['demo-banner'], true, 'and no banner speaks of a simulation');
+        if (p.phase().phase === 'failed') assert.equal(p.phase().why, p.sim.said, 'in the list of radios too');
+      }
+      if (what === 'fails' || what === 'loads') loads.push(what);
+    }
+    assert.equal(p.seen.loads.length, loads.length + (loads.length ? 0 : 1), 'it is loaded once at a time');
+    assert.deepEqual(p.seen.called, how.url && how.url.remote ? ['attic'] : []);
+  });
+}
+test('a page opened plainly has its simulated radio where it was last, also when that comes late', async () => {
+  const tuning = { freq: 105e6, mode: 'wfm', hand: true };
+  const want = [[SIM, { freq: 105e6, mode: 'wfm' }]];
+  for (const steps of [['starts', 'loads'], ['starts', 'soon', 'loads'], ['starts', 'calls cellar', 'silent cellar', 'loads']]) {
+    const p = starts({ last: { tuning } });
+    for (const what of steps) await p.does(what);
+    assert.deepEqual([p.seen.tuned, p.state.hand], [want, true], steps.join());
   }
 });
-/** The time a link gives this page's own simulated radio is over. */
-const late = (p) => { const due = p.seen.timers.filter(([ms]) => ms === 3000); assert.ok(due.length, 'nothing ends the waiting'); for (const [, f] of due) f(); return settle(); };
-const STILL = 'The simulated radio of this page was still loading, so the other radio is called without it. "Simulated radio" in the list of radios shows it once it has loaded.';
-test('a simulated radio that hangs while it loads holds up neither the link\'s radio nor one chosen by hand, and is there when it has loaded', async () => {
-  const good = { simulated: true, status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {} };
-  let load;
-  const loading = new Promise((r) => { load = r; });
-  const linked = starts({ url: { remote: 'attic' }, demo: () => loading });
-  linked.boot();
-  await settle();
-  assert.deepEqual(linked.seen.called, [], 'it is given a moment');
-  await late(linked);
-  assert.deepEqual([linked.seen.called, linked.seen.begun, linked.seen.said, linked.seen.hidden['demo-banner']], [[['attic', 'k']], 1, STILL, true]);
-  const byHand = starts({ url: {}, demo: () => loading });
-  byHand.boot();
-  await settle();
-  assert.deepEqual([byHand.seen.begun, byHand.seen.timers.filter(([ms]) => ms === 3000)], [0, []], 'who came for the simulated radio waits for it');
-  byHand.choose();
-  await settle();
-  assert.deepEqual([byHand.seen.begun, byHand.state.src.unloaded], [1, STILL]);
-  const back = linked.goHome();
-  load(good);
-  await back;
-  assert.deepEqual([linked.state.src === good, linked.state.home === good, linked.seen.said], [true, true, '']);
+test('the radio of a #radio= link is offered though the simulated one hangs, and once', async () => {
+  const p = starts({ hash: '#radio=http://192.0.2.7:8787' });
+  await p.does('starts');
+  assert.deepEqual(p.seen.offered, []);
+  await p.does('soon');
+  assert.deepEqual(p.seen.offered, ['http://192.0.2.7:8787']);
+  await p.does('loads');
+  assert.equal(p.seen.offered.length, 1);
 });
-test('one that fails after the link went on is said to have failed, unless the link\'s radio plays by then', async () => {
-  for (const plays of [false, true]) {
-    let fail;
-    const p = starts({ url: { remote: 'attic' }, demo: () => new Promise((_, no) => { fail = no; }), take: true });
-    p.boot();
-    await settle();
-    await late(p);
-    assert.equal(p.seen.said, STILL);
-    if (plays) await p.take({ remote: 'attic', status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {} });
-    fail(new Error(OUT));
-    await settle();
-    assert.deepEqual([p.seen.said, p.state.home.unloaded], [plays ? '' : SAID, SAID]);
+test('a link waits for the server and the simulated radio at once, not for one after the other', async () => {
+  let gives;
+  const p = starts({ ...LINK, server: () => new Promise((_, no) => { gives = no; }) });
+  await p.does('starts');
+  assert.equal(p.seen.loads.length, 0);
+  await p.does('soon');
+  assert.equal(p.seen.loads.length, 1, 'it loads while the server is silent');
+  gives(Object.assign(new Error('late'), { name: 'TimeoutError' }));
+  await settle();
+  assert.deepEqual([p.seen.called, p.shows(), p.seen.loads.length], [['attic'], 'none', 1]);
+  // a server that answers in time has nothing loaded beside it
+  const own = starts({ ...LINK, server: async () => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => ({ limits: {}, params: { mode: 'wfm' } }) }) });
+  await own.does('starts');
+  await own.does('soon');
+  assert.deepEqual([own.shows(), own.seen.loads.length, own.seen.called], ['home:server', 0, ['attic']]);
+  // there the simulated radio is asked for by hand, and the server's plays until it has come
+  await own.does('calls cellar');
+  await own.does('wants');
+  assert.deepEqual([own.shows(), own.seen.said], ['home:server', LOADING]);
+  await own.does('fails');
+  assert.deepEqual([own.shows(), own.seen.said], ['home:server', FAILED]);
+  await own.does('wants');
+  await own.does('loads');
+  assert.deepEqual([own.shows(), own.seen.said, own.state.home === own.env.live], [SIM, '', true]);
+});
+test('a link that names a module of one\'s own goes on without it, and is asked anew when it is there', async () => {
+  const mine = { id: 'own-mine', label: 'Mine' };
+  for (const [tune, first] of [[{}, null], [{ freq: 300e6 }, { id: 'attic', module: 'own-mine', tune: { freq: 300e6 } }]]) {
+    for (const there of [true, false]) {
+      let read;
+      const p = starts({ url: { remote: 'attic', module: 'own-mine', tune }, views: (all) => new Promise((r) => { read = () => { if (there) all.push(mine); r(); }; }) });
+      await p.does('starts');
+      await p.does('loads');
+      assert.deepEqual(p.seen.called, [], 'it is given a moment');
+      await p.does('soon');
+      assert.deepEqual([p.seen.called, p.env.offer.open(), p.seen.notice], [['attic'], first, undefined], 'nobody is told that it is missing');
+      if (!there) await p.does('answers attic');
+      read();
+      await settle();
+      const asks = tune.freq ? first : there ? { id: 'attic', band: mine } : null;
+      assert.deepEqual(p.env.offer.open(), asks);
+      assert.equal(p.seen.notice, there ? undefined : 'This page has no module own-mine: the frequency chooses the view.');
+      assert.deepEqual(p.seen.shown, asks && !there ? [asks] : [], 'said again where the radio plays');
+    }
   }
 });
-test('modules of one\'s own whose interpreter hangs hold up no link either', async () => {
-  const p = starts({ url: { remote: 'attic' }, demo: async () => ({ simulated: true, status: async () => ({ limits: {}, params: {} }), connect() {} }) });
-  p.env.ownViews = () => new Promise(() => {});
-  p.boot();
-  await settle();
-  assert.deepEqual(p.seen.called, []);
-  await late(p);
-  assert.deepEqual(p.seen.called, [['attic', 'k']]);
-});
-test('what became of the simulated radio is no news once another one answers, and stands as long as none does', async () => {
-  for (const demo of [async () => { throw new Error(OUT); }, () => new Promise(() => {})]) {
-    const p = starts({ url: { remote: 'attic' }, demo, take: true });
-    p.boot();
-    await settle();
-    if (p.seen.timers.some(([ms]) => ms === 3000) && !p.seen.said) await late(p);
-    const { said } = p.seen;
-    assert.ok([SAID, STILL].includes(said), said);
-    await p.take({ remote: 'cellar', status: async () => { throw new Error('away'); }, connect: () => () => {} });
-    assert.equal(p.seen.said, said, 'that one does not answer');
-    await p.take({ remote: 'attic', status: async () => ({ limits: {}, params: { mode: 'wfm' } }), connect: () => () => {} });
-    assert.equal(p.seen.said, '');
+test('modules of one\'s own that hang hold up a plain page for a moment only, and a tuning until they are read', async () => {
+  for (const [url, begins] of [[{}, true], [{ tune: { freq: 98e6 } }, false]]) {
+    const p = starts({ url, views: () => new Promise(() => {}) });
+    let over = false;
+    await p.does('starts');
+    await p.does('loads');
+    p.over.then(() => { over = true; });
+    await p.does('soon');
+    assert.equal(over, begins);
   }
 });
 
 // ---- a file of the page ------------------------------------------------------------------------------
+const FILE = part('  const STILL_MS', '  let interpreter = null;');
 test('a file of the page may take as long as it moves; one from which nothing comes is asked for again, and then it is said', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const asked = [];
