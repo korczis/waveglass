@@ -90,3 +90,6 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - api: /api/protocols
 - mcp: devices
 - opens: ?f=433.920&sr=2&m=nfm
+- module: native/rhai/protocol/coding/pairs.rs
+- module: native/rhai/protocol/burst.rs
+- module: native/server/protocols.rs

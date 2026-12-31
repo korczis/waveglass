@@ -41,3 +41,6 @@ It does not calibrate levels to dBm, and it does not record the spectrum.
 - api: /api/stream
 - mcp: spectrum
 - opens: ?f=98.000&sr=8&m=wfm
+- module: src/waterfall.js
+- module: src/rows.js
+- module: src/floor.js

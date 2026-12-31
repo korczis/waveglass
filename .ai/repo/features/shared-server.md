@@ -39,3 +39,5 @@ It does not transmit, and it does not record anything to disk.
 - api: /api/status
 - mcp: status
 - opens: #run
+- module: native/server/hub.rs
+- module: native/server/ws.rs

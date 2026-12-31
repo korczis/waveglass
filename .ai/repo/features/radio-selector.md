@@ -63,3 +63,4 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - mcp: bridges
 - mcp: entity
 - opens: ?pane=radios
+- module: src/radios.js

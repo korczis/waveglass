@@ -34,3 +34,4 @@ Silence does not mean that nobody is there: a voice under about 4 dB over the no
 - api: /api/profiles
 - mcp: receiver_apply
 - opens: ?f=446.100&sr=2&m=nfm
+- module: native/voice.rs

@@ -38,3 +38,6 @@ It types no number the code holds, names no machine, address or person, and does
 - api: /api/entities
 - mcp: entity
 - opens: #start-here
+- module: src/graph-figure.js
+- module: src/graph.js
+- module: src/entity.js

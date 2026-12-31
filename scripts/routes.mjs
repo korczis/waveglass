@@ -41,7 +41,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
 import { loadExamples, touches } from './examples.mjs';
-import { loadHeld, ofFeature, ofProtocol, ofStage } from './held.mjs';
+import { heldBy, loadHeld, ofFeature, ofProtocol, ofStage } from './held.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
 import { beside } from './listed.mjs';
 import { prefix } from './i18n.mjs';
@@ -84,8 +84,8 @@ export function load(root = ROOT) {
   const all = registry(root);
   const m = matrix(root);
   const held = loadHeld(root);
-  /** An entity with the modules that hold it, where there are any. */
-  const proven = (of) => (x) => { const its = of(held, x); return its.length ? { ...x, proven: its } : x; };
+  /** An entity with what tests and proves its modules and its article's labs, where there are any. */
+  const proven = (of) => (x) => heldBy(root, held, x, of(held, x));
   return {
     guides: loadGuides(root),
     examples: loadExamples(root),

@@ -35,3 +35,5 @@ Without a scan it retunes nothing: it knows only what the radio showed anyway. A
 - opens: ?f=98&m=wfm
 - api: /api/survey
 - mcp: survey
+- module: native/core/ledger.rs
+- module: native/core/signals.rs

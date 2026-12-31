@@ -31,6 +31,8 @@ It says what a frequency is given to, not who is on the air. It holds the Czech 
 - explained: Name, 446 or 148-150
 - ui: plan
 - opens: ?f=124.000&sr=8&m=am&listen=124.45
+- module: native/allocations/lib.rs
+- module: src/allocations.js
 
 ## Existence
 

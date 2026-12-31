@@ -50,3 +50,7 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 - mcp: entity
 - mcp: status
 - opens: ?pane=radios&type=flipper
+- module: src/flipper/air.js
+- module: src/flipper/link.js
+- module: src/flipper/view.js
+- module: src/flipper/wire.js

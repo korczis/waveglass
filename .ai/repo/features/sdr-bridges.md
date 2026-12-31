@@ -43,6 +43,8 @@ It does not authenticate a network: anyone on it can announce a bridge, so a bri
 - api: /api/bridges
 - mcp: bridges
 - opens: #run
+- module: native/server/discovery.rs
+- module: src/bridges.js
 
 ## Existence
 

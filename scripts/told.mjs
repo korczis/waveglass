@@ -1,6 +1,8 @@
 // Whether a page of the reference says what its record holds (rule project.no-thin-page): every value of a station, a
-// band, a tool, an operation, a radio, a receiver of symbols and an example, and what holds a stage, a protocol and a feature, stands on its page, in both languages, under its own label or in
-// its own row, or is left out here with a reason. Counting words would pass a page that is long and wrong; this reads
+// band, a tool, an operation, a radio, a receiver of symbols and an example, and what tests and proves the code of a
+// stage, a protocol and a feature, stands on its page, in both languages, under its own label or in its own row, or is
+// left out here with a reason. What a page claims of tests and proofs is compared both ways, with where each link leads:
+// a row the record does not give is refused too. Counting words would pass a page that is long and wrong; this reads
 // the built page and compares it with the record, so a value that is missing, or another one, is refused by name.
 //
 //   node scripts/told.mjs [--dist dist]      after scripts/build.mjs; exit 0 all told, 1 a finding for each that is not
@@ -20,8 +22,17 @@ const field = (table, f) => row(table, f.path, ...(f.path.endsWith('.*') && !f.a
 /** Words that stand on the page outside its code, and a block of code that holds exactly this. */
 const says = (text) => (text ? [{ says: text }] : []);
 const copy = (text) => (text ? [{ copy: text.trim() }] : []);
-/** What holds the code of an entity: a row for each module, and each theorem under the file it stands in. */
-const proven = (all) => all.flatMap((h) => [row('proven', h.module, h.test, h.bench, h.proof || h.none), ...(h.proof ? fact(h.proof, ...h.theorems.map((x) => x.name)) : [])]);
+/** A table that holds exactly these rows, no more and no fewer: a cell is its text and the places in the repository it links, `<file>#L<line>`. */
+const exact = (table, rows) => [{ exact: table, rows }];
+const to = (text, ...links) => ({ text, links: links.length ? links : [text] });
+const words = (text, translated = true) => ({ text, links: [], translated });
+/** What an entity's modules are tested with and what of them is proven: a row for each module, and one for each Lean file with its theorems. */
+const modules = (table) => (all) => exact(table, all.map((h) => [to(h.module), to(`${h.test} ${h.testAbout}`, h.test), to(h.bench), h.proof ? to(`${h.proof} ${h.proofAbout}`, h.proof) : words(h.none)]));
+const proofs = (table) => (all) => exact(table, all.map((p) => [to(`${p.file} ${p.says.join(' ')}`, p.file),
+  { count: p.theorems.length === p.all ? `Theorems, all of the file: ${p.all}` : `Theorems about these modules: ${p.theorems.length} of the ${p.all} of the file`, text: p.theorems.map((x) => x.name).join(' '), links: p.theorems.map((x) => `${p.file}#L${x.line}`) }]));
+const HELD = { proven: modules('proven'), proofs: proofs('theorems'), labs: modules('labs-proven'), labProofs: proofs('labs-theorems') };
+/** The tables that are compared both ways: one of them on a page whose record has nothing for it is refused. */
+const EXACT = ['proven', 'theorems', 'labs-proven', 'labs-theorems', 'values', 'tests'];
 const out = (reason) => ({ reason });
 const mhz = (v) => `${v} MHz`;
 const khz = (hz) => `${hz / 1000} kHz`;
@@ -80,21 +91,21 @@ export const TOLD = {
   protocol: {
     'rivals[]': (v, p, d) => fact('Can be taken for', d.protocols.find((x) => x.id === v).label),
     device: (v, p, d) => d.protocols.filter((x) => x.device === v && x.id !== p.id).flatMap((x) => fact('The same device also sends', x.label)),
-    proven,
+    ...HELD,
   },
   mode: {
     'table[]': (v) => [row('places-table', ...v)],
   },
-  stage: { proven },
-  feature: { proven },
+  stage: HELD,
+  feature: { proven: HELD.proven, proofs: HELD.proofs },
   example: {
     id: out('it is the address of the page'), name: out('it is the title of the page'), path: (v) => fact('File', v), sort: (v) => fact('What it is', v), label: (v) => fact('Its name', v),
-    'about[]': (v) => fact('What it shows', v), values: (all) => all.map((v) => row('values', v.name, v.at, v.value)), run: (all) => all.flatMap((s) => [...says(s.does), ...copy(s.command)]),
-    files: (all) => all.flatMap((f) => [...says(f.file), ...copy(f.text)]), tests: (all) => all.map((x) => row('tests', `${x.file}:${x.line}`, x.name)), more: (v) => fact('Read more', READ[v]),
+    'about[]': (v) => fact('What it shows', v), values: (all) => exact('values', all.map((v) => [words(v.name), words(v.at, false), words(v.value, Boolean(v.word))])), run: (all) => all.flatMap((s) => [...says(s.does), ...says((s.names || []).join(', ')), ...copy(s.command)]),
+    files: (all) => all.flatMap((f) => [...says(f.file), ...copy(f.text)]), tests: (all) => exact('tests', all.map((x) => [to(`${x.file}:${x.line}`, `${x.file}#L${x.line}`), words(x.name, false)])), more: (v) => fact('Read more', READ[v]),
   },
 };
 /** Of these kinds only some fields are judged here: the rest of a mode is its article's, that of a protocol its table's and its figure's (test/entities.test.mjs, test/protocols.test.mjs), that of a stage its article's and that of a feature the existence matrix's. */
-const PART = { mode: (path) => path === 'table[]', protocol: (path) => ['rivals[]', 'device', 'proven'].includes(path), stage: (path) => path === 'proven', feature: (path) => path === 'proven' };
+const PART = { mode: (path) => path === 'table[]', protocol: (path) => ['rivals[]', 'device'].includes(path) || path in HELD, stage: (path) => path in HELD, feature: (path) => path in HELD };
 
 /** Every value of a record with its path, a list's entry with the entry it stands in; a path of `whole` is not opened. */
 export function leaves(value, whole, path = '', entry = null) {
@@ -111,6 +122,8 @@ const asked = (kind, record) => leaves(record, TOLD[kind]).filter(([path]) => (!
 
 const letters = (html) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, '\'').replace(/&amp;/g, '&');
 const plain = (html) => letters(html.replace(/<\/a>(?=\s*<)|<\/summary>|<\/?p\b[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+/** The places of the repository a piece of a page links: `<file>#L<line>`, of whichever revision; another address as it is. */
+const places = (html) => [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => letters(m[1]).replace(/^https:\/\/github\.com\/korczis\/waveglass\/(?:blob|tree)\/[^/]+\//, ''));
 /** What a built page says: its facts by their label and its tables' rows by the table's id, code blocks left out; those as they are, and the rest as one text. */
 export function told(html) {
   const whole = (/<main[\s\S]*<\/main>/.exec(html) || [''])[0];
@@ -118,7 +131,9 @@ export function told(html) {
   const facts = [...main.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/g)].map((m) => [plain(m[1]), plain(m[2])]);
   const tables = Object.fromEntries([...main.matchAll(/<table id="([^"]+)"[\s\S]*?<\/table>/g)].map((m) => [m[1],
     [...m[0].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => [...r[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => plain(c[1]))).filter((r) => r.length)]));
-  return { facts, tables, text: plain(main), code: [...whole.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/g)].map((m) => letters(m[1])) };
+  const rows = Object.fromEntries([...main.matchAll(/<table id="([^"]+)"[\s\S]*?<\/table>/g)].map((m) => [m[1], [...m[0].replace(/<thead[\s\S]*?<\/thead>/, '').matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
+    .map((x) => [...x[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => ({ text: plain(c[1].replace(/<\/(?:li|p)>/g, ' ')), links: places(c[1]) })))]));
+  return { facts, tables, rows, text: plain(main), code: [...whole.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/g)].map((m) => letters(m[1])) };
 }
 
 /** Whether `text` has `said` as whole words and numbers: 96.3 does not say 6.3. */
@@ -148,11 +163,21 @@ export function untold(kind, record, page, data, t = (x) => x) {
   const cell = (a, b) => a === b || (b.length > 3 && a.startsWith(b) && whole(a, b));
   const holds = (text, s, fits) => fits(text, word(s)) || fits(text, bare(s));
   const wrong = [];
+  const asks = new Set();
+  const same = (w, c) => c && w.links.join('\n') === c.links.join('\n')
+    && [...(w.translated === false ? [] : [word]), bare].some((s) => c.text === [w.count && word(w.count), w.translated ? s(w.text) : bare(w.text)].filter(Boolean).join(' '));
   for (const [path, value, entry] of asked(kind, record)) {
     const rule = rules[path];
     if (!rule) { wrong.push(`${path} is in the record, and neither on the page nor left out with a reason`); continue; }
     for (const want of rule(value, record, data, entry)) {
-      if (want.copy) {
+      if (want.exact) {
+        asks.add(want.exact);
+        const has = page.rows[want.exact] || [];
+        const fits = (w, cells) => w.length === cells.length && w.every((x, i) => same(x, cells[i]));
+        for (const w of want.rows) if (!has.some((cells) => fits(w, cells))) wrong.push(`${path}: the table ${want.exact} has no row that is exactly ${w.map((c) => `"${c.count || c.text}"`).join(', ')}, each linked to its place`);
+        for (const cells of has) if (!want.rows.some((w) => fits(w, cells))) wrong.push(`${path}: the table ${want.exact} has a row the record does not give: ${cells.map((c) => `"${c.text}"`).join(', ')}`);
+        if (has.length > want.rows.length) wrong.push(`${path}: the table ${want.exact} has ${has.length} rows, the record ${want.rows.length}`);
+      } else if (want.copy) {
         if (!page.code.includes(want.copy)) wrong.push(`${path}: no block of code holds "${want.copy.split('\n')[0]}" to copy`);
       } else if (want.says) {
         if (!holds(page.text, want.says, whole)) wrong.push(`${path}: the page does not say "${want.says}"`);
@@ -165,6 +190,7 @@ export function untold(kind, record, page, data, t = (x) => x) {
       }
     }
   }
+  for (const table of EXACT) if (page.rows[table] && !asks.has(table)) wrong.push(`the table ${table} stands on the page, and the record has nothing for it`);
   return [...new Set(wrong)];
 }
 

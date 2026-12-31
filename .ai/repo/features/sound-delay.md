@@ -30,6 +30,8 @@ It does not measure the network and does not choose by itself. The spectrum is n
 - explained: This is how much sound the page keeps in hand
 - ui: delay-short
 - opens: ?f=98.000&m=wfm&listen=99.1
+- module: src/sound-delay.js
+- module: src/cushion.js
 
 ## Existence
 

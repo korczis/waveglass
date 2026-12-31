@@ -33,3 +33,7 @@ It does not prove that a line is interference: it sees the spectrum, not the sam
 - api: /api/stream
 - mcp: watch
 - opens: ?f=98.000&m=nfm
+- module: src/interference.js
+- module: native/core/interference.rs
+- module: src/even-row.js
+- module: native/core/even_row.rs

@@ -347,7 +347,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/gate-due.sh` | `scripts/gate-due.sh push <commit>` | Which commit's gate is to be deployed, and whether it is due. |
 | `scripts/guide-render.mjs` |  | A guide's page (rule project.every-entity-has-a-page): a guide of docs/guides/ (read by scripts/guides.mjs) as the component specs of scripts/components.mjs. |
 | `scripts/guides.mjs` |  | The guides' data (rule project.every-entity-has-a-page): the explainers of docs/guides/*.md, read and checked, and every fact they state that the repository can give, derived rather than typed. |
-| `scripts/held.mjs` |  | What holds the code behind a page (rules project.proven-and-measured, project.no-thin-page): proofs/registry.json names for each module its test, its benchmark and its Lean proof, and this says which… |
+| `scripts/held.mjs` |  | What the code behind a page is tested with and what of it is proven (rules project.proven-and-measured, project.no-thin-page): proofs/registry.json names for each module its test, its benchmark and… |
 | `scripts/i18n.mjs` |  | The site in another language (ADR 0004). |
 | `scripts/knowledge.mjs` |  | The pages of the knowledge base (server/knowledge.json, made by native/knowledge from knowledge/): its four kinds of entity for scripts/routes.mjs, what each page says for scripts/pages.mjs, and its… |
 | `scripts/labs.mjs` |  | The labs of the articles (src/labs/): each a model the reader drives, with tasks it judges itself. |

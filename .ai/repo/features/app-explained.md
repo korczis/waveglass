@@ -37,3 +37,4 @@ It names no station on a real band: a station link appears only while the air is
 - api: /api/entities
 - mcp: entity
 - opens: ?f=98.000&m=wfm&listen=99.1&explain=1
+- module: src/tips.js

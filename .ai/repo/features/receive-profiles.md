@@ -34,3 +34,6 @@ It adds no new kind of demodulation: a profile sets a compiled receiver and cann
 - api: /api/profiles
 - mcp: receiver_apply
 - opens: ?f=446.100&sr=2&m=nfm
+- module: native/profile/lib.rs
+- module: native/server/profiles.rs
+- module: src/profiles.js

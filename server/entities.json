@@ -11270,7 +11270,7 @@
    "kind": "example",
    "id": "share",
    "title": "share.mjs",
-   "summary": "A device shown to a friend, the owner's side and the friend's in one program: the friend presses a button and it is pressed at once; the owner stops that; then the owner confirms each press, so a button is a wish that is pressed only by a word about that one wish, once (src/gear/room.js, ADR 0019).",
+   "summary": "A device shown to a friend, the owner's side and the friend's in one program: the friend presses a button and it is pressed at once; the owner stops that; then the owner confirms each press: what the friend presses is a request, carried out once and only after that very request is confirmed (src/gear/room.js, ADR 0019).",
    "page": "https://korczis.github.io/waveglass/examples/share/",
    "api": "https://korczis.github.io/waveglass/api/examples/share.json",
    "app": null,

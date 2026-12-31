@@ -36,3 +36,5 @@ It gives no sound and reads no message. It does not find the modulation or the s
 - api: /api/stream
 - mcp: receiver
 - opens: ?f=1295.700&m=qpsk&listen=1296.2
+- module: native/symbols.rs
+- module: src/panels/constellation.js

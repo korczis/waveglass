@@ -31,9 +31,14 @@ Three reviewers of different makers refused a floor of words as the gate
 - **An example is shown to be copied.** Its page holds the whole source and each command as a block of code, and the gate
   compares them letter by letter. What it shows is its own first comment, what tests it is found by its path
   (`scripts/examples.mjs`); an example without a comment, a way to start it or a test stops the build.
-- **What holds the code is derived, never guessed.** `scripts/held.mjs` maps an entity to the modules of
-  `proofs/registry.json` that its article links, its decoder uses or its evidence is of. A test file registered for several
-  modules says of none of them that it is meant, so it adds nothing.
+- **What tests and proves the code is stated, never inferred.** `scripts/held.mjs` says which modules of
+  `proofs/registry.json` are an entity's own: a feature names them (`- module:` under `## Evidence`), a protocol's follow
+  from what its record uses, a stage's stand in that file. A file that an article links, or a test file that covers
+  several modules, is no ground: until 2026-12-31 the page of the NCO showed a theorem about the width of a filter. The labs
+  of an article are models beside the receiver and stand in a table of their own. Each row says what its test and its
+  theorem are about in the words of their files, and a file's limits stand beside its theorems.
+- **Compared both ways.** What a page says of tests, proofs and an example's values is compared with the record row by
+  row and link by link. A row, a theorem or a table the record does not give is refused, not only one that is missing.
 - **Answers are recorded.** `scripts/answers.mjs` starts the program with the simulated radio and a state of its own and
   asks each operation and tool once. An operation whose answer cannot be shown says why in `ASK`. A word of the computer
   it ran on (its name, a folder) is refused before anything is written.

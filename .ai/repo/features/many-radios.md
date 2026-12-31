@@ -71,3 +71,5 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - mcp: bridges
 - mcp: readings
 - opens: ?setup=1
+- module: native/server/registry.rs
+- module: src/setup-model.js

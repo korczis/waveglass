@@ -64,15 +64,18 @@ const own = (html) => `<span translate="no" lang="en">${html}</span>`;
 const place = (ctx, file, line) => own(ext(repoUrl(ctx, file, line), `${file}${line ? `:${line}` : ''}`, CELL_LINK));
 const block = (text, label) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${esc(label)}"><code>${esc(text)}</code></pre>`;
 
-/** What holds the code an entity rests on (scripts/held.mjs): each module's test, benchmark and proof, then the theorems by name. */
+/** What the code of an entity is tested with and what of it is proven (scripts/held.mjs), and apart from it the same of the labs its article
+ *  holds. Each test and proof says what it is about in its own file's words. */
 function provenBy(e, ctx) {
-  const held = e.data.proven || [];
-  if (!held.length) return [];
-  const proofs = [...new Map(held.filter((h) => h.proof).map((h) => [h.proof, h.theorems]))];
-  return [{ type: 'table', id: 'proven', wide: true, title: 'What holds its code', source: 'proofs/registry.json', columns: ['Module', 'Test', 'Benchmark', 'Lean proof'],
-    rows: held.map((h) => [...[h.module, h.test, h.bench].map((f) => cell(place(ctx, f), f)), h.proof ? cell(place(ctx, h.proof), h.proof) : cell(prose(h.none))]) },
-  ...(proofs.length ? [{ type: 'facts', id: 'theorems', wide: true, title: 'What is proven', source: 'proofs', items: proofs.map(([file, all]) => [file,
-    `<details><summary class="${CELL_LINK} cursor-pointer">Theorems: ${all.length}</summary><ul class="sm:columns-2">${all.map((t) => `<li class="break-inside-avoid">${own(ext(repoUrl(ctx, file, t.line), t.name, `${CELL_LINK} break-all`))}</li>`).join('')}</ul></details>`]) }] : [])];
+  const said = (file, about) => cell(`${place(ctx, file)}<p class="text-sm">${own(prose(about))}</p>`, file);
+  const modules = (id, title, held) => (held ? [{ type: 'table', id, wide: true, title, source: 'proofs/registry.json', columns: ['Module', 'Test, and what it is about', 'Benchmark', 'Lean proof, and what it is about'],
+    rows: held.map((h) => [cell(place(ctx, h.module), h.module), said(h.test, h.testAbout), cell(place(ctx, h.bench), h.bench), h.proof ? said(h.proof, h.proofAbout) : cell(prose(h.none))]) }] : []);
+  const list = (p) => `<details><summary class="${CELL_LINK} cursor-pointer">${p.theorems.length === p.all ? `Theorems, all of the file: ${p.all}` : `Theorems about these modules: ${p.theorems.length} of the ${p.all} of the file`}</summary><ul>${p.theorems.map((x) => `<li>${own(ext(repoUrl(ctx, p.file, x.line), x.name, `${CELL_LINK} break-all`))}</li>`).join('')}</ul></details>`;
+  const proofs = (id, title, all) => (all ? [{ type: 'table', id, wide: true, title, source: 'proofs', columns: ['Lean file, in its own words and with its limits', 'Theorems'],
+    rows: all.map((p) => [cell(`${place(ctx, p.file)}<div class="space-y-2 font-normal text-body wrap-anywhere">${p.says.map((x) => `<p>${own(prose(x))}</p>`).join('')}</div>`, p.file), cell(list(p), String(p.theorems.length).padStart(4, '0'))]) }] : []);
+  const x = e.data;
+  return [...modules('proven', 'How its code is tested and proven', x.proven), ...proofs('theorems', 'What is proven, and what is not', x.proofs),
+    ...modules('labs-proven', 'The labs of the article: models beside the receiver, not its code', x.labs), ...proofs('labs-theorems', 'What is proven of the labs', x.labProofs)];
 }
 
 /** Whether a protocol ever met a real device: how it read the recordings other people made of one, or that there was
@@ -276,8 +279,8 @@ const SPECS = {
       ['What it shows', x.about.map((p) => `<p>${prose(p)}</p>`).join('')], ['What it is', x.sort],
       ...(x.label ? [['Its name', `<span translate="no">${esc(x.label)}</span>`]] : []), ['File', place(ctx, x.path)]] },
     ...(x.values ? [{ type: 'table', id: 'values', wide: true, title: 'What it says', source: 'server/jobs.json', columns: ['Value', 'Name in the file', 'Here'],
-      rows: x.values.map((v) => [cell(esc(v.name)), cell(code(v.at)), cell(own(esc(v.value)))]) }] : []),
-    { type: 'prose', id: 'run', wide: true, title: 'How to use it', html: `<ol>${x.run.map((s) => `<li><p>${prose(s.does)}</p>${s.command ? block(s.command, 'A command') : ''}</li>`).join('')}</ol>` },
+      rows: x.values.map((v) => [cell(esc(v.name)), cell(code(v.at)), cell(v.word ? esc(v.value) : own(esc(v.value)))]) }] : []),
+    { type: 'prose', id: 'run', wide: true, title: 'How to use it', html: `<ol>${x.run.map((s) => `<li><p>${prose(s.does)}</p>${s.names ? `<p>${own(s.names.map(code).join(', '))}</p>` : ''}${s.command ? block(s.command, 'A command') : ''}</li>`).join('')}</ol>` },
     { type: 'prose', id: 'source', wide: true, title: 'The source, whole', html: x.files.map((f) => `<p>${place(ctx, f.file)}</p>${block(f.text.trim(), f.file)}`).join('') },
     { type: 'table', id: 'tests', wide: true, title: 'What tests it', columns: ['Where', 'Name'], rows: x.tests.map((t) => [cell(place(ctx, t.file, t.line), t.file), cell(own(esc(t.name)))]) },
     ...related(ctx, e, TITLES)];
@@ -322,7 +325,7 @@ function record(e, r, ctx) {
   const a = articleOf(e);
   const read = a && { sections: a.sections, labs: parts(a.body).labs.map((id) => labSpec(id, a.path)), markdown: guideMarkdown(a, ctx) };
   const data = e.kind === 'feature'
-    ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])), proven: e.data.proven || [] }
+    ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])), proven: e.data.proven || [], proofs: e.data.proofs || [] }
     : e.kind === 'guide' ? { meta: e.data.meta, ...read } : { ...e.data, ...(a && { article: undefined, ...read }) };
   return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
     app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,

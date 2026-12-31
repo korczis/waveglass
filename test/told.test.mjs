@@ -88,15 +88,49 @@ check('an example whose source, command, value or test is another one, and a mod
   assert.match(other({ files: [{ ...job.files[0], file: 'examples/other.json' }] }), /^files: the page does not say "examples\/other\.json"$/);
   assert.match(other({ run: [{ does: 'Throw it away.', command: 'rm it' }] }), /run: the page does not say "Throw it away\."/);
   assert.match(other({ run: [{ does: '', command: 'rm it' }] }), /run: no block of code holds "rm it"/);
-  assert.match(other({ values: [{ ...job.values[0], value: '1 MHz' }] }), /the table values has no row/);
+  assert.match(other({ values: [{ ...job.values[1], value: '1 MHz' }] }), /the table values has no row/);
   assert.match(other({ tests: [{ ...job.tests[0], name: 'another test' }] }), /the table tests has no row/);
-  const stage = data.stages.find((s) => s.proven.some((h) => h.proof));
+  assert.match(other({ tests: job.tests.slice(1) }), /the table tests has a row the record does not give/);
+  assert.match(other({ values: job.values.slice(1) }), /the table values has a row the record does not give: "Kind of job"/);
+  const stage = data.stages.find((s) => (s.proven || []).some((h) => h.proof));
   const good = at('stage', stage.id);
   const held = stage.proven.find((h) => h.proof);
   assert.deepEqual(untold('stage', stage, good, data), []);
-  assert.match(untold('stage', { ...stage, proven: [{ ...held, test: 'test/none.mjs' }] }, good, data).join(), /the table proven has no row with/);
-  assert.match(untold('stage', { ...stage, proven: [{ ...held, theorems: [{ name: held.theorems[0].name.slice(0, -1) }] }] }, good, data).join(), /proven: "proofs\/Waveglass\//);
+  assert.match(untold('stage', { ...stage, proven: [{ ...held, test: 'test/none.mjs' }] }, good, data).join(), /the table proven has no row that is exactly/);
+  const cutName = (p) => ({ ...p, theorems: [{ ...p.theorems[0], name: p.theorems[0].name.slice(0, -1) }, ...p.theorems.slice(1)] });
+  assert.match(untold('stage', { ...stage, proofs: stage.proofs.map(cutName) }, good, data).join(), /the table theorems has no row that is exactly/);
   assert.equal(whole('stays_sorted', 'stays'), false, 'a part of a name is another name');
+});
+
+check('what a page claims beyond its record is refused: a row, a theorem, a table, a test, and a link that leads elsewhere', () => {
+  const html = (path) => readFileSync(join(DIST, path, 'index.html'), 'utf8');
+  const stage = data.stages.find((s) => s.id === 'channel-filter');
+  const job = data.examples.find((x) => x.values);
+  const wrong = (kind, record, page_, change) => {
+    const now = change(page_);
+    assert.notEqual(now, page_, 'the page was changed');
+    return untold(kind, record, told(now), data).join('\n');
+  };
+  const [stagePage, jobPage] = [html('stages/channel-filter'), html(`examples/${job.id}`)];
+  const twice = (table, of = (row) => row) => (text) => text.replace(new RegExp(`(<table id="${table}"[\\s\\S]*?<tbody>)(<tr[\\s\\S]*?</tr>)`), (_, a, row) => `${a}${of(row)}${row}`);
+  assert.deepEqual([untold('stage', stage, told(stagePage), data), untold('example', job, told(jobPage), data)], [[], []]);
+  assert.match(wrong('stage', stage, stagePage, twice('proven', (row) => row.replaceAll('native/receiver.rs', 'native/invented.rs'))), /the table proven has a row the record does not give: "native\/invented\.rs"/);
+  assert.match(wrong('stage', stage, stagePage, twice('proven')), /the table proven has 2 rows, the record 1/, 'the same row once more');
+  assert.match(wrong('example', job, jobPage, twice('tests', (row) => row.replace(/>[^<]+<\/span><\/td>/, '>an invented test</span></td>'))), /the table tests has a row the record does not give: .*"an invented test"/);
+  assert.match(wrong('example', job, jobPage, twice('values', (row) => row.replaceAll('Kind of job', 'Power'))), /the table values has a row the record does not give: "Power"/);
+  const theorem = (text) => text.replace(/(<table id="theorems"[\s\S]*?<ul>)(<li>[\s\S]*?<\/li>)/, (_, a, li) => `${a}${li.replace(/>[^<>]+<\/a>/, '>all_is_well</a>')}${li}`);
+  assert.match(wrong('stage', stage, stagePage, theorem), /the table theorems has a row the record does not give/);
+  // a whole table where the record has nothing, on a stage and on a kind that has none
+  const table = /<table id="proven"[\s\S]*?<\/table>/.exec(stagePage)[0];
+  const bareStage = data.stages.find((s) => !s.proven);
+  assert.match(wrong('stage', bareStage, html(`stages/${bareStage.id}`), (text) => text.replace('</main>', `${table}</main>`)), /^the table proven stands on the page, and the record has nothing for it$/);
+  assert.match(wrong('station', station, html(at), (text) => text.replace('</main>', `${table}</main>`)), /the table proven stands on the page/);
+  // the words are right and the link is not: another file, another line, another repository, no link
+  const link = (from, to) => (text) => text.replace(from, to);
+  assert.match(wrong('stage', stage, stagePage, link(/(<table id="proven"[\s\S]*?href="[^"]*\/)receiver\.rs"/, '$1sim.rs"')), /the table proven has no row that is exactly .*each linked to its place/);
+  assert.match(wrong('stage', stage, stagePage, link(/(<table id="theorems"[\s\S]*?<ul>[\s\S]*?#L)\d+"/, '$11"')), /the table theorems has no row that is exactly/);
+  assert.match(wrong('stage', stage, stagePage, link(/(<table id="proven"[\s\S]*?href="https:\/\/github\.com\/)korczis/, '$1another')), /the table proven has no row that is exactly/);
+  assert.match(wrong('example', job, jobPage, link(/(<table id="tests"[\s\S]*?)<a [^>]*>([^<]*)<\/a>/, '$1$2')), /the table tests has no row that is exactly/);
 });
 
 check('every reason for leaving a value out is written, and no rule stands for a field that no record has', () => {
@@ -105,8 +139,8 @@ check('every reason for leaving a value out is written, and no rule stands for a
     const has = new Set(items[kind].flatMap((x) => leaves(x, rules).map(([p]) => p)));
     for (const [path, rule] of Object.entries(rules)) {
       if (rule.reason !== undefined) assert.ok(rule.reason.length > 15, `${kind} ${path}`);
-      // `plan[].width`, `tags` and `description` are the schema's: no record has to use them today
-      else assert.ok(has.has(path) || ['plan[].width', 'kind'].includes(path), `${kind}: no record has ${path}`);
+      // `plan[].width`, `tags` and `description` are the schema's, and no lab of a protocol's article is proven: no record has to use them today
+      else assert.ok(has.has(path) || ['plan[].width', 'kind', 'labProofs'].includes(path), `${kind}: no record has ${path}`);
     }
   }
 });

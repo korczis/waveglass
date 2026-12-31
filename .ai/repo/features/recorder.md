@@ -31,3 +31,5 @@ It records no IQ: a server gives the last seconds of the channel as samples at `
 - api: /api/audio
 - mcp: listen
 - opens: ?f=98.000&m=wfm&listen=99.1
+- module: src/recorder.js
+- module: src/flac.js

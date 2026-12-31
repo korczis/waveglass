@@ -56,6 +56,10 @@ Before anything new is added here: one record for each link, in which each thing
 - explained: Anyone with your link sees your devices live
 - ui: btn-share
 - opens: ?f=433.920&m=nfm
+- module: native/server/guests.rs
+- module: native/server/rooms.rs
+- module: src/gear/room.js
+- module: src/gear/share.js
 
 ## Existence
 

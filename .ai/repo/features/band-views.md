@@ -45,3 +45,5 @@ It decodes no Wi-Fi and no phone call: there the panels show who transmits, wher
 - api: /api/bands
 - mcp: presets
 - opens: ?f=446.100&sr=2&m=nfm
+- module: src/bands.js
+- module: src/band-view.js

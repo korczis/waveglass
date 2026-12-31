@@ -35,3 +35,5 @@ It measures nothing by itself and proposes no number. It leaves the clock of the
 - api: /api/tune
 - mcp: tune
 - opens: #run
+- module: native/radio/crystal.rs
+- module: src/crystal.js

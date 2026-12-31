@@ -37,3 +37,6 @@ A receiver picked by hand stays, whatever band the dial goes to, until Auto is p
 - api: /api/module
 - mcp: module
 - opens: ?module=airband
+- module: src/modules.js
+- module: native/server/modules.rs
+- module: src/auto-receiver.js
