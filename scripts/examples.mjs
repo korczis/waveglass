@@ -75,13 +75,31 @@ export function job(record, { tuning, kinds }) {
 
 const TESTS = /^(?:test\/[^/]+\.(?:test\.mjs|cjs)|native\/(?:[\w-]+\/)*tests\/[\w-]+\.rs)$/;
 const CI = '.github/workflows/ci.yml';
-/** The name of the test a line stands in: the nearest one above it that is set in less. A line set in by nothing is in none. */
-function within(lines, at) {
-  const deep = (l) => l.search(/\S/);
-  for (let i = at; i >= 0; i -= 1) {
-    if (lines[i].trim() && deep(lines[i]) < deep(lines[at])) {
-      const m = /\b(?:test|check|checked|step)\((['"`])((?:\\.|(?!\1).)*)\1/.exec(lines[i]) || /^\s*(?:async )?fn ()(\w+)\(/.exec(lines[i]);
-      if (m) return m[2].replace(/\\(.)/g, '$1');
+const deep = (l) => l.search(/\S/);
+/** The lines a line stands in, from the nearest out: each is set in less than the one before. */
+function around(lines, at) {
+  const out = [];
+  for (let i = at, least = deep(lines[at]); i >= 0 && least > 0; i -= 1) if (lines[i].trim() && deep(lines[i]) < least) { least = deep(lines[i]); out.push(i); }
+  return out;
+}
+/**
+ * The name of the test a line belongs to: the one it stands in, or, where it only gives a value or a helper its name, the first
+ * test that uses that name. Nothing where the file is one test without a name.
+ */
+export function testOf(lines, at, path, seen = new Set()) {
+  const stands = around(lines, at);
+  for (const i of [at, ...stands]) {
+    const m = /\b(?:test|check|checked|step)\((['"`])((?:\\.|(?!\1).)*)\1/.exec(lines[i]) || (/#\[test\]/.test(lines[i - 1]) && /^\s*fn ()(\w+)\(/.exec(lines[i]));
+    if (m) return m[2].replace(/\\(.)/g, '$1');
+  }
+  const [, name, several] = /^\s*(?:const|let|static|async function|function|fn) (?:(\w+)|\[([^\]]+)\])/.exec(lines[stands.length ? stands.at(-1) : at]) || [];
+  const [, key] = new RegExp(`(\\w+): ['"]${path.replace(/\./g, '\\.')}`).exec(lines[at]) || [];
+  for (const id of name ? [key ? `${name}.${key}` : name] : (several || '').split(/,\s*/).filter(Boolean)) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (let i = at + 1; i < lines.length; i += 1) {
+      const found = new RegExp(`(?<![\\w'./-])${id.replace('.', '\\.')}(?![\\w-])`).test(lines[i]) && testOf(lines, i, path, seen);
+      if (found) return found;
     }
   }
   return '';
@@ -94,7 +112,7 @@ export function runs(root) {
   return (path) => {
     const folder = path.slice(0, path.lastIndexOf('/'));
     const named = (l) => new RegExp(`(?<![\\w-])${path.replace(/[.]/g, '\\.')}(?![\\w-])`).test(l) || (/read_?dir/i.test(l) && new RegExp(`${folder}/?['"]`).test(l));
-    const found = texts.flatMap(([file, lines]) => lines.flatMap((l, i) => (!/^\s*\/\//.test(l) && named(l) ? [{ file, line: i + 1, name: within(lines, i) }] : [])));
+    const found = texts.flatMap(([file, lines]) => lines.flatMap((l, i) => (!/^\s*\/\//.test(l) && named(l) ? [{ file, line: i + 1, name: testOf(lines, i, path) }] : [])));
     const steps = ci.flatMap((l, i) => (new RegExp(`node ${path}(?!\\S)`).test(l) ? [{ file: CI, line: i + 1, name: /- name: (.*)$/.exec(ci.slice(0, i + 1).filter((x) => /- name: /.test(x)).pop())[1] }] : []));
     const all = [...found, ...steps];
     const said = all.filter((x) => x.name || !all.some((y) => y.name && y.file === x.file)); // a line above every test says less than the test

@@ -18,7 +18,7 @@ import { records } from '../scripts/release.mjs';
 import { audiences, facts, fill, headline, jobSteps, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap } from '../scripts/og.mjs';
 import { MORE, READ, brokenLinks, openapi } from '../scripts/pages.mjs';
-import { comment, loadExamples, runs } from '../scripts/examples.mjs';
+import { comment, loadExamples, runs, testOf } from '../scripts/examples.mjs';
 import { decoder, loadHeld, ofFeature, theorems } from '../scripts/held.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
 import { footModel, langSwitch, navModel, ogName, radioSwitch, shellModel } from '../scripts/shell.mjs';
@@ -34,7 +34,8 @@ const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const r = routes(ROOT);
 
 /** Every file a reader can copy, read from the disk: what no page would show is found by comparing with these. */
-const exampleFiles = () => ['examples', 'docs/examples'].flatMap((d) => readdirSync(join(ROOT, d), { recursive: true, withFileTypes: true })
+const EXAMPLES = ['examples', 'docs/examples']; // apart from the reading of it: this suite proves the pages, not the examples
+const exampleFiles = () => EXAMPLES.flatMap((d) => readdirSync(join(ROOT, d), { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(ROOT.length + 1))).filter((f) => f !== 'examples/cs.json');
 
 check('one page per entity of each source', () => {
@@ -107,6 +108,12 @@ check('an example that does not say what it is, how it runs, or what tests it, a
     put('examples/a.mjs', '// It runs.\n//\n//   node examples/a.mjs\n');
     assert.deepEqual(loadExamples(root).map((x) => [x.id, x.sort, x.tests]), [['a', 'A program', [{ file: 'test/x.test.mjs', line: 6, name: "it's run" }, { file: '.github/workflows/ci.yml', line: 2, name: 'One' }]]]);
     assert.deepEqual(runs(root)('examples/top.mjs'), [{ file: 'test/x.test.mjs', line: 9, name: '' }], 'a line in no test has no name');
+    const named = (text, at, path = 'examples/a.mjs') => testOf(text.split('\n'), at, path);
+    assert.equal(named("const A = read('examples/a.mjs');\ncheck('uses it', () => A);\ncheck('two', () => {\n  use(A);\n});", 0), 'uses it', 'a value is of the first test that uses it');
+    assert.equal(named("const E = { a: 'examples/a.mjs', b: 'examples/b.mjs' };\nstep('one', () => {\n  use(E.b);\n});\nstep('two', () => {\n  use(E.a);\n});", 0), 'two', 'the key that holds it');
+    assert.equal(named("const run = () => 'examples/a.mjs';\nconst [x, y] = [run()];\ncheck('last', () => {\n  use(y);\n});", 0), 'last', 'through another value');
+    assert.equal(named('fn helper() {\n    read("examples/a.mjs");\n}\n#[test]\nfn it_is_read() {\n    helper();\n}', 1), 'it_is_read', 'a helper of Rust is no test');
+    assert.equal(named("check('before', () => 1);\nopen('examples/a.mjs');", 1), '', 'a test above is not the test it stands in');
     const refused = (f, text, why) => { put(f, text); assert.throws(() => loadExamples(root), why); rmSync(join(root, f)); };
     refused('examples/b.mjs', 'code\n', /examples\/b\.mjs: it does not begin with a comment/);
     refused('examples/b.mjs', '// It runs.\ncode\n', /examples\/b\.mjs: its first comment has no line that starts it/);
