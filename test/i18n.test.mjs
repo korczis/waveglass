@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { loadKnowledge, texts } from '../scripts/knowledge.mjs';
 import { complete, numbered, parse, raised, said, translateHtml, translatePage, translateSvg, translator } from '../scripts/i18n.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +23,13 @@ check('a number is a place in the message, so a derived figure may change', () =
   const { t } = cs({ '{1} stations': { one: '{1} stanice', few: '{1} stanice', other: '{1} stanic' } });
   assert.deepEqual(['1 stations', '3 stations', '10 stations'].map(t), ['1 stanice', '3 stanice', '10 stanic']);
   assert.equal(fill({ other: '{2} z {1}' }, ['5', 'x'], 'cs'), 'x z 5', 'a form it lacks falls to other');
+});
+
+check('a word of the site and one of the knowledge base that read the same in English read the same in Czech', () => {
+  const { messages } = JSON.parse(readFileSync(join(ROOT, 'i18n/cs.json'), 'utf8')); // the knowledge base's would stand in both places
+  const clash = (own) => Object.entries(own).filter(([en, x]) => typeof messages[en] === 'string' && messages[en] !== x).map(([en, x]) => `${en}: ${messages[en]}, ${x}`);
+  assert.deepEqual(clash(texts(loadKnowledge(ROOT))), []);
+  assert.deepEqual(clash({ Channels: 'Počet kanálů' }), ['Channels: Kanály, Počet kanálů'], 'as it was until 31 December 2026');
 });
 
 check('a name every object has is a name like any other, in the page too', () => {

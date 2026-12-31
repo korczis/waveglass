@@ -98,7 +98,7 @@ export const WAY = { usb: 'over USB, from Chrome or Edge with no server (WebUSB)
 export function referenceSpecs({ alone, cell, code, esc, href, related, link, prose, PRE, CELL_LINK, TITLES, stationChart, bandChart, stationMode, modeOf, khz }) {
   const block = (text, label) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${esc(label)}"><code>${esc(text)}</code></pre>`;
   const picture = (id, title, svg, words) => ({ type: 'prose', id, wide: true, title, html: `<div class="not-prose">${svg}</div>${words}` });
-  const edge = (from, to) => `<p class="flex max-w-none justify-between text-sm tabular-nums"><span>${mhz(from)}</span><span>${mhz(to)}</span></p>`;
+  const edge = (from, to) => `<div class="flex justify-between text-sm text-body tabular-nums" data-axis><span>${mhz(from)}</span><span>${mhz(to)}</span></div>`;
   const said = (v) => `<span translate="no">${esc(v)}</span>`;
   const answers = (ctx) => ctx.data.answers;
   /** A type and its bounds: the names of the schema stay as they are, the words around them are translated. */

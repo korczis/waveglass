@@ -518,6 +518,22 @@ async function step(name, fn) {
     await drawing.close();
   });
 
+  await step('the two ends of a drawn spectrum are named under its two ends, on a phone and on a desktop', async () => {
+    for (const kind of ['bands', 'stations']) for (const width of [390, 1280]) {
+      const path = all.find((p) => p.startsWith(`${kind}/`) && p !== `${kind}/`);
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(at(path));
+      const off = await page.evaluate(() => {
+        const axis = document.querySelector('[data-axis]');
+        const box = (n) => n.getBoundingClientRect();
+        const drawn = box(axis.parentElement.querySelector('svg'));
+        return [box(axis.firstElementChild).left - drawn.left, drawn.right - box(axis.lastElementChild).right].map(Math.abs);
+      });
+      assert.ok(Math.max(...off) <= 2, `${path} ${width}px: the ends are named ${off.join(' and ')} px from the ends of the drawing`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  });
+
   await step('a guide reads like a text: lines of a readable length, in the theme\'s colours, beside its heading', async () => {
     for (const [width, dark] of [[1280, false], [390, true]]) {
       await page.setViewportSize({ width, height: 844 });
