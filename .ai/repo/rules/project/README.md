@@ -45,6 +45,7 @@ The rules, written by `node scripts/figures.mjs`:
 | [`project.markdown-in-sync`](markdown-in-sync.v1.md) | The documents say what there is: derived where data can say it, and read again when their source changes |
 | [`project.new-code-tested`](new-code-tested.v1.md) | Every line a change adds runs under the tests, the page's code in a real browser |
 | [`project.no-new-python`](no-new-python.v1.md) | No Python: the last file was ported on 2026-12-26 and none comes back |
+| [`project.no-thin-page`](no-thin-page.v1.md) | A page of the reference says everything its record holds, and says it right |
 | [`project.proven-and-measured`](proven-and-measured.v1.md) | Every module is tested whole, measured by a benchmark and proven in Lean 4 |
 | [`project.the-layer-learns`](the-layer-learns.v1.md) | What a change teaches goes into .ai in the same change |
 

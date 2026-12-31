@@ -44,6 +44,7 @@ check('one page per entity of each source', () => {
     modes: readdirSync(join(ROOT, 'profiles/receive'), { recursive: true }).filter((f) => String(f).endsWith('manifest.rhai')).length
       + json('native/profile/live.json').filter((b) => b.table).length, // a receiver of symbols has no package
     stages: json('server/dsp-chain.json').stages.length,
+    drivers: readdirSync(join(ROOT, 'drivers')).filter((n) => n.endsWith('.json')).length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
       .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,
     tools: json('server/mcp.json').tools.length,

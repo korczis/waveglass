@@ -75,7 +75,7 @@ async function reveal(page, key) {
 
 /** What the page shows and holds, as text: a control that works changes it. */
 const look = () => {
-  const own = (e) => [...e.attributes].filter((a) => /^(class|style|hidden|open|aria-|d$|x|y|value|href)/.test(a.name)).map((a) => a.value).join('|');
+  const own = (e) => [...e.attributes].filter((a) => /^(class|style|hidden|open|aria-|d$|x|y|value|href)/.test(a.name)).map((a) => `${a.name}=${a.value}`).join('|'); // by name: an open details has an attribute with no value
   return `${location.href}\n${document.documentElement.className}\n${[...document.body.querySelectorAll('*')].map((e) => own(e) + ('value' in e ? e.value : '') + (e.checked ? '+' : '')).join('\n')}\n${document.body.textContent}`;
 };
 const held = (e) => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value);

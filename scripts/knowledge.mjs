@@ -61,7 +61,8 @@ export function quantity(value, unit) {
 
 const of = (d, kind) => d.knowledge.records.filter((r) => r.kind === kind && r.depth > 0);
 const kin = (r, d) => [...(r.parent && of(d, r.kind).some((x) => x.id === r.parent) ? [r.parent] : []), ...of(d, r.kind).filter((x) => x.parent === r.id && x.depth > r.depth).map((x) => x.id)];
-const meets = (r, b) => {
+/** Whether a signal of the knowledge base is on the air within a band's limits. */
+export const meets = (r, b) => {
   const at = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)].map((m) => m * 1e6);
   return at.length > 0 && (r.frequencies || []).some((f) => f.from <= Math.max(...at) && f.to >= Math.min(...at));
 };
