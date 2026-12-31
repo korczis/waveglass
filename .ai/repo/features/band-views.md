@@ -35,6 +35,10 @@ It decodes no Wi-Fi and no phone call: there the panels show who transmits, wher
 - test: a panel and a card no contract names are refused by name
 - test: the panel, the card and the band are in the page
 - test: a burst seen in one look is written down, and a weak peak is not
+- example: examples/bands/cb-radio.rhai
+- example: examples/panels/loudest.js
+- example: examples/cards/last-call.js
+- example: examples/channels.mjs
 - doc: **A view for every band.**
 - explained: Change it and apply; the view follows at once
 - ui: band-panels

@@ -17,7 +17,9 @@ import { blocks, decisions, guideSpecs, inline, jobWays } from '../scripts/guide
 import { records } from '../scripts/release.mjs';
 import { audiences, facts, fill, headline, jobSteps, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap } from '../scripts/og.mjs';
-import { brokenLinks, openapi } from '../scripts/pages.mjs';
+import { MORE, READ, brokenLinks, openapi } from '../scripts/pages.mjs';
+import { comment, loadExamples, runs } from '../scripts/examples.mjs';
+import { decoder, loadHeld, ofFeature, theorems } from '../scripts/held.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
 import { footModel, langSwitch, navModel, ogName, radioSwitch, shellModel } from '../scripts/shell.mjs';
 import { LANGS, prefix } from '../scripts/i18n.mjs';
@@ -30,6 +32,10 @@ const cases = [];
 const check = (name, fn) => cases.push([name, fn]);
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const r = routes(ROOT);
+
+/** Every file a reader can copy, read from the disk: what no page would show is found by comparing with these. */
+const exampleFiles = () => ['examples', 'docs/examples'].flatMap((d) => readdirSync(join(ROOT, d), { recursive: true, withFileTypes: true })
+  .filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(ROOT.length + 1))).filter((f) => f !== 'examples/cs.json');
 
 check('one page per entity of each source', () => {
   // each source read on its own, not through the routes module
@@ -47,6 +53,7 @@ check('one page per entity of each source', () => {
     drivers: readdirSync(join(ROOT, 'drivers')).filter((n) => n.endsWith('.json')).length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
       .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,
+    examples: new Set(exampleFiles().map((f) => (/^examples\/protocols\//.test(f) ? dirname(f) : f))).size,
     tools: json('server/mcp.json').tools.length,
     operations: Object.values(openapiDoc.paths).reduce((a, ops) => a + Object.keys(ops).length, 0),
   };
@@ -62,6 +69,95 @@ check('one page per entity of each source', () => {
       assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, ...up, e.path]);
       assert.deepEqual(e.search, { t: e.title, k: e.kind, s: e.summary, p: e.path });
     });
+  }
+});
+
+check('every file of an example stands whole on a page that says how to use it and what tests it, and what it touches leads back', () => {
+  const all = r.kinds.find((k) => k.kind === 'example').entities;
+  const shown = new Set(all.flatMap((e) => e.data.files.map((f) => f.file)));
+  assert.deepEqual([...exampleFiles(), 'examples/cs.json'].filter((f) => !shown.has(f)), []);
+  for (const e of all) {
+    assert.ok(e.data.run.length && e.data.tests.length, e.key);
+    for (const t of e.data.tests) {
+      const line = readFileSync(join(ROOT, t.file), 'utf8').split('\n')[t.line - 1];
+      assert.ok(line.includes(e.data.path) || line.includes(dirname(e.data.path)), `${e.key}: ${t.file}:${t.line} does not name it`);
+    }
+    const touched = Object.entries(e.relations).filter(([k]) => k !== 'guide').flatMap(([k, ids]) => ids.map((id) => `${k}:${id}`));
+    assert.ok(touched.length, `${e.key} touches nothing`);
+    for (const key of touched) assert.ok(r.byKey.get(key).relations.example.includes(e.id), `${key} does not name ${e.key}`);
+  }
+  const by = (id) => r.byKey.get(`example:${id}`).relations;
+  assert.deepEqual([by('jobs-decode-433-mhz').protocol, by('jobs-decode-433-mhz').band], [['ev1527', 'nexus-th'], ['433-mhz-ism']]);
+  assert.deepEqual([by('drivers-attic-fm').driver, by('interference').tool, by('module').operation], [['rtlsdr'], ['watch'], ['get-api-module']]);
+  assert.deepEqual(by('jobs-scan-fm').band, ['fm-broadcast'], 'a band that begins where the scan ends is not scanned');
+  assert.deepEqual(by('jobs-listen-fm').guide, ['jobs']);
+  assert.match(readFileSync(join(DIST, 'bands/433-mhz-ism/index.html'), 'utf8'), /href="\.\.\/\.\.\/examples\/jobs-decode-433-mhz\/"/);
+});
+
+check('an example that does not say what it is, how it runs, or what tests it, and a folder nobody explains, are refused by name', () => {
+  assert.deepEqual(comment('// One line\n// and on.\n//\n// Another.\n//   node it.mjs   says a line\n//   node it.mjs 2\ncode'),
+    { about: ['One line and on.', 'Another.'], commands: [{ does: 'Says a line:', command: 'node it.mjs' }, { does: 'From the root of the repository:', command: 'node it.mjs 2' }] });
+  assert.deepEqual(comment('// All of it').about, ['All of it']);
+  const root = mkdtempSync(join(tmpdir(), 'waveglass-examples-'));
+  const put = (f, text) => { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); };
+  try {
+    put('server/jobs.json', readFileSync(join(ROOT, 'server/jobs.json'), 'utf8'));
+    put('.github/workflows/ci.yml', '      - name: One\n        run: node examples/a.mjs 1\n      - name: Two\n        run: node examples/ab.mjs\n');
+    put('test/x.test.mjs', "const A = 'examples/a.mjs';\n// examples/c.mjs\ncheck('it\\'s run', () => {\n  const y = 1;\n\n  run('examples/a.mjs');\n  run('examples/a.mjs');\n});\nrun('examples/top.mjs');\n");
+    put('examples/a.mjs', '// It runs.\n//\n//   node examples/a.mjs\n');
+    assert.deepEqual(loadExamples(root).map((x) => [x.id, x.sort, x.tests]), [['a', 'A program', [{ file: 'test/x.test.mjs', line: 6, name: "it's run" }, { file: '.github/workflows/ci.yml', line: 2, name: 'One' }]]]);
+    assert.deepEqual(runs(root)('examples/top.mjs'), [{ file: 'test/x.test.mjs', line: 9, name: '' }], 'a line in no test has no name');
+    const refused = (f, text, why) => { put(f, text); assert.throws(() => loadExamples(root), why); rmSync(join(root, f)); };
+    refused('examples/b.mjs', 'code\n', /examples\/b\.mjs: it does not begin with a comment/);
+    refused('examples/b.mjs', '// It runs.\ncode\n', /examples\/b\.mjs: its first comment has no line that starts it/);
+    refused('examples/c.mjs', '// It runs.\n//   node examples/c.mjs\n', /examples\/c\.mjs: no test names it/);
+    refused('examples/new/c.mjs', '// It runs.\n', /examples\/new\/c\.mjs: scripts\/examples\.mjs does not say how what stands in new\/ is used/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+check('what holds a stage, a protocol and a feature is what the registry says of the modules it rests on, and nothing where it says nothing', () => {
+  const registry = json('proofs/registry.json');
+  const held = loadHeld(ROOT);
+  assert.deepEqual([...held.keys()], Object.keys(registry));
+  assert.deepEqual(theorems('theorem a_b (x) :\n@[simp] theorem c\'d : e\nprivate theorem f {n}\n  theorem inner\nlemma g'), [{ name: 'a_b', line: 1 }, { name: "c'd", line: 2 }, { name: 'f', line: 3 }]);
+  let shown = 0;
+  for (const e of r.entities.filter((x) => x.data.proven)) {
+    shown += 1;
+    assert.equal(new Set(e.data.proven.map((h) => h.module)).size, e.data.proven.length, `${e.key}: a module twice`);
+    for (const h of e.data.proven) {
+      const { test, bench, proof } = registry[h.module];
+      assert.deepEqual([h.test, h.bench, h.proof || { none: h.none }], [test, bench, proof], `${e.key}: ${h.module}`);
+      if (h.proof) for (const x of h.theorems) assert.ok(readFileSync(join(ROOT, h.proof), 'utf8').split('\n')[x.line - 1].includes(`theorem ${x.name}`), `${h.proof}:${x.line}`);
+    }
+  }
+  assert.ok(shown > 80, `${shown} pages`);
+  const modules = (key) => r.byKey.get(key).data.proven.map((h) => h.module);
+  assert.ok(modules('stage:nco').includes('src/labs/mixer.js'));
+  assert.ok(modules('protocol:oregon-thgr810').includes('native/rhai/protocol/coding/manchester.rs'));
+  assert.equal(modules('protocol:mode-s').some((m) => m.startsWith('native/rhai/')), false, 'aircraft do not go through the decoder of keyed devices');
+  assert.equal(r.byKey.get('stage:symbols').data.proven, undefined);
+  // the files named here exist and are registered: another name of theirs is found
+  const doc = readFileSync(join(ROOT, 'native/rhai/protocol/coding/mod.rs'), 'utf8');
+  for (const { data: p } of r.kinds.find((k) => k.kind === 'protocol').entities) for (const m of decoder(p)) assert.ok(held.has(m), `${p.id}: ${m} is in no registry`);
+  for (const c of ['pairs', 'complement', 'manchester', 'nrz', 'cells']) assert.match(doc, new RegExp(`mod ${c}\\b`), c);
+  assert.deepEqual(decoder({ line: { complement: true, open: [1] }, checks: [{ kind: 'sum' }, { kind: 'sum' }] }).map((m) => m.slice('native/rhai/protocol/'.length)),
+    ['coding/complement.rs', 'coding/pairs.rs', 'burst.rs', 'field.rs', 'states.rs', 'check/sum.rs']);
+  // a test file of several modules says of none of them that it is meant
+  const many = new Map(['a.rs', 'b.rs'].map((module) => [module, { module, test: 't.rs' }]));
+  const f = { body: '', row: { cells: { tested: { evidence: [{ file: 't.rs' }] } } } };
+  assert.deepEqual([ofFeature(many, f), ofFeature(many, { ...f, body: 'in b.rs' }).map((h) => h.module)], [[], ['b.rs']]);
+  many.delete('a.rs');
+  assert.deepEqual(ofFeature(many, f).map((h) => h.module), ['b.rs']);
+});
+
+check('where a page sends a reader for more, that section is there', () => {
+  const headings = (file) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^#+ (.*)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-'));
+  for (const where of Object.keys(READ)) { const [file, at] = where.split('#'); assert.ok(at === undefined ? existsSync(join(ROOT, file)) : headings(file).includes(at), where); }
+  const used = new Set([...Object.values(MORE).flat(), ...r.kinds.find((k) => k.kind === 'example').entities.map((e) => e.data.more)]);
+  assert.deepEqual(Object.keys(READ).filter((k) => !used.has(k)), []);
+  for (const f of used) assert.ok(READ[f], f);
+  for (const [path, file] of [['tools/tune', 'docs/reference.md#tools-for-agents'], ['protocols', 'protocols/README.md'], ['protocols/ev1527', 'protocols/README.md']]) {
+    assert.ok(readFileSync(join(DIST, path, 'index.html'), 'utf8').includes(`/${file}"`), `${path} does not lead to ${file}`);
   }
 });
 
@@ -490,7 +586,7 @@ check('server/entities.json is current, and --check refuses a stale one', () => 
   assert.equal(readFileSync(join(ROOT, ENTITIES), 'utf8'), serialise(r));
   assert.equal(entitiesJson(r).entities.length, r.entities.length);
   const dir = mkdtempSync(join(tmpdir(), 'wg-routes-'));
-  for (const p of ['package.json', 'README.md', 'docs', 'src', 'server', 'drivers', 'sim', 'test', 'native', '.ai/repo', '.github']) {
+  for (const p of ['package.json', 'README.md', 'docs', 'examples', 'proofs', 'src', 'server', 'drivers', 'sim', 'test', 'native', '.ai/repo', '.github']) {
     cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (f) => !/native\/(?:.*\/)?target$/.test(f) });
   }
   const run = (...a) => spawnSync(process.execPath, [join(ROOT, 'scripts/routes.mjs'), '--root', dir, ...a], { encoding: 'utf8' });

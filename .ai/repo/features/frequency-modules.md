@@ -28,6 +28,8 @@ A receiver picked by hand stays, whatever band the dial goes to, until Auto is p
 - test: a module of one's own is written where there is none
 - test: the receiver follows the dial until one is picked by hand
 - test: a kept module that does not run, or has a name every object has
+- example: examples/module.mjs
+- example: examples/bands/site-868.rhai
 - doc: **Shows how a frequency became a view.**
 - explained: The dial is here, and this chooses the rest.
 - ui: btn-band-edit

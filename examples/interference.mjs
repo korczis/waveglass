@@ -2,8 +2,6 @@
 // tool `watch`. It only reads: the radio stays where it is tuned.
 //
 //   node examples/interference.mjs [http://127.0.0.1:8073] [seconds, 6 at least]
-//
-// Příklad v češtině: vypíše čáry, které na naladěném pásmu vypadají jako rušení, a proč. Rádio nepřeladí.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 

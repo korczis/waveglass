@@ -62,7 +62,8 @@ schema's front matter, its body carries what no tool can infer:
   test in `test/` drives (`#id`), or `in-<parameter>` of a block in `native/profile/blocks.json`;
   `- api:` a path of `server/openapi.json`;
   `- mcp:` a tool of `server/mcp.json`; `- opens:` the app query (`?f=…`) or landing anchor
-  (`#…`) the landing's card links to.
+  (`#…`) the landing's card links to; `- example:` the path of an example under `examples/` or
+  `docs/examples/` that shows the feature: the pages of both link each other.
 - `## Existence`: a column that does not apply, `- <column>: not applicable, <reason>`.
 
 The columns (`tested`, `documented`, `enforced`, `landing`, `deployed`, `explained`, `ui`,

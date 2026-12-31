@@ -49,6 +49,7 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - test: a radio chosen while the page starts is not replaced by the one of last time
 - test: only_a_named_site_or_its_own_page_tunes
 - test: a_page_is_the_servers_own_only_under_a_name_no_stranger_can_own
+- example: examples/flipper.mjs
 - doc: **Opens your own radio from the public page.**
 - explained: This page goes straight to the radio
 - ui: btn-radio

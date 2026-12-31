@@ -82,6 +82,8 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: a device of a protocol the page was not built with is drawn by the panel its server gives
 - test: a_burst_nobody_reads_is_shown_by_its_shape_and_a_guess
 - test: test/confusion.test.mjs
+- example: examples/aircraft.mjs
+- example: examples/protocols/weather/cellar-meter
 - doc: **Device protocols as records.**
 - explained: Those heard stand in the Devices tab
 - ui: band-devices

@@ -34,6 +34,7 @@ It does not calibrate levels to dBm, and it does not record the spectrum.
 - test: signals in view list the stations
 - test: a_band_is_shown_heard_and_named
 - test: two_radios_are_one_server_and_each_answers_for_itself
+- example: docs/examples/profiles/one-flat-floor.rhai
 - doc: Shows what is there.
 - explained: (uncalibrated)
 - ui: chart-spectrum

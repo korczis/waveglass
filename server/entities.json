@@ -123,6 +123,16 @@
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
   {
+   "kind": "example",
+   "plural": "examples",
+   "title": "Examples",
+   "about": "What you can copy and run: programs that ask the radio server, and a band, a panel, a card, a driver, a job, a receiver and a device protocol of your own. Each is a file of the repository that a test reads or runs.",
+   "source": "examples",
+   "count": 24,
+   "page": "https://korczis.github.io/waveglass/examples/",
+   "api": "https://korczis.github.io/waveglass/api/examples.json"
+  },
+  {
    "kind": "tool",
    "plural": "tools",
    "title": "MCP tools",
@@ -306,7 +316,7 @@
    "facts": {
     "audience": "connect",
     "sections": 20,
-    "cites": 5
+    "cites": 6
    },
    "relations": {
     "guide": [
@@ -317,6 +327,9 @@
     ],
     "operation": [
      "post-api-tune"
+    ],
+    "example": [
+     "crystal"
     ],
     "band": [
      "fm-broadcast"
@@ -383,7 +396,7 @@
    "facts": {
     "audience": "connect, integrate",
     "sections": 15,
-    "cites": 22
+    "cites": 26
    },
    "relations": {
     "band": [
@@ -393,6 +406,12 @@
     "feature": [
      "device-protocols",
      "many-radios"
+    ],
+    "example": [
+     "jobs-decode-433-mhz",
+     "jobs-watch-433-mhz",
+     "jobs-listen-fm",
+     "jobs-scan-fm"
     ],
     "operation": [
      "patch-api-radios-id",
@@ -890,7 +909,10 @@
     "signal": [
      "cb-radio"
     ],
-    "protocol": []
+    "protocol": [],
+    "example": [
+     "bands-cb-radio"
+    ]
    }
   },
   {
@@ -928,6 +950,10 @@
      "rds"
     ],
     "protocol": [],
+    "example": [
+     "jobs-listen-fm",
+     "jobs-scan-fm"
+    ],
     "guide": [
      "hardware",
      "bands",
@@ -969,6 +995,9 @@
      "rds"
     ],
     "protocol": [],
+    "example": [
+     "module"
+    ],
     "guide": [
      "principle",
      "bands"
@@ -1002,6 +1031,9 @@
      "dmr"
     ],
     "protocol": [],
+    "example": [
+     "crystal"
+    ],
     "guide": [
      "principle",
      "bands"
@@ -1120,6 +1152,12 @@
      "x10-security",
      "x10"
     ],
+    "example": [
+     "bands-433-mhz-ism",
+     "jobs-decode-433-mhz",
+     "jobs-watch-433-mhz",
+     "module"
+    ],
     "guide": [
      "bands",
      "jobs"
@@ -1154,6 +1192,9 @@
      "pmr446"
     ],
     "protocol": [],
+    "example": [
+     "channels"
+    ],
     "guide": [
      "principle",
      "bands"
@@ -1190,6 +1231,9 @@
      "dmr"
     ],
     "protocol": [],
+    "example": [
+     "channels"
+    ],
     "guide": [
      "bands"
     ]
@@ -1224,6 +1268,10 @@
     ],
     "protocol": [
      "mode-s"
+    ],
+    "example": [
+     "aircraft",
+     "module"
     ],
     "guide": [
      "bands"
@@ -1586,6 +1634,9 @@
     ],
     "feature": [
      "device-protocols"
+    ],
+    "example": [
+     "jobs-decode-433-mhz"
     ]
    }
   },
@@ -1842,6 +1893,9 @@
     "feature": [
      "device-protocols"
     ],
+    "example": [
+     "aircraft"
+    ],
     "guide": [
      "bands"
     ]
@@ -1871,6 +1925,9 @@
     ],
     "feature": [
      "device-protocols"
+    ],
+    "example": [
+     "jobs-decode-433-mhz"
     ]
    }
   },
@@ -8025,6 +8082,9 @@
      "101-5-mhz",
      "103-9-mhz"
     ],
+    "example": [
+     "jobs-listen-fm"
+    ],
     "guide": [
      "principle"
     ]
@@ -8074,6 +8134,12 @@
     "station": [
      "446-05625-mhz"
     ],
+    "example": [
+     "bands-433-mhz-ism",
+     "bands-site-868",
+     "profiles-only-our-group",
+     "profiles-voice-narrow"
+    ],
     "guide": [
      "principle"
     ]
@@ -8117,6 +8183,9 @@
     ],
     "station": [
      "124-45-mhz"
+    ],
+    "example": [
+     "bands-cb-radio"
     ],
     "guide": [
      "principle"
@@ -8304,7 +8373,10 @@
      "mode-s",
      "nexus-th"
     ],
-    "station": []
+    "station": [],
+    "example": [
+     "profiles-one-flat-floor"
+    ]
    }
   },
   {
@@ -8552,7 +8624,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "example": [
+     "profiles-tetra-carrier"
+    ]
    }
   },
   {
@@ -9415,6 +9490,9 @@
     ],
     "feature": [
      "webusb-hackrf"
+    ],
+    "example": [
+     "drivers-hackrf-behind-lna"
     ]
    }
   },
@@ -9445,7 +9523,10 @@
      "gsm-900",
      "ads-b"
     ],
-    "feature": []
+    "feature": [],
+    "example": [
+     "drivers-attic-fm"
+    ]
    }
   },
   {
@@ -9501,6 +9582,9 @@
     ],
     "operation": [
      "get-api-stream"
+    ],
+    "example": [
+     "profiles-one-flat-floor"
     ]
    }
   },
@@ -9593,6 +9677,9 @@
      "get-api-profiles",
      "post-api-profiles"
     ],
+    "example": [
+     "profiles-voice-narrow"
+    ],
     "guide": [
      "architecture"
     ]
@@ -9644,6 +9731,9 @@
     "operation": [
      "get-api-stream"
     ],
+    "example": [
+     "profiles-tetra-carrier"
+    ],
     "guide": [
      "principle"
     ]
@@ -9669,6 +9759,9 @@
     "operation": [
      "get-api-profiles",
      "post-api-profiles"
+    ],
+    "example": [
+     "profiles-only-our-group"
     ],
     "guide": [
      "principle"
@@ -9738,6 +9831,10 @@
     ],
     "operation": [
      "get-api-module"
+    ],
+    "example": [
+     "bands-site-868",
+     "module"
     ]
    }
   },
@@ -9781,6 +9878,9 @@
     ],
     "operation": [
      "get-api-stream"
+    ],
+    "example": [
+     "interference"
     ]
    }
   },
@@ -9821,6 +9921,12 @@
     ],
     "operation": [
      "get-api-bands"
+    ],
+    "example": [
+     "bands-cb-radio",
+     "cards-last-call",
+     "channels",
+     "panels-loudest"
     ],
     "guide": [
      "bands"
@@ -9871,6 +9977,10 @@
     ],
     "operation": [
      "get-api-protocols"
+    ],
+    "example": [
+     "aircraft",
+     "protocols-weather-cellar-meter"
     ],
     "guide": [
      "architecture",
@@ -9948,6 +10058,9 @@
     ],
     "operation": [
      "post-api-tune"
+    ],
+    "example": [
+     "crystal"
     ]
    }
   },
@@ -10183,6 +10296,10 @@
     ],
     "operation": [
      "get-api-entities"
+    ],
+    "example": [
+     "bands-433-mhz-ism",
+     "flipper"
     ]
    }
   },
@@ -10202,6 +10319,9 @@
    "relations": {
     "tool": [],
     "operation": [],
+    "example": [
+     "share"
+    ],
     "guide": [
      "topology"
     ]
@@ -10375,6 +10495,15 @@
      "get-api-readings",
      "get-api-jobs"
     ],
+    "example": [
+     "drivers-airspy-mini",
+     "drivers-attic-fm",
+     "drivers-hackrf-behind-lna",
+     "jobs-decode-433-mhz",
+     "jobs-listen-fm",
+     "jobs-scan-fm",
+     "jobs-watch-433-mhz"
+    ],
     "guide": [
      "jobs"
     ]
@@ -10425,6 +10554,9 @@
      "get-api-bridges",
      "get-api-drivers",
      "get-api-entities"
+    ],
+    "example": [
+     "flipper"
     ],
     "guide": [
      "topology"
@@ -10604,6 +10736,665 @@
    }
   },
   {
+   "kind": "example",
+   "id": "aircraft",
+   "title": "aircraft.mjs",
+   "summary": "Lists the aircraft a waveglass server hears.",
+   "page": "https://korczis.github.io/waveglass/examples/aircraft/",
+   "api": "https://korczis.github.io/waveglass/api/examples/aircraft.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/aircraft.mjs"
+   },
+   "relations": {
+    "feature": [
+     "device-protocols"
+    ],
+    "band": [
+     "ads-b"
+    ],
+    "mode": [],
+    "protocol": [
+     "mode-s"
+    ],
+    "driver": [],
+    "tool": [],
+    "operation": [
+     "get-api-status",
+     "post-api-tune",
+     "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "bands-433-mhz-ism",
+   "title": "433-mhz-ism.rhai",
+   "summary": "Compare the Flipper's default receive frequency with a separate spectrum source.",
+   "page": "https://korczis.github.io/waveglass/examples/bands-433-mhz-ism/",
+   "api": "https://korczis.github.io/waveglass/api/examples/bands-433-mhz-ism.json",
+   "app": null,
+   "facts": {
+    "sort": "A band",
+    "file": "examples/bands/433-mhz-ism.rhai"
+   },
+   "relations": {
+    "feature": [
+     "flipper-zero"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ],
+    "mode": [
+     "nfm"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "bands-cb-radio",
+   "title": "cb-radio.rhai",
+   "summary": "The least a band can be: a name, a frequency and a receiver.",
+   "page": "https://korczis.github.io/waveglass/examples/bands-cb-radio/",
+   "api": "https://korczis.github.io/waveglass/api/examples/bands-cb-radio.json",
+   "app": null,
+   "facts": {
+    "sort": "A band",
+    "file": "examples/bands/cb-radio.rhai"
+   },
+   "relations": {
+    "feature": [
+     "band-views"
+    ],
+    "band": [
+     "cb-radio"
+    ],
+    "mode": [
+     "am"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "bands-site-868",
+   "title": "site-868.rhai",
+   "summary": "A module of one's own: the alarm channels of 868 MHz around one site, to see when something transmits there.",
+   "page": "https://korczis.github.io/waveglass/examples/bands-site-868/",
+   "api": "https://korczis.github.io/waveglass/api/examples/bands-site-868.json",
+   "app": null,
+   "facts": {
+    "sort": "A band",
+    "file": "examples/bands/site-868.rhai"
+   },
+   "relations": {
+    "feature": [
+     "frequency-modules"
+    ],
+    "band": [],
+    "mode": [
+     "nfm"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "cards-last-call",
+   "title": "last-call.js",
+   "summary": "The last call: who was heard last in the band and when, one click away.",
+   "page": "https://korczis.github.io/waveglass/examples/cards-last-call/",
+   "api": "https://korczis.github.io/waveglass/api/examples/cards-last-call.json",
+   "app": null,
+   "facts": {
+    "sort": "A card beside the dial",
+    "file": "examples/cards/last-call.js"
+   },
+   "relations": {
+    "feature": [
+     "band-views"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "channels",
+   "title": "channels.mjs",
+   "summary": "Which channels of a band are in use, read from a waveglass server's stream by the page's own module.",
+   "page": "https://korczis.github.io/waveglass/examples/channels/",
+   "api": "https://korczis.github.io/waveglass/api/examples/channels.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/channels.mjs"
+   },
+   "relations": {
+    "feature": [
+     "band-views"
+    ],
+    "band": [
+     "pmr446",
+     "gsm-900"
+    ],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [
+     "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "crystal",
+   "title": "crystal.mjs",
+   "summary": "The correction of a radio's crystal, from one carrier whose frequency is known: a beacon, or the carrier of an aircraft transponder.",
+   "page": "https://korczis.github.io/waveglass/examples/crystal/",
+   "api": "https://korczis.github.io/waveglass/api/examples/crystal.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/crystal.mjs"
+   },
+   "relations": {
+    "feature": [
+     "crystal-correction"
+    ],
+    "band": [
+     "2-m-amateur"
+    ],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [
+     "get-api-status",
+     "post-api-tune"
+    ],
+    "guide": [
+     "hardware"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "drivers-airspy-mini",
+   "title": "airspy-mini.rhai",
+   "summary": "Hardware waveglass ships no record for.",
+   "page": "https://korczis.github.io/waveglass/examples/drivers-airspy-mini/",
+   "api": "https://korczis.github.io/waveglass/api/examples/drivers-airspy-mini.json",
+   "app": null,
+   "facts": {
+    "sort": "A driver",
+    "file": "examples/drivers/airspy-mini.rhai"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "drivers-attic-fm",
+   "title": "attic-fm.rhai",
+   "summary": "An RTL-SDR that only ever receives broadcast FM: the shipped record with what is different.",
+   "page": "https://korczis.github.io/waveglass/examples/drivers-attic-fm/",
+   "api": "https://korczis.github.io/waveglass/api/examples/drivers-attic-fm.json",
+   "app": null,
+   "facts": {
+    "sort": "A driver",
+    "file": "examples/drivers/attic-fm.rhai"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [
+     "rtlsdr"
+    ],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "drivers-hackrf-behind-lna",
+   "title": "hackrf-behind-lna.rhai",
+   "summary": "A HackRF behind a mast amplifier: its own amplifier would overload it, so there is no switch for it, and the gains stop where the noise floor no longer falls.",
+   "page": "https://korczis.github.io/waveglass/examples/drivers-hackrf-behind-lna/",
+   "api": "https://korczis.github.io/waveglass/api/examples/drivers-hackrf-behind-lna.json",
+   "app": null,
+   "facts": {
+    "sort": "A driver",
+    "file": "examples/drivers/hackrf-behind-lna.rhai"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [
+     "hackrf"
+    ],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "flipper",
+   "title": "flipper.mjs",
+   "summary": "The same two records from the HTTP catalogue and from the MCP server over stdio: the selector of radios and the Flipper Zero, compared field by field.",
+   "page": "https://korczis.github.io/waveglass/examples/flipper/",
+   "api": "https://korczis.github.io/waveglass/api/examples/flipper.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/flipper.mjs"
+   },
+   "relations": {
+    "feature": [
+     "flipper-zero",
+     "radio-selector"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [
+     "entity"
+    ],
+    "operation": [
+     "get-api-entities"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "interference",
+   "title": "interference.mjs",
+   "summary": "Which lines on the tuned band look like interference, and why: the same answer over HTTP and from the MCP tool `watch`.",
+   "page": "https://korczis.github.io/waveglass/examples/interference/",
+   "api": "https://korczis.github.io/waveglass/api/examples/interference.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/interference.mjs"
+   },
+   "relations": {
+    "feature": [
+     "interference"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [
+     "watch"
+    ],
+    "operation": [
+     "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "jobs-decode-433-mhz",
+   "title": "decode-433-mhz.json",
+   "summary": "The radio stands on a band and keeps what its devices said: thermometers, contacts, remotes, aircraft.",
+   "page": "https://korczis.github.io/waveglass/examples/jobs-decode-433-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/examples/jobs-decode-433-mhz.json",
+   "app": null,
+   "facts": {
+    "sort": "A job of a radio",
+    "file": "examples/jobs/decode-433-mhz.json"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ],
+    "mode": [],
+    "protocol": [
+     "ev1527",
+     "nexus-th"
+    ],
+    "driver": [],
+    "tool": [],
+    "operation": [],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "jobs-listen-fm",
+   "title": "listen-fm.json",
+   "summary": "The radio stays on one station with its receiver, and whoever opens it hears it at once.",
+   "page": "https://korczis.github.io/waveglass/examples/jobs-listen-fm/",
+   "api": "https://korczis.github.io/waveglass/api/examples/jobs-listen-fm.json",
+   "app": null,
+   "facts": {
+    "sort": "A job of a radio",
+    "file": "examples/jobs/listen-fm.json"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "band": [
+     "fm-broadcast"
+    ],
+    "mode": [
+     "wfm"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "jobs-scan-fm",
+   "title": "scan-fm.json",
+   "summary": "The radio goes through a range wider than it sees at once, and remembers what it found there.",
+   "page": "https://korczis.github.io/waveglass/examples/jobs-scan-fm/",
+   "api": "https://korczis.github.io/waveglass/api/examples/jobs-scan-fm.json",
+   "app": null,
+   "facts": {
+    "sort": "A job of a radio",
+    "file": "examples/jobs/scan-fm.json"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "band": [
+     "fm-broadcast"
+    ],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "jobs-watch-433-mhz",
+   "title": "watch-433-mhz.json",
+   "summary": "The radio stands on a band and says how it is there: the noise, and the strongest signal.",
+   "page": "https://korczis.github.io/waveglass/examples/jobs-watch-433-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/examples/jobs-watch-433-mhz.json",
+   "app": null,
+   "facts": {
+    "sort": "A job of a radio",
+    "file": "examples/jobs/watch-433-mhz.json"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "module",
+   "title": "module.mjs",
+   "summary": "Which module a frequency leads to, asked of a running server as a program asks it (ADR 0029).",
+   "page": "https://korczis.github.io/waveglass/examples/module/",
+   "api": "https://korczis.github.io/waveglass/api/examples/module.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/module.mjs"
+   },
+   "relations": {
+    "feature": [
+     "frequency-modules"
+    ],
+    "band": [
+     "airband",
+     "433-mhz-ism",
+     "ads-b"
+    ],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [
+     "get-api-module"
+    ]
+   }
+  },
+  {
+   "kind": "example",
+   "id": "panels-loudest",
+   "title": "loudest.js",
+   "summary": "The loudest: the strongest transmissions heard since the band was opened, each with a bar.",
+   "page": "https://korczis.github.io/waveglass/examples/panels-loudest/",
+   "api": "https://korczis.github.io/waveglass/api/examples/panels-loudest.json",
+   "app": null,
+   "facts": {
+    "sort": "A panel of a view",
+    "file": "examples/panels/loudest.js"
+   },
+   "relations": {
+    "feature": [
+     "band-views"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "protocols-weather-cellar-meter",
+   "title": "cellar-meter",
+   "summary": "An invented thermometer, as a protocol of one's own.",
+   "page": "https://korczis.github.io/waveglass/examples/protocols-weather-cellar-meter/",
+   "api": "https://korczis.github.io/waveglass/api/examples/protocols-weather-cellar-meter.json",
+   "app": null,
+   "facts": {
+    "sort": "A device protocol",
+    "file": "examples/protocols/weather/cellar-meter"
+   },
+   "relations": {
+    "feature": [
+     "device-protocols"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "share",
+   "title": "share.mjs",
+   "summary": "A device shown to a friend, the owner's side and the friend's in one program: the friend presses a button and it is pressed at once; the owner stops that; then the owner confirms each press, so a button is a wish that is pressed only by a word about that one wish, once (src/gear/room.js, ADR 0019).",
+   "page": "https://korczis.github.io/waveglass/examples/share/",
+   "api": "https://korczis.github.io/waveglass/api/examples/share.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/share.mjs"
+   },
+   "relations": {
+    "feature": [
+     "guest-link"
+    ],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "profiles-one-flat-floor",
+   "title": "one-flat-floor.rhai",
+   "summary": "The noise floor as one number again, 2 dB above the median: for a band you know to be flat, or to see what the curve along the band changes.",
+   "page": "https://korczis.github.io/waveglass/examples/profiles-one-flat-floor/",
+   "api": "https://korczis.github.io/waveglass/api/examples/profiles-one-flat-floor.json",
+   "app": null,
+   "facts": {
+    "sort": "A receiver",
+    "file": "docs/examples/profiles/one-flat-floor.rhai"
+   },
+   "relations": {
+    "feature": [
+     "spectrum-waterfall"
+    ],
+    "band": [],
+    "mode": [
+     "analysis-spectrum"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "profiles-only-our-group",
+   "title": "only-our-group.rhai",
+   "summary": "A handheld channel shared by several groups, each with a low tone of its own under the voice.",
+   "page": "https://korczis.github.io/waveglass/examples/profiles-only-our-group/",
+   "api": "https://korczis.github.io/waveglass/api/examples/profiles-only-our-group.json",
+   "app": null,
+   "facts": {
+    "sort": "A receiver",
+    "file": "docs/examples/profiles/only-our-group.rhai"
+   },
+   "relations": {
+    "feature": [
+     "voice-squelch"
+    ],
+    "band": [],
+    "mode": [
+     "nfm"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "profiles-tetra-carrier",
+   "title": "tetra-carrier.rhai",
+   "summary": "A TETRA carrier as its points: π/4-DQPSK, 18,000 symbols a second, roll-off 0.35, on channels 25 kHz apart (ETSI EN 300 392-2).",
+   "page": "https://korczis.github.io/waveglass/examples/profiles-tetra-carrier/",
+   "api": "https://korczis.github.io/waveglass/api/examples/profiles-tetra-carrier.json",
+   "app": null,
+   "facts": {
+    "sort": "A receiver",
+    "file": "docs/examples/profiles/tetra-carrier.rhai"
+   },
+   "relations": {
+    "feature": [
+     "constellation"
+    ],
+    "band": [],
+    "mode": [
+     "dqpsk-pi4"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "example",
+   "id": "profiles-voice-narrow",
+   "title": "voice-narrow.rhai",
+   "summary": "Handheld radios on the 6.25 and 12.5 kHz rasters that send with half the deviation: the narrower filter keeps the neighbour out, and the smaller deviation makes the voice as loud as the others.",
+   "page": "https://korczis.github.io/waveglass/examples/profiles-voice-narrow/",
+   "api": "https://korczis.github.io/waveglass/api/examples/profiles-voice-narrow.json",
+   "app": null,
+   "facts": {
+    "sort": "A receiver",
+    "file": "docs/examples/profiles/voice-narrow.rhai"
+   },
+   "relations": {
+    "feature": [
+     "receive-profiles"
+    ],
+    "band": [],
+    "mode": [
+     "nfm"
+    ],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
    "kind": "tool",
    "id": "status",
    "title": "status",
@@ -10776,6 +11567,9 @@
     "feature": [
      "interference",
      "agents"
+    ],
+    "example": [
+     "interference"
     ]
    }
   },
@@ -10964,7 +11758,7 @@
    "kind": "tool",
    "id": "entity",
    "title": "entity",
-   "summary": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the device protocols, the knowledge base (modulations, signals, the laws that hold between their facts and the sources they are cited from), the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations.",
+   "summary": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the device protocols, the knowledge base (modulations, signals, the laws that hold between their facts and the sources they are cited from), the demodulator modes, the DSP stages, the drivers, the features, the examples to copy, these MCP tools and the HTTP API's operations.",
    "page": "https://korczis.github.io/waveglass/tools/entity/",
    "api": "https://korczis.github.io/waveglass/api/tools/entity.json",
    "app": null,
@@ -10979,6 +11773,9 @@
      "entity-pages",
      "guides",
      "app-explained"
+    ],
+    "example": [
+     "flipper"
     ],
     "guide": [
      "topology"
@@ -11263,6 +12060,10 @@
    "relations": {
     "feature": [
      "shared-server"
+    ],
+    "example": [
+     "aircraft",
+     "crystal"
     ],
     "guide": [
      "jobs"
@@ -11563,6 +12364,9 @@
    "relations": {
     "feature": [
      "frequency-modules"
+    ],
+    "example": [
+     "module"
     ]
    }
   },
@@ -11628,7 +12432,7 @@
    "kind": "operation",
    "id": "get-api-entities",
    "title": "GET /api/entities",
-   "summary": "Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
+   "summary": "Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, drivers, features, examples, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
    "page": "https://korczis.github.io/waveglass/operations/get-api-entities/",
    "api": "https://korczis.github.io/waveglass/api/operations/get-api-entities.json",
    "app": null,
@@ -11645,6 +12449,9 @@
      "entity-pages",
      "guides",
      "app-explained"
+    ],
+    "example": [
+     "flipper"
     ],
     "guide": [
      "architecture"
@@ -11671,6 +12478,10 @@
      "crystal-correction",
      "channel-width",
      "tuning"
+    ],
+    "example": [
+     "aircraft",
+     "crystal"
     ],
     "guide": [
      "topology",
@@ -11716,6 +12527,11 @@
      "spectrum-waterfall",
      "constellation",
      "station-names",
+     "interference"
+    ],
+    "example": [
+     "aircraft",
+     "channels",
      "interference"
     ],
     "guide": [

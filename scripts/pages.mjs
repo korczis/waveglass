@@ -40,7 +40,40 @@ function related(ctx, e, titles) {
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
 const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
-  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations', driver: 'Drivers' };
+  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations', driver: 'Drivers', example: 'Examples' };
+
+/** What a document of the repository, or a section of it, tells a reader. */
+export const READ = {
+  'docs/reference.md#commands': 'The reference: every command', 'docs/reference.md#http': 'The reference: HTTP', 'docs/reference.md#tools-for-agents': 'The reference: tools for agents',
+  'docs/reference.md#radios-and-devices': 'The reference: radios and devices', 'docs/reference.md#receivers': 'The reference: receivers', 'docs/reference.md#scripts': 'The reference: scripts',
+  'bands/README.md': 'What a band can say', 'profiles/README.md': 'How a receiver is written', 'protocols/README.md': 'How a device protocol is written', '.ai/repo/features/README.md': 'How a feature is recorded',
+};
+/** Where a reader of each kind learns more than its pages say; an example names its own. */
+export const MORE = { tool: ['docs/reference.md#tools-for-agents'], operation: ['docs/reference.md#http'], driver: ['docs/reference.md#radios-and-devices'],
+  mode: ['docs/reference.md#receivers', 'profiles/README.md'], protocol: ['protocols/README.md'], band: ['bands/README.md'], feature: ['.ai/repo/features/README.md'], example: ['docs/reference.md#scripts'] };
+const reads = (ctx, files) => files.map((f) => { const [file, at] = f.split('#'); return ext(`${repoUrl(ctx, file)}${at ? `#${at}` : ''}`, READ[f], CELL_LINK); }).join(' ');
+/** A page's specs with where to read more, in the first of its lists of facts. */
+function withMore(e, ctx, specs) {
+  const files = e.data.more ? [e.data.more] : MORE[e.kind];
+  const first = specs.findIndex((s) => s.type === 'facts');
+  return files ? specs.map((s, i) => (i === first ? { ...s, items: [...s.items, ['Read more', `<span class="flex flex-wrap gap-x-6">${reads(ctx, files)}</span>`]] } : s)) : specs;
+}
+
+/** What a repository says of itself in its own words, which no translation touches: a path, a test's name. */
+const own = (html) => `<span translate="no" lang="en">${html}</span>`;
+const place = (ctx, file, line) => own(ext(repoUrl(ctx, file, line), `${file}${line ? `:${line}` : ''}`, CELL_LINK));
+const block = (text, label) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${esc(label)}"><code>${esc(text)}</code></pre>`;
+
+/** What holds the code an entity rests on (scripts/held.mjs): each module's test, benchmark and proof, then the theorems by name. */
+function provenBy(e, ctx) {
+  const held = e.data.proven || [];
+  if (!held.length) return [];
+  const proofs = [...new Map(held.filter((h) => h.proof).map((h) => [h.proof, h.theorems]))];
+  return [{ type: 'table', id: 'proven', wide: true, title: 'What holds its code', source: 'proofs/registry.json', columns: ['Module', 'Test', 'Benchmark', 'Lean proof'],
+    rows: held.map((h) => [...[h.module, h.test, h.bench].map((f) => cell(place(ctx, f), f)), h.proof ? cell(place(ctx, h.proof), h.proof) : cell(prose(h.none))]) },
+  ...(proofs.length ? [{ type: 'facts', id: 'theorems', wide: true, title: 'What is proven', source: 'proofs', items: proofs.map(([file, all]) => [file,
+    `<details><summary class="${CELL_LINK} cursor-pointer">Theorems: ${all.length}</summary><ul class="sm:columns-2">${all.map((t) => `<li class="break-inside-avoid">${own(ext(repoUrl(ctx, file, t.line), t.name, `${CELL_LINK} break-all`))}</li>`).join('')}</ul></details>`]) }] : [])];
+}
 
 /** Whether a protocol ever met a real device: how it read the recordings other people made of one, or that there was
  *  none (protocols/captures.json, counts alone). */
@@ -128,7 +161,7 @@ const SPECS = {
     const whole = [tried(ctx, p), { type: 'prose', id: 'script', wide: true, title: 'The record, whole', source: `protocols/${p.id}.rhai`,
       html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="protocols/${p.id}.rhai"><code>${esc(readFileSync(join(ctx.root, `protocols/${p.id}.rhai`), 'utf8').trim())}</code></pre>` },
     { type: 'prose', id: 'sources', title: 'Where the facts come from', html: `<ul class="space-y-1">${p.sources.map((u) => `<li><a class="${CELL_LINK}" href="${esc(u)}" translate="no">${esc(new URL(u).hostname)}</a></li>`).join('')}</ul>` },
-    ...related(ctx, e, TITLES)];
+    ...provenBy(e, ctx), ...related(ctx, e, TITLES)];
     if (p.radio.kind === 'mode-s') {
       // the standard's own keying: algoglyph's receiver reads it, so the page tells what it reads
       const senders = [...new Set(p.example.frames.map((x) => x.slice(2, 8)))];
@@ -218,7 +251,7 @@ const SPECS = {
       ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
       ['Modes', s.modes ? s.modes.map((m) => link(ctx.r, `mode:${m}`, e.path)).join(', ') : 'every mode'],
       ['What it does', prose(s.does)], ['algoglyph plate', plate]] },
-    ...related(ctx, e, TITLES)]);
+    ...provenBy(e, ctx), ...related(ctx, e, TITLES)]);
   },
   feature(e, ctx) {
     const f = e.data;
@@ -235,6 +268,18 @@ const SPECS = {
         cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : `<ul class="space-y-1">${x.evidence.map((v) => `<li>${v.file === 'index.html'
           ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text, CELL_LINK)
           : `<span translate="no" lang="en">${ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</span>`}</li>`).join('')}</ul>`)]) },
+    ...provenBy(e, ctx), ...related(ctx, e, TITLES)];
+  },
+  example(e, ctx) {
+    const x = e.data;
+    return [{ type: 'facts', id: 'facts', title: 'The example', wide: true, source: x.path, items: [
+      ['What it shows', x.about.map((p) => `<p>${prose(p)}</p>`).join('')], ['What it is', x.sort],
+      ...(x.label ? [['Its name', `<span translate="no">${esc(x.label)}</span>`]] : []), ['File', place(ctx, x.path)]] },
+    ...(x.values ? [{ type: 'table', id: 'values', wide: true, title: 'What it says', source: 'server/jobs.json', columns: ['Value', 'Name in the file', 'Here'],
+      rows: x.values.map((v) => [cell(esc(v.name)), cell(code(v.at)), cell(own(esc(v.value)))]) }] : []),
+    { type: 'prose', id: 'run', wide: true, title: 'How to use it', html: `<ol>${x.run.map((s) => `<li><p>${prose(s.does)}</p>${s.command ? block(s.command, 'A command') : ''}</li>`).join('')}</ol>` },
+    { type: 'prose', id: 'source', wide: true, title: 'The source, whole', html: x.files.map((f) => `<p>${place(ctx, f.file)}</p>${block(f.text.trim(), f.file)}`).join('') },
+    { type: 'table', id: 'tests', wide: true, title: 'What tests it', columns: ['Where', 'Name'], rows: x.tests.map((t) => [cell(place(ctx, t.file, t.line), t.file), cell(own(esc(t.name)))]) },
     ...related(ctx, e, TITLES)];
   },
 };
@@ -259,7 +304,7 @@ function catalogueSpecs(k, ctx) {
     ...(k.entities.some((e) => e.app) ? [{ value: k.entities.filter((e) => e.app).length, label: 'open in the radio' }] : [])] },
   { type: 'prose', id: 'about', title: 'Where they come from', html: `<p>${esc(k.about)}</p><p>Derived at build time from `
     + `${ext(repoUrl(ctx, k.source), k.source)}; each has its own page, and the same data is served as `
-    + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>` },
+    + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>${MORE[k.kind] ? `<p>${reads(ctx, MORE[k.kind])}</p>` : ''}` },
   { type: 'table', id: `${k.plural}-table`, wide: true, title: `Every one of the ${k.title.toLowerCase()}`, source: k.source,
     columns: ['Name', ...cols.map((c) => c.replace(/_/g, ' '))],
     rows: k.entities.map((e) => [cell(INDENT[e.data.depth || 0] ? `<div class="${INDENT[e.data.depth]}">${alone(ctx, e.key, k.path)}</div>` : alone(ctx, e.key, k.path), e.title),
@@ -277,7 +322,7 @@ function record(e, r, ctx) {
   const a = articleOf(e);
   const read = a && { sections: a.sections, labs: parts(a.body).labs.map((id) => labSpec(id, a.path)), markdown: guideMarkdown(a, ctx) };
   const data = e.kind === 'feature'
-    ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])) }
+    ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])), proven: e.data.proven || [] }
     : e.kind === 'guide' ? { meta: e.data.meta, ...read } : { ...e.data, ...(a && { article: undefined, ...read }) };
   return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
     app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,
@@ -357,7 +402,7 @@ export function siteModels(ctx) {
       badge: `${k.count} ${k.title.toLowerCase()}`, summary: k.about, specs: catalogueSpecs(k, ctx),
       actions: [{ href: href(r, `api/${k.plural}.json`, k.path), label: 'As JSON' }] }, ctx) },
     ...k.entities.map((e) => ({ path: e.path, model: pageModel({ ...e, ...ld(e, ctx), kindTitle: k.title, badge: k.title,
-      specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx) }))]),
+      specs: withMore(e, ctx, SPECS[e.kind](e, ctx)), actions: actions(e, ctx) }, ctx) }))]),
   { path: API.path, model: apiModel(ctx) },
   // GitHub Pages serves one 404 page for every address: it speaks to both readers
   ...(r.lang === 'en' ? [{ path: '404.html', model: notFoundModel(ctx) }] : [])];

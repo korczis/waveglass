@@ -24,7 +24,8 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const PAINT_MS = 5; // a panel is painted three times a second beside the spectrum's thirty frames
-const EXAMPLES = { band: 'bands/cb-radio.rhai', panel: 'panels/loudest.js', card: 'cards/last-call.js' };
+const EXAMPLES = { band: 'examples/bands/cb-radio.rhai', panel: 'examples/panels/loudest.js', card: 'examples/cards/last-call.js' };
+const place = (file) => file.replace('examples/', ''); // the same way below the folder it is copied to
 
 let failures = 0;
 async function step(name, fn) {
@@ -65,9 +66,9 @@ const save = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, nu
 
     await step('three keys are a band: the example of the guide in place of the shipped CB', () => {
       const guide = fs.readFileSync(path.join(ROOT, 'docs/guides/bands.md'), 'utf8');
-      const text = fs.readFileSync(path.join(ROOT, 'examples', EXAMPLES.band), 'utf8');
+      const text = fs.readFileSync(path.join(ROOT, EXAMPLES.band), 'utf8');
       assert.ok(guide.includes(`\`\`\`rhai\n${text}\`\`\``), 'the guide shows the example as it is');
-      fs.copyFileSync(path.join(ROOT, 'examples', EXAMPLES.band), path.join(at, EXAMPLES.band));
+      fs.copyFileSync(path.join(ROOT, EXAMPLES.band), path.join(at, place(EXAMPLES.band)));
       const r = run('bands.mjs');
       assert.equal(r.status, 0, r.stderr);
       const { plan, ...cb } = json(path.join(at, 'server/bands.json')).bands.find((b) => b.id === 'cb-radio');
@@ -75,8 +76,8 @@ const save = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, nu
     });
 
     await step('a panel and a card no contract names are refused by name, and taken once it does', () => {
-      fs.copyFileSync(path.join(ROOT, 'examples', EXAMPLES.panel), path.join(at, 'src', EXAMPLES.panel));
-      fs.copyFileSync(path.join(ROOT, 'examples', EXAMPLES.card), path.join(at, 'src', EXAMPLES.card));
+      fs.copyFileSync(path.join(ROOT, EXAMPLES.panel), path.join(at, 'src', place(EXAMPLES.panel)));
+      fs.copyFileSync(path.join(ROOT, EXAMPLES.card), path.join(at, 'src', place(EXAMPLES.card)));
       for (const id of ['pmr446', 'cb-radio']) {
         const file = path.join(at, 'bands', `${id}.rhai`);
         const text = fs.readFileSync(file, 'utf8');
@@ -196,9 +197,9 @@ const save = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, nu
         assert.match(cost.said[1], /^Channel 1 · 446\.01[23] 3\.0 s ago$/);
         assert.match(cost.said[2], /^nobody yet waiting for a call$/);
         assert.ok(cost.ms < PAINT_MS, `200 transmissions painted in ${cost.ms.toFixed(2)} ms, over ${PAINT_MS}`);
-        console.log(`     examples/${EXAMPLES.panel}: 200 transmissions painted in ${cost.ms.toFixed(2)} ms of ${PAINT_MS}`);
+        console.log(`     ${EXAMPLES.panel}: 200 transmissions painted in ${cost.ms.toFixed(2)} ms of ${PAINT_MS}`);
         for (const { source, functions } of await page.coverage.stopJSCoverage()) {
-          const file = [EXAMPLES.panel, EXAMPLES.card].find((f) => source === fs.readFileSync(path.join(ROOT, 'examples', f), 'utf8'));
+          const file = [EXAMPLES.panel, EXAMPLES.card].find((f) => source === fs.readFileSync(path.join(ROOT, f), 'utf8'));
           if (!file) continue;
           const p = v8lines.paint(source, functions);
           painted.set(file, painted.has(file) ? v8lines.merge(painted.get(file), p) : p);
@@ -211,8 +212,8 @@ const save = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, nu
     await step('every line of the panel and of the card ran', () => {
       assert.deepEqual([...painted.keys()].sort(), [EXAMPLES.card, EXAMPLES.panel]);
       for (const [file, p] of painted) {
-        const { uncovered } = v8lines.lines(fs.readFileSync(path.join(ROOT, 'examples', file), 'utf8'), p);
-        assert.deepEqual(uncovered, [], `examples/${file}: lines never run`);
+        const { uncovered } = v8lines.lines(fs.readFileSync(path.join(ROOT, file), 'utf8'), p);
+        assert.deepEqual(uncovered, [], `${file}: lines never run`);
       }
     });
   } finally {

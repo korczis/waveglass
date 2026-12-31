@@ -29,6 +29,7 @@ It gives no sound and reads no message. It does not find the modulation or the s
 - test: test/dsp.test.mjs
 - test: test/panels.test.mjs
 - test: points_go_with_the_frames_and_make_no_sound
+- example: docs/examples/profiles/tetra-carrier.rhai
 - doc: **Shows a digital signal as its points.**
 - explained: Each dot is one symbol
 - ui: band-panels

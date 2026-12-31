@@ -6,7 +6,7 @@
 // A feature names its anchors under `## Evidence` (`- test: <step name or test_ name>`,
 // `- doc: <phrase of README.md>`, `- explained: <text in src/>`, `- ui: <element id>`,
 // `- api: <path of server/openapi.json>`, `- mcp: <tool of server/mcp.json>`, `- opens: <app
-// query or landing anchor>`), and its rules in the front matter. Every anchor must resolve, so a
+// query or landing anchor>`, `- example: <path of an example>`, which the pages of both link), and its rules in the front matter. Every anchor must resolve, so a
 // renamed step or a removed control fails the gate rather than leaving a stale claim. The rest is
 // read from the tree:
 //   tested      an anchor names a step of test/*.cjs, a check of test/*.test.mjs or such a file
@@ -45,7 +45,7 @@ export const COLUMNS = ['tested', 'documented', 'enforced', 'landing', 'deployed
   'api_mcp'];
 export const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced',
   landing: 'Landing', deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
-const KEYS = ['test', 'doc', 'explained', 'ui', 'api', 'mcp', 'opens'];
+const KEYS = ['test', 'doc', 'explained', 'ui', 'api', 'mcp', 'opens', 'example'];
 const MODES = ['sim', 'live', 'demo'];
 
 const read = (root, p) => readFileSync(join(root, p), 'utf8');
@@ -229,6 +229,7 @@ export function matrix(root = ROOT) {
     const docs = resolve('doc', (a) => find(root, 'README.md', a), 'is no phrase of README.md');
     for (const d of f.meta.docs || []) if (!d.endsWith('.md') || !existsSync(join(root, d))) errors.push(`docs: ${d} is no Markdown file here`);
     cells.documented = { evidence: docs };
+    resolve('example', (a) => existsSync(join(root, a)), 'is no file or folder here');
     // enforced: a blocking rule CI names, and a test of it that CI runs before the deploy
     const named_rules = (f.meta.rules || []).map((id) => {
       const r = ruleIds.get(id);

@@ -16,9 +16,12 @@
 //   modes        profiles/**/manifest.rhai       what can be received (server/profiles.json)
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
+//   examples     examples, docs/examples        what to copy and run (scripts/examples.mjs); every entity an
+//                                              example touches says so, the inverse derived here
 //   tools        server/mcp.json tools         the MCP tools, stdio and WebMCP
 //   operations   server/openapi.json paths     the HTTP API's operations
 //   drivers      drivers/*.json                the radios and devices waveglass can drive
+// A stage, a protocol and a feature also say which modules hold them, from proofs/registry.json (scripts/held.mjs).
 // Left out, each with its reason: algoglyph's plates are algoglyph's entities with their own pages
 // on its site (a stage links to its plate); the API's schemas are the shapes of the operations'
 // bodies (shown on the operation's page); the tests, rules and figures are evidence about the
@@ -37,6 +40,8 @@ import { KNOWLEDGE, loadKnowledge, meets } from './knowledge.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
+import { loadExamples, touches } from './examples.mjs';
+import { loadHeld, ofFeature, ofProtocol, ofStage } from './held.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
 import { beside } from './listed.mjs';
 import { prefix } from './i18n.mjs';
@@ -78,20 +83,24 @@ export function load(root = ROOT) {
   const openapi = JSON.parse(read(root, 'server/openapi.json'));
   const all = registry(root);
   const m = matrix(root);
+  const held = loadHeld(root);
+  /** An entity with the modules that hold it, where there are any. */
+  const proven = (of) => (x) => { const its = of(held, x); return its.length ? { ...x, proven: its } : x; };
   return {
     guides: loadGuides(root),
+    examples: loadExamples(root),
     knowledge: loadKnowledge(root),
     bandId: (b) => slug(b.label),
     query: appQuery,
     plan: JSON.parse(read(root, 'server/allocations/cz.json')), // whose uses a signal belongs to
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
     bands: JSON.parse(read(root, 'server/bands.json')).bands,
-    protocols: withArticles(root, 'protocol', JSON.parse(read(root, 'server/protocols.json')).protocols),
+    protocols: withArticles(root, 'protocol', JSON.parse(read(root, 'server/protocols.json')).protocols).map(proven(ofProtocol)),
     meanings: JSON.parse(read(root, 'server/kinds.json')).kinds, // what a field of a protocol means
     modes: withArticles(root, 'mode', modes(root)),
-    stages: withArticles(root, 'stage', JSON.parse(read(root, 'server/algoglyph-plates.json')).stages),
+    stages: withArticles(root, 'stage', JSON.parse(read(root, 'server/algoglyph-plates.json')).stages).map(proven(ofStage)),
     features: all.filter((f) => f.meta.status === 'stable')
-      .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })),
+      .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })).map(proven(ofFeature)),
     tools: mcp.tools,
     drivers: beside(root, 'drivers').filter((n) => n.endsWith('.json')).sort().map((n) => ({ id: n.slice(0, -5), ...JSON.parse(read(root, `drivers/${n}`)) })),
     openapi,
@@ -289,6 +298,17 @@ export const KINDS = [
     },
   },
   {
+    kind: 'example', plural: 'examples', name: 'Examples', names: true, kept: ['file'], source: 'examples',
+    about: 'What you can copy and run: programs that ask the radio server, and a band, a panel, a card, a driver, a job, a receiver and a device protocol of your own. Each is a file of the repository that a test reads or runs.',
+    items: (d) => d.examples,
+    id: (x) => x.id,
+    title: (x) => x.name,
+    summary: (x) => firstSentence(x.about[0]),
+    row: (x) => ({ sort: x.sort, file: x.path }),
+    relations: touches,
+    app: () => null,
+  },
+  {
     kind: 'tool', plural: 'tools', name: 'MCP tools', names: true, source: 'server/mcp.json',
     about: 'The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.',
     items: (d) => d.tools,
@@ -358,12 +378,13 @@ export function routes(root = ROOT, data = load(root)) {
       }
     }
   }
-  // the inverse of a guide's links: every entity a guide explains names that guide
-  for (const g of entities.filter((e) => e.kind === 'guide')) {
+  // the inverse of what an example touches and of a guide's links: every entity names the examples it is in and the guides that
+  // explain it. The examples first, so that what a guide adds to an example is not turned round
+  for (const g of ['example', 'guide'].flatMap((kind) => entities.filter((e) => e.kind === kind))) {
     for (const [kind, ids] of Object.entries(g.relations)) {
       for (const id of ids) {
         const t = byKey.get(`${kind}:${id}`);
-        t.relations.guide = [...new Set([...(t.relations.guide || []), g.id])];
+        t.relations[g.kind] = [...new Set([...(t.relations[g.kind] || []), g.id])];
       }
     }
   }

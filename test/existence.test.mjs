@@ -162,12 +162,13 @@ check('an element no test drives is no UI evidence', () => {
 check('a malformed record is refused: no front matter, an unknown key or column, a missing rule or document', () => {
   const root = fixture({
     '.ai/repo/features/broken.md': 'no front matter here\n',
-    '.ai/repo/features/beta.md': FEATURE('beta', [...FULL('beta'), 'colour: blue'],
+    '.ai/repo/features/beta.md': FEATURE('beta', [...FULL('beta'), 'colour: blue', 'example: examples/none.mjs'],
       '\n## Existence\n\n- colour: not applicable, colour is no column of the matrix at all\n')
       .replace('rules: [project.r]', 'rules: [project.r, project.none, project.advice]').replace('docs: [README.md]', 'docs: [docs/none.md]'),
   });
   const out = findings(root).join('\n');
   assert.match(out, /## Evidence: unknown key colour/);
+  assert.match(out, /example: "examples\/none\.mjs" is no file or folder here/);
   assert.match(out, /## Existence: unknown column colour/);
   assert.match(out, /rules: project\.none is no rule/);
   assert.match(out, /docs: docs\/none\.md is no Markdown file here/);

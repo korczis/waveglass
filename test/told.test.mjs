@@ -34,7 +34,7 @@ const at = `stations/${String(station.mhz).replace('.', '-')}-mhz`;
 check('every value of every station, band, tool, operation and receiver of symbols stands on its page, in each language', () => {
   const { findings, pages, values } = judge(DIST, ROOT);
   assert.deepEqual(findings, []);
-  const kinds = ['station', 'band', 'driver', 'protocol', 'tool', 'operation'];
+  const kinds = ['station', 'band', 'driver', 'protocol', 'tool', 'operation', 'stage', 'feature', 'example'];
   assert.equal(pages, 2 * r.entities.filter((e) => kinds.includes(e.kind) || (e.kind === 'mode' && e.data.table)).length);
   assert.ok(values > pages, `${values} values`);
   const [log, err] = [[], []];
@@ -78,8 +78,29 @@ check('a number inside another, a gain of another stage, limits the wrong way ro
   assert.match(untold('operation', { ...keyed, summary: 'Another' }, its, data).join(), /"What it does".*"Key"/);
 });
 
+check('an example whose source, command, value or test is another one, and a module held by another proof, are refused', () => {
+  const at = (kind, id) => page(`${kind}s/${id}`);
+  const job = data.examples.find((x) => x.values && x.values.length > 3);
+  const its = at('example', job.id);
+  assert.deepEqual(untold('example', job, its, data), []);
+  const other = (change) => untold('example', { ...job, ...change }, its, data).join();
+  assert.match(other({ files: [{ ...job.files[0], text: `${job.files[0].text.trim()} // more` }] }), /^files: no block of code holds "\{" to copy$/);
+  assert.match(other({ files: [{ ...job.files[0], file: 'examples/other.json' }] }), /^files: the page does not say "examples\/other\.json"$/);
+  assert.match(other({ run: [{ does: 'Throw it away.', command: 'rm it' }] }), /run: the page does not say "Throw it away\."/);
+  assert.match(other({ run: [{ does: '', command: 'rm it' }] }), /run: no block of code holds "rm it"/);
+  assert.match(other({ values: [{ ...job.values[0], value: '1 MHz' }] }), /the table values has no row/);
+  assert.match(other({ tests: [{ ...job.tests[0], name: 'another test' }] }), /the table tests has no row/);
+  const stage = data.stages.find((s) => s.proven.some((h) => h.proof));
+  const good = at('stage', stage.id);
+  const held = stage.proven.find((h) => h.proof);
+  assert.deepEqual(untold('stage', stage, good, data), []);
+  assert.match(untold('stage', { ...stage, proven: [{ ...held, test: 'test/none.mjs' }] }, good, data).join(), /the table proven has no row with/);
+  assert.match(untold('stage', { ...stage, proven: [{ ...held, theorems: [{ name: held.theorems[0].name.slice(0, -1) }] }] }, good, data).join(), /proven: "proofs\/Waveglass\//);
+  assert.equal(whole('stays_sorted', 'stays'), false, 'a part of a name is another name');
+});
+
 check('every reason for leaving a value out is written, and no rule stands for a field that no record has', () => {
-  const items = { driver: data.drivers, protocol: data.protocols, station: data.stations, band: data.bands, tool: data.tools, operation: data.operations, mode: data.modes };
+  const items = { driver: data.drivers, protocol: data.protocols, station: data.stations, band: data.bands, tool: data.tools, operation: data.operations, mode: data.modes, stage: data.stages, feature: data.features, example: data.examples };
   for (const [kind, rules] of Object.entries(TOLD)) {
     const has = new Set(items[kind].flatMap((x) => leaves(x, rules).map(([p]) => p)));
     for (const [path, rule] of Object.entries(rules)) {

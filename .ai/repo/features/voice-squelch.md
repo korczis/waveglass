@@ -27,6 +27,7 @@ Silence does not mean that nobody is there: a voice under about 4 dB over the no
 - test: a handheld off its frequency is followed and heard, and the tone under its voice is named
 - test: a_neighbour_does_not_pull_the_channel_to_itself
 - test: a_squelch_is_silent_in_noise_and_opens_for_a_voice
+- example: docs/examples/profiles/only-our-group.rhai
 - doc: **Is silent while nobody speaks.**
 - explained: Silent: the squelch is shut
 - ui: btn-unsquelch

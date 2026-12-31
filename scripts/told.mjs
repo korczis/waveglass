@@ -1,5 +1,5 @@
 // Whether a page of the reference says what its record holds (rule project.no-thin-page): every value of a station, a
-// band, a tool, an operation, a radio and a receiver of symbols stands on its page, in both languages, under its own label or in
+// band, a tool, an operation, a radio, a receiver of symbols and an example, and what holds a stage, a protocol and a feature, stands on its page, in both languages, under its own label or in
 // its own row, or is left out here with a reason. Counting words would pass a page that is long and wrong; this reads
 // the built page and compares it with the record, so a value that is missing, or another one, is refused by name.
 //
@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LANGS, prefix, translator } from './i18n.mjs';
 import { texts } from './knowledge.mjs';
+import { READ } from './pages.mjs';
 import { KEYING, WAY, fields, parameters } from './reference.mjs';
 import { ROOT, load, routes } from './routes.mjs';
 
@@ -16,6 +17,11 @@ const fact = (label, ...values) => values.map((value) => ({ label, value: String
 const row = (table, ...cells) => ({ table, cells: cells.map(String) });
 /** A field of a schema with what it is; `x.*` is any entry of x, which x's own row describes. */
 const field = (table, f) => row(table, f.path, ...(f.path.endsWith('.*') && !f.about ? [] : [f.about || `${f.path} has no description in server/openapi.json`]));
+/** Words that stand on the page outside its code, and a block of code that holds exactly this. */
+const says = (text) => (text ? [{ says: text }] : []);
+const copy = (text) => (text ? [{ copy: text.trim() }] : []);
+/** What holds the code of an entity: a row for each module, and each theorem under the file it stands in. */
+const proven = (all) => all.flatMap((h) => [row('proven', h.module, h.test, h.bench, h.proof || h.none), ...(h.proof ? fact(h.proof, ...h.theorems.map((x) => x.name)) : [])]);
 const out = (reason) => ({ reason });
 const mhz = (v) => `${v} MHz`;
 const khz = (hz) => `${hz / 1000} kHz`;
@@ -74,13 +80,21 @@ export const TOLD = {
   protocol: {
     'rivals[]': (v, p, d) => fact('Can be taken for', d.protocols.find((x) => x.id === v).label),
     device: (v, p, d) => d.protocols.filter((x) => x.device === v && x.id !== p.id).flatMap((x) => fact('The same device also sends', x.label)),
+    proven,
   },
   mode: {
     'table[]': (v) => [row('places-table', ...v)],
   },
+  stage: { proven },
+  feature: { proven },
+  example: {
+    id: out('it is the address of the page'), name: out('it is the title of the page'), path: (v) => fact('File', v), sort: (v) => fact('What it is', v), label: (v) => fact('Its name', v),
+    'about[]': (v) => fact('What it shows', v), values: (all) => all.map((v) => row('values', v.name, v.at, v.value)), run: (all) => all.flatMap((s) => [...says(s.does), ...copy(s.command)]),
+    files: (all) => all.flatMap((f) => [...says(f.file), ...copy(f.text)]), tests: (all) => all.map((x) => row('tests', `${x.file}:${x.line}`, x.name)), more: (v) => fact('Read more', READ[v]),
+  },
 };
-/** Of these kinds only some fields are judged here: the rest of a mode is its article's, that of a protocol its table's and its figure's (test/entities.test.mjs, test/protocols.test.mjs). */
-const PART = { mode: (path) => path === 'table[]', protocol: (path) => path === 'rivals[]' || path === 'device' };
+/** Of these kinds only some fields are judged here: the rest of a mode is its article's, that of a protocol its table's and its figure's (test/entities.test.mjs, test/protocols.test.mjs), that of a stage its article's and that of a feature the existence matrix's. */
+const PART = { mode: (path) => path === 'table[]', protocol: (path) => ['rivals[]', 'device', 'proven'].includes(path), stage: (path) => path === 'proven', feature: (path) => path === 'proven' };
 
 /** Every value of a record with its path, a list's entry with the entry it stands in; a path of `whole` is not opened. */
 export function leaves(value, whole, path = '', entry = null) {
@@ -95,20 +109,22 @@ export function leaves(value, whole, path = '', entry = null) {
 /** The values of a record that its page has to answer for. */
 const asked = (kind, record) => leaves(record, TOLD[kind]).filter(([path]) => (!PART[kind] || PART[kind](path)) && !(TOLD[kind][path] || {}).reason);
 
-const plain = (html) => html.replace(/<\/a>(?=\s*<)|<\/?p\b[^>]*>/g, ' ').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, '\'').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-/** What a built page says: its facts by their label and its tables' rows by the table's id, code blocks left out. */
+const letters = (html) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, '\'').replace(/&amp;/g, '&');
+const plain = (html) => letters(html.replace(/<\/a>(?=\s*<)|<\/summary>|<\/?p\b[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+/** What a built page says: its facts by their label and its tables' rows by the table's id, code blocks left out; those as they are, and the rest as one text. */
 export function told(html) {
-  const main = (/<main[\s\S]*<\/main>/.exec(html) || [''])[0].replace(/<pre[\s\S]*?<\/pre>/g, '');
+  const whole = (/<main[\s\S]*<\/main>/.exec(html) || [''])[0];
+  const main = whole.replace(/<pre[\s\S]*?<\/pre>/g, '');
   const facts = [...main.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/g)].map((m) => [plain(m[1]), plain(m[2])]);
   const tables = Object.fromEntries([...main.matchAll(/<table id="([^"]+)"[\s\S]*?<\/table>/g)].map((m) => [m[1],
     [...m[0].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => [...r[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => plain(c[1]))).filter((r) => r.length)]));
-  return { facts, tables };
+  return { facts, tables, text: plain(main), code: [...whole.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/g)].map((m) => letters(m[1])) };
 }
 
 /** Whether `text` has `said` as whole words and numbers: 96.3 does not say 6.3. */
 export function whole(text, said) {
   if (!said) return true;
-  const word = /[\p{L}\p{N}]/u;
+  const word = /[\p{L}\p{N}_]/u;
   for (let i = text.indexOf(said); i >= 0; i = text.indexOf(said, i + 1)) {
     const [before, after] = [text.slice(0, i), text.slice(i + said.length)];
     const cutBefore = word.test(said[0]) && (word.test(before.slice(-1)) || (/^\d/.test(said) && /(?:\d[.,]|-)$/.test(before)));
@@ -136,7 +152,11 @@ export function untold(kind, record, page, data, t = (x) => x) {
     const rule = rules[path];
     if (!rule) { wrong.push(`${path} is in the record, and neither on the page nor left out with a reason`); continue; }
     for (const want of rule(value, record, data, entry)) {
-      if (want.label) {
+      if (want.copy) {
+        if (!page.code.includes(want.copy)) wrong.push(`${path}: no block of code holds "${want.copy.split('\n')[0]}" to copy`);
+      } else if (want.says) {
+        if (!holds(page.text, want.says, whole)) wrong.push(`${path}: the page does not say "${want.says}"`);
+      } else if (want.label) {
         const got = page.facts.filter(([l]) => l === word(want.label));
         if (!got.some(([, v]) => v && holds(v, want.value, whole))) wrong.push(`${path}: "${want.label}" ${got.length ? `says "${got[0][1]}"` : 'is not on the page'}${want.value ? `, not "${want.value}"` : ''}`);
       } else {

@@ -3,8 +3,8 @@ id: project.no-thin-page
 version: 1
 kind: rule
 title: A page of the reference says everything its record holds, and says it right
-description: The owner's order of 2026-12-31. scripts/told.mjs reads the built site and refuses a station, band, radio, tool, operation or receiver of symbols whose page lacks a value of its record or shows another; scripts/answers.mjs keeps the answers the pages print true to the program.
-statement: Print on the page of each station, band, radio or device, MCP tool, API operation and receiver of symbols every value of its record under its own label or in its own row, in both languages, or leave it out in scripts/told.mjs with a reason; give every argument, parameter and field a reader can set a description in its source; record the answers a page shows with scripts/answers.mjs from the simulated radio, never by hand; and give a new kind of entity its contract in scripts/told.mjs in the change that adds it, or name the gate that judges it instead.
+description: The owner's order of 2026-12-31. scripts/told.mjs reads the built site and refuses a station, band, radio, tool, operation, receiver of symbols or example whose page lacks a value of its record or shows another, and a stage, protocol or feature whose page lacks the test, benchmark or proof of a module it rests on; scripts/answers.mjs keeps the answers the pages print true to the program.
+statement: Print on the page of each station, band, radio or device, MCP tool, API operation, receiver of symbols and example every value of its record under its own label or in its own row, in both languages, or leave it out in scripts/told.mjs with a reason; print on the page of each DSP stage, protocol and feature the modules it rests on with their test, benchmark and theorems, as proofs/registry.json has them, and nothing where the repository names none; give every argument, parameter and field a reader can set a description in its source; record the answers a page shows with scripts/answers.mjs from the simulated radio, never by hand; and give a new kind of entity its contract in scripts/told.mjs in the change that adds it, or name the gate that judges it instead.
 status: active
 class: blocking
 depends_on: [project.every-entity-has-a-page@1, project.new-code-tested@1]
@@ -28,6 +28,12 @@ Three reviewers of different makers refused a floor of words as the gate
   field it does not know is refused, so a new one is decided about when it is added.
 - **Never only in a dump.** Code blocks are taken out before the page is read: a value that stands only in a script or
   in an answer is not told.
+- **An example is shown to be copied.** Its page holds the whole source and each command as a block of code, and the gate
+  compares them letter by letter. What it shows is its own first comment, what tests it is found by its path
+  (`scripts/examples.mjs`); an example without a comment, a way to start it or a test stops the build.
+- **What holds the code is derived, never guessed.** `scripts/held.mjs` maps an entity to the modules of
+  `proofs/registry.json` that its article links, its decoder uses or its evidence is of. A test file registered for several
+  modules says of none of them that it is meant, so it adds nothing.
 - **Answers are recorded.** `scripts/answers.mjs` starts the program with the simulated radio and a state of its own and
   asks each operation and tool once. An operation whose answer cannot be shown says why in `ASK`. A word of the computer
   it ran on (its name, a folder) is refused before anything is written.

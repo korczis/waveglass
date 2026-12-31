@@ -4530,8 +4530,8 @@
     ]
    },
    "cut": {
-    "kinds": 14,
-    "entities": 455,
+    "kinds": 15,
+    "entities": 479,
     "entities[].relations.stage": 15,
     "entities[].relations.mode": 6,
     "entities[].relations.feature": 7,
@@ -6367,6 +6367,9 @@
       "pmr446"
      ],
      "protocol": [],
+     "example": [
+      "channels"
+     ],
      "guide": [
       "principle",
       "bands"

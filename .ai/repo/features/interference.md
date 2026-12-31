@@ -26,6 +26,7 @@ It does not prove that a line is interference: it sees the spectrum, not the sam
 - test: an even row of bare lines looks like interference
 - test: it_judges_an_air_as_the_page_does
 - test: a_row_of_bare_lines_is_told_from_stations
+- example: examples/interference.mjs
 - doc: **Tells interference from stations.**
 - explained: Lines that look like interference
 - ui: signals-lines

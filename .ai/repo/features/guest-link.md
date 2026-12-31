@@ -51,6 +51,7 @@ Before anything new is added here: one record for each link, in which each thing
 - test: a link for a friend is made for the Flipper, and revoked
 - test: test/room.test.mjs
 - test: test/share.test.mjs
+- example: examples/share.mjs
 - doc: ### One link for a friend
 - explained: Anyone with your link sees your devices live
 - ui: btn-share
