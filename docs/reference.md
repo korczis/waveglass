@@ -508,6 +508,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/entity-parts.test.mjs` | test | The parts of test/entities.cjs (test/entity-parts.cjs) together are the whole: every route, lab and step is one part's, on the site as it is built, the parts are about even, and CI runs each of them,… |
 | `node --test test/entity.test.mjs` | test | What a page of the site mounts (src/entity.js) in jsdom: its charts, its table, the search, the address, the notice of a newer build, and the figures of the guides over the repository's own facts and… |
 | `node test/even-row.test.mjs` | test | src/even-row.js: the lines of a spectrum and the rows among them, by itself: no station, no dial. |
+| `node test/examples.cjs` | test | The examples a contributor starts from (examples/bands, examples/panels, examples/cards): each is dropped into its folder in a copy of this repository, the page is built there as CI builds it, and a… |
 | `node test/existence.test.mjs` | test | The existence gate refuses what it must (rule project.landing-is-derived): proven on fixture trees broken one way at a time, not only run on the tree it passes. |
 | `node --test test/explorer.test.mjs` | test | The page of the API (src/explorer.js) in jsdom, with a stand-in for Swagger UI, whose own work the browser steps of test/site.cjs look at. |
 | `node --test test/face.test.mjs` | test | The screen and the buttons of whichever device is open (src/gear/face.js). |

@@ -321,6 +321,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs
       - name: Browser test, a receiver put in while it runs, on a server and in the public page (it starts its server itself)
         run: WG_COVERAGE=test/.out/cov-profiles.json node test/profiles.cjs
+      - name: The examples of a band, a panel and a card, each dropped into its folder, built and seen in the page
+        run: node test/examples.cjs
       - name: Browser test, the landing
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
       - name: Node's coverage of the scripts, kept for the coverage job
