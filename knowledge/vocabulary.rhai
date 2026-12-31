@@ -22,7 +22,7 @@ let family = |key, en, cs, unit| #{ key: key, label: #{ en: en, cs: cs }, unit: 
   own.call("hop_rate", "Hops in a second", "Skoků za sekundu", "1/s"),
   // its place
   own.call("channel_spacing", "Channel spacing", "Odstup kanálů", "Hz"),
-  own.call("range_channels", "Channels", "Počet kanálů", ""),
+  own.call("range_channels", "Number of channels", "Počet kanálů", ""),
   own.call("bandwidth", "Bandwidth", "Šířka pásma", "Hz"),
   own.call("carson_bandwidth", "Bandwidth by Carson's rule", "Šířka pásma podle Carsonova pravidla", "Hz"),
   own.call("deviation", "Peak deviation", "Největší kmitočtový zdvih", "Hz"),
