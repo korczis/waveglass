@@ -39,6 +39,9 @@ Three reviewers of different makers refused a floor of words as the gate
   theorem are about in the words of their files, and a file's limits stand beside its theorems.
 - **Compared both ways.** What a page says of tests, proofs and an example's values is compared with the record row by
   row and link by link. A row, a theorem or a table the record does not give is refused, not only one that is missing.
+  Every table of a judged page is asked for by its record or named in `UNREAD` with a reason, and stands there once: the
+  last of two with one id was the one that was read. On a Czech page the English words of a compared table pass only where
+  nothing translates them, and every link to the repository names the revision the site was built from.
 - **Answers are recorded.** `scripts/answers.mjs` starts the program with the simulated radio and a state of its own and
   asks each operation and tool once. An operation whose answer cannot be shown says why in `ASK`. A word of the computer
   it ran on (its name, a folder) is refused before anything is written.
@@ -47,7 +50,8 @@ Three reviewers of different makers refused a floor of words as the gate
   key (found by a reader, 2026-12-31).
 - **What the address and the keys do** is told in `server/address.json` and read from `src/app.js` by
   `scripts/ways.mjs`; `test/told.test.mjs` refuses a parameter the page reads and nobody describes.
-- **Prose, pictures and the Czech words are read by a person.** No gate judges them: the same change had a width, a
+- **Prose, pictures and the Czech words are read by a person.** The gate judges labelled values, rows and links. A claim
+  about tests or proofs written as a sentence beside them is not judged, and neither is a table in `UNREAD`: the same change had a width, a
   sound and a data format wrong in its sentences, all green. A second reader compares each new sentence with the code.
 - **Pictures are drawn from the data the page prints** (`scripts/drawings.mjs`), with their words beside them as text.
 

@@ -12,7 +12,9 @@ import { across, keyingSvg, placesSvg, spectrumSvg } from '../scripts/drawings.m
 import { bounds, centreOf, channelQuery, fields, inMhz, occupied, opening, panels, parameters, seen } from '../scripts/reference.mjs';
 import { inBand, load, modulationOf, routes } from '../scripts/routes.mjs';
 import { address, asked, quick, shortcuts } from '../scripts/ways.mjs';
-import { TOLD, judge, leaves, main, told, untold, whole } from '../scripts/told.mjs';
+import { texts } from '../scripts/knowledge.mjs';
+import { translator } from '../scripts/i18n.mjs';
+import { TOLD, UNREAD, judge, leaves, main, told, untold, whole } from '../scripts/told.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -131,6 +133,41 @@ check('what a page claims beyond its record is refused: a row, a theorem, a tabl
   assert.match(wrong('stage', stage, stagePage, link(/(<table id="theorems"[\s\S]*?<ul>[\s\S]*?#L)\d+"/, '$11"')), /the table theorems has no row that is exactly/);
   assert.match(wrong('stage', stage, stagePage, link(/(<table id="proven"[\s\S]*?href="https:\/\/github\.com\/)korczis/, '$1another')), /the table proven has no row that is exactly/);
   assert.match(wrong('example', job, jobPage, link(/(<table id="tests"[\s\S]*?)<a [^>]*>([^<]*)<\/a>/, '$1$2')), /the table tests has no row that is exactly/);
+});
+
+check('a false table beside the true one is refused, wherever its id stands, and so are English rows on a Czech page and another revision', () => {
+  const html = (path) => readFileSync(join(DIST, path, 'index.html'), 'utf8');
+  const stage = data.stages.find((s) => s.id === 'channel-filter');
+  const its = html('stages/channel-filter');
+  const wrong = (text, ...more) => { assert.notEqual(text, its, 'the page was changed'); return untold('stage', stage, told(text), data, ...more).join('\n'); };
+  const table = /<table id="proven"[\s\S]*?<\/table>/.exec(its)[0];
+  const lie = table.replaceAll('native/receiver.rs', 'native/invented.rs');
+  assert.notEqual(lie, table);
+  const before = (other) => its.replace(table, () => `${other}${table}`);
+  // the last of two tables was the one that was read, so a false one before it passed (a reader, 2027-01-01)
+  assert.equal(wrong(before(lie)), 'the table proven stands on the page more than once');
+  assert.equal(wrong(before(table)), 'the table proven stands on the page more than once');
+  assert.equal(wrong(before(lie.replace('<table id="proven"', '<table class="w-full" id="proven"'))), 'the table proven stands on the page more than once');
+  assert.equal(wrong(before(lie.replace('<table id="proven"', '<table\n  id=\'proven\''))), 'the table proven stands on the page more than once');
+  assert.equal(wrong(before(lie.replace('id="proven"', 'id="also-proven"'))), 'the table also-proven stands on the page, and the record has nothing for it');
+  assert.equal(wrong(before(lie.replace('id="proven"', 'data-id="proven"'))), 'a table without an id stands on the page: nothing can tell what it claims');
+  assert.match(wrong(its.replace(table, () => lie.replace('<table id="proven"', '<table class="w-full" id="proven"'))), /the table proven has a row the record does not give: "native\/invented\.rs"/);
+  // the page in Czech with the tables of the English one: their rows, their columns
+  const { t } = translator(ROOT, 'cs', null, texts(data.knowledge));
+  const cs = html('cs/stages/channel-filter');
+  const of = (text, id) => new RegExp(`<table id="${id}"[\\s\\S]*?</table>`).exec(text)[0];
+  assert.deepEqual(untold('stage', stage, told(cs), data, t), []);
+  const english = (id) => wrong(cs.replace(of(cs, id), () => of(its, id)), t);
+  assert.match(english('theorems'), /the table theorems has no row that is exactly/);
+  assert.match(english('proven'), /the table proven has a column called "Module", which is "Modul" in this language/);
+  const bodies = cs.replace(of(cs, 'theorems').split('<tbody>')[1], () => of(its, 'theorems').split('<tbody>')[1]);
+  assert.match(wrong(bodies, t), /the table theorems has a row the record does not give/);
+  // a link to another state of the repository
+  const [built] = told(its).revisions;
+  assert.equal(built, readFileSync(join(DIST, 'revision.txt'), 'utf8').trim());
+  assert.equal(wrong(its.replace(table, () => table.replace(built, 'old'))), `a link leads to the revision old, and the page was built from ${built}`);
+  assert.match(wrong(its.replaceAll(built, 'main'), undefined, built), /a link leads to the revision main/);
+  for (const [kind, all] of Object.entries(UNREAD)) for (const [id, why] of Object.entries(all)) assert.ok(TOLD[kind] && why.length > 15, `${kind} ${id}`);
 });
 
 check('every reason for leaving a value out is written, and no rule stands for a field that no record has', () => {
