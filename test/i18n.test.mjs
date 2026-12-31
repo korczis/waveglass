@@ -26,10 +26,15 @@ check('a number is a place in the message, so a derived figure may change', () =
 });
 
 check('a word of the site and one of the knowledge base that read the same in English read the same in Czech', () => {
-  const { messages } = JSON.parse(readFileSync(join(ROOT, 'i18n/cs.json'), 'utf8')); // the knowledge base's would stand in both places
-  const clash = (own) => Object.entries(own).filter(([en, x]) => typeof messages[en] === 'string' && messages[en] !== x).map(([en, x]) => `${en}: ${messages[en]}, ${x}`);
-  assert.deepEqual(clash(texts(loadKnowledge(ROOT))), []);
-  assert.deepEqual(clash({ Channels: 'Počet kanálů' }), ['Channels: Kanály, Počet kanálů'], 'as it was until 31 December 2026');
+  const catalogue = JSON.parse(readFileSync(join(ROOT, 'i18n/cs.json'), 'utf8'));
+  const clash = (own, c = catalogue) => { // what the site's catalogue says itself: numbers, forms and names that stay among it
+    const site = translator(ROOT, 'cs', c);
+    const has = (en) => { const { key } = numbered(en); return Object.hasOwn(c.messages, key) || c.same.includes(key); };
+    return Object.entries(own).filter(([en, x]) => has(en) && site.t(en) !== x).map(([en, x]) => `${en}: ${site.t(en)}, ${x}`);
+  };
+  assert.deepEqual(clash(texts(loadKnowledge(ROOT))), []); // the knowledge base's would stand in both places
+  assert.deepEqual(clash({ Channels: 'Počet kanálů', '2 bands': 'dvě' }), ['Channels: Kanály, Počet kanálů', '2 bands: 2 pásma, dvě']);
+  assert.deepEqual(clash({ Log: 'Deník' }, { messages: {}, same: ['Log'] }), ['Log: Log, Deník']);
 });
 
 check('a name every object has is a name like any other, in the page too', () => {

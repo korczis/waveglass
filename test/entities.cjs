@@ -523,12 +523,14 @@ async function step(name, fn) {
       const path = all.find((p) => p.startsWith(`${kind}/`) && p !== `${kind}/`);
       await page.setViewportSize({ width, height: 900 });
       await page.goto(at(path));
-      const off = await page.evaluate(() => {
-        const axis = document.querySelector('[data-axis]');
-        const box = (n) => n.getBoundingClientRect();
-        const drawn = box(axis.parentElement.querySelector('svg'));
-        return [box(axis.firstElementChild).left - drawn.left, drawn.right - box(axis.lastElementChild).right].map(Math.abs);
-      });
+      const axis = page.locator('[data-axis]');
+      const drawn = axis.locator('xpath=..').locator('svg');
+      const [ends, picture, words] = [await Promise.all([0, 1].map((n) => axis.locator('span').nth(n).boundingBox())), await drawn.boundingBox(), await axis.locator('span').allTextContents()];
+      assert.ok(await drawn.isVisible() && ends.every((x) => x && x.width > 0), `${path} ${width}px: the drawing and its ends are seen`);
+      const [from, to] = words.map((w) => { assert.match(w, /^[\d.]+ MHz$/); return parseFloat(w); });
+      assert.deepEqual([`The spectrum from ${from} MHz to ${to} MHz`, from < to], [(await drawn.getAttribute('aria-label')).split(' as ')[0], true]);
+      assert.ok(ends.every((x) => x.y >= picture.y + picture.height - 1), `${path} ${width}px: the ends are named under the drawing`);
+      const off = [ends[0].x - picture.x, picture.x + picture.width - ends[1].x - ends[1].width].map(Math.abs);
       assert.ok(Math.max(...off) <= 2, `${path} ${width}px: the ends are named ${off.join(' and ')} px from the ends of the drawing`);
     }
     await page.setViewportSize({ width: 1280, height: 900 });
