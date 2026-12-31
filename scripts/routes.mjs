@@ -32,12 +32,14 @@
 import { modes } from './rust.mjs';
 import { esc } from './escape.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { KNOWLEDGE, loadKnowledge } from './knowledge.mjs';
+import { KNOWLEDGE, loadKnowledge, meets } from './knowledge.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
 import { prefix } from './i18n.mjs';
+import '../src/bands.js';
+import '../src/band-list.js';
 
 export { esc };
 
@@ -70,7 +72,6 @@ const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'A
 
 /** The data every kind reads, from the tree. */
 export function load(root = ROOT) {
-  const demo = read(root, 'src/demo.js');
   const mcp = JSON.parse(read(root, 'server/mcp.json'));
   const openapi = JSON.parse(read(root, 'server/openapi.json'));
   const all = registry(root);
@@ -86,12 +87,12 @@ export function load(root = ROOT) {
     protocols: withArticles(root, 'protocol', JSON.parse(read(root, 'server/protocols.json')).protocols),
     meanings: JSON.parse(read(root, 'server/kinds.json')).kinds, // what a field of a protocol means
     modes: withArticles(root, 'mode', modes(root)),
-    // the span the radio opens a band with: what a band shows of the stations around its centre
-    span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
     stages: withArticles(root, 'stage', JSON.parse(read(root, 'server/algoglyph-plates.json')).stages),
     features: all.filter((f) => f.meta.status === 'stable')
       .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })),
     tools: mcp.tools,
+    openapi,
+    answers: JSON.parse(read(root, 'server/answers.json')), // what the program answered (scripts/answers.mjs)
     operations: Object.entries(openapi.paths).flatMap(([path, ops]) => Object.entries(ops)
       .map(([method, op]) => ({ method, path, ...op }))),
   };
@@ -122,6 +123,16 @@ const bandsOf = (p, d) => d.bands.filter((b) => {
   const at = [...b.parts.flatMap((x) => [x.from, x.to]), ...b.plan.map((c) => c.mhz)];
   return at.length && p.radio.mhz >= Math.min(...at) && p.radio.mhz <= Math.max(...at);
 });
+/** Whether a station is a band's: within its limits, or in the view the radio opens it with. */
+export const inBand = (b, s) => {
+  const { from, to } = globalThis.WaveglassBandList.edges(b);
+  return (s.mhz * 1e6 >= from && s.mhz * 1e6 <= to) || Math.abs(b.mhz - s.mhz) * 1e6 < b.rate / 2;
+};
+// How each kind of station is modulated, as the knowledge base calls it; one of symbols carries its own name.
+const STATION_MODULATION = { fm: 'fm', nfm: 'fm', am: 'am-dsb', cw: 'cw', ook: 'ook', 'mode-s': 'ppm' };
+/** The modulation of the knowledge base a receiver of symbols is for: its own name, turned round (dqpsk-pi4), or its family's. */
+export const modulationOf = (id, d) => [id, id.split('-').reverse().join('-'), id.split('-')[0]].find((x) => d.knowledge.records.some((r) => r.kind === 'modulation' && r.id === x));
+const some = (id) => (id ? [id] : []);
 // The centre the radio opens a station with: half a megahertz below it, clear of the DC spike the
 // radio moves a channel away from (src/app.js RECENTRE).
 const centreFor = (s) => (s.mhz - 0.5).toFixed(3);
@@ -166,7 +177,8 @@ export const KINDS = [
     relations: (s, d) => ({
       mode: stationMode(s) ? [stationMode(s)] : [],
       protocol: s.protocol ? [s.protocol] : [],
-      band: d.bands.filter((b) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((b) => slug(b.label)),
+      band: d.bands.filter((b) => inBand(b, s)).map((b) => slug(b.label)),
+      modulation: some(modulationOf(STATION_MODULATION[s.kind] || s.kind, d)),
     }),
     app: (s) => (stationMode(s)
       ? appQuery({ f: centreFor(s), m: stationMode(s), listen: s.mhz })
@@ -182,7 +194,8 @@ export const KINDS = [
     row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step, span_mhz: b.rate / 1e6, channels: b.plan.length, panels: b.panels.join(', ') }),
     relations: (b, d) => ({
       mode: [modeOf(b, d).id],
-      station: d.stations.filter((s) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((s) => mhzSlug(s.mhz)),
+      station: d.stations.filter((s) => inBand(b, s)).map((s) => mhzSlug(s.mhz)),
+      signal: d.knowledge.records.filter((r) => r.kind === 'signal' && r.depth > 0 && meets(r, b)).map((r) => r.id),
       protocol: d.protocols.filter((p) => bandsOf(p, d).includes(b)).map((p) => p.id),
     }),
     app: (b) => appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }),
@@ -211,7 +224,7 @@ export const KINDS = [
     summary: (m) => `${m.label}: ${m.width ? `a channel filter of ${khz(m.width.min)} to ${khz(m.width.max)} in steps of ${khz(m.width.step)}, ${khz(m.width.default)} by default.` : m.about}`,
     row: (m) => ({ profile: m.id_full, version: m.version, gives: m.gives.join(', '), default_hz: m.width && m.width.default, min_hz: m.width && m.width.min, max_hz: m.width && m.width.max, step_hz: m.width && m.width.step }),
     // what its article links; its stages, stations and bands are those that use it, whatever the text names
-    relations: (m, d) => ({ ...linked(m),
+    relations: (m, d) => ({ ...linked(m), ...(m.table && { modulation: some(modulationOf(m.id, d)) }),
       stage: d.stages.filter((s) => runs(s, m)).map((s) => s.id),
       station: d.stations.filter((s) => stationMode(s) === m.id).map((s) => mhzSlug(s.mhz)),
       band: d.bands.filter((b) => b.mode === m.name).map((b) => slug(b.label)),

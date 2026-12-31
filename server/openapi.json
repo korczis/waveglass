@@ -51,7 +51,8 @@
                   ],
                   "properties": {
                     "schema": {
-                      "const": "waveglass-bridges/1"
+                      "const": "waveglass-bridges/1",
+                      "description": "The name and version of this answer's shape"
                     },
                     "speaks": {
                       "type": "array",
@@ -71,7 +72,8 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/Bridge"
-                      }
+                      },
+                      "description": "Every radio this server reaches: its own, the configured ones and those it heard"
                     }
                   }
                 }
@@ -102,7 +104,8 @@
                   ],
                   "properties": {
                     "schema": {
-                      "const": "waveglass-drivers/1"
+                      "const": "waveglass-drivers/1",
+                      "description": "The name and version of this answer's shape"
                     },
                     "drivers": {
                       "type": "object",
@@ -211,13 +214,15 @@
                 ],
                 "properties": {
                   "revision": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "The revision of the list this one was made from"
                   },
                   "radios": {
                     "type": "array",
                     "items": {
                       "$ref": "#/components/schemas/Radio"
-                    }
+                    },
+                    "description": "Every radio the server is to have; one that is left out is removed"
                   }
                 }
               }
@@ -275,22 +280,27 @@
                         "type": "object",
                         "properties": {
                           "driver": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "The driver that knows it, a record of /api/drivers"
                           },
                           "label": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "What the device calls itself"
                           },
                           "serial": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "Its serial number, which tells it from another of its kind"
                           },
                           "radio": {
                             "type": [
                               "string",
                               "null"
-                            ]
+                            ],
+                            "description": "The radio of this server that has it already, by id, or null"
                           }
                         }
-                      }
+                      },
+                      "description": "The radios plugged into this computer"
                     }
                   }
                 }
@@ -344,19 +354,24 @@
                     "description": "The radio's revision this change was made from"
                   },
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "The name people see"
                   },
                   "driver": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "A record of /api/drivers"
                   },
                   "device": {
-                    "type": "object"
+                    "type": "object",
+                    "description": "What tells the device apart, as its serial"
                   },
                   "enabled": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "true switches the radio on, false off"
                   },
                   "start": {
-                    "type": "object"
+                    "type": "object",
+                    "description": "The tuning it starts with: any part of TuneUpdate"
                   },
                   "job": {
                     "oneOf": [
@@ -451,7 +466,8 @@
             "required": true,
             "schema": {
               "type": "integer"
-            }
+            },
+            "description": "The radio's revision you saw last: another one refuses the removal"
           }
         ],
         "responses": {
@@ -502,31 +518,25 @@
                           "type": "object",
                           "description": "What the correction of its crystal may be, in parts per million, and who applies it (`by`: waveglass, never the driver). Left out by an older program",
                           "properties": {
-                            "min": { "type": "number" },
-                            "max": { "type": "number" },
-                            "step": { "type": "number" },
-                            "by": { "type": "string" }
+                            "min": {
+                              "type": "number",
+                              "description": "The least correction"
+                            },
+                            "max": {
+                              "type": "number",
+                              "description": "The greatest correction"
+                            },
+                            "step": {
+                              "type": "number",
+                              "description": "The step it is rounded to"
+                            },
+                            "by": {
+                              "type": "string",
+                              "description": "Who applies it: waveglass"
+                            }
                           }
                         }
                       }
-                    },
-                    "radio": {
-                      "type": "object",
-                      "description": "How the radio fares",
-                      "properties": {
-                        "crystal": {
-                          "type": "object",
-                          "description": "Whether its correction is kept for the device, and why not",
-                          "properties": {
-                            "kept": { "type": "boolean" },
-                            "error": { "type": ["string", "null"] }
-                          }
-                        }
-                      }
-                    },
-                    "now": {
-                      "type": "number",
-                      "description": "The server's time in seconds since 1970, by which `since` and `until` of a job are said: count an age from it, not from your own clock. Left out by a server without jobs"
                     },
                     "radio": {
                       "type": "object",
@@ -547,7 +557,12 @@
                           "type": "integer",
                           "description": "How many read its channel's IQ"
                         }
-                      }
+                      },
+                      "description": "Who uses the radio now"
+                    },
+                    "now": {
+                      "type": "number",
+                      "description": "The server's time in seconds since 1970, by which `since` and `until` of a job are said: count an age from it, not from your own clock. Left out by a server without jobs"
                     },
                     "job": {
                       "$ref": "#/components/schemas/JobShown"
@@ -663,7 +678,8 @@
                   ],
                   "properties": {
                     "schema": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The name and version of this answer's shape"
                     }
                   }
                 }
@@ -752,7 +768,8 @@
                   ],
                   "properties": {
                     "schema": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The name and version of this answer's shape"
                     }
                   }
                 }
@@ -815,7 +832,8 @@
                   ],
                   "properties": {
                     "schema": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The name and version of this answer's shape"
                     }
                   }
                 }
@@ -865,7 +883,8 @@
                   ],
                   "properties": {
                     "schema": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The name and version of this answer's shape"
                     }
                   }
                 }
@@ -947,7 +966,8 @@
                 ],
                 "properties": {
                   "source": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "The text of the script"
                   },
                   "accept_rules": {
                     "type": "boolean",
@@ -968,16 +988,19 @@
                   "type": "object",
                   "properties": {
                     "revision": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The revision of the list of profiles with this one in it"
                     },
                     "authority": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The server that installed it"
                     },
                     "behind": {
                       "type": "array",
                       "items": {
                         "type": "string"
-                      }
+                      },
+                      "description": "The radios that keep the older list until they start again"
                     }
                   }
                 }
@@ -1017,7 +1040,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$"
-            }
+            },
+            "description": "The profile's id. A shipped one cannot be removed"
           }
         ],
         "responses": {
@@ -1131,10 +1155,29 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["revision", "modulations"],
+                  "required": [
+                    "revision",
+                    "modulations"
+                  ],
                   "properties": {
-                    "revision": { "type": "string" },
-                    "modulations": { "type": "array", "items": { "type": "object", "required": ["id", "name", "family", "live", "planned"] } }
+                    "revision": {
+                      "type": "string",
+                      "description": "The commit of algoglyph the list was read from"
+                    },
+                    "modulations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "family",
+                          "live",
+                          "planned"
+                        ]
+                      },
+                      "description": "Every modulation algoglyph has or plans, each with its family"
+                    }
                   }
                 }
               }
@@ -1161,23 +1204,27 @@
                   ],
                   "properties": {
                     "schema": {
-                      "const": "waveglass.algoglyph-plates/v1"
+                      "const": "waveglass.algoglyph-plates/v1",
+                      "description": "The name and version of this answer's shape"
                     },
                     "revision": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "description": "The commit of algoglyph the plates were read from"
                     },
                     "fetched": {
                       "type": "string",
-                      "format": "date"
+                      "format": "date",
+                      "description": "The day they were read"
                     },
                     "stages": {
                       "type": "array",
                       "items": {
                         "type": "object"
-                      }
+                      },
+                      "description": "The stages in the order a sample meets them"
                     }
                   }
                 }
@@ -1202,7 +1249,8 @@
                   ],
                   "properties": {
                     "about": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "What the file is, in a sentence"
                     },
                     "bands": {
                       "type": "array",
@@ -1220,7 +1268,8 @@
                           "parts",
                           "panels"
                         ]
-                      }
+                      },
+                      "description": "Every band, each with its tuning, its channels and its panels"
                     }
                   }
                 }
@@ -1263,10 +1312,12 @@
                   ],
                   "properties": {
                     "schema": {
-                      "const": "waveglass-module/1"
+                      "const": "waveglass-module/1",
+                      "description": "The name and version of this answer's shape"
                     },
                     "mhz": {
-                      "type": "number"
+                      "type": "number",
+                      "description": "The frequency that was asked about, MHz"
                     },
                     "by": {
                       "enum": [
@@ -1274,16 +1325,19 @@
                         "part",
                         "range",
                         ""
-                      ]
+                      ],
+                      "description": "What decided: a channel of the plan, a part of it, the range of the module; empty when nothing knows the frequency"
                     },
                     "name": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The channel or part the frequency lies in"
                     },
                     "module": {
                       "type": [
                         "object",
                         "null"
-                      ]
+                      ],
+                      "description": "The view of the band there, or null"
                     },
                     "decoders": {
                       "type": "array",
@@ -1293,7 +1347,8 @@
                           "id",
                           "label"
                         ]
-                      }
+                      },
+                      "description": "The device protocols that send there"
                     }
                   }
                 }
@@ -1321,7 +1376,8 @@
                   ],
                   "properties": {
                     "about": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "What the file is, in a sentence"
                     },
                     "modules": {
                       "type": "array",
@@ -1335,7 +1391,8 @@
                           "panels",
                           "decoders"
                         ]
-                      }
+                      },
+                      "description": "Every view, of the bands and of the frequency plan"
                     }
                   }
                 }
@@ -1362,10 +1419,12 @@
                   ],
                   "properties": {
                     "schema": {
-                      "const": "waveglass-jobs/1"
+                      "const": "waveglass-jobs/1",
+                      "description": "The name and version of this answer's shape"
                     },
                     "about": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "What the file is, in a few sentences"
                     },
                     "tuning": {
                       "type": "object",
@@ -1383,7 +1442,8 @@
                           "needed",
                           "fields"
                         ]
-                      }
+                      },
+                      "description": "Every kind of job with the fields its form has"
                     }
                   }
                 }
@@ -1408,7 +1468,8 @@
                   ],
                   "properties": {
                     "about": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "What the file is, in a sentence"
                     },
                     "kinds": {
                       "type": "object",
@@ -1463,19 +1524,22 @@
                   "properties": {
                     "site": {
                       "type": "string",
-                      "format": "uri"
+                      "format": "uri",
+                      "description": "The address of the site whose pages these are"
                     },
                     "kinds": {
                       "type": "array",
                       "items": {
                         "type": "object"
-                      }
+                      },
+                      "description": "Every kind of entity: how many there are, where they come from and their list"
                     },
                     "entities": {
                       "type": "array",
                       "items": {
                         "type": "object"
-                      }
+                      },
+                      "description": "The entities asked for, each with its facts, its relations and its page"
                     }
                   }
                 }
@@ -1738,14 +1802,19 @@
                 ],
                 "properties": {
                   "jsonrpc": {
-                    "const": "2.0"
+                    "const": "2.0",
+                    "description": "The version of JSON-RPC"
                   },
-                  "id": {},
+                  "id": {
+                    "description": "Any name for the request; the answer carries it back. A message without one is not answered"
+                  },
                   "method": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "What is asked: initialize, tools/list or tools/call"
                   },
                   "params": {
-                    "type": "object"
+                    "type": "object",
+                    "description": "What the method takes; for tools/call the tool's name and arguments"
                   }
                 }
               }
@@ -1835,7 +1904,8 @@
               4096,
               8192,
               16384
-            ]
+            ],
+            "description": "Points of the spectrum's transform: more tell signals closer together apart"
           },
           "lna": {
             "type": "integer",
@@ -1956,13 +2026,16 @@
         "type": "object",
         "properties": {
           "hz": {
-            "type": "number"
+            "type": "number",
+            "description": "Where it stands, Hz"
           },
           "db": {
-            "type": "number"
+            "type": "number",
+            "description": "How strong it is, dBFS"
           },
           "bin": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Its place in db, counted from zero"
           },
           "above": {
             "type": "number",
@@ -1988,7 +2061,8 @@
         "type": "object",
         "properties": {
           "hz": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Its frequency, Hz"
           },
           "pi": {
             "type": "string",
@@ -2025,7 +2099,8 @@
         ],
         "properties": {
           "schema": {
-            "const": "waveglass-devices/1"
+            "const": "waveglass-devices/1",
+            "description": "The name and version of this answer's shape"
           },
           "bursts": {
             "type": "integer",
@@ -2055,16 +2130,19 @@
                   "description": "Unix time, s"
                 },
                 "hz": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "Its carrier, Hz"
                 },
                 "snr_db": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "How far it stands above the noise, dB"
                 },
                 "protocols": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "description": "The records that read it, by id"
                 }
               }
             }
@@ -2150,10 +2228,12 @@
                     "type": "object",
                     "properties": {
                       "protocol": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "The protocol, an id of /api/protocols"
                       },
                       "category": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "What kind of device it is for"
                       },
                       "fit": {
                         "type": "number",
@@ -2207,7 +2287,8 @@
                   "description": "What it said last, by kind; a value the device does not measure is left out"
                 },
                 "hz": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "Its carrier, Hz"
                 },
                 "level_db": {
                   "type": "number",
@@ -2229,7 +2310,8 @@
                   "description": "Unix time, s"
                 },
                 "readings": {
-                  "type": "integer"
+                  "type": "integer",
+                  "description": "How many readings it gave since the band was tuned"
                 },
                 "trend": {
                   "type": "array",
@@ -2237,13 +2319,16 @@
                     "type": "object",
                     "properties": {
                       "at": {
-                        "type": "number"
+                        "type": "number",
+                        "description": "When, Unix time, s"
                       },
                       "values": {
-                        "type": "object"
+                        "type": "object",
+                        "description": "What it said then, by kind of value"
                       }
                     }
-                  }
+                  },
+                  "description": "Its readings over time, the oldest first"
                 }
               }
             }
@@ -2263,27 +2348,32 @@
         ],
         "properties": {
           "schema": {
-            "const": "frame/1"
+            "const": "frame/1",
+            "description": "The name and version of this answer's shape"
           },
           "t": {
             "type": "number",
             "description": "Unix time, s"
           },
           "seq": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Counts the frames; a step of more than one is a frame you missed"
           },
           "between": {
             "type": "boolean",
             "description": "true on a frame of a smooth stream that is only to draw"
           },
           "freq": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The middle of the band, Hz"
           },
           "rate": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The width of the band, Hz, and the samples a second"
           },
           "fft": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Points of the transform the spectrum comes from"
           },
           "bins": {
             "type": "integer",
@@ -2298,13 +2388,16 @@
             "description": "FFT blocks averaged into this frame"
           },
           "gain": {
-            "type": "object"
+            "type": "object",
+            "description": "The gains and switches it was received with, by the ids of the radio"
           },
           "listen": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The frequency that is listened to, Hz; zero for none"
           },
           "simulated": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the signals are invented"
           },
           "floor": {
             "type": "number",
@@ -2328,7 +2421,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Peak"
-            }
+            },
+            "description": "The signals that stand out of the noise, the strongest first"
           },
           "interference": {
             "type": [
@@ -2380,13 +2474,42 @@
             "description": "The devices heard near a frequency of the protocol records; null where none could be"
           },
           "devices_need": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "What the band lacks where a device's carrier is in view and its receiver cannot work: aircraft need 1 MHz of the span on each side of 1090 MHz. Null where nothing is lacking",
-            "required": ["hz", "rates", "centre"],
+            "required": [
+              "hz",
+              "rates",
+              "centre"
+            ],
             "properties": {
-              "hz": { "type": "integer", "description": "The carrier, Hz" },
-              "rates": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "description": "The narrowest and the widest sample rate it is read at, S/s" },
-              "centre": { "type": ["array", "null"], "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "description": "From where to where the centre may stand at this rate, Hz; null at a rate that does not suit" }
+              "hz": {
+                "type": "integer",
+                "description": "The carrier, Hz"
+              },
+              "rates": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "The narrowest and the widest sample rate it is read at, S/s"
+              },
+              "centre": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "From where to where the centre may stand at this rate, Hz; null at a rate that does not suit"
+              }
             }
           },
           "db": {
@@ -2397,7 +2520,8 @@
             "description": "Power per bin, dBFS, lowest frequency first"
           },
           "mode": {
-            "type": "string"
+            "type": "string",
+            "description": "The receive profile by its older name, or its id"
           },
           "channel": {
             "type": [
@@ -2407,22 +2531,28 @@
             "description": "The listened channel while someone listens: power after the channel filter (S-meter), dBFS, its bandwidth, Hz; for WFM also the audio SNR (dB), the high blend's cutoff (Hz; 15000 = not cutting), the stereo pilot's level when locked (fraction of full deviation, 0 = none), the stereo share mixed in (0..1) and the station's RDS",
             "properties": {
               "db": {
-                "type": "number"
+                "type": "number",
+                "description": "Power after the channel filter, dBFS"
               },
               "bandwidth": {
-                "type": "integer"
+                "type": "integer",
+                "description": "The width of the channel filter, Hz"
               },
               "snr": {
-                "type": "number"
+                "type": "number",
+                "description": "WFM: the sound above its noise, dB"
               },
               "cutoff": {
-                "type": "integer"
+                "type": "integer",
+                "description": "WFM: where the high blend cuts the treble, Hz"
               },
               "pilot": {
-                "type": "number"
+                "type": "number",
+                "description": "WFM: the level of the stereo pilot, a fraction of full deviation; zero for none"
               },
               "separation": {
-                "type": "number"
+                "type": "number",
+                "description": "WFM: how much of the stereo is mixed in, from none to all of it"
               },
               "symbols": {
                 "type": "object",
@@ -2531,13 +2661,15 @@
                     "squelch",
                     "afc"
                   ]
-                }
+                },
+                "description": "The decisions the profile takes by itself"
               },
               "wrong": {
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "Why its rule for the noise floor was not followed, or null"
               }
             }
           }
@@ -2558,7 +2690,8 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64
+            "maxLength": 64,
+            "description": "The name people see"
           },
           "driver": {
             "type": "string",
@@ -2573,7 +2706,8 @@
           },
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": false,
+            "description": "Whether it is switched on: only then does a process hold its device"
           },
           "start": {
             "type": "object",
@@ -2627,21 +2761,25 @@
                 "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 300000 to 10000000. A scan needs it too, the width of one window, from 250000 to 20000000"
               },
               "fft": {
-                "type": "integer"
+                "type": "integer",
+                "description": "Points of the spectrum's transform"
               },
               "gains": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "number"
-                }
+                },
+                "description": "The gain of each stage named, dB; the others stay as they are"
               },
               "switches": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "boolean"
-                }
+                },
+                "description": "Each switch named, on or off; none that powers an antenna is taken"
               }
-            }
+            },
+            "description": "Where the radio stands while it works, and with what gains"
           },
           "protocols": {
             "type": "array",
@@ -2660,7 +2798,8 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 4000,
-                "default": 1000
+                "default": 1000,
+                "description": "The most readings kept"
               },
               "age_s": {
                 "type": "integer",
@@ -2765,21 +2904,25 @@
                 "type": "object",
                 "properties": {
                   "hz": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "Its frequency, Hz"
                   },
                   "dbfs": {
                     "type": [
                       "number",
                       "null"
-                    ]
+                    ],
+                    "description": "How strong it is, dBFS; null while it is not measured"
                   },
                   "name": {
                     "type": [
                       "string",
                       "null"
-                    ]
+                    ],
+                    "description": "The name it last sent by RDS, or null"
                   }
-                }
+                },
+                "description": "Of a listen: the station it stays on"
               },
               "row": {
                 "type": "array",
@@ -2790,13 +2933,15 @@
                 "description": "Levels in dBFS from the lower edge to the upper, each the strongest of its bins"
               },
               "at": {
-                "type": "number"
+                "type": "number",
+                "description": "When this was measured, Unix time, s"
               },
               "floor_dbfs": {
                 "type": [
                   "number",
                   "null"
-                ]
+                ],
+                "description": "The noise floor of the band, dBFS"
               },
               "strongest": {
                 "type": [
@@ -2806,10 +2951,12 @@
                 ],
                 "properties": {
                   "hz": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "Where it stands, Hz"
                   },
                   "dbfs": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "How strong it is, dBFS"
                   }
                 },
                 "description": "Of a watch: the strongest signal. Of a scan: up to three, as /api/emissions tells them"
@@ -2830,16 +2977,20 @@
                 "description": "Of a decode: the newest reading",
                 "properties": {
                   "at": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "When it came, Unix time, s"
                   },
                   "device": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "The number this job gave the device"
                   },
                   "protocol": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "The protocol that read it, an id of /api/protocols"
                   },
                   "values": {
-                    "type": "object"
+                    "type": "object",
+                    "description": "What the device said, by kind of value"
                   }
                 }
               },
@@ -2884,10 +3035,12 @@
             ],
             "properties": {
               "profile": {
-                "type": "string"
+                "type": "string",
+                "description": "The id of its receive profile"
               },
               "parameters": {
-                "type": "object"
+                "type": "object",
+                "description": "Every parameter of the profile with the value it has now"
               }
             }
           },
@@ -2929,14 +3082,16 @@
             ],
             "properties": {
               "kind": {
-                "type": "string"
+                "type": "string",
+                "description": "What the radio is for: watch, decode, scan or listen"
               },
               "tuning": {
                 "type": "object",
                 "description": "Absent from a job this server does not understand"
               },
               "on": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Whether the job is to run"
               }
             }
           }
@@ -2979,10 +3134,12 @@
         ],
         "properties": {
           "schema": {
-            "const": "waveglass-radios/1"
+            "const": "waveglass-radios/1",
+            "description": "The name and version of this answer's shape"
           },
           "revision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Counts the changes of the whole list; a change names the one it was made from"
           },
           "radios": {
             "type": "array",
@@ -2995,7 +3152,8 @@
                   "type": "object",
                   "properties": {
                     "revision": {
-                      "type": "integer"
+                      "type": "integer",
+                      "description": "Counts the changes of this radio; a change names the one it was made from"
                     },
                     "state": {
                       "type": "object",
@@ -3007,7 +3165,8 @@
                             "up",
                             "failed",
                             "stopping"
-                          ]
+                          ],
+                          "description": "Its process: off, starting, up, failed, or stopping"
                         },
                         "device": {
                           "enum": [
@@ -3016,26 +3175,31 @@
                             "streaming",
                             "failing",
                             "taken"
-                          ]
+                          ],
+                          "description": "Its hardware: unknown before the first answer, idle, streaming samples, failing, or taken by another program"
                         },
                         "error": {
                           "type": [
                             "string",
                             "null"
-                          ]
+                          ],
+                          "description": "Why it is not up, or what its device says; null when nothing is wrong"
                         },
                         "starts": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "How often its process started since the radio was last switched on"
                         },
                         "job": {
                           "$ref": "#/components/schemas/JobState"
                         }
-                      }
+                      },
+                      "description": "How the radio fares now"
                     }
                   }
                 }
               ]
-            }
+            },
+            "description": "Every radio of this server, switched on or not"
           },
           "drivers": {
             "type": "object",
@@ -3080,17 +3244,20 @@
             "description": "The record that drives the radio (drivers/<driver>.json); empty until a configured bridge first answers"
           },
           "device": {
-            "type": "string"
+            "type": "string",
+            "description": "What the hardware calls itself"
           },
           "simulated": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether its signals are invented, with no hardware behind them"
           },
           "frame": {
             "type": "string",
             "description": "The schema of its frames; this server passes on frame/1"
           },
           "tune_needs_token": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether a tuning is refused without a token"
           },
           "source": {
             "enum": [
@@ -3176,34 +3343,42 @@
         "description": "A whole number on a step in a range, one of some values, or a switch",
         "properties": {
           "label": {
-            "type": "string"
+            "type": "string",
+            "description": "The name people see"
           },
           "help": {
-            "type": "string"
+            "type": "string",
+            "description": "What it does and when to change it"
           },
           "unit": {
-            "type": "string"
+            "type": "string",
+            "description": "The unit of its values"
           },
           "min": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The least value"
           },
           "max": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The greatest value"
           },
           "step": {
-            "type": "integer"
+            "type": "integer",
+            "description": "From one value to the next"
           },
           "values": {
             "type": "array",
             "items": {
               "type": "integer"
-            }
+            },
+            "description": "The only values it takes, where it has no range"
           },
           "default": {
             "type": [
               "integer",
               "boolean"
-            ]
+            ],
+            "description": "The value it starts with"
           },
           "per": {
             "type": "integer",
@@ -3226,16 +3401,20 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$"
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$",
+            "description": "Its name for programs, which does not change"
           },
           "version": {
-            "type": "string"
+            "type": "string",
+            "description": "Its version: a change of what it does is a new one"
           },
           "short": {
-            "type": "string"
+            "type": "string",
+            "description": "The few letters of its button"
           },
           "about": {
-            "type": "string"
+            "type": "string",
+            "description": "What it receives, in a sentence"
           },
           "side": {
             "type": "string",
@@ -3249,7 +3428,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Older names that still find it"
           },
           "gives": {
             "type": "array",
@@ -3266,19 +3446,23 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/Parameter"
-            }
+            },
+            "description": "What can be set, by name"
           },
           "presentation": {
-            "type": "object"
+            "type": "object",
+            "description": "How the page treats it: the dial's step, how long a scan stays, how wide a signal is, how near the centre it is disturbed"
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "description": "Its whole name"
           },
           "group": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Where it stands in the list of receivers, from the widest group in"
           },
           "compose": {
             "type": "object",
@@ -3334,7 +3518,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Profile"
-            }
+            },
+            "description": "The receive profiles installed, shipped and one's own"
           },
           "blocks": {
             "type": "array",
@@ -3383,7 +3568,8 @@
             ],
             "properties": {
               "authority": {
-                "type": "string"
+                "type": "string",
+                "description": "The server whose list of profiles it was made from"
               },
               "registry": {
                 "type": "string",
@@ -3391,31 +3577,38 @@
               },
               "profile": {
                 "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$"
+                "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$",
+                "description": "The profile's id"
               },
               "version": {
-                "type": "string"
+                "type": "string",
+                "description": "The profile's version"
               },
               "target": {
                 "enum": [
                   "native",
                   "wasm"
-                ]
+                ],
+                "description": "Where it runs: native on the server, wasm in a browser"
               },
               "rate": {
-                "type": "integer"
+                "type": "integer",
+                "description": "Samples a second it is fed"
               },
               "offset": {
-                "type": "integer"
+                "type": "integer",
+                "description": "From the centre of the band to the channel, Hz"
               },
               "guard": {
-                "type": "integer"
+                "type": "integer",
+                "description": "The room the channel needs on each side of its carrier, Hz"
               },
               "gives": {
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "What it puts out: audio, level, station, spectrum or symbols"
               },
               "parameters": {
                 "type": "object",
@@ -3425,9 +3618,12 @@
                     "requested": {
                       "description": "As it was asked for, before it is brought to a step"
                     },
-                    "value": {},
+                    "value": {
+                      "description": "The value it runs with"
+                    },
                     "unit": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The unit of the value"
                     },
                     "origin": {
                       "enum": [
@@ -3438,7 +3634,8 @@
                       "description": "Whose value it is: request, named by the last tuning; saved, kept from an earlier one; profile, its own default"
                     }
                   }
-                }
+                },
+                "description": "Each parameter with the value it runs with"
               },
               "nodes": {
                 "type": "array",
@@ -3446,19 +3643,24 @@
                   "type": "object",
                   "properties": {
                     "node": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Its name in the profile"
                     },
                     "block": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The block that does the work, by id"
                     },
                     "version": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The version of the block"
                     },
                     "from": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "What feeds it: the samples (source) or another node's output"
                     }
                   }
-                }
+                },
+                "description": "The blocks in the order the signal runs through them"
               },
               "rules": {
                 "type": "object",
@@ -3467,7 +3669,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "description": "The receiver as it would run: each value brought to its step, each block named"
           }
         }
       },
@@ -3483,16 +3686,19 @@
         ],
         "properties": {
           "schema": {
-            "const": "waveglass-readings/1"
+            "const": "waveglass-readings/1",
+            "description": "The name and version of this answer's shape"
           },
           "keep": {
             "type": "object",
             "properties": {
               "readings": {
-                "type": "integer"
+                "type": "integer",
+                "description": "The most readings kept"
               },
               "age_s": {
-                "type": "integer"
+                "type": "integer",
+                "description": "How old a kept reading may be, s"
               }
             },
             "description": "The bound in force"
@@ -3508,14 +3714,16 @@
                   "description": "The number this job gave it, in the order they were heard. What it sends of itself on the air is never given out, so after its radio started again it is a new device"
                 },
                 "protocol": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The protocol that reads it, an id of /api/protocols"
                 },
                 "values": {
                   "type": "object",
                   "description": "What it said last, by kind"
                 },
                 "hz": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "Its carrier, Hz"
                 },
                 "level_db": {
                   "type": [
@@ -3528,7 +3736,8 @@
                   "type": [
                     "number",
                     "null"
-                  ]
+                  ],
+                  "description": "How far its pulses stand above the noise, dB; null where that is not measured"
                 },
                 "first": {
                   "type": "number",
@@ -3561,10 +3770,12 @@
                   "description": "Unix time, s"
                 },
                 "device": {
-                  "type": "integer"
+                  "type": "integer",
+                  "description": "Which of the devices above said it, by its number"
                 },
                 "values": {
-                  "type": "object"
+                  "type": "object",
+                  "description": "What it said, by kind of value"
                 }
               }
             }

@@ -429,6 +429,9 @@
     "protocol": [],
     "band": [
      "fm-broadcast"
+    ],
+    "modulation": [
+     "fm"
     ]
    }
   },
@@ -453,6 +456,9 @@
     "protocol": [],
     "band": [
      "fm-broadcast"
+    ],
+    "modulation": [
+     "fm"
     ]
    }
   },
@@ -477,6 +483,9 @@
     "protocol": [],
     "band": [
      "fm-broadcast"
+    ],
+    "modulation": [
+     "fm"
     ],
     "guide": [
      "principle"
@@ -504,6 +513,9 @@
     "protocol": [],
     "band": [
      "fm-broadcast"
+    ],
+    "modulation": [
+     "fm"
     ]
    }
   },
@@ -526,7 +538,12 @@
      "wfm"
     ],
     "protocol": [],
-    "band": []
+    "band": [
+     "fm-broadcast"
+    ],
+    "modulation": [
+     "fm"
+    ]
    }
   },
   {
@@ -550,6 +567,9 @@
     "protocol": [],
     "band": [
      "airband"
+    ],
+    "modulation": [
+     "am-dsb"
     ]
    }
   },
@@ -572,6 +592,9 @@
     "protocol": [],
     "band": [
      "2-m-amateur"
+    ],
+    "modulation": [
+     "cw"
     ]
    }
   },
@@ -594,6 +617,9 @@
     "protocol": [],
     "band": [
      "marine-vhf"
+    ],
+    "modulation": [
+     "cw"
     ]
    }
   },
@@ -618,6 +644,9 @@
     ],
     "band": [
      "433-mhz-ism"
+    ],
+    "modulation": [
+     "ook"
     ]
    }
   },
@@ -642,6 +671,9 @@
     ],
     "band": [
      "433-mhz-ism"
+    ],
+    "modulation": [
+     "ook"
     ]
    }
   },
@@ -666,6 +698,9 @@
     "protocol": [],
     "band": [
      "pmr446"
+    ],
+    "modulation": [
+     "fm"
     ]
    }
   },
@@ -686,7 +721,12 @@
    "relations": {
     "mode": [],
     "protocol": [],
-    "band": []
+    "band": [
+     "gsm-900"
+    ],
+    "modulation": [
+     "cw"
+    ]
    }
   },
   {
@@ -708,6 +748,9 @@
     "protocol": [],
     "band": [
      "gsm-900"
+    ],
+    "modulation": [
+     "cw"
     ]
    }
   },
@@ -732,6 +775,9 @@
     ],
     "band": [
      "ads-b"
+    ],
+    "modulation": [
+     "ppm"
     ]
    }
   },
@@ -754,7 +800,10 @@
      "qpsk"
     ],
     "protocol": [],
-    "band": []
+    "band": [],
+    "modulation": [
+     "qpsk"
+    ]
    }
   },
   {
@@ -774,7 +823,12 @@
    "relations": {
     "mode": [],
     "protocol": [],
-    "band": []
+    "band": [
+     "wi-fi-2-4-ghz"
+    ],
+    "modulation": [
+     "cw"
+    ]
    }
   },
   {
@@ -794,7 +848,12 @@
    "relations": {
     "mode": [],
     "protocol": [],
-    "band": []
+    "band": [
+     "wi-fi-2-4-ghz"
+    ],
+    "modulation": [
+     "cw"
+    ]
    }
   },
   {
@@ -818,6 +877,9 @@
      "analog-fm-citizens-band"
     ],
     "station": [],
+    "signal": [
+     "cb-radio"
+    ],
     "protocol": []
    }
   },
@@ -845,7 +907,15 @@
      "96-3-mhz",
      "97-7-mhz",
      "99-1-mhz",
-     "101-5-mhz"
+     "101-5-mhz",
+     "103-9-mhz"
+    ],
+    "signal": [
+     "ils",
+     "vor",
+     "dmr",
+     "fm-broadcast",
+     "rds"
     ],
     "protocol": [],
     "guide": [
@@ -878,6 +948,16 @@
     "station": [
      "124-45-mhz"
     ],
+    "signal": [
+     "ils",
+     "vor",
+     "airband-voice",
+     "acars",
+     "vdl-mode-2",
+     "dmr",
+     "fm-broadcast",
+     "rds"
+    ],
     "protocol": [],
     "guide": [
      "principle",
@@ -907,6 +987,9 @@
     ],
     "station": [
      "144-8-mhz"
+    ],
+    "signal": [
+     "dmr"
     ],
     "protocol": [],
     "guide": [
@@ -938,6 +1021,12 @@
     "station": [
      "156-8-mhz"
     ],
+    "signal": [
+     "dmr",
+     "dsc",
+     "marine-vhf",
+     "ais"
+    ],
     "protocol": [],
     "guide": [
      "bands"
@@ -967,6 +1056,11 @@
     "station": [
      "433-92-mhz",
      "433-82-mhz"
+    ],
+    "signal": [
+     "srd-433-868",
+     "ook-remote",
+     "dmr"
     ],
     "protocol": [
      "acurite-609txc",
@@ -1045,6 +1139,10 @@
     "station": [
      "446-05625-mhz"
     ],
+    "signal": [
+     "dmr",
+     "pmr446"
+    ],
     "protocol": [],
     "guide": [
      "principle",
@@ -1073,7 +1171,13 @@
      "analysis-spectrum"
     ],
     "station": [
+     "942-4-mhz",
      "950-2-mhz"
+    ],
+    "signal": [
+     "lte",
+     "gsm",
+     "dmr"
     ],
     "protocol": [],
     "guide": [
@@ -1104,6 +1208,10 @@
     "station": [
      "1090-mhz"
     ],
+    "signal": [
+     "mode-s",
+     "ads-b"
+    ],
     "protocol": [
      "mode-s"
     ],
@@ -1132,7 +1240,16 @@
     "mode": [
      "analysis-spectrum"
     ],
-    "station": [],
+    "station": [
+     "2432-mhz",
+     "2442-mhz"
+    ],
+    "signal": [
+     "bluetooth-br-edr",
+     "bluetooth-le",
+     "wifi-24",
+     "ieee-802-15-4"
+    ],
     "protocol": [],
     "guide": [
      "bands"
@@ -8198,6 +8315,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "apsk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8226,6 +8346,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "apsk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8254,6 +8377,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "bpsk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8282,6 +8408,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "bpsk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8310,6 +8439,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "d8psk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8338,6 +8470,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "dbpsk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8366,6 +8501,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "dqpsk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8394,6 +8532,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "pi4-dqpsk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8422,6 +8563,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "psk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8450,6 +8594,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "psk"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8478,6 +8625,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "qam"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8506,6 +8656,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "qam"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8534,6 +8687,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "qam"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8562,6 +8718,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "qam"
+    ],
     "stage": [
      "window",
      "fft",
@@ -8590,6 +8749,9 @@
     "step_hz": null
    },
    "relations": {
+    "modulation": [
+     "qpsk"
+    ],
     "stage": [
      "window",
      "fft",

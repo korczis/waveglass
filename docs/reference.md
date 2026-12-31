@@ -260,6 +260,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 
 | Script | Command | What it does |
 | --- | --- | --- |
+| `scripts/answers.mjs` | `node scripts/answers.mjs` | What the program really answers: one request to each operation of server/openapi.json and one call of each tool of server/mcp.json, sent to the simulated radio of the program built from this tree,… |
 | `scripts/bands.mjs` | `node scripts/bands.mjs [--root <dir>]` | The bands (ADR 0006): bands/&lt;id>.rhai evaluated by the interpreter the page also runs, checked against server/band.schema.json, completed by the conventions, and written to server/bands.json, from… |
 | `scripts/build.mjs` | `node scripts/build.mjs` | Build the site into dist/ (ADR 0004): derive the model of every page, let Zola render them (scripts/zola.mjs, site/templates/), and build the radio, one self-contained file with its CSS and every… |
 | `scripts/captures.mjs` | `node scripts/captures.mjs --from <a checkout of rtl_433_tests>` | How the protocols read recordings of real devices: protocols/captures.json. |
@@ -268,6 +269,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/coverage.mjs` | `node scripts/coverage.mjs --browser <sim.json> --browser <demo.json> --rust <lcov>` | New code is tested (rule project.new-code-tested): every line a change adds or modifies in waveglass's code must have run under the tests, or carry a written reason why it cannot. |
 | `scripts/devices.mjs` | `node scripts/devices.mjs [--root <dir>]` | No product in the page's generic code (rule project.devices-are-data): a device's name stands in its record (drivers/*.json) or its code (what adds itself to WaveglassDrivers), and the page draws it… |
 | `scripts/done.mjs` | `node scripts/done.mjs --head <commit>` | Is this work done? |
+| `scripts/drawings.mjs` |  | The pictures of the reference pages (scripts/reference.mjs), drawn when the site is built from the very data the page prints, so a reader without JavaScript has them too. |
 | `scripts/escape.mjs` |  | Text put into HTML, for every script that writes some. |
 | `scripts/existence.mjs` | `node scripts/existence.mjs [--root <dir>] [--json <file>] [--shrink \| --init]` | The capability existence matrix (fleet rule fleet.capability-exists-on-every-surface, project rule project.landing-is-derived): for every feature of the registry (.ai/repo/features/*.md), whether it… |
 | `scripts/figures.mjs` | `node scripts/figures.mjs` | README figures, derived at build time from the repository's own simulator and stations, so the pictures in the README are the same model the page and CI run. |
@@ -301,6 +303,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/quotes.mjs` | `node scripts/quotes.mjs [<source> ...]` | The words of the sources: every quotation of the knowledge base (server/knowledge.json) looked for in the document it is cited from. |
 | `scripts/ranking.mjs` | `node scripts/ranking.mjs --from <a checkout of rtl_433_tests> [--out file]` | How often the record a burst really came from is among the first that native/rhai/protocol/rank.rs names, written down. |
 | `scripts/readings.mjs` | `node scripts/readings.mjs <parts> <out>` | CI runs the browser suites in several jobs, and two gates judge all of them together (scripts/coverage.mjs, scripts/ui-tested.mjs). |
+| `scripts/reference.mjs` |  | The pages a reader looks something up on (rule project.no-thin-page): a station, a band, a tool, an operation and a receiver of symbols. |
 | `scripts/release-notes.mjs` | `node scripts/release-notes.mjs [--site <url>]` | The notes of a release, derived: what each stable feature does and what it does not, from the registry .ai/repo/features, so the notes claim nothing the feature's own page does not say. |
 | `scripts/release.mjs` | `node scripts/release.mjs publish` | Publishes a release and records it. |
 | `scripts/routes.mjs` | `node scripts/routes.mjs [--root <dir>]` | Every entity waveglass's data holds, one route each (rule project.every-entity-has-a-page, fleet rule fleet.every-entity-has-a-page). |
@@ -312,6 +315,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/sources.mjs` | `node scripts/sources.mjs --from <directory>` | What decoders the known projects have, and what became of each here: protocols/sources/inventory.json. |
 | `scripts/surface-baseline.mjs` |  | The shrink-only baseline of the public-surface gates (rule fleet.public-surfaces-stay-modern): the failing checks a gate tolerates today, each with its reason and the issue that will fix it. |
 | `scripts/surface-hook.mjs` | `node scripts/surface-hook.mjs pre-commit` | The surface gates on every commit and push, by hook (rule fleet.public-surfaces-stay-modern, item 6). |
+| `scripts/told.mjs` | `node scripts/told.mjs [--dist dist]` | Whether a page of the reference says what its record holds (rule project.no-thin-page): every value of a station, a band, a tool, an operation and a receiver of symbols stands on its page, in both… |
 | `scripts/touched.mjs` |  | Which modules a commit can break, so that before a commit scripts/proven.mjs asks those alone (rule project.proven-and-measured): a module whose source, test or benchmark is in the change, and one… |
 | `scripts/ui-tested.mjs` | `node scripts/ui-tested.mjs <cov-x.ui.json>... [--json <file>]` | Every control, page, form and address parameter was used by a test in a real browser (rule project.every-control-tested). |
 | `scripts/waveform.mjs` |  | A device burst drawn from its runs (ADR 0009): the carrier keyed on and off over time (OOK). |
@@ -536,6 +540,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/taken.test.mjs` | build, test | The card for a radio that works for its job (src/taken.js), every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/theme.test.mjs` | test | The dark mode of every page (src/theme.js) over jsdom, with Alpine's store as Alpine gives it. |
 | `node --test test/tips.test.mjs` | test | The tips (src/tips.js) over jsdom, which lays nothing out: the sizes are the test's, and so is the clock. |
+| `node test/told.test.mjs` | test | The pages of the reference say what their records hold (rule project.no-thin-page): the gate over the built site, and what it must refuse: a value that is missing, another one, a field nobody decided… |
 | `node --test test/tree.test.mjs` | build, test | The tree and its protocol (src/tree.js, src/tree.d.ts), and the bands in it (src/band-tree.js): over the examples of docs/tree.md, over random paths and over every band there is. |
 | `node --test test/tuner.test.mjs` | test | The tuning bar (src/tuner.js) over jsdom: the presets, the scan's button and words, and what each asks of the page. |
 | `node --test test/typed.test.mjs` | build, test | The numbers a person types and a link carries (src/typed.js), against the cases of proofs/Waveglass/Typed.lean. |

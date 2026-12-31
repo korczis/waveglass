@@ -24,6 +24,10 @@ gates:
     job: test
     runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs && node test/entity-parts.test.mjs && node test/og.test.mjs
     summary: one page per entity of each source, the parts of their browser suite together the whole, every internal link and anchor of dist/ resolves, server/entities.json current (rule project.every-entity-has-a-page)
+  - id: no-thin-page
+    job: test
+    runs: node scripts/build.mjs && node scripts/told.mjs && node test/told.test.mjs && node scripts/answers.mjs --check
+    summary: every value of a station, band, tool, operation and receiver of symbols stands on its page in both languages or is left out with a reason, and the answers printed are those the program gives (rule project.no-thin-page)
   - id: readings
     job: test
     runs: node test/readings.test.mjs

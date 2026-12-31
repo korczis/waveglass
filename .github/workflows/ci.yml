@@ -289,6 +289,11 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/stations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/og.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/page-start.test.mjs
+      - name: A page of the reference says everything its record holds, and the answers it prints are the program's (rule project.no-thin-page)
+        run: |
+          NODE_V8_COVERAGE=$NODECOV node scripts/told.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/told.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node scripts/answers.mjs --check
       - name: The DSP chain's algoglyph plates are derived and checked as they must be
         run: NODE_V8_COVERAGE=$NODECOV node test/plates.test.mjs
       - name: Every DSP stage's link leads to a plate live in algoglyph's catalogue

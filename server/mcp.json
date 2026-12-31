@@ -27,36 +27,45 @@
         "type": "object",
         "properties": {
           "freq_mhz": {
+            "description": "The centre of the band the radio opens, MHz, within its own range (status lists it in limits)",
             "type": "number"
           },
           "span_mhz": {
+            "description": "How much of the band it opens at once, MHz: one of the radio's own rates (status lists them in limits)",
             "type": "number"
           },
           "fft": {
+            "description": "Points of the transform: more tell signals closer together apart, fewer follow a change sooner. One of those status lists in limits",
             "type": "integer"
           },
           "lna": {
+            "description": "HackRF: the low-noise amplifier, dB, in steps of 8; the same value as lna among gains",
             "type": "integer"
           },
           "vga": {
+            "description": "HackRF: the baseband amplifier, dB, in steps of 2; the same value as vga among gains",
             "type": "integer"
           },
           "amp": {
+            "description": "HackRF: the RF amplifier, on or off; the same value as amp among switches",
             "type": "boolean"
           },
           "gains": {
+            "description": "The gain of each stage the radio has, dB, by the ids status lists in limits; any subset",
             "type": "object",
             "additionalProperties": {
               "type": "integer"
             }
           },
           "switches": {
+            "description": "What the radio has that is only on or off, by the ids status lists in limits; any subset",
             "type": "object",
             "additionalProperties": {
               "type": "boolean"
             }
           },
           "listen_mhz": {
+            "description": "The frequency to demodulate, MHz, inside the open band; 0 stops",
             "type": "number"
           },
           "mode": {
@@ -64,6 +73,7 @@
             "description": "A receive profile: wfm, nfm, am, usb, lsb, or an id receiver_profiles gives; auto takes the one of the band the tune goes to"
           },
           "deemph": {
+            "description": "FM de-emphasis, microseconds: 50 in Europe, 75 in the Americas",
             "type": "integer",
             "enum": [
               50,
@@ -71,12 +81,15 @@
             ]
           },
           "blend": {
+            "description": "WFM: cut the treble of a weak station as far as its noise asks",
             "type": "boolean"
           },
           "stereo": {
+            "description": "WFM: stereo, mixed in as far as the noise allows; false is mono",
             "type": "boolean"
           },
           "width_khz": {
+            "description": "The whole width of the channel filter, kHz, within the range of the profile and on its step",
             "type": "number",
             "minimum": 1.2,
             "maximum": 260
@@ -107,6 +120,7 @@
         "type": "object",
         "properties": {
           "points": {
+            "description": "How many levels the answer has, each the highest of its share of the band",
             "type": "integer",
             "minimum": 16,
             "maximum": 1024,
@@ -132,6 +146,7 @@
         "type": "object",
         "properties": {
           "seconds": {
+            "description": "How long to wait for devices that send now and then, seconds",
             "type": "number",
             "minimum": 1,
             "maximum": 60,
@@ -176,6 +191,7 @@
         "type": "object",
         "properties": {
           "seconds": {
+            "description": "How long to watch the band, seconds",
             "type": "number",
             "minimum": 1,
             "maximum": 30,
@@ -300,9 +316,11 @@
         "type": "object",
         "properties": {
           "listen_mhz": {
+            "description": "The station to hear, MHz; without it, the one the radio is on",
             "type": "number"
           },
           "seconds": {
+            "description": "How long to listen, seconds",
             "type": "number",
             "minimum": 0.5,
             "maximum": 10,

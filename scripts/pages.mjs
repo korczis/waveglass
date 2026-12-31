@@ -14,6 +14,7 @@ import { cited, knowledgeSpecs, operationAt, radioTag } from './knowledge.mjs';
 import { prefix } from './i18n.mjs';
 import { beside } from './listed.mjs';
 import { esc, href, inLanguage, link, modeOf, slug, stationMode } from './routes.mjs';
+import { mhz, referenceSpecs } from './reference.mjs';
 import { API_PATH, alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
 import { keyed, proves } from './protocol-air.mjs';
@@ -21,7 +22,6 @@ import { span } from './protocol-contract.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
-const mhz = (v) => `${v} MHz`;
 const khz = (hz) => `${hz / 1000} kHz`;
 const code = (s) => `<code>${esc(s)}</code>`;
 const ext = (url, text, cls = LINK) => `<a class="${cls}" href="${esc(url)}">${esc(text)}</a>`;
@@ -69,7 +69,7 @@ function bandChart(ctx, from, focus) {
   const bands = ctx.r.kinds.find((k) => k.kind === 'band').entities;
   return { type: 'chart', id: 'band-centres', wide: true, title: 'Where each band sits',
     label: `Bar chart on a logarithmic axis: the centre frequency of each of the ${bands.length} bands`,
-    caption: 'Centre frequency of each band on a logarithmic axis; a bar opens its page.', source: 'server/mcp.json',
+    caption: 'Centre frequency of each band on a logarithmic axis; a bar opens its page.', source: 'server/bands.json',
     props: { categories: bands.map((e) => e.title), yName: 'MHz', log: true, hrefs: bands.map((e) => href(ctx.r, e.path, from)),
       highlight: focus ? bands.indexOf(focus) : null, series: [{ name: 'Centre', values: bands.map((e) => e.data.mhz) }] } };
 }
@@ -105,8 +105,10 @@ function withArticle(e, ctx, [facts, ...rest]) {
   return all;
 }
 
+const { symbols, ...REFERENCE } = referenceSpecs({ alone, cell, code, esc, href, related, link, prose, PRE, CELL_LINK, TITLES, stationChart, bandChart, stationMode, modeOf, khz });
 // What each kind's page says, as component specs.
 const SPECS = {
+  ...REFERENCE,
   ...knowledgeSpecs({ alone, cell, code, contents, esc, ext, href, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }),
   guide(e, ctx) {
     const g = e.data;
@@ -118,28 +120,6 @@ const SPECS = {
       ['In it', contents(specs)],
       ['It explains', `${Object.values(e.relations).flat().length} pages of this site, each linked where the text names it and listed below`]] },
     ...specs, ...related(ctx, e, { ...TITLES, guide: 'The other guides' }).map((s) => ({ ...s, wide: true }))];
-  },
-  station(e, ctx) {
-    const s = e.data;
-    const mode = stationMode(s);
-    const items = [['Name', `<span translate="no">${esc(s.name)}</span>`], ['Frequency', mhz(s.mhz)],
-      ['Demodulated as', mode ? alone(ctx, `mode:${mode}`, e.path) : 'nothing: an unmodulated carrier'],
-      ['Level', `${s.dbfs} dBFS`]];
-    if (s.symbol_rate) items.push(['Symbol rate', `${s.symbol_rate} Bd`], ['Roll-off', `${Math.round(s.rolloff * 100)} %`]);
-    if (s.tone_hz) items.push(['Tone', `${s.tone_hz} Hz${s.right_tone_hz === 0 ? ' on the left only (the stereo test)' : ''}`]);
-    if (s.deviation_hz) items.push(['Deviation', khz(s.deviation_hz)]);
-    if (s.depth) items.push(['Modulation depth', `${Math.round(s.depth * 100)} %`]);
-    items.push(['Stereo pilot', s.pilot ? 'yes, 19 kHz' : 'no']);
-    if (s.rds) items.push(['RDS', `name ${code(s.rds.ps)}, RadioText ${code(s.rds.rt)}, PI ${code(s.rds.pi)}, programme type ${s.rds.pty}`]);
-    return [{ type: 'facts', id: 'facts', title: 'The station', items, source: 'sim/stations.json' },
-      ...related(ctx, e, TITLES), stationChart(ctx, e.path, e)];
-  },
-  band(e, ctx) {
-    const b = e.data;
-    return [{ type: 'facts', id: 'facts', title: 'The band', source: 'server/mcp.json', items: [
-      ['Centre', mhz(b.mhz)], [b.audible ? 'Demodulated as' : 'Received as', alone(ctx, `mode:${modeOf(b, ctx.data).id}`, e.path)], ['Tuning step', khz(b.step)],
-      ['What the radio opens', `${ctx.data.span / 1e6} MHz around the centre`]] },
-    ...related(ctx, e, { ...TITLES, station: 'Stations in view' }), bandChart(ctx, e.path, e)];
   },
   protocol(e, ctx) {
     const p = e.data;
@@ -185,6 +165,9 @@ const SPECS = {
       ...keyed(p),
       ['A frame', p.frame.repeats === 1 ? `${p.frame.bits} bits, sent once` : `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
       ['What proves a reading', proves(p.checks)],
+      ...(p.rivals ? [['Can be taken for', `<div class="flex flex-wrap gap-x-4">${p.rivals.map((id) => alone(ctx, `protocol:${id}`, e.path)).join('')}</div>`],
+        ['When both read it', 'the one whose checks hold over eight bits or more is taken; where nothing decides, the burst is counted as ambiguous and changes no device']] : []),
+      ...(p.device ? [['The same device also sends', `<div class="flex flex-wrap gap-x-4">${ctx.data.protocols.filter((x) => x.device === p.device && x.id !== p.id).map((x) => alone(ctx, `protocol:${x.id}`, e.path)).join('')}</div>`]] : []),
       ...(p.models ? [['Sold as', p.models.map((m) => `<span translate="no">${esc(m)}</span>`).join(', ')]] : [])] },
     { type: 'table', id: 'fields', title: 'What the bits hold', source: 'server/kinds.json', columns: ['Bits', 'Width', 'Field', 'Range', 'Privacy'], rows },
     { type: 'figure', id: 'frame', kind: 'frame', wide: true, height: 'h-72', title: 'Send a frame and read it back',
@@ -217,6 +200,7 @@ const SPECS = {
       source: `native/profile/${Object.values(m.compose).some((n) => n.block.startsWith('waveglass.block.algoglyph.')) ? 'live' : 'blocks'}.json`, // algoglyph's own list, or the blocks declared here
       columns: ['Parameter', 'Takes', 'Starts at', 'What it does'],
       rows: Object.entries(m.parameters).map(([k, p]) => [cell(`${esc(p.label)} ${code(k)}`), cell(esc(takes(p))), cell(esc(unit(p.default, p))), cell(esc(p.help))]) }] : []),
+    ...symbols(m),
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
@@ -250,31 +234,6 @@ const SPECS = {
         cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : `<ul class="space-y-1">${x.evidence.map((v) => `<li>${v.file === 'index.html'
           ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text, CELL_LINK)
           : `<span translate="no" lang="en">${ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</span>`}</li>`).join('')}</ul>`)]) },
-    ...related(ctx, e, TITLES)];
-  },
-  tool(e, ctx) {
-    const t = e.data;
-    const props = Object.entries(t.inputSchema.properties || {});
-    const range = (p) => [p.enum ? `one of ${p.enum.join(', ')}` : '', p.minimum !== undefined ? `from ${p.minimum}` : '',
-      p.maximum !== undefined ? `to ${p.maximum}` : '', p.default !== undefined ? `default ${p.default}` : ''].filter(Boolean).join(', ');
-    return [{ type: 'facts', id: 'facts', title: 'The tool', source: 'server/mcp.json', items: [
-      ['Name', code(t.name)], ['What it does', prose(t.description)],
-      ['Where', `the stdio MCP server (${code('waveglass mcp')}) and, in the radio's page, WebMCP`]] },
-    { type: 'table', id: 'tool-arguments', wide: true, title: props.length ? 'Its arguments' : 'Its arguments: none',
-      source: 'server/mcp.json', columns: ['Argument', 'Type', 'Range'],
-      rows: props.map(([n, p]) => [cell(code(n), n), cell(esc(p.type || '')), cell(esc(range(p)))]) },
-    ...related(ctx, e, TITLES)];
-  },
-  operation(e, ctx) {
-    const o = e.data;
-    const body = o.requestBody ? Object.keys(o.requestBody.content || {}).join(', ') : 'none';
-    return [{ type: 'facts', id: 'facts', title: 'The operation', source: 'server/openapi.json', items: [
-      ['Method', code(o.method.toUpperCase())], ['Path', code(o.path)], ['What it does', prose(o.summary)],
-      ['Request body', esc(body)], ['Needs a token', o.security && o.security.length ? 'when the server sets WAVEGLASS_TOKEN' : 'no']] },
-    { type: 'table', id: 'operation-responses', wide: true, title: 'Its responses', source: 'server/openapi.json',
-      columns: ['Status', 'Description', 'Content'],
-      rows: Object.entries(o.responses || {}).map(([s, r]) => [cell(esc(s)), cell(prose(r.description || '')),
-        cell(esc(Object.keys(r.content || {}).join(', ')))]) },
     ...related(ctx, e, TITLES)];
   },
 };

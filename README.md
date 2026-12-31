@@ -1303,6 +1303,7 @@ shrinks.
 | The landing in Chrome at 390 and 1280 px, light and dark: axe WCAG 2.2 AA, every link resolves, the live band with each station marked once, who talks to whom drawn when it comes near and kept in the address, maximize and Escape, the matrix drawn from `existence.json`, a root link with the radio's state forwarded to `app/` | `node test/landing.cjs` | the static site (`dist/`) |
 | The existence matrix: every anchor resolves, no gap outside the baseline; the gate refuses a planted gap | `node scripts/existence.mjs`, `node test/existence.test.mjs` | the tree |
 | Every entity has its own page: one page per entity of each source, every internal link and anchor of `dist/` resolves, `server/entities.json` current | `node test/entities.test.mjs`, `node scripts/routes.mjs --check` | the tree and `dist/` |
+| Every value of a station, a band, a tool, an operation and a receiver of symbols stands on its page in both languages, and one that is missing or wrong is refused; every channel's link tunes a radio that receives it; the answers the pages print are what the program gives | `node scripts/told.mjs`, `node test/told.test.mjs`, `node scripts/answers.mjs --check` | `dist/`, and the program for the last |
 | Every entity page in Chrome: loads and mounts its components, canonical, OpenGraph, JSON-LD, filter, sort, maximize, search, theme, a newer build announced, every link into the radio, axe WCAG 2.2 AA at 390 and 1280 px; each guide's figure loaded on use and driven (a slider, a mode, a node, maximize, Escape, the address restored on reload, the theme) | `node test/entities.cjs [--sample n] [--part k/n]` | the static site (`dist/`) |
 | The parts of that suite, which CI runs side by side, are together the whole: every route, lab and step in one of them, about as much in each, and a job for each before the deploy and on production | `node test/entity-parts.test.mjs` | `dist/` and the workflow |
 | The site bar on every type of page (the landing, a catalogue, an entity page, a guide, the radio, the 404 page) at 390 and 1280 px, light and dark: the head and its card, 44 px targets, 16 px text, no sideways scroll, Flowbite 4 tokens and no raw gray, the menu, the footer, the Alpine theme toggle, axe WCAG 2.2 AA, no console error; in the page of the API every kind of control Swagger UI draws is used, over every operation of both documents | `node test/site.cjs` | `dist/` served as Pages serves it |
@@ -1475,6 +1476,14 @@ maximize in the address, a search over every page, the theme, a notice when the 
 Where the radio can act on an entity, its page opens the radio in that state: a station tuned and listened to,
 a band with its mode and step, a mode with its default width.
 
+The pages a reader looks something up on say everything their record holds. A band shows its channels, each opening the
+radio on it, its parts, what its panels show, the gain it asks for and what the Czech frequency plan says of its range. A
+station says how to tell that you receive it. An operation and a tool list what they take and what they answer, with a
+request to copy and the answer the program gave. A receiver of symbols draws its places and says how many bits a second
+they carry. `node scripts/told.mjs` compares each page with its record, in both languages, and refuses a value that is
+missing or another one (rule `project.no-thin-page`). The answers are recorded from the simulated radio by
+`node scripts/answers.mjs`; its `--check` asks the program again.
+
 Each page carries its canonical address, OpenGraph and schema.org JSON-LD; `sitemap.xml`,
 `robots.txt`, `llms.txt` and `search.json` are derived from the same routes, and so is the static
 JSON API (`api/index.json`, `api/<kind>.json`, `api/<kind>/<id>.json`), described by
@@ -1612,6 +1621,7 @@ and each kind has one command that checks it and writes the file the program rea
 | the frequency plan, `allocations/` | `cargo run --release --manifest-path native/allocations/Cargo.toml` | [allocations/README.md](allocations/README.md) |
 | the knowledge base, `knowledge/` | `cargo run --release --manifest-path native/knowledge/Cargo.toml` | [knowledge/README.md](knowledge/README.md) |
 | a DSP stage, `server/dsp-chain.json` | `node scripts/plates.mjs` | [Every stage](#every-stage-explained-by-an-algoglyph-plate) |
+| a tool, an operation, what one answers | `node scripts/answers.mjs`, then the next row | [Every entity](#every-entity-has-its-own-page) |
 | a guide, a feature, a tool, an operation | `node scripts/routes.mjs && node scripts/figures.mjs` | [Every entity](#every-entity-has-its-own-page) |
 
 A new module comes with its test, its benchmark and its proof ([above](#proofs-and-benchmarks)), an English
