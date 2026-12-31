@@ -150,3 +150,13 @@ so a line no test runs shows only a round later. The parts leave their readings 
 of `readings-*` and `rust-coverage`, the runner's path replaced by the worktree's, then `scripts/coverage.mjs` with
 each `cov-*.json` as `--browser`, each lcov as `--rust` and the `nodecov` folders as `--node`. #183 was 17 lines short
 that way, with three parts red for other reasons.
+
+**A line that "never ran" between two that did.** `scripts/answers.mjs:134` was refused in #184 though two runs had gone
+through the whole function. V8 gave the untaken body of a `for (…) await wait(100);` without braces a count of 0, and
+drew that range on to the end of the statement after the loop. Look at the raw ranges (`nodecov/*.json` of the readings)
+before a test is added or a line is exempted. With the body in braces and the way out as a `break`, the count is right.
+
+**What the program answers is recorded from this tree's program.** The first record of `server/answers.json` came from a
+binary two days old and lacked eleven fields; a local build had failed (Rust 1.90 where `.rust-version` asks for another)
+under a wrapper that ended with 0. Read the build's own last line and the binary's time. Without a build here, take the
+artifact `built` of the branch's own CI run and give it with `--program`.

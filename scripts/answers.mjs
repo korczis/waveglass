@@ -130,7 +130,8 @@ export async function ask(program, { root = ROOT, within = 30000, tries = 300 } 
   const json = async (path, options) => (await fetch(at + path, options)).json();
   const mcp = (name, args) => json(`/mcp${ON[name] ? `?bridge=${ON[name]}` : ''}`, { method: 'POST', headers: headers(), body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
   try {
-    for (let i = 0; i < 100 && !(await fetch(`${at}/api/params`).catch(() => ({}))).ok; i += 1) await wait(100);
+    const ready = async () => (await fetch(`${at}/api/params`).catch(() => ({}))).ok;
+    for (let i = 0; i < 100; i += 1) { if (await ready()) break; await wait(100); }
     await json('/api/tune', { method: 'POST', headers: headers(), body: JSON.stringify(ASK['post /api/tune'].body) });
     const reader = new AbortController(); // somebody listens and watches, as the page does: the station gets its name
     for (const p of ['/api/stream', '/api/audio']) fetch(at + p, { signal: reader.signal }).then(async (r) => { for await (const _ of r.body); }).catch(() => {});
