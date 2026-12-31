@@ -9,7 +9,7 @@ import { files, labSpec, labs, settings } from '../scripts/labs.mjs';
 
 const { WaveglassLabKit: kit } = globalThis;
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
-const ui = { axis: (x) => x, say: (x) => x, color: ['a', 'b', 'c', 'd'], ink: 'i', muted: 'm', ramp: ['#000000', '#ffffff'] };
+const ui = { axis: (x) => x, say: (x) => x, color: ['a', 'b', 'c', 'd'], ink: 'i', muted: 'm', width: 700, height: 384, ramp: ['#000000', '#ffffff'] };
 const run = (id, s) => labs[id].run(settings(labs[id], s));
 // every setting a reader can reach, evenly thinned to at most `most` a control
 const reach = (c, most = 5) => {
@@ -750,4 +750,117 @@ test('shelf: Little\'s law and the channel of Abramson, against messages drawn o
   let seed = 5; const draw = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
   const [n, T, N] = [60, 60, 4e3]; let lost = 0; for (let i = 0; i < N; i++) { const mine = draw() * T; for (let k = 1; k < n; k++) { const d = Math.abs(mine - draw() * T); if (Math.min(d, T - d) < 0.2) { lost++; break; } } }
   near(at({ devices: n }).lost, (100 * lost) / N, 2.5, 'drawn'); assert.equal(hover('shelf', 12.6), '13');
+});
+test('the instant: at the right moment no neighbour is left, and the pulse is Nyquist\'s', () => {
+  for (const roll of [10, 35, 50]) {
+    const at = (late) => run('instant', { late, roll }).num;
+    near(at(0).own, 1, 1e-12, 'the symbol whole');
+    near(at(0).worst, 0, 1e-9, 'its neighbours nothing');
+    for (let late = 5; late <= 50; late += 5) assert.ok(at(late).worst > at(late - 5).worst && at(late).own < at(late - 5).own, `${roll} % at ${late}`);
+  }
+  // the equation at a place where its denominator is zero, against its neighbourhood
+  const curve = run('instant', { late: 0, roll: 50 }).curve;
+  near(curve.find(([t]) => t === 1)[1], 0, 1e-9, 'a neighbour\'s moment');
+  near(curve.find(([t]) => Math.abs(t - 1 / 3) < 1e-9)[1], (Math.sin(Math.PI / 3) / (Math.PI / 3)) * Math.cos(Math.PI / 6) / (1 - 1 / 9), 1e-9, 'the equation');
+  const [ten, quarter] = [10, 25].map((late) => run('instant', { late, roll: 35 }).num.mean);
+  near(ten, 0.13, 0.01, 'late by a tenth');
+  near(quarter, 1 / 3, 0.01, 'late by a quarter');
+});
+test('the carrier loop: its gains are those of the equation, it settles on the carrier, and an eighth of a turn is no turn to eight places', () => {
+  const { gains, held } = labs.turning;
+  for (const b of [0.002, 0.01, 0.05]) {
+    const [kp, ki] = gains(b);
+    const q = b / (Math.SQRT1_2 + 1 / (4 * Math.SQRT1_2));
+    near(ki / kp, q / Math.SQRT1_2, 1e-12, 'Ki over Kp is q over zeta');
+    near(kp, 4 * Math.SQRT1_2 * q, 5 * q * q, 'a narrow loop');
+  }
+  // the error of a table that turns freely: the mean over all angles, by sums
+  for (const m of [4, 8]) {
+    let sum = 0;
+    for (let i = 0; i < 1000; i++) sum += 2 - 2 * Math.cos((((i + 0.5) / 1000 - 0.5) * 2 * Math.PI) / m);
+    near(held(m), sum / 2000, 1e-6, `${m} places`);
+  }
+  near(held(2), 0.35 / 2, 1e-12, 'two places');
+  for (const m of ['2', '4', '8']) for (const off of [0, 20]) near(run('turning', { m, off, width: 25 }).num.carrier, off, 2, m);
+  near(run('turning', { m: '8', off: 600 }).num.carrier, 0, 2, 'a false carrier');
+  near(run('turning', { m: '4', off: 0, esn0: 20 }).num.evm, 0.1, 0.02, 'the error is that of the noise');
+});
+test('the shaking of the phase: the loop of the lab trembles by the root of its width over the strength', () => {
+  const { gains } = labs.turning;
+  for (const [b, db] of [[0.01, 10], [0.01, 16], [0.05, 16]]) {
+    const [kp, ki] = gains(b);
+    const noise = kit.gauss(4);
+    const sd = Math.sqrt(10 ** (-db / 10) / 2);
+    let [phase, step, sum] = [0, 0, 0];
+    for (let k = 0; k < 200000; k++) {
+      const e = Math.sin(-phase) + sd * noise();
+      step += ki * e;
+      phase += step + kp * e;
+      sum += phase * phase;
+    }
+    near(Math.sqrt(sum / 200000) / Math.sqrt(b * 10 ** (-db / 10)), 1, 0.08, `${b} at ${db} dB`);
+  }
+});
+test('the sector: Craig\'s integral agrees with the error function, with drawn noise, and with the figures of the paper', () => {
+  const { wrong } = labs.sector;
+  // Q by its own integral
+  const q = (x) => { let s = 0; for (let i = 0; i < 4000; i++) { const u = x + (i + 0.5) / 400; s += Math.exp((-u * u) / 2) / 400; } return s / Math.sqrt(2 * Math.PI); };
+  const root = (db) => Math.sqrt(2 * 10 ** (db / 10));
+  for (const db of [2, 6, 9]) {
+    near(wrong(2, db, 0) / q(root(db)), 1, 2e-3, 'two places, equation (3)');
+    const one = q(root(db) * Math.SQRT1_2);
+    near(wrong(4, db, 0) / (2 * one - one * one), 1, 2e-3, 'four are two times two');
+    near(wrong(2, db, 40) / q(root(db) * Math.cos((40 * Math.PI) / 180)), 1, 2e-3, 'two places with a wrong phase');
+  }
+  for (const [m, db, error] of [[4, 14, 5], [8, 18, 0], [8, 18, 5]]) {
+    const side = (e) => q(root(db) * Math.sin(Math.PI / m + (e * Math.PI) / 180));
+    near(wrong(m, db, error) / (side(error) + side(-error)), 1, 0.01, 'equations (2) and (4)');
+  }
+  const { tooltip, yAxis, series } = labs.sector.option(run('sector', { m: '8', error: 5 }), { m: '8', error: '5', esn0: '16' }, ui);
+  assert.match(tooltip.formatter(series.map((x) => ({ data: x.data[10], seriesName: x.name }))), /^5 dB<br>phase right: \d\.\de-\d<br>phase wrong: \d\.\de-\d$/);
+  assert.equal(yAxis.axisLabel.formatter(-2), '10^-2');
+  const g = kit.gauss(8);
+  const sd = Math.sqrt(10 ** -1.2 / 2);
+  let n = 0;
+  for (let i = 0; i < 100000; i++) n += Math.abs(Math.atan2(sd * g(), 1 + sd * g()) + (5 * Math.PI) / 180) > Math.PI / 8;
+  near(n / 100000 / wrong(8, 12, 5), 1, 0.05, 'drawn noise');
+  const paper = readFileSync(new URL('../docs/papers/coherent-psk.md', import.meta.url), 'utf8');
+  const strength = (m, p, error = 0) => { let [a, b] = [0, 40]; for (let i = 0; i < 40; i++) { const c = (a + b) / 2; if (wrong(m, c, error) > p) a = c; else b = c; } return a; };
+  for (const e of [3, 5, 10]) assert.ok(paper.includes(`| ${e}° | ${[2, 4, 8].map((m) => `${(strength(m, 1e-6, e) - strength(m, 1e-6)).toFixed(1)} dB`).join(' | ')} |`), `${e}°: ${[2, 4, 8].map((m) => (strength(m, 1e-6, e) - strength(m, 1e-6)).toFixed(1))}`);
+  const bit = (m) => { const k = Math.log2(m); return strength(m, 1e-5 * k) - 10 * Math.log10(k); };
+  assert.deepEqual([2, 4, 8].map((m) => bit(m).toFixed(1)), ['9.6', '9.6', '13.0']);
+  assert.equal((bit(8) - bit(4)).toFixed(1), '3.4');
+  near(1 / (wrong(8, 16, 0) / 3), 4700, 50, 'the example');
+  near(1 / (wrong(8, 16, 5) / 3), 800, 30, 'the example with a wrong phase');
+  assert.ok(wrong(4, 16, 0) / 2 < 1e-9 && wrong(4, 16, 5) / 2 < 1e-8);
+  near(20 * Math.log10(Math.sin(Math.PI / 4) / Math.sin(Math.PI / 8)), 5.3, 0.05, 'nearer to the edge');
+});
+test('the names of the places: the lab\'s and the paper\'s are the profiles\', and a Gray code costs one bit next door', () => {
+  const { profiles } = JSON.parse(readFileSync(new URL('../server/profiles.json', import.meta.url), 'utf8')).registry;
+  const paper = readFileSync(new URL('../docs/papers/coherent-psk.md', import.meta.url), 'utf8');
+  const { LABELS } = labs.naming;
+  const angles = {};
+  for (const [name, id, column] of [['bpsk', 'bpsk', 0], ['qpsk', 'qpsk', 1], ['qam', 'qam-4', 2], ['psk', 'psk-8', 3]]) {
+    const { table } = profiles.find((p) => p.id.endsWith(`.${id}`));
+    const by = table.map(([i, q], label) => [(Math.round((Math.atan2(q, i) * 180) / Math.PI) + 360) % 360, label]).sort((a, b) => a[0] - b[0]);
+    assert.deepEqual(LABELS[name], by.map(([, label]) => label), id);
+    for (const [a, label] of by) (angles[a] = angles[a] || ['', '', '', ''])[column] = label.toString(2).padStart(Math.log2(table.length), '0');
+    near(run('naming', { table: name, by: 1 }).num.mean, 1, 1e-12, `${id}: next door`);
+  }
+  for (const [a, cells] of Object.entries(angles)) assert.ok(paper.includes(`| ${a}° | ${cells.map((c) => c || ' ').join(' | ').replace(/  +/g, ' ')} |`.replace(/\| \|(?= \|)/g, '| |')) || paper.replace(/ /g, '').includes(`|${a}°|${cells.join('|')}|`), `${a}°`);
+  for (let by = 2; by < 7; by++) near(run('naming', { table: 'psk', by }).num.mean, 2, 1e-12, 'farther');
+  assert.equal(run('naming', { table: 'counted', by: 1 }).num.mean, 1.75);
+  const half = run('naming', { table: 'qpsk', by: 2 });
+  assert.equal(labs.naming.option(half, {}, ui).tooltip.formatter([{ data: [0, half.cost[0]] }]), '00 → 11: 2', 'under the pointer: the place, and the one it is read as');
+  // round the circle the first two bits of 8-PSK change twice and the third four times
+  assert.deepEqual([4, 2, 1].map((bit) => LABELS.psk.filter((l, i, all) => (l ^ all[(i + 1) % 8]) & bit).length), [2, 2, 4]);
+  // read with the other's names, half of the symbols of QPSK are right and the others wrong in both bits
+  const other = LABELS.qpsk.map((l, i) => (l ^ LABELS.qam[i]).toString(2).replace(/0/g, '').length);
+  assert.deepEqual(other.sort(), [0, 0, 2, 2]);
+});
+test('a lab made for a page of many is told so, and the page gets what it is made of', () => {
+  const mode = { table: [[1000, 0], [-1000, 0]], steps: true, turn: 0.25 };
+  const spec = labSpec('sequence', 'x', mode);
+  assert.deepEqual([spec.props.given, spec.tasks.length], [mode, 2]);
+  assert.equal(labSpec('sequence', 'x').props.given, undefined);
 });

@@ -36,6 +36,7 @@ check('one page per entity of each source', () => {
   const openapiDoc = json('server/openapi.json');
   const want = {
     guides: readdirSync(join(ROOT, 'docs/guides')).filter((n) => n.endsWith('.md')).length,
+    papers: readdirSync(join(ROOT, 'docs/papers')).filter((n) => n.endsWith('.md')).length,
     stations: json('sim/stations.json').stations.length,
     bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,

@@ -199,7 +199,7 @@
   const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
   // a lab: the arithmetic the labs share, then its own model (src/labs/)
-  const loadLab = (f) => Promise.all(['labs/kit.js', ...(f.props.uses || [])].map((x) => loadAsset(root, x))).then(() => loadAsset(root, `labs/${f.props.lab}.js`)).then(() => window.WaveglassLabs[f.props.lab]);
+  const loadLab = (f) => Promise.all(['labs/kit.js', ...(f.props.uses || [])].map((x) => loadAsset(root, x))).then(() => loadAsset(root, `labs/${f.props.lab}.js`)).then(() => window.WaveglassLabs[f.props.lab]).then((lab) => (f.props.given ? lab.of(f.props.given) : lab));
   // the waves of the knowledge base (native/waves) and their drawing (src/wave.js), loaded with the figure
   let waves;
   const loadWaves = () => { waves = waves || loadAsset(root, 'wave.js').then(() => fetch(`${root}assets/waves.wasm`)).then((r) => r.arrayBuffer())
@@ -213,6 +213,12 @@
   const binOf = (n, k) => ((k + n / 2) % n) - n / 2;
   /** The widest of a radio's filters that is no wider than `most`, else its narrowest. */
   const filterOf = (most, filters) => filters.filter((x) => x <= most).pop() || filters[0];
+  /** A drawing whose two axes share a scale is drawn again when its box has another shape. */
+  function keepSquare(f, chart) {
+    const shape = () => `${chart.getWidth()}x${chart.getHeight()}`;
+    if (!f.shape) new ResizeObserver(() => { if (shape() !== f.shape) drawFigure(f); }).observe(f.box);
+    f.shape = shape();
+  }
   const FIGURES = {
     // the wave of a modulation or a signal, from its record
     wave(p, s, chart, f, wasm) {
@@ -262,7 +268,8 @@
       const own = Object.fromEntries(Object.entries(s).map(([k, v]) => [k.slice(p.lab.length + 1), v]));
       const d = lab.run(own);
       chart.setOption(lab.option(d, own, { axis: (x) => axis({ type: 'value', ...x }), say, color: pal(), ink: token('--viz-ink'), muted: token('--viz-muted'),
-        ramp: window.WaveglassRamp && window.WaveglassRamp.RAMPS[document.documentElement.classList.contains('dark') ? 'dark' : 'light'] }), { notMerge: true });
+        width: chart.getWidth(), height: chart.getHeight(), ramp: window.WaveglassRamp && window.WaveglassRamp.RAMPS[document.documentElement.classList.contains('dark') ? 'dark' : 'light'] }), { notMerge: true });
+      if (lab.square) keepSquare(f, chart);
       for (const task of f.frame.querySelectorAll('[data-lab-task]:not([data-found])')) {
         if (!lab.tasks[task.dataset.labTask].done(d.num, own)) continue;
         task.dataset.found = '';

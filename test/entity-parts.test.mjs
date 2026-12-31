@@ -14,7 +14,7 @@ const partsOf = (n) => Array.from({ length: n }, (_, i) => ({ part: i + 1, parts
 
 // what the suite walks, read from the files it reads over HTTP
 const routes = [...read('dist/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-const articles = ['guides', 'stages', 'modes', 'protocols'].flatMap((plural) => json(plural).items
+const articles = ['guides', 'papers', 'stages', 'modes', 'protocols'].flatMap((plural) => json(plural).items
   .map(({ id }) => ({ route: `${plural}/${id}/`, ...json(`${plural}/${id}`).data })).filter((a) => a.markdown));
 const withLabs = articles.filter((a) => a.labs.length);
 const labsOf = (list) => list.flatMap((a) => a.labs.map((lab) => `${a.route}#${lab.id}`));

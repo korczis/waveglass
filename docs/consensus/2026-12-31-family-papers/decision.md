@@ -6,7 +6,7 @@ stands below was measured on the articles that exist, or decided by the owner.
 
 ## What the owner decided
 
-Asked through the dialog the same day (session 17e7dcdc), verbatim: "Jak napsat 58 chybějících článků na webu waveglass",
+Asked through the dialog the same day (session 17e7dcdc), in short: "Jak napsát 58 chybějících článků na webu waveglass",
 for 42 device protocols, 15 modes of symbols and one DSP stage. The answer, verbatim: **"Rodinné články (Recommended)"**:
 about ten full papers for groups; each device and mode keeps its own page with an analysis of its own signal and an
 exercise of its own; the rule is adjusted and a check against copies is added.

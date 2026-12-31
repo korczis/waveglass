@@ -33,7 +33,7 @@ const FIGURES = {
 };
 const task = (t, i) => `<li data-lab-task="${i}"><output></output><button data-lab-solve="${i}"></button><details></details></li>`;
 /** A lab as an article places it: its controls carry its name (scripts/labs.mjs). */
-const placed = (id, s = settings(labs[id])) => figure(`lab-${id}`, 'lab', { lab: id, uses: labs[id].uses }, `${labs[id].controls.map((c) => (c.options
+const placed = (id, given, s = settings(labs[id])) => figure(`lab-${id}`, 'lab', { lab: id, uses: labs[id].uses, given }, `${labs[id].controls.map((c) => (c.options
   ? `<select data-fig-control="${id}.${c.name}">${c.options.map(([v]) => `<option value="${v}"${v === s[c.name] ? ' selected' : ''}></option>`).join('')}</select>` : range(`${id}.${c.name}`, s[c.name], c.max, c.min))).join('')}${outs(...Object.keys(labs[id].outputs))}${labs[id].tasks.map(task).join('')}`);
 /** The figure of a protocol, as scripts/pages.mjs makes it: it starts from the values of the record's example. */
 function frame(p) {
@@ -42,18 +42,18 @@ function frame(p) {
   return figure('frame', 'frame', { record, names }, `${p.fields.filter((f) => f.name).map((f) => (typeof p.example.values[f.name] === 'boolean' ? `<input type="checkbox" data-fig-control="${f.name}">` : range(f.name, p.example.values[f.name], 2 ** 40, -1000))).join('')}${range('clock', 0)}${range('lost', 0, p.frame.repeats)}${outs('raw', 'rows', 'reading')}`);
 }
 
-export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], lab, protocol, charts = {}, table = [], second = [], few = false, explorer = false, echarts: there = true } = {}) {
+export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], lab, given, protocol, charts = {}, table = [], second = [], few = false, explorer = false, echarts: there = true } = {}) {
   const tabled = (id, rows) => (rows.length ? `<section data-table="${id}">${few ? '' : `<input data-table-search="${id}">`}<table id="${id}"><thead><tr>${rows[0].map((_, i) => `<th aria-sort="none"><button data-sort="${i}"></button></th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td data-sort-value="${v}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>${few ? '' : `<p data-table-count="${id}"></p>`}</section>` : '');
   const p = visit(`<html lang="${lang}"><meta name="waveglass-root" content="../"><meta name="waveglass-revision" content="${revision}"><body><p id="entity-newer" class="hidden"></p><input id="entity-search"><ul id="entity-search-results"></ul>
     ${Object.entries(charts).map(([id, props]) => chart(id, props)).join('')}
     ${tabled('t', table)}${tabled('u', second)}
-    ${figures.map((k) => FIGURES[k]()).join('')}${lab ? placed(lab) : ''}${protocol ? frame(protocol) : ''}${explorer ? '<div data-explorer></div>' : ''}</body></html>`, { hash, reduce });
+    ${figures.map((k) => FIGURES[k]()).join('')}${lab ? placed(lab, given) : ''}${protocol ? frame(protocol) : ''}${explorer ? '<div data-explorer></div>' : ''}</body></html>`, { hash, reduce });
   const w = { ...p, charts: [], assets: [], fetched: [], mounted: [], resized: 0, broken: '', served: { 'revision.txt': 'abc\n' } };
   Object.assign(p.window, { WaveglassI18n: globalThis.WaveglassI18n, WaveglassTheme: { chart: 'light' } });
   const echarts = { init: (box, theme, how) => {
     const c = { box, theme, how, drawn: [], on: {}, resized: 0 };
     w.charts.push(c);
-    const api = { setOption: (...a) => c.drawn.push(a), resize: () => { c.resized += 1; }, getWidth: () => 800, getHeight: () => 500,
+    const api = { setOption: (...a) => c.drawn.push(a), resize: () => { c.resized += 1; }, getWidth: () => w.wide || 800, getHeight: () => 500,
       on: (type, fn) => { c.on[type] = fn; return api; }, off: (type) => { delete c.on[type]; return api; } };
     return api;
   } };

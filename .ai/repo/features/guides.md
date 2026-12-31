@@ -15,7 +15,7 @@ tags: [guide, quality]
 
 ## What it does
 
-It explains waveglass to each kind of reader (listen, connect a radio, integrate, learn the DSP): the principle from IQ to sound, the seven ways to run it and the protocol on every connection, the processes, modules and data flow, the hardware with its packages, settings, gains and WebUSB, and the bands with their views. Each guide has a figure the reader drives: an FM signal through a discriminator, the topology by the way it runs, the DSP chain by mode, the gains and widths by rate. The guides to the principle, the topology, the architecture, the hardware and the bands are papers: numbered equations, cited works and labs with tasks the page judges (src/labs/). So is the page of each DSP stage, from the window of the spectrum to the resampler (docs/stages/), and of each mode: wide FM, narrow FM, AM and the one that only looks (docs/modes/). The guides are served as pages, in the static JSON API, in server/entities.json and through the MCP tool entity.
+It explains waveglass to each kind of reader (listen, connect a radio, integrate, learn the DSP): the principle from IQ to sound, the seven ways to run it and the protocol on every connection, the processes, modules and data flow, the hardware with its packages, settings, gains and WebUSB, and the bands with their views. Each guide has a figure the reader drives: an FM signal through a discriminator, the topology by the way it runs, the DSP chain by mode, the gains and widths by rate. The guides to the principle, the topology, the architecture, the hardware and the bands are papers: numbered equations, cited works and labs with tasks the page judges (src/labs/). So is the page of each DSP stage, from the window of the spectrum to the resampler (docs/stages/), and of each mode: wide FM, narrow FM, AM and the one that only looks (docs/modes/). Modes that share their mathematics share a paper (docs/papers/), and the page of each mode of symbols follows a message of its own station symbol by symbol, with an exercise. The guides are served as pages, in the static JSON API, in server/entities.json and through the MCP tool entity.
 
 ## What it does not do
 
@@ -25,9 +25,12 @@ It types no number the code holds, names no machine, address or person, and does
 
 - test: every guide's figure loads on use and is driven, its state in the address
 - test: every lab of an article is solved in the browser
+- test: the points of an exercise stand on a circle at any width
 - test: an equation of an article is read by its number
 - test: test/labs.test.mjs
 - test: test/papers.test.mjs
+- test: test/families.test.mjs
+- test: test/symbols.test.mjs
 - test: a node graph is Cytoscape laid out by ELK
 - test: Start here routes every reader to the guides written for them
 - test: the landing draws who talks to whom when it comes near

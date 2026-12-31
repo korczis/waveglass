@@ -2,8 +2,9 @@
 // (Chrome via playwright-core), against the static site scripts/build.mjs writes.
 //
 //   node test/entities.cjs [--url http://127.0.0.1:8076/] [--sample <n per kind>] [--only <text>] [--chrome <path>]
-//                          [--out test/.out] [--part <k>/<n>]
+//                          [--out test/.out] [--part <k>/<n>] [--route <text>]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
+//   --route papers/     only the articles and exercises whose route holds this text, while one is written
 //   --part 1/2          only this part of the work, by the rule of test/entity-parts.cjs; CI runs every part
 //
 // Every route the sitemap lists (or the first n of each kind) loads and mounts its components
@@ -31,6 +32,7 @@ const URL = flag('--url', 'http://127.0.0.1:8076/');
 const SAMPLE = Number(flag('--sample', 0));
 const STATIONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sim', 'stations.json'), 'utf8')).stations.length;
 const ONLY = flag('--only', ''); // the steps whose name holds this text, while one is worked on
+const ROUTE = flag('--route', ''); // the articles whose route holds this text, while one is written
 const PART = parsePart(flag('--part', '1/1'));
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
@@ -652,21 +654,34 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  // every article of the site: a guide is one, a DSP stage, a mode and a protocol may carry one
+  // every article of the site: a guide and a paper of a family is one, a DSP stage, a mode and a protocol may carry one
   const articles = async () => {
     const out = [];
-    for (const plural of ['guides', 'stages', 'modes', 'protocols']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
+    for (const plural of ['guides', 'papers', 'stages', 'modes', 'protocols']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
       const { data } = await (await page.request.get(at(`api/${plural}/${id}.json`))).json();
       if (data.markdown) out.push({ route: `${plural}/${id}/`, ...data });
     }
     assert.ok(out.some((a) => a.route.startsWith('stages/')) && out.some((a) => a.route.startsWith('guides/')));
-    return out;
+    return out.filter((a) => a.route.includes(ROUTE));
+  };
+  // a mode treated in a family's paper has an exercise of its own: one page for each kind of task, as they are one lab
+  const exercises = async () => {
+    const out = new Map();
+    for (const { id } of (await (await page.request.get(at('api/modes.json'))).json()).items) {
+      const route = `modes/${id}/`;
+      const html = await (await page.request.get(at(route))).text();
+      const goals = html.includes('id="lab-sequence"') ? [...html.matchAll(/data-lab-task="(\d+)"[^]*?<p[^>]*>([^]*?)<\/p>/g)] : [];
+      const kind = goals.map(([, , goal]) => goal.replace(/<[^>]*>|\d+/g, '')).join('|');
+      if (goals.length && route.includes(ROUTE) && !out.has(kind)) out.set(kind, { route, labs: [{ id: 'lab-sequence', tasks: goals.map(([, i]) => ({ i: Number(i) })) }] });
+    }
+    assert.ok(ROUTE || out.size >= 2, `${out.size} kinds of exercise`);
+    return [...out.values()];
   };
   await step('every lab of an article is solved in the browser: each task by hand or by its answer, its settings in the address, in both languages', async (mine) => {
     let count = 0;
     const tasks = (list) => 2 * list.flatMap((a) => a.labs).flatMap((lab) => lab.tasks).length; // each in two languages
-    const withLabs = (await articles()).filter((a) => a.labs.length);
-    assert.ok(tasks(withLabs) >= 20, `${tasks(withLabs)} tasks`);
+    const withLabs = [...(await articles()).filter((a) => a.labs.length), ...await exercises()];
+    assert.ok(tasks(withLabs) >= (ROUTE ? 1 : 20), `${tasks(withLabs)} tasks`);
     const own = mine(withLabs, labWork);
     for (const { route, labs } of own) {
       for (const [lang, found] of [['', 'Found'], ['cs/', 'Nalezeno']]) {
@@ -735,11 +750,34 @@ async function step(name, fn) {
     assert.equal(count, tasks(own), 'every task of these labs');
   });
 
+  await step('the points of an exercise stand on a circle at any width and at full screen, and its bits under the pointer', async () => {
+    const [{ route, labs: [{ id }] }] = await exercises();
+    // a step of one along each axis, in pixels
+    const steps = () => L((x) => { const c = window.WaveglassEntity.charts[x]; const p = (v) => c.convertToPixel({ gridIndex: 0 }, v); return [p([1, 0])[0] - p([0, 0])[0], p([0, 0])[1] - p([0, 1])[1]]; }, id);
+    const round = async (what) => {
+      let s;
+      for (let k = 0; k < 50 && !(s && s[0] > 40 && Math.abs(s[0] - s[1]) < 1.5); k += 1) { await page.waitForTimeout(100); s = await steps(); }
+      assert.ok(s[0] > 40 && Math.abs(s[0] - s[1]) < 1.5, `${what}: ${s}`);
+    };
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(at(route));
+      await ready();
+      await page.locator(`#${id}-frame`).scrollIntoViewIfNeeded();
+      await page.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 15000 });
+      await round(`${width} px`);
+    }
+    await page.locator(`[data-max="${id}-frame"]`).click();
+    await round('at full screen');
+    await page.keyboard.press('Escape');
+    await round('and back');
+  });
+
   await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async (mine) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const papers = (await articles()).map(({ route, markdown }) => ({ route, numbers: [...markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]) }))
       .filter((a) => a.numbers.length);
-    assert.ok(papers.length >= 2);
+    assert.ok(papers.length >= (ROUTE ? 1 : 2));
     for (const { route, numbers } of mine(papers)) {
       await page.goto(at(route));
       await ready();

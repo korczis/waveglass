@@ -21,6 +21,7 @@ import { constant, find, modes } from './rust.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beside } from './listed.mjs';
+import { loadPapers } from './families.mjs';
 
 export const GUIDES = 'docs/guides';
 const read = (root, p) => readFileSync(join(root, p), 'utf8');
@@ -33,27 +34,33 @@ function pick(text, re, what) {
   return m;
 }
 
-/** A guide's front matter, place (its entry of guides.json) and body, or an error naming what is missing. */
-export function parseGuide(text, path, place) {
+/** The fields of a document's front matter and the body under it, or an error where it has none. */
+export function front(text, path) {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
   if (!m) throw new Error(`${path}: no front matter`);
-  if (!place) throw new Error(`${path}: ${GUIDES}/guides.json gives it no place`);
-  const front = {};
+  const fields = {};
   for (const line of m[1].split('\n')) {
     const kv = /^([a-z_]+):\s*(.*)$/.exec(line);
-    if (kv) front[kv[1]] = kv[2].trim();
+    if (kv) fields[kv[1]] = kv[2].trim();
   }
-  const odd = Object.keys(front).filter((k) => !['title', 'description'].includes(k));
+  return { fields, body: m[2] };
+}
+
+/** A guide's front matter, place (its entry of guides.json) and body, or an error naming what is missing. */
+export function parseGuide(text, path, place) {
+  const { fields, body } = front(text, path);
+  if (!place) throw new Error(`${path}: ${GUIDES}/guides.json gives it no place`);
+  const odd = Object.keys(fields).filter((k) => !['title', 'description'].includes(k));
   if (odd.length) throw new Error(`${path}: front matter names ${odd.join(', ')}; a guide's place is ${GUIDES}/guides.json's`);
-  const meta = { ...place, title: front.title, summary: front.description };
+  const meta = { ...place, title: fields.title, summary: fields.description };
   for (const [k, name] of [['title', 'title'], ['summary', 'description'], ['audience', 'audience'], ['figure', 'figure']]) {
     if (!meta[k] || !meta[k].length) throw new Error(`${path}: it has no ${name}`);
   }
-  return { path, meta, ...told(m[2]) };
+  return { path, meta, ...told(body) };
 }
 
 /** What an article's Markdown says: every entity it links, its sections and its pictures. */
-function told(body) {
+export function told(body) {
   return { body,
     // every entity it links, in the order it first does
     mentions: [...new Set([...body.matchAll(/\]\(([a-z]+:[a-z0-9-]+)\)/g)].map((x) => x[1])
@@ -104,13 +111,15 @@ export function loadWritten(root, kind, entities = CARRIERS[kind].of(root)) {
   return out;
 }
 
-/** Every article there is or has to be: the guides, and one for each DSP stage, mode and protocol, empty until it is written. */
+/** Every article there is or has to be: the guides, one for each DSP stage, mode and protocol, empty until it is written, and in place of those of a family its paper (scripts/families.mjs). */
 export function loadArticles(root) {
+  const papers = loadPapers(root);
+  const shared = new Set(papers.flatMap((p) => p.members.map((m) => m.key)));
   return [...loadGuides(root), ...Object.entries(CARRIERS).flatMap(([kind, { dir, of }]) => {
     const entities = of(root);
     const written = loadWritten(root, kind, entities);
-    return entities.map((e) => written.get(e.id) || { path: `${dir}/${e.id}.md`, body: '', sections: [] });
-  })];
+    return entities.filter((e) => !shared.has(`${kind}:${e.id}`)).map((e) => written.get(e.id) || { path: `${dir}/${e.id}.md`, body: '', sections: [] });
+  }), ...papers.map((p) => p.article)];
 }
 
 /** `{{name}}` replaced by its fact; a name facts() does not give is an error. */

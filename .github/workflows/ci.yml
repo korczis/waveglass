@@ -284,6 +284,8 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/entity-parts.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/labs.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/papers.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/families.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/symbols.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/formula.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/i18n.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/stations.test.mjs

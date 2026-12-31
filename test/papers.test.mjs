@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { guideSpecs } from '../scripts/guide-render.mjs';
 import { CARRIERS, loadArticles, loadGuides, loadWritten, parseGuide } from '../scripts/guides.mjs';
 import { siteModels } from '../scripts/pages.mjs';
+import { PAPERS, loadPapers } from '../scripts/families.mjs';
 import { BASELINE, PAPER, citation, citations, equation, judge, lacks, math, parts, referencesSpec, trunkBaseline, withReferences, within, works, writeReferences } from '../scripts/papers.mjs';
 import { KINDS, href, link, load, routes } from '../scripts/routes.mjs';
 
@@ -47,7 +48,7 @@ test('a folder newly judged brings what it lacks once; from then on its list onl
   assert.match(judge([one], {}, null)[1], /^docs\/a: it is judged/);
   assert.deepEqual(judge([paper], both, null)[0], 'docs/a: no article stands there, so nothing judges it');
   // every kind that carries an article is judged, in this very tree
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8'))).sort(), ['docs/guides', ...Object.values(CARRIERS).map((c) => c.dir)].sort());
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8'))).sort(), ['docs/guides', PAPERS, ...Object.values(CARRIERS).map((c) => c.dir)].sort());
 });
 test('the trunk\'s list is read from the trunk: none, the plain list of old, or by folder; and without a trunk nothing is judged', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-trunk-'));
@@ -87,7 +88,10 @@ test('an article stands under its entity\'s own name and id, and one that does n
     assert.deepEqual(of(ROOT), k.items(ctx().data).map((x) => ({ id: k.id(x), name: k.title(x) })));
   }
   rmSync(dir, { recursive: true });
-  assert.deepEqual(articles.map((a) => a.path), [...guides.map((g) => g.path), ...Object.values(CARRIERS).flatMap((c) => c.of(ROOT).map((e) => `${c.dir}/${e.id}.md`))], 'each has or owes one');
+  const papers = loadPapers(ROOT);
+  const shared = papers.flatMap((p) => p.members.map((m) => m.key));
+  assert.deepEqual(articles.map((a) => a.path), [...guides.map((g) => g.path), ...Object.entries(CARRIERS).flatMap(([kind, c]) => c.of(ROOT).filter((e) => !shared.includes(`${kind}:${e.id}`)).map((e) => `${c.dir}/${e.id}.md`)),
+    ...papers.map((p) => p.article.path)], 'each has or owes one, its own or its family\'s');
   // the page's data carries the article, and what it links is on the page
   const window = routes(ROOT).byKey.get('stage:window');
   assert.ok(window.data.article.sections.includes('Limits') && window.relations.stage.includes('fft'));

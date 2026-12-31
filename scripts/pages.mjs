@@ -10,6 +10,8 @@ import { files as labFiles, labSpec, used } from './labs.mjs';
 import { citations, parts, works } from './papers.mjs';
 import { PRE, articleSpecs, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
+import { paperSpecs } from './families.mjs';
+import { sequenceSpecs } from './sequence.mjs';
 import { cited, knowledgeSpecs, operationAt, radioTag } from './knowledge.mjs';
 import { prefix } from './i18n.mjs';
 import { beside } from './listed.mjs';
@@ -39,7 +41,7 @@ function related(ctx, e, titles) {
     .map(([kind, ids]) => group(ctx, e.path, titles[kind], kind, ids));
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
-const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
+const TITLES = { guide: 'Explained in', paper: 'The paper of its family', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
   modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations', driver: 'Drivers' };
 
 /** Whether a protocol ever met a real device: how it read the recordings other people made of one, or that there was
@@ -98,7 +100,7 @@ function contents(specs) {
 /** The specs of an entity's page, the facts first, with the article it may carry behind them. No two parts may share an id. */
 function withArticle(e, ctx, [facts, ...rest]) {
   const { article } = e.data;
-  if (!article) return [facts, ...rest];
+  if (!article) return [{ ...facts, items: [...facts.items, ...inFamily(e, ctx)] }, ...rest];
   const specs = articleSpecs(e, article, ctx);
   const all = [{ ...facts, items: [...facts.items, ['In it', contents(specs)]] }, ...specs, ...rest].map((s) => ({ ...s, wide: true }));
   const twice = all.map((s) => s.id).find((id, i, ids) => id && ids.indexOf(id) !== i);
@@ -106,9 +108,11 @@ function withArticle(e, ctx, [facts, ...rest]) {
   return all;
 }
 
+const { inFamily, ...PAPERS } = paperSpecs({ alone, articleSpecs, contents, esc, link, related, slug, CELL_LINK, TITLES });
 const { symbols, ...REFERENCE } = referenceSpecs({ alone, cell, code, esc, href, related, link, prose, PRE, CELL_LINK, TITLES, stationChart, bandChart, stationMode, modeOf, khz });
 // What each kind's page says, as component specs.
 const SPECS = {
+  ...PAPERS,
   ...REFERENCE,
   ...knowledgeSpecs({ alone, cell, code, contents, esc, ext, href, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }),
   guide(e, ctx) {
@@ -201,7 +205,7 @@ const SPECS = {
       source: `native/profile/${Object.values(m.compose).some((n) => n.block.startsWith('waveglass.block.algoglyph.')) ? 'live' : 'blocks'}.json`, // algoglyph's own list, or the blocks declared here
       columns: ['Parameter', 'Takes', 'Starts at', 'What it does'],
       rows: Object.entries(m.parameters).map(([k, p]) => [cell(`${esc(p.label)} ${code(k)}`), cell(esc(takes(p))), cell(esc(unit(p.default, p))), cell(esc(p.help))]) }] : []),
-    ...symbols(m),
+    ...symbols(m), ...sequenceSpecs(m),
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
