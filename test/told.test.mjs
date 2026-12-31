@@ -3,7 +3,7 @@
 // of: the pictures, a schema as rows, the tuning of a channel, and an answer cut, compared and kept free of this computer.
 // Run after scripts/build.mjs; the program itself is asked by scripts/answers.mjs --check.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -245,8 +245,17 @@ await checked('a program that ends, says nothing or never hears its air is an er
     const pid = join(dir, 'pid');
     const mark = `require('fs').writeFileSync(${JSON.stringify(pid)}, String(process.pid));`;
     const over = () => assert.throws(() => process.kill(Number(readFileSync(pid, 'utf8')), 0), /ESRCH/);
-    await assert.rejects(ask(program('silent', `${mark} setInterval(() => {}, 1000);`), { within: 1500 }), /gave no address in 1.5 s/);
+    // the bound runs from the start of the program, so on a loaded computer it can end before the program has written its number:
+    // then it is asked again with twice the time, and what it says is held each time
+    const started = () => existsSync(pid) && readFileSync(pid, 'utf8') !== '';
+    const silent = program('silent', `${mark} setInterval(() => {}, 1000);`);
+    for (let within = 1500; !started(); within *= 2) {
+      assert.ok(within <= 96000, 'the program never came so far as to write its number');
+      await assert.rejects(ask(silent, { within }), new RegExp(`gave no address in ${within / 1000} s`));
+    }
     over();
+    rmSync(pid);
+    // this one is answered only by a program that has written its number: it gives its address after that
     const deaf = program('deaf', `${mark} const s = require('http').createServer((q, r) => r.end('{}')); s.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + s.address().port));`);
     await assert.rejects(ask(deaf, { tries: 2 }), /the answers would be poorer/);
     over();
