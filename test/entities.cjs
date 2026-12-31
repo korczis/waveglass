@@ -520,6 +520,24 @@ async function step(name, fn) {
     await drawing.close();
   });
 
+  await step('the two ends of a drawn spectrum are named under its two ends, on a phone and on a desktop', async () => {
+    for (const kind of ['bands', 'stations']) for (const width of [390, 1280]) {
+      const path = all.find((p) => p.startsWith(`${kind}/`) && p !== `${kind}/`);
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(at(path));
+      const axis = page.locator('[data-axis]');
+      const drawn = axis.locator('xpath=..').locator('svg');
+      const [ends, picture, words] = [await Promise.all([0, 1].map((n) => axis.locator('span').nth(n).boundingBox())), await drawn.boundingBox(), await axis.locator('span').allTextContents()];
+      assert.ok(await drawn.isVisible() && ends.every((x) => x && x.width > 0), `${path} ${width}px: the drawing and its ends are seen`);
+      const [from, to] = words.map((w) => { assert.match(w, /^[\d.]+ MHz$/); return parseFloat(w); });
+      assert.deepEqual([`The spectrum from ${from} MHz to ${to} MHz`, from < to], [(await drawn.getAttribute('aria-label')).split(' as ')[0], true]);
+      assert.ok(ends.every((x) => x.y >= picture.y + picture.height - 1), `${path} ${width}px: the ends are named under the drawing`);
+      const off = [ends[0].x - picture.x, picture.x + picture.width - ends[1].x - ends[1].width].map(Math.abs);
+      assert.ok(Math.max(...off) <= 2, `${path} ${width}px: the ends are named ${off.join(' and ')} px from the ends of the drawing`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  });
+
   await step('a guide reads like a text: lines of a readable length, in the theme\'s colours, beside its heading', async () => {
     for (const [width, dark] of [[1280, false], [390, true]]) {
       await page.setViewportSize({ width, height: 844 });

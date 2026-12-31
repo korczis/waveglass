@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { loadKnowledge, texts } from '../scripts/knowledge.mjs';
 import { complete, numbered, parse, raised, said, translateHtml, translatePage, translateSvg, translator } from '../scripts/i18n.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +23,18 @@ check('a number is a place in the message, so a derived figure may change', () =
   const { t } = cs({ '{1} stations': { one: '{1} stanice', few: '{1} stanice', other: '{1} stanic' } });
   assert.deepEqual(['1 stations', '3 stations', '10 stations'].map(t), ['1 stanice', '3 stanice', '10 stanic']);
   assert.equal(fill({ other: '{2} z {1}' }, ['5', 'x'], 'cs'), 'x z 5', 'a form it lacks falls to other');
+});
+
+check('a word of the site and one of the knowledge base that read the same in English read the same in Czech', () => {
+  const catalogue = JSON.parse(readFileSync(join(ROOT, 'i18n/cs.json'), 'utf8'));
+  const clash = (own, c = catalogue) => { // what the site's catalogue says itself: numbers, forms and names that stay among it
+    const site = translator(ROOT, 'cs', c);
+    const has = (en) => { const { key } = numbered(en); return Object.hasOwn(c.messages, key) || c.same.includes(key); };
+    return Object.entries(own).filter(([en, x]) => has(en) && site.t(en) !== x).map(([en, x]) => `${en}: ${site.t(en)}, ${x}`);
+  };
+  assert.deepEqual(clash(texts(loadKnowledge(ROOT))), []); // the knowledge base's would stand in both places
+  assert.deepEqual(clash({ Channels: 'Počet kanálů', '2 bands': 'dvě' }), ['Channels: Kanály, Počet kanálů', '2 bands: 2 pásma, dvě']);
+  assert.deepEqual(clash({ Log: 'Deník' }, { messages: {}, same: ['Log'] }), ['Log: Log, Deník']);
 });
 
 check('a name every object has is a name like any other, in the page too', () => {

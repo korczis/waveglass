@@ -679,9 +679,11 @@ function serve(args, env = {}) {
     let answer;
     const held = new Promise((done) => { answer = done; });
     const slow = async (route) => { await held; await route.fulfill({ status: 404, body: '' }); };
-    await page.route(`${SITE}/app/api/status`, slow);
+    await page.route(`${APP}api/status`, slow);
+    const holds = page.waitForRequest(`${APP}api/status`); // held before a radio is chosen: at an address the page never asks nothing would be
     await page.goto(`${APP}?f=105.000&listen=105.1&m=wfm`);
     await radios(page);
+    await holds;
     const answered = page.waitForResponse(`${attic}/api/status`);
     await page.click(`[data-address="${attic}"]`);
     await (await answered).finished();
@@ -691,7 +693,7 @@ function serve(args, env = {}) {
     await frames();
     assert.deepEqual(await sent.all(), []);
     assert.deepEqual(await params(attic), before);
-    await page.unroute(`${SITE}/app/api/status`, slow);
+    await page.unroute(`${APP}api/status`, slow);
   });
 
   await step('a radio chosen while modules of one\'s own are read is not tuned by the link', async () => {
@@ -724,31 +726,33 @@ function serve(args, env = {}) {
     const status = await (await fetch(`${attic}/api/status`)).json();
     const ends = [];
     const never = (route) => new Promise((done) => { ends.push(() => route.abort().catch(() => {}).then(done)); });
-    const choose = async (address) => {
+    const choose = async (address, ...quiet) => { // each address in `quiet` is asked, and so held, before a radio is chosen
+      const asked = Promise.all(quiet.map((at) => page.waitForRequest(at)));
       await page.goto(address);
       await radios(page);
+      await asked;
       await page.click(`[data-address="${attic}"]`);
       await name('Attic');
       await frames();
     };
     // its server says what radio it has and goes quiet: the link's tuning gets no answer
     const says = (route) => route.fulfill({ json: status });
-    await page.route(`${SITE}/app/api/status`, says);
-    await page.route(`${SITE}/app/api/tune`, never);
-    await choose(`${APP}?f=105.000&listen=105.1&m=wfm`);
+    await page.route(`${APP}api/status`, says);
+    await page.route(`${APP}api/tune`, never);
+    await choose(`${APP}?f=105.000&listen=105.1&m=wfm`, `${APP}api/tune`);
     // nor does the list of its radios, nor what reads the modules of one's own
-    await page.route(`${SITE}/app/api/bridges*`, never);
+    await page.route(`${APP}api/bridges*`, never);
     await page.route('**/rhai.wasm*', never);
     await page.evaluate(() => localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-mine': '#{ label: "Mine", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Mine")] }' })));
-    await choose(`${APP}?f=105.000`);
+    await choose(`${APP}?f=105.000`, '**/rhai.wasm*', `${APP}api/bridges*`);
     await page.evaluate(() => localStorage.removeItem('waveglass.bands'));
     // it never says a word: the page gives it ten seconds
-    await page.unroute(`${SITE}/app/api/status`, says);
-    await page.route(`${SITE}/app/api/status`, never);
-    await choose(APP);
+    await page.unroute(`${APP}api/status`, says);
+    await page.route(`${APP}api/status`, never);
+    await choose(APP, `${APP}api/status`);
     assert.deepEqual(await page.evaluate(() => [document.getElementById('slow-server').matches('.hidden'), document.querySelectorAll('[data-needs-radio][inert]').length]), [true, 0], 'the page waits for its own no more, and the chosen one can be used');
     await Promise.all(ends.map((end) => end()));
-    for (const at of [`${SITE}/app/api/status`, `${SITE}/app/api/tune`, `${SITE}/app/api/bridges*`, '**/rhai.wasm*']) await page.unroute(at, never);
+    for (const at of [`${APP}api/status`, `${APP}api/tune`, `${APP}api/bridges*`, '**/rhai.wasm*']) await page.unroute(at, never);
     // the start itself breaks
     await page.addInitScript(() => {
       if (new URLSearchParams(location.search).has('breaks')) performance.getEntriesByType = () => { throw new Error('the start broke here'); };
@@ -783,12 +787,14 @@ function serve(args, env = {}) {
     let answer;
     const held = new Promise((done) => { answer = done; });
     const slow = async (route) => { await held; await route.fulfill({ status: 404, body: '' }); };
-    await page.route(`${SITE}/app/api/status`, slow);
+    await page.route(`${APP}api/status`, slow);
+    const holds = page.waitForRequest(`${APP}api/status`); // held before a radio is chosen: at an address the page never asks nothing would be
     const asked = [];
     const note = (q) => { if (q.url().startsWith(barn)) asked.push(q.url()); };
     await page.goto(APP);
     page.on('request', note);
     await radios(page);
+    await holds;
     const answered = page.waitForResponse(`${attic}/api/status`);
     await page.click(`[data-address="${attic}"]`);
     await (await answered).finished();
@@ -798,7 +804,7 @@ function serve(args, env = {}) {
     await page.waitForTimeout(1000); // the last one would be called by now
     page.off('request', note);
     assert.deepEqual([asked, await page.textContent('#radio-name'), (await kept()).radio], [[], 'Attic', `at:${attic}`]);
-    await page.unroute(`${SITE}/app/api/status`, slow);
+    await page.unroute(`${APP}api/status`, slow);
   });
 
   await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
