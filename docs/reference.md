@@ -361,6 +361,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/server/Cargo.toml --test mcp` | rust | The MCP server as an agent drives it: the program itself over stdio, against the simulated radio's server, and against a stand-in for the answers a healthy radio never gives. |
 | `cargo test --manifest-path native/server/Cargo.toml --test modules` | rust | The module of a frequency: the server answers as the page does, and ranks as the proof says. |
 | `cargo test --manifest-path native/server/Cargo.toml --test protocols` | rust | Protocols of one's own: read from their folders while the server runs, held to the rules of the shipped ones, and left out with a reason when they do not hold. |
+| `cargo test --manifest-path native/server/Cargo.toml --test recorded_memory` | rust | What `waveglass read` holds in memory of a long file, and of a long pipe: a piece of it, never the whole. |
 | `cargo test --manifest-path native/server/Cargo.toml --test registry` | rust | The radios' file: what is refused, what survives, and that two operators never overwrite each other unseen. |
 | `cargo test --manifest-path native/server/Cargo.toml --test remote` | rust | The radio's side of a connection from anywhere, against a radio made of plain sockets, the real rendezvous and a WebRTC peer in the page's place. |
 | `cargo test --manifest-path native/server/Cargo.toml --test rendezvous` | rust | The rendezvous over real sockets: who may wait, what a page finds, how a call goes there and back, and what bounds it. |
@@ -378,6 +379,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/Cargo.toml --test proven` | rust | Rust answers the cases of the proven definitions as they do (proofs/Cases.lean writes them, scripts/proven.mjs refuses a file that is not the newest). |
 | `cargo test --manifest-path native/Cargo.toml --test receiver` | rust | The receiver on the simulated radio: every mode, the wire's forms, and what it refuses. |
 | `cargo test --manifest-path native/Cargo.toml --test recording` | rust | A recording from a file (native/recording.rs): what a Flipper and the programs of a receiver write. |
+| `cargo test --manifest-path native/Cargo.toml --test recording_memory` | rust | What reading a recording holds in memory (native/recording.rs): no more for a long file than for a short one. |
 | `cargo test --manifest-path native/Cargo.toml --test replay` | rust | What a radio's channel kept says, saved and opened again, what the band said while it was on the air. |
 | `cargo test --manifest-path native/Cargo.toml --test sim` | rust | The simulated radio against the Python one it replaced, and against what it says of itself. |
 | `cargo test --manifest-path native/Cargo.toml --test spectrum` | rust | The spectrum of a frame, against a transform written out from its definition. |

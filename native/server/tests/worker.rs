@@ -295,6 +295,21 @@ fn a_recording_is_read_without_a_radio() {
     let (ok, said, why) = read("a.cs8", "abcd", &[]);
     assert!(!ok && said["status"] == "error" && why.contains("say the rate and the centre"), "{said} {why}");
     assert!(read("a", "abcd", &["--format", "wav"]).2.contains("there is no format"));
+    // from a pipe, and from a file on the standard input: the same answer, more than one piece of it
+    let long = vec![0u8; 3_000_001 * 2];
+    std::fs::write(dir.join("long.cs8"), &long).unwrap();
+    let of = |file: &str, input: Stdio, write: bool| {
+        let args = ["read", file, "--format", "cs8", "--rate", "1000000", "--centre", "433920000"];
+        let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(args).env("WAVEGLASS_ROOT", root()).env("TMPDIR", &dir).current_dir(&dir).stdin(input).stdout(Stdio::piped()).spawn().unwrap();
+        if write { p.stdin.take().unwrap().write_all(&long).unwrap(); }
+        let out = p.wait_with_output().unwrap();
+        assert!(out.status.success());
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let whole = of("long.cs8", Stdio::null(), false);
+    assert_eq!((&whole["status"], &whole["seconds"]), (&"no_match".into(), &3.0.into()));
+    assert_eq!((of("-", Stdio::piped(), true), of("-", std::fs::File::open(dir.join("long.cs8")).unwrap().into(), false)), (whole.clone(), whole));
+    assert!(std::fs::read_dir(&dir).unwrap().all(|f| !f.unwrap().file_name().to_string_lossy().starts_with("waveglass-read")), "the copy has no name");
     std::fs::remove_dir_all(&dir).unwrap();
     let gone = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("read").env("WAVEGLASS_ROOT", root()).arg(dir.join("a.sub")).output().unwrap();
     assert!(!gone.status.success() && String::from_utf8(gone.stderr).unwrap().contains("a.sub"));

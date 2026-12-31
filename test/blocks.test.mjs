@@ -141,6 +141,36 @@ test('a block its receiver cannot take is answered with the reason, and the ones
   ear.close();
   assert.equal(made[0].ended, true);
 });
+test('a file is read piece by piece in its Worker, and never asked for as a whole', async (t) => {
+  const made = worker(t);
+  const MIB = 2 ** 20;
+  const most = { bytes: 0, slices: 0 };
+  /** A file of silence, twenty-four times as long as a piece; only a part of it can be read. */
+  const file = { name: 'long.cs8', size: 24 * MIB, arrayBuffer() { throw new Error('the whole file was asked for'); }, stream() { throw new Error('the whole file was asked for'); },
+    slice(from = 0, to = this.size) {
+      const n = Math.min(to, this.size) - from;
+      [most.bytes, most.slices] = [Math.max(most.bytes, n), most.slices + 1];
+      return { size: n, arrayBuffer: async () => new ArrayBuffer(n) };
+    } };
+  const shares = [];
+  const is = await globalThis.WaveglassDevices.recorded(module, records, file, { format: 'cs8', rate: 8e6, centre: 433.92e6 }, { shares: (s) => shares.push(s) });
+  assert.deepEqual([is.status, is.seconds], ['no_match', 1.573]);
+  assert.deepEqual(most, { bytes: MIB, slices: 49 }, 'one piece to see what it is, then all of it twice');
+  assert.ok(shares.every((s, i) => s >= (shares[i - 1] || 0) && s <= 1));
+  assert.equal(made[0].ended, true);
+});
+test('a file the browser no longer reads is said in our words, with what to do, in both languages', async (t) => {
+  const made = worker(t);
+  const refused = async () => { throw new DOMException('The requested file could not be read, typically due to permission problems', 'NotReadableError'); };
+  let pieces = 0;
+  const file = { name: 'changed.cs8', size: 3 * 2 ** 20, slice: (from, to) => { pieces += 1; return { arrayBuffer: pieces < 3 ? async () => new ArrayBuffer(Math.min(to, 3 * 2 ** 20) - from) : refused }; } };
+  const why = await globalThis.WaveglassDevices.recorded(module, records, file, { format: 'cs8', rate: 8e6, centre: 433.92e6 }).then(() => 'read', (e) => e.message);
+  assert.equal(why, 'the file can no longer be read: it may have been changed or moved, so choose it once more');
+  assert.match(JSON.parse(read('i18n/cs.json')).messages[why], /vyberte ho prosím znovu/);
+  assert.deepEqual([pieces, made[0].ended], [3, true]);
+  // what fails in the reader itself is no fault of the file
+  assert.equal(await globalThis.WaveglassDevices.recorded(new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])), records, file, {}).then(() => 'read', (e) => e.message), 'the file could not be read');
+});
 test('a Worker that does not start is said, and the blocks it never takes are counted as lost', (t) => {
   const [made, at] = [worker(t), d.centre];
   const ear = globalThis.WaveglassDevices.apart(module, records);

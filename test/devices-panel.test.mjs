@@ -16,6 +16,7 @@ await import('../src/panels/kit.js');
 await import('../src/device-panel.js');
 await import('../src/recording.js');
 await import('../src/panels/devices.js');
+await import('../src/band-view.js');
 
 const json = (file) => JSON.parse(readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8'));
 const { protocols } = json('protocols.json');
@@ -32,7 +33,7 @@ function panel(recorded = async () => ({})) {
   let mended = 0;
   const record = protocols.find((r) => r.id === 'mode-s');
   const aircraft = { sent: (band) => band.id === 'ads-b', why: (frame) => globalThis.WaveglassAircraft.why(frame, record, { rates: [2.4e6], freq: [24e6, 1766e6] }), mend: () => { mended += 1; } };
-  const p = window.WaveglassPanels.devices.make({ root, say, word: (w) => w, heard: (t) => t, listen: (hz) => heard.push(hz), kinds, recorded,
+  const p = window.WaveglassPanels.devices.make({ root, say, word: (w) => w, heard: (t) => t, listen: (hz) => heard.push(hz), kinds, reading: window.WaveglassReading({ recorded }),
     protocol: (id) => (id === 'mine' ? { title: 'my own', says: ['temperature'], panel: [], range: () => [0, 1] }
       : { title: `the ${id}`, href: `https://example.org/${id}`, says: says(id), panel: [], range: () => [0, 1] }), aircraft });
   const paint = (devices, more = {}, band = { id: '' }) => p.paint({ now: NOW, band, frame: { devices, ...more } });
@@ -142,6 +143,41 @@ test('a recording from a file is read under the list, with its values named as t
   const reading = missed.parentElement.querySelector('[data-reading]');
   assert.equal(reading.querySelector('a').hasAttribute('href'), false, "one's own protocol has no page");
   assert.deepEqual([...reading.querySelectorAll('dt')].map((e) => e.textContent), [kinds.temperature.label, kinds.humidity.label, 'blip']);
+});
+
+test('a panel made after a file was read shows its values, as the one before it did', async () => {
+  const reading = window.WaveglassReading({ recorded: async () => ({ status: 'valid', layers: ['iq'], report: { unsure: [], devices: [{ protocol: 'mine', values: { humidity: 40, temperature: 21.5 } }] } }) });
+  await reading.read({ size: 3, name: 'x.cu8' }, {});
+  const root = document.createElement('div');
+  window.WaveglassPanels.devices.make({ root, say, word: (w) => w, heard: (t) => t, listen() {}, kinds, reading, protocol: (id) => ({ title: id }), aircraft: { mend() {} } });
+  assert.deepEqual([...root.querySelectorAll('[data-reading] dt')].map((e) => e.textContent), [kinds.temperature.label, kinds.humidity.label]);
+});
+
+test('the dial moves into another band while a file is read: the reading goes on, and every new panel shows and stops it', async () => {
+  document.body.innerHTML = '<h2 id="band-title"></h2><button id="btn-band-edit"></button><div id="band-tabs"></div><div id="band-panels"></div><div id="now-playing"></div>';
+  Object.assign(window, { WaveglassActivity: { create: () => ({}) }, WaveglassCards: { c: { make: () => ({}) } } });
+  window.WaveglassPanels.other = { title: () => 'Other', make: () => ({}) };
+  const runs = [];
+  const reading = window.WaveglassReading({ recorded: (file, said, how) => new Promise((done) => { runs.push({ how, done }); }) });
+  const view = window.WaveglassBandView({ $: (id) => document.getElementById(id), board: { get: () => ({}), set() {} }, say, word: (w) => w, tools: { heard: (t) => t, listen() {}, kinds, reading, protocol: () => ({}), aircraft: { mend() {} } } });
+  const show = (id, panels) => view.show({ id, label: id, card: 'c', panels });
+  const bars = () => [...document.querySelectorAll('[data-reads]')].filter((e) => !e.classList.contains('hidden')).map((e) => e.querySelector('[data-share]').textContent);
+  show('ism', ['devices', 'other']);
+  const field = document.querySelector('[name="file"]');
+  Object.defineProperty(field, 'files', { value: [{ name: 'hours.cu8', size: 1e10 }] });
+  field.dispatchEvent(new window.Event('change', { bubbles: true }));
+  runs[0].how.shares(0.2);
+  show('air', ['devices']);
+  assert.deepEqual([runs.length, runs[0].how.signal.aborted, bars()], [1, false, ['20 % read']], 'another band, the same reading');
+  show('fm', ['other']);
+  runs[0].how.shares(0.6);
+  assert.deepEqual([runs[0].how.signal.aborted, bars()], [false, []], 'a band without devices has no bar');
+  show('ism', ['devices', 'other']);
+  assert.deepEqual(bars(), ['60 % read'], 'and it is found again');
+  show('ism', ['other', 'devices']);
+  assert.deepEqual(bars(), ['60 % read'], 'the same band with other panels');
+  document.querySelector('[data-stop]').click();
+  assert.deepEqual([runs[0].how.signal.aborted, bars(), document.querySelector('[data-out]').textContent], [true, [], 'Reading was stopped.']);
 });
 
 test('a click listens where the device was heard last, not where it began', () => {

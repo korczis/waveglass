@@ -1922,6 +1922,7 @@
     receiveQuietly();
     if (state.words) paintPath();
     bandView.frame(frame, state.signals, state.dial, air.settled());
+    readingNotice.paint();
     scanView.paint(state.dial);
     if (state.words) { paintNowPlaying(frame); paintHearing(band); }
     tuner.frame({ band: bandNow() || nowhere(band), signals: lines.split(state.signals).air, channels: lines.split(bandView.activity.channels()).air, dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
@@ -1955,13 +1956,22 @@
     return { known: records.length > 0, title: e ? e.title : records.length ? records[0].label : id, href: e ? pageOf(e) : '',
       says: [...new Set(fields.map((f) => f.name))], panel: parts.filter((p, i) => parts.findIndex((q) => q.show === p.show && q.of === p.of) === i), range };
   }
+  // One for the page: a panel goes with its band, the reading of a file goes on.
+  const reading = window.WaveglassReading({ recorded: async (file, said, how) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, file, said, how) });
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), receiver: () => profile(), chart: panelChart, survey: () => survey,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
-    heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
+    heard, reading,
     kinds: DEVICES.kinds, protocol: protocolOf } });
+  const readingNotice = window.WaveglassRecordingNotice({ root: $('recording-notice'), say, reading, go(id) {
+      scanView.leave();
+      if (!id) return bandView.go('devices');
+      board.set('panels', { ...board.get('panels'), [id]: 'devices' }); // the tab that band opens with
+      return openBand(VIEWS.find((b) => b.id === id)); // the scan has the radio: the page asks before it takes it
+    },
+    where() { const band = bandView.band(); return band && { open: bandView.open() === 'devices', can: band.panels.includes('devices'), band: word(band.label), id: band.id, moves: scanView.moves() }; } });
   // What a radio that scans has found, over its whole range; its server remembers it.
   const protocolPage = (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e) }; };
   // What a radio's job may be, and what this page knows of the receivers and devices a job names.

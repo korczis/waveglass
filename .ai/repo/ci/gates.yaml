@@ -59,6 +59,18 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node test/voice-bands.test.mjs
     summary: a voice sent as each band is used is heard by the receiver the page takes for it, the judge refuses noise and silence, and a band with sound and no case is refused (rule project.every-voice-band-is-heard)
+  # A new test file without the lock waited hours in the queue to be refused by this one (#182, 2026-12-30).
+  - id: no-radio
+    job: test
+    stage: [pre-commit, pre-push]
+    runs: node test/no-radio.test.mjs
+    summary: every test that can start a radio goes through the lock, so none opens a real one, and the lock holds
+  # A feature that named two tests by words the matrix does not read would have been refused after hours (#182).
+  - id: existence
+    job: test
+    stage: [pre-commit, pre-push]
+    runs: node scripts/existence.mjs
+    summary: every feature names tests, documents, rules and pages that exist, and no cell of the matrix is a new gap
   - id: proven
     job: test
     stage: [pre-commit, pre-push]
@@ -108,6 +120,12 @@ classes:
   - id: python
     paths: ['**/*.py', 'server/**', 'scripts/python.mjs', 'scripts/python-baseline.json']
     gates: [no-new-python]
+  - id: tests-that-start-things
+    paths: ['native/**', 'test/**']
+    gates: [no-radio]
+  - id: what-features-name
+    paths: ['.ai/**', 'test/**', 'docs/**', 'native/**', 'src/**', 'scripts/**', 'README.md']
+    gates: [existence]
   - id: modules
     paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/touched.mjs', 'scripts/proven-baseline.json', 'package.json', 'yarn.lock', '.rust-version', '.github/actions/built/action.yml']
     gates: [proven]
