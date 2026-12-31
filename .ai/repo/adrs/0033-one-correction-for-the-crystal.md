@@ -3,7 +3,7 @@ schema: adr/v1
 id: adr-0033
 kind: adr
 title: A radio's crystal has one correction, ours, applied where the hardware is tuned
-status: proposed
+status: accepted
 date: 2026-12-29
 tags:
   - radio
@@ -47,6 +47,14 @@ A HackRF over WebUSB has no driver at all.
   what a radio starts with never carry it.
 - **Setting it is tuning**: it retunes the radio, so it takes the same right, the same token and the same take-over
   from a job.
+
+## Accepted
+
+Accepted on 2026-12-30 after its text was read against the code: `native/radio/crystal.rs`, `native/radio/source.rs`,
+`native/server/crystals.rs`, `src/crystal.js` and `src/usb.js` do what the decision says.
+The workers accepted it, on a general clearance: the owner's words of 2026-12-29, "vsichni mate moji max clearance pro
+vse", name no decision, and he did not judge this one by itself.
+No measurement on a real crystal is recorded in this repository yet.
 
 ## What is left as it is
 

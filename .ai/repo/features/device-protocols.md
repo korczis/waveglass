@@ -21,7 +21,7 @@ In the 433 MHz view the Devices tab lists those the radio hears, each with what 
 
 A weak remote or alarm contact is read although noise breaks its signal: a pulse or a gap too short for its protocol is joined again to the times around it. Noise as long as a real pulse cannot be told from one and costs the row it fell into.
 
-Two kinds of device can send the same frame. A check of eight bits or more decides where the frame has one; where nothing decides, the tab names both and shows no value.
+Two kinds of device can send the same frame. A check of eight bits or more decides when it holds for one of them alone; where nothing decides, the tab names both and shows no value.
 
 A burst no protocol reads is listed under the devices: its frequency, level, pulse and gap lengths, how a bit is likely told, and which protocols it looks like. That is a guess from its shape and never a device.
 

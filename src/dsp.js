@@ -431,7 +431,10 @@ function air(self) {
   };
   self.onmessage = async (e) => {
     if (e.data.iq) { if (x) feed(e.data); else waiting.push(e.data); return; }
-    if (e.data.rules) { asks = self.WaveglassRules.of(e.data.rules, self.WaveglassAsker); return; }
+    if (e.data.rules) {
+      try { asks = self.WaveglassRules.of(e.data.rules, self.WaveglassAsker); } catch (err) { self.postMessage({ unruled: { message: err.message } }); }
+      return;
+    }
     if (e.data.plan) plan = e.data.plan;
     if (!e.data.module) return;
     try {
@@ -450,8 +453,12 @@ function air(self) {
   factory(window);
   const rulesCode = () => (window.WaveglassRules ? `self.WaveglassAsker=${window.WaveglassBands.asker};(${window.WaveglassRules.factory})(self);` : '');
   // A Worker running this file's factory and its air, from source: the page is one file.
-  window.WaveglassDsp.air = () => new Worker(URL.createObjectURL(new Blob(
-    [`'use strict';(${factory})(self);${rulesCode()}(${air})(self);`], { type: 'text/javascript' })));
+  window.WaveglassDsp.air = () => {
+    const url = URL.createObjectURL(new Blob([`'use strict';(${factory})(self);${rulesCode()}(${air})(self);`], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url); // the Worker has it; else the page keeps the program of every start
+    return worker;
+  };
   // An audio source for the player (audio.js): a Worker given the page's compiled module and
   // `plan()`, sent again whenever it changes, pushing the audio it makes; `onBlock` sees each
   // block's readings. It ends when the player stops (`signal`) or the Worker fails. `onWorker` is
@@ -465,21 +472,24 @@ function air(self) {
       await new Promise((resolve, reject) => {
         if (signal.aborted) { resolve(); return; }
         signal.addEventListener('abort', resolve, { once: true });
+        // the interpreter comes with the first profile that has rules; until it is there the usual decisions stand,
+        // and one that did not come, or found no room, is asked for again with the next tuning
+        let ruled = false;
+        const unruled = (e) => { ruled = false; if (onNote) onNote(e.message); };
         worker.onerror = (e) => reject(new Error(e.message || 'the DSP worker failed'));
         worker.onmessage = (e) => {
           if (e.data.error) { reject(new Error(e.data.error)); return; }
+          if (e.data.unruled) { unruled(e.data.unruled); return; }
           if (e.data.note) { if (onNote) onNote(e.data.note, e.data.perf); return; }
           onBlock(e.data.quality, e.data.perf);
           if (e.data.frames) push(e.data.frames); // points make none
         };
         let sent = JSON.stringify(plan());
-        // the interpreter comes with the first profile that has rules; until it is there the usual decisions stand
-        let ruled = false;
         const rule = () => {
           const { how } = plan();
           if (ruled || !how || !how.rules || !dsp.rules) return;
           ruled = true;
-          dsp.rules().then((rules) => worker.postMessage({ rules }), (e) => { ruled = false; if (onNote) onNote(e.message); });
+          dsp.rules().then((rules) => worker.postMessage({ rules }), unruled);
         };
         dsp.module().then((module) => { worker.postMessage({ module, plan: JSON.parse(sent) }); rule(); }, reject);
         poll = setInterval(() => {

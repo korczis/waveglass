@@ -83,6 +83,24 @@ gone with the process.
 5. In algoglyph, what compares receivers honestly: the oscillator's offset from a known carrier, and noise floor
    and gain between two radios.
 
+## What is built, on 2026-12-30
+
+Read against the code. The decision stays proposed. The owner decided two of its points by name: a process for each
+radio, and managing with the admin key alone. His clearance of 2026-12-29, "vsichni mate moji max clearance pro vse",
+is a general one and names no decision, and three points are not built as they are written here.
+
+| Point | Built | Not built |
+|-------|-------|-----------|
+| The server owns the page, the API and the settings; each radio is a process | `native/server/supervisor.rs`, `native/server/front.rs` | |
+| Two states | the process: off, starting, up or failed; one thread for each radio, a count of its starts, a claim on its device, a pause from 1 s to 60 s | the names of the device's states: they are `unknown`, `idle`, `streaming`, `failing` and `taken`; a missing device and a busy one are both `failing`, and the error says which |
+| A driver is a Rhai script, a radio is data | `native/server/drivers.rs`, `native/server/registry.rs` | |
+| A device is named by driver, serial and USB port | driver and serial number (`Claims` in `native/server/supervisor.rs`); of two radios that may mean one device the second does not start and says which one has it | the USB port: two devices with one serial number, or with none, cannot work at once, and no radio says `ambiguous` |
+| Writes are guarded | `native/server/front.rs`; the server keeps the key as its SHA-256 (`native/server/http.rs`) | |
+| One upstream stream for each radio and kind | `native/server/hub.rs`, `native/server/ws.rs`, the tool `watch` | |
+| The configuration has a page of its own | `src/setup.js` | |
+| Remote access keeps one radio | an address that is one radio and manages nothing (`native/server/front.rs`) | |
+| Order of delivery | steps 1 to 4 | step 5, the comparison of two receivers |
+
 ## Since
 
 - Superseded on 2026-12-26: the worker is Rust (`waveglass worker`, ADR 0017) and keeps the same contract. No part

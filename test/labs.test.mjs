@@ -561,9 +561,12 @@ test('htword: every word is read from the gap, and from the pulse equal neighbou
 test('htpilot: the words part where 36 units reach the wait, and the example of the data sheet comes after 111 ms', () => {
   const at = (unit, quiet, words) => run('htpilot', { unit, quiet, words }).num;
   for (const quiet of [10, 25, 35]) for (let unit = 150; unit <= 1000; unit += 50) assert.equal(at(unit, quiet, 4).words, (36 * unit) / 1000 < quiet ? 4 : 1, `${unit} µs, ${quiet} ms`);
-  near(at(330, 25, 4).late, (4 * 73 - 36) * 0.33 + 25, 1e-9, 'the reading'); assert.ok(at(330, 25, 60).words * 73 * 0.33 <= 1250 + 36 * 0.33);
+  near(at(330, 25, 4).late, (4 * 73 - 36) * 0.33 + 25, 1e-9, 'the reading'); near(at(330, 10, 4).late, (3 * 73 - 36) * 0.33 + 10, 1e-9, 'the third burst'); near(at(330, 25, 60).late, at(330, 25, 60).words * 73 * 0.33 - 36 * 0.33, 1e-9, 'a burst cut at its longest');
+  const record = readFileSync(new URL('../protocols/ht12e.rhai', import.meta.url), 'utf8');
+  const slowest = Number(/unit: \[\d+, (\d+)\]/.exec(record)[1]);
+  assert.deepEqual([slowest, slowest + 10].map((unit) => run('htpilot', { unit, quiet: 25, words: 4 }).out.late === '–'), [false, true], 'the slowest clock the record takes'); assert.ok(at(330, 25, 60).words * 73 * 0.33 <= 1250 + 36 * 0.33);
   const { series: [{ markLine: { label } }] } = labs.htpilot.option(run('htpilot', {}), {}, ui);
-  assert.deepEqual([label.formatter({ data: { yAxis: 3 } }), label.formatter({ data: { xAxis: 1 } })], ['needed', '']);
+  assert.deepEqual([label.formatter({ data: { yAxis: 3 } }), label.formatter({ data: { xAxis: 1 } })], ['three words', '']);
 });
 test('htneighbours: twelve neighbours, as the article counts them', () => {
   const at = (others, lazy, mine) => run('htneighbours', { others, lazy, mine }).num;

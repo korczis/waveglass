@@ -42,7 +42,7 @@ gates:
     summary: README.md and docs/ have no broken link, anchor or heading level, tell every command, setting, route, tool, script and suite and none that is gone, a changed source came with its document (rule project.markdown-in-sync), and what is derived in them is current
   - id: every-control-tested
     job: pages
-    runs: node test/ui-tested.test.mjs && node test/browser-coverage.test.mjs && node test/own-page.test.mjs
+    runs: node test/ui-tested.test.mjs && node test/browser-coverage.test.mjs && node test/own-page.test.mjs && node test/served-page.test.mjs
     summary: the gate over the controls refuses what no browser suite used, and its recorder waits for no Worker that ended; CI judges the suites' own readings with scripts/ui-tested.mjs (rule project.every-control-tested)
   - id: no-new-python
     job: test

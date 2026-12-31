@@ -32,6 +32,9 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: servers_that_do_not_answer_leave_the_direct_way
 - test: a shared link calls a radio that is away until it answers, and lets go when told to
 - test: a link opens its radio though the simulated one of the page does not load, and that one is asked for again
+- test: a link opens its radio though the simulated one of the page hangs while it loads, and that one is asked for again
+- test: the simulated radio that loads late is shown, but not while the radio of a link is still called
+- test: a module of one's own that is read late is what the link asks for, and is not said to be missing
 - test: a link with the key lets whoever opens it tune, and the key goes to no server
 - test: the landing leads to the real radio, and a link to the root with the key lets a friend tune it
 - test: a listener who leaves makes room at once for the next one who waits

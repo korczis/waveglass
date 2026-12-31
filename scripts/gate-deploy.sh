@@ -9,6 +9,7 @@
 #   GIGALIXIR_EMAIL, GIGALIXIR_API_KEY   the credential in CI; without them git asks ~/.netrc
 #
 # The free tier stops an application without a deploy for 30 days, so CI runs this every week too.
+# Which commit it is, and when: scripts/gate-due.sh.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 program=${1:?usage: scripts/gate-deploy.sh <program>}

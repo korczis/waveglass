@@ -1,39 +1,64 @@
 name: The gate of the radio at home
 
 # ADR 0013. `check` asks as a visitor does, from GitHub's network: the gate, home, the radio, and the page in
-# a real browser. `deploy` puts this commit's gate on Gigalixir: when its sources change on main, and every
-# week, because the free tier stops an application without a deploy for 30 days.
+# a real browser. `deploy` puts a gate on Gigalixir: when its sources changed on main, by hand, and every week,
+# because the free tier stops an application without a deploy for 30 days. It is always the gate of a commit whose whole
+# run of `CI and Pages` on main is green (scripts/gate-due.sh, held by test/gate-deploy.test.mjs).
 on:
-  push:
+  workflow_run:
+    workflows: [CI and Pages]
+    types: [completed]
     branches: [main]
-    paths: [native/server/**, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
   pull_request:
-    paths: [native/server/gate.rs, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
+    paths: [native/server/gate.rs, native/server/rooms.rs, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: gate-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  actions: read # which runs are green
 
 jobs:
   deploy:
     name: Deploy the gate
-    if: github.event_name != 'pull_request'
+    # a pull request from a branch somebody else called main ends such a run too: only a push to this one counts
+    if: >-
+      github.event_name != 'pull_request' && (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    # one after another. The newest that waits takes the place of another one: each asks for the newest green commit
+    # itself, and a run of CI that was red is skipped before it gets here
+    concurrency:
+      group: gate-deploy
+      cancel-in-progress: false
+    outputs:
+      due: ${{ steps.due.outputs.yes }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Is a deploy due (a change, a call by hand, or Monday)
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Is a deploy due (a change that is green, a call by hand, or Monday)
         id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
         run: |
-          if [ "${{ github.event_name }}" != schedule ] || [ "$(date -u +%u)" = 1 ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+          case "$EVENT" in
+            workflow_run) scripts/gate-due.sh push "$COMMIT" ;;
+            schedule) scripts/gate-due.sh day ;;
+            *) scripts/gate-due.sh hand ;;
+          esac
+      - name: That commit, and no other
+        if: steps.due.outputs.yes
+        run: git checkout --detach '${{ steps.due.outputs.commit }}'
       - name: Rust, at the version the repository pins (.rust-version)
         id: rust
+        if: steps.due.outputs.yes
         run: echo "version=$(tr -d '[:space:]' < .rust-version)" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -42,12 +67,12 @@ jobs:
       - name: Build the program from this commit
         if: steps.due.outputs.yes
         env:
-          WAVEGLASS_REVISION: ${{ github.sha }}
+          WAVEGLASS_REVISION: ${{ steps.due.outputs.commit }}
         run: cargo build --release --locked --manifest-path native/server/Cargo.toml
       - name: Push it and wait until the public address answers from this commit
         if: steps.due.outputs.yes
         env:
-          WAVEGLASS_REVISION: ${{ github.sha }}
+          WAVEGLASS_REVISION: ${{ steps.due.outputs.commit }}
           GIGALIXIR_EMAIL: ${{ secrets.GIGALIXIR_EMAIL }}
           GIGALIXIR_API_KEY: ${{ secrets.GIGALIXIR_API_KEY }}
         run: |
@@ -57,7 +82,10 @@ jobs:
   check:
     name: A visitor gets the radio
     needs: deploy
-    if: always()
+    if: always() && (github.event_name != 'workflow_run' || needs.deploy.outputs.due)
+    concurrency:
+      group: gate-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

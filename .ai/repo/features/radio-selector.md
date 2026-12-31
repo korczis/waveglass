@@ -15,7 +15,7 @@ tags: [server, ui, remote]
 
 ## What it does
 
-It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. **Add a radio** asks for its type; the ways to connect that type and its own settings then appear under it, drawn from its record. A type that cannot be used here says why. When the page has only its simulated radio, it asks once which real ones wait and says how many can be heard; it connects none. **Find a radio on this computer** looks at the address a server here has by default, on a click. A driver file of your own, a script or JSON, adds a type without a new build: on a server, or in this browser alone. The settings of the open device are drawn from its own description. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
+It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. **Add a radio** asks for its type; the ways to connect that type and its own settings then appear under it, drawn from its record. A type that cannot be used here says why. When the page has only its simulated radio, it asks once which real ones wait and says how many can be heard; it connects none. **Find a radio on this computer** looks at the address a server here has by default, on a click. A driver file of your own, a script or JSON, adds a type without a new build: on a server, or in this browser alone. The settings of the open device are drawn from its own description. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio you choose while the page still starts is the one you get: neither a link nor the radio of last time takes its place. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
 
 ## What it does not do
 
@@ -44,6 +44,9 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - test: a second device stands beside it, with its own controls
 - test: a loss is said everywhere at once
 - test: on a phone it is a sheet over the page, every target 44 px
+- test: test/gear.test.mjs
+- test: a server that names its drivers late takes neither the focus nor the caret from who fills in the form
+- test: a radio chosen while the page starts is not replaced by the one of last time
 - test: only_a_named_site_or_its_own_page_tunes
 - test: a_page_is_the_servers_own_only_under_a_name_no_stranger_can_own
 - doc: **Opens your own radio from the public page.**

@@ -10,7 +10,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use serde_json::{json, Value};
 use waveglass::discovery;
 use waveglass::drivers::Drivers;
-use waveglass::front::Site;
+use waveglass::front::{self, Site};
 use waveglass::gate::{self, Gate, Uplink};
 use waveglass::guests::{self, Guests};
 use waveglass::http::Server;
@@ -118,6 +118,9 @@ enum What {
         /// The SHA-256 of the uplink's secret
         #[arg(long, env = "WAVEGLASS_GATE_UPLINK", default_value = "")]
         uplink: String,
+        /// Who says where a request comes from, for bounds of one caller: `peer`, where no proxy stands before the gate, or a header its proxy sets itself, whatever a client sent. Not set, there are only the bounds for all together
+        #[arg(long, env = "WAVEGLASS_GATE_CALLERS", default_value = "")]
+        callers: String,
     },
     /// Beside that rendezvous: brings it the gate's questions
     #[command(after_help = "WAVEGLASS_GATE_SECRET  the secret, 32 characters or more")]
@@ -145,6 +148,14 @@ struct Listen {
     /// Sites whose pages may use the radio, https://host separated by commas
     #[arg(long, env = "WAVEGLASS_ORIGINS", default_value = "")]
     origins: String,
+    /// What a guest's press does on a device shared from the served page, until its owner chooses there [default: at-once]
+    #[arg(long, env = "WAVEGLASS_GUEST_PRESSES", value_parser = front::PRESSES)]
+    guest_presses: Option<String>,
+}
+impl Listen {
+    fn presses(&self) -> Result<Option<&'static str>, String> {
+        front::guest_presses(self.guest_presses.as_deref().unwrap_or_default())
+    }
 }
 #[derive(Args)]
 struct State {
@@ -377,6 +388,7 @@ fn serve(set: &Serve) -> Result<(), String> {
         "WAVEGLASS_PORT" => set.listen.port.to_string(),
         "WAVEGLASS_ORIGINS" => set.listen.origins.clone(),
         "WAVEGLASS_ONLY" => set.only.clone(),
+        "WAVEGLASS_GUEST_PRESSES" => set.listen.guest_presses.clone().unwrap_or_default(),
         // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
         "WAVEGLASS_PAGE" => path(&set.page),
         "WAVEGLASS_WORKER" => path(&set.worker),
@@ -393,6 +405,7 @@ fn serve(set: &Serve) -> Result<(), String> {
 }
 
 fn bridge(set: &Bridge) -> Result<(), String> {
+    let presses = set.listen.presses()?;
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
     let folder = set.state.protocols().dir().display().to_string();
     let crystals = set.state.dir().join("crystals").display().to_string();
@@ -409,20 +422,20 @@ fn bridge(set: &Bridge) -> Result<(), String> {
     if set.discover && at.iter().all(|a| a.ip().is_loopback()) {
         waveglass::say!("waveglass: announced on this computer only; --addr lets the network reach this radio");
     }
-    web::run(Arc::new(Web { radios: Radios::Own(Box::new(own)), page: set.page.clone(), root: root(), origins }), &servers);
+    web::run(Arc::new(Web { radios: Radios::Own(Box::new(own)), page: set.page.clone(), root: root(), origins, presses }), &servers);
     Ok(())
     // untested-end
 }
 
 fn elsewhere(set: &Elsewhere) -> Result<(), String> {
-    let origins = web::origins(&set.listen.origins)?;
+    let (origins, presses) = (web::origins(&set.listen.origins)?, set.listen.presses()?);
     let bridges: Vec<String> = set.bridges.iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
     let beacons = set.discover.then_some(Beacons { port: set.discovery_port, to: Ipv4Addr::BROADCAST });
     let (radios, _hears) = web::elsewhere(&bridges, beacons, Default::default())?;
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_and_a_web_server_are_two_programs runs these lines
     let servers = web::listen(&set.listen.addr, set.listen.port)?;
     servers.iter().for_each(|s| waveglass::say!("waveglass on http://{} (web)", s.addr()));
-    web::run(Arc::new(Web { radios, page: Some(set.page.clone().unwrap_or_else(page)), root: root(), origins }), &servers);
+    web::run(Arc::new(Web { radios, page: Some(set.page.clone().unwrap_or_else(page)), root: root(), origins, presses }), &servers);
     Ok(())
     // untested-end
 }
@@ -488,8 +501,8 @@ fn meet(at: &str, radios: &str) -> Result<(), String> {
     // untested-end
 }
 
-fn door(port: u16, uplink: &str) -> Result<(), String> {
-    let gate = Arc::new(Gate::new(uplink, gate::Times::default())?);
+fn door(port: u16, uplink: &str, callers: &str) -> Result<(), String> {
+    let gate = Arc::new(Gate::new(uplink, callers, gate::Times::default())?);
     // untested-begin: a gate ends by a signal, which writes no reading; the_two_programs_meet runs these lines
     let server = Server::bind(&format!("0.0.0.0:{port}")).map_err(|e| e.to_string())?;
     waveglass::say!("gate on http://{}", server.addr());
@@ -527,7 +540,7 @@ fn run(what: What) -> Result<(), String> {
         What::Remote(set) => reach(set),
         What::Guest { of, what } => guest(&of, &what),
         What::Rendezvous { addr, port, radios } => meet(&format!("{addr}:{port}"), &radios),
-        What::Gate { port, uplink } => door(port, &uplink),
+        What::Gate { port, uplink, callers } => door(port, &uplink, &callers),
         What::Uplink { gate, home } => Err(Uplink::new(&gate, &env("WAVEGLASS_GATE_SECRET"), &home, gate::Times::default())?.run()),
         What::Ask(words) => ask(&words),
     }

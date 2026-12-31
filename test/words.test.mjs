@@ -37,3 +37,11 @@ test('the message with the most words of its own is tried first, and a value is 
   assert.equal(heard('something else'), 'something else');
   assert.equal(heard('parameters.width no key'), 'parameters.width chybí klíč', 'what is wrong with a field, after its name');
 });
+test('a browser that has no memory left is heard before the messages, which its words would fit', () => {
+  const { heard } = page({ '{1} of {2}': '{1} z {2}', 'it did not load: {1}': 'nenačetlo se: {1}', 'this browser has no memory left for it': 'na to nezbývá paměť' });
+  for (const said of ['Out of memory', 'out of memory', 'WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance']) {
+    assert.deepEqual([heard(said), heard(`it did not load: ${said}`)], ['na to nezbývá paměť', 'nenačetlo se: na to nezbývá paměť']);
+  }
+  assert.equal(heard('two of three'), 'two z three');
+  assert.equal(page().heard('Out of memory'), 'this browser has no memory left for it');
+});

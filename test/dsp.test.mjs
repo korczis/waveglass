@@ -311,14 +311,16 @@ test('the spectrum takes whole blocks of a radio\'s samples and finds the carrie
 /** The page's Worker, run here: its program where it stands in the file, what it says, and its clock. */
 function worker() {
   let program;
-  const Kept = [globalThis.Blob, URL.createObjectURL, globalThis.Worker];
+  const Kept = [globalThis.Blob, URL.createObjectURL, URL.revokeObjectURL, globalThis.Worker];
   globalThis.Blob = class { constructor(parts) { program = parts.join(''); } };
   URL.createObjectURL = () => 'blob:program';
+  const revoked = [];
+  URL.revokeObjectURL = (url) => { assert.equal(started, url, 'the Worker has it first'); revoked.push(url); };
   let started;
   globalThis.Worker = class { constructor(url) { started = url; } };
   Dsp.air();
-  [globalThis.Blob, URL.createObjectURL, globalThis.Worker] = Kept;
-  assert.equal(started, 'blob:program');
+  [globalThis.Blob, URL.createObjectURL, URL.revokeObjectURL, globalThis.Worker] = Kept;
+  assert.deepEqual([started, revoked], ['blob:program', ['blob:program']]);
   // between the two stands the rules' code, when the page has it: rules.test.mjs runs that in its own place
   const [, factory, air] = /^'use strict';\((function factory[\s\S]*?\n\})\)\(self\);[\s\S]*?\((function air[\s\S]*)\)\(self\);$/.exec(program);
   const said = [];
@@ -579,25 +581,29 @@ test('a source ends with its Worker\'s failure, whichever way it is said, and at
   assert.equal(worker_.ended, true);
 });
 
-test('fifty starts leave no receiver behind: one instance for each Worker, none on the page, and each Worker ended', async (t) => {
+test('fifty starts leave nothing behind: one instance for each Worker, none on the page, each Worker ended, no timer, no program kept', async (t) => {
   let instances = 0;
-  const { instantiate } = WebAssembly;
+  const { instantiate, Instance } = WebAssembly;
   t.mock.method(WebAssembly, 'instantiate', (...a) => { instances += 1; return instantiate(...a); });
-  t.mock.method(globalThis, 'setInterval', () => 0);
+  t.mock.method(WebAssembly, 'Instance', function (...a) { instances += 1; return new Instance(...a); });
+  const [timers, urls] = [new Set(), new Set()];
+  let count = 0;
+  t.mock.method(globalThis, 'setInterval', () => { timers.add(count += 1); return count; });
+  t.mock.method(globalThis, 'clearInterval', (id) => { timers.delete(id); });
+  t.mock.method(URL, 'createObjectURL', () => { urls.add(`blob:${count += 1}`); return `blob:${count}`; });
+  t.mock.method(URL, 'revokeObjectURL', (url) => { urls.delete(url); });
   const all = [];
-  const its = Dsp.air;
-  const pretended = () => { const w = { ended: 0, got: [], postMessage: (m) => w.got.push(m), terminate: () => { w.ended += 1; } }; all.push(w); return w; };
-  t.after(() => { Dsp.air = its; });
+  const { Worker } = globalThis;
+  globalThis.Worker = class { constructor() { Object.assign(this, { ended: 0, got: [] }); all.push(this); } postMessage(m) { this.got.push(m); } terminate() { this.ended += 1; } };
+  t.after(() => { globalThis.Worker = Worker; });
   const lives = () => all.filter((w) => !w.ended).length;
   for (let i = 0; i < 50; i++) {
     const stop = new AbortController();
     let at = 1;
-    Dsp.air = pretended;
     const done = Dsp.receive(() => ({ ...NFM, feed: true, listen: at }))(() => {}, stop.signal);
     done.catch(() => {});
-    Dsp.air = its;
     const w = all.at(-1);
-    assert.equal(lives(), 1);
+    assert.deepEqual([all.length, lives(), timers.size], [i + 1, 1, 1]);
     if (i % 3 === 1) { stop.abort(); await done; } // stopped before the module is there
     else {
       await Dsp.module();
@@ -608,7 +614,7 @@ test('fifty starts leave no receiver behind: one instance for each Worker, none 
       assert.equal(instances - before, 1);
       if (i % 3) { w.onmessage({ data: { error: 'it failed' } }); await assert.rejects(done, /it failed/); } else { stop.abort(); await done; }
     }
-    assert.deepEqual([lives(), w.ended], [0, 1]);
+    assert.deepEqual([lives(), w.ended, timers.size, urls.size], [0, 1, 0, 0]);
   }
   assert.equal(instances, 33, 'and the page made none of its own');
 });

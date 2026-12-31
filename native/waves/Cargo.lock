@@ -9,7 +9,7 @@ source = "git+https://github.com/korczis/algoglyph?rev=69c129c451d058a126298c393
 
 [[package]]
 name = "waveglass-waves"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "algoglyph-kernels",
 ]

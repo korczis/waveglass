@@ -9,13 +9,13 @@ summary: src/flipper/ speaks the Flipper's own protocol over Web Serial. The pag
 status: stable
 weight: 101
 rules: [project.new-code-tested, project.proven-and-measured, fleet.capability-exists-on-every-surface]
-docs: [README.md, .ai/repo/adrs/0016-the-radio-is-bidirectional.md]
+docs: [README.md, .ai/repo/adrs/0016-the-radio-is-bidirectional.md, .ai/repo/adrs/0019-a-device-in-a-page-is-shared-through-a-room.md]
 tags: [usb, transmit, ui]
 ---
 
 ## What it does
 
-It opens a Flipper by a click, mirrors its screen as it changes, and takes short and long presses from the page's buttons or from the keyboard. A recording names its frequency, modulation and protocol before anything is sent. One agreement is good for one send, and the key is always let go. Listening uses the receiver of the device's own command line, so the screen rests meanwhile and nothing can be sent.
+It opens a Flipper by a click, mirrors its screen as it changes, and takes short and long presses from the page's buttons or from the keyboard. A recording names its frequency, modulation and protocol before anything is sent. One agreement is good for one send, and the key is always let go. Listening uses the receiver of the device's own command line, so the screen rests meanwhile and nothing can be sent. A friend can see its screen by a link and press its buttons; you see who pressed what and can stop it, or choose to confirm each press.
 
 ## What it does not do
 

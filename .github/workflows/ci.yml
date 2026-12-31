@@ -230,6 +230,10 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/devices.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/devices.mjs
           NODE_V8_COVERAGE=$NODECOV node test/gear.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/face.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/room.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/share.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node examples/share.mjs
           NODE_V8_COVERAGE=$NODECOV node test/usb-rest.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/add-radio.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/address.test.mjs
@@ -391,6 +395,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs
       - name: Browser test, ADS-B on a radio of every sample rate (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-aircraft.json node test/aircraft.cjs
+      - name: Browser test, a device shared between two browsers through the real gate, its buttons pressed at once and with its owner's word
+        run: WG_COVERAGE=test/.out/cov-share.json node test/share.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
@@ -454,7 +460,7 @@ jobs:
       - name: Every page opens, and a link of each kind on each kind of page arrives
         run: WG_COVERAGE=test/.out/cov-ui.json node test/ui.cjs
       - name: The gate over the controls refuses what it must
-        run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/browser-coverage.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/own-page.test.mjs
+        run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/browser-coverage.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/own-page.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/served-page.test.mjs
       - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}

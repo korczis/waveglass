@@ -60,6 +60,7 @@ An option wins over its variable.
 | `--addr` | `WAVEGLASS_ADDR` | `127.0.0.1` | `serve`, `bridge`, `web` | The address to listen on; several separated by commas |
 | `--port` | `WAVEGLASS_PORT` | `8073` | `serve`, `bridge`, `web` | The port to listen on |
 | `--origins` | `WAVEGLASS_ORIGINS` |  | `serve`, `bridge`, `web` | Sites whose pages may use the radio, https://host separated by commas |
+| `--guest-presses` | `WAVEGLASS_GUEST_PRESSES` |  | `serve`, `bridge`, `web` | What a guest's press does on a device shared from the served page, until its owner chooses there [default: at-once] |
 | `--state` | `WAVEGLASS_STATE` |  | `serve`, `bridge`, `read`, `admin-key`, `driver`, `protocol` | The folder that remembers the radios, the drivers of one's own and the admin key's digest [default: ~/.local/state/waveglass] |
 | `--page` | `WAVEGLASS_PAGE` |  | `serve` | The page served at /: the radio, not the landing [default: dist/app/index.html of the installation] |
 | `--only` | `WAVEGLASS_ONLY` |  | `serve` | &lt;id>=&lt;address>:&lt;port>, an address that is one radio and manages nothing; several separated by commas |
@@ -99,6 +100,7 @@ An option wins over its variable.
 | `--radios` | `WAVEGLASS_RADIOS` |  | `rendezvous` | Who may wait: id:sha256-of-its-secret, separated by commas |
 | `--port` | `PORT` | `8076` | `gate` | The port to listen on, at every address |
 | `--uplink` | `WAVEGLASS_GATE_UPLINK` |  | `gate` | The SHA-256 of the uplink's secret |
+| `--callers` | `WAVEGLASS_GATE_CALLERS` |  | `gate` | Who says where a request comes from, for bounds of one caller: `peer`, where no proxy stands before the gate, or a header its proxy sets itself, whatever a client sent. Not set, there are only the bounds for all together |
 | `--gate` | `WAVEGLASS_GATE` |  | `uplink` | The gate's https address |
 | `--home` | `WAVEGLASS_GATE_HOME` | `http://127.0.0.1:8075` | `uplink` | The rendezvous it stands beside |
 
@@ -272,6 +274,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/formula.mjs` |  | A formula as a record writes it ("B_n = 2·R·K / log₂S") as TeX, which scripts/papers.mjs makes MathML of. |
 | `scripts/gate-check.cjs` | `node scripts/gate-check.cjs --url <the site> [--radio home] [--gate https://…] [--chrome <path>] [--out <dir>]` | Whether a visitor gets the radio at home, asked as one: the public gate answers, home is connected, a radio waits, and a real Chrome opens it from the page and receives its spectrum. |
 | `scripts/gate-deploy.sh` | `scripts/gate-deploy.sh <program>` | Puts the gate (native/server/gate.rs, ADR 0013) on Gigalixir and waits until it answers from this commit. |
+| `scripts/gate-due.sh` | `scripts/gate-due.sh push <commit>` | Which commit's gate is to be deployed, and whether it is due. |
 | `scripts/guide-render.mjs` |  | A guide's page (rule project.every-entity-has-a-page): a guide of docs/guides/ (read by scripts/guides.mjs) as the component specs of scripts/components.mjs. |
 | `scripts/guides.mjs` |  | The guides' data (rule project.every-entity-has-a-page): the explainers of docs/guides/*.md, read and checked, and every fact they state that the repository can give, derived rather than typed. |
 | `scripts/i18n.mjs` |  | The site in another language (ADR 0004). |
@@ -365,6 +368,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/server/Cargo.toml --test registry` | rust | The radios' file: what is refused, what survives, and that two operators never overwrite each other unseen. |
 | `cargo test --manifest-path native/server/Cargo.toml --test remote` | rust | The radio's side of a connection from anywhere, against a radio made of plain sockets, the real rendezvous and a WebRTC peer in the page's place. |
 | `cargo test --manifest-path native/server/Cargo.toml --test rendezvous` | rust | The rendezvous over real sockets: who may wait, what a page finds, how a call goes there and back, and what bounds it. |
+| `cargo test --manifest-path native/server/Cargo.toml --test rooms` | rust | The rooms of the gate, where two pages share a device: what they keep, for whom, and for how long. |
 | `cargo test --manifest-path native/server/Cargo.toml --test scan` | rust | The job `scan` on a radio that moves: it answers a tuning like a real one, with a few frames of the old band still in its buffers, and carries the signals that stand in the band it is on. |
 | `cargo test --manifest-path native/server/Cargo.toml --test supervisor` | rust | Radios as processes: switched on and off at any moment, killed, broken, two at one device, and none left over. |
 | `cargo test --manifest-path native/server/Cargo.toml --test watch` | rust | The server's digest of a watched band, held to the cases the page's is held to. |
@@ -434,6 +438,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/even-row.test.mjs` | test | src/even-row.js: the lines of a spectrum and the rows among them, by itself: no station, no dial. |
 | `node test/existence.test.mjs` | test | The existence gate refuses what it must (rule project.landing-is-derived): proven on fixture trees broken one way at a time, not only run on the tree it passes. |
 | `node --test test/explorer.test.mjs` | test | The page of the API (src/explorer.js) in jsdom, with a stand-in for Swagger UI, whose own work the browser steps of test/site.cjs look at. |
+| `node --test test/face.test.mjs` | test | The screen and the buttons of whichever device is open (src/gear/face.js). |
 | `node --test test/flac.test.mjs` | test | FLAC (src/flac.js), read back by a decoder of its own. |
 | `node test/flipper-real.cjs` | none | The page and a real Flipper Zero on this Mac's USB, through Chrome's own Web Serial: what the model of test/fake-flipper.js cannot show. |
 | `node test/flipper-ui.cjs` | sim, verify | Run against the built site before deployment and against Pages afterwards. |
@@ -474,7 +479,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/og.test.mjs` | test | How the build draws its cards (scripts/og.mjs): a few at a time, each once, a refusal by its page's name, nothing half drawn kept, and only after everything else that can refuse the build has passed. |
 | `node --test test/one-build.test.mjs` | build | One build of a checkout at a time (scripts/one-build.mjs), every line and branch. |
 | `node --test test/order.test.mjs` | test | The orders of a list of stations (src/order.js): by name first, the same every time, and still. |
-| `node --test test/own-page.test.mjs` | pages | A page of its own for a step of a browser suite (test/own-page.cjs), beside a browser of the test's own making. |
+| `node --test test/own-page.test.mjs` | pages | A page of its own for a step of a browser suite (test/own-page.cjs), beside a browser of the test's own making; what a console error says of its request, and the answer every suite gives for the… |
 | `node --test test/page-start.test.mjs` | test | The built page itself, started without a browser (jsdom): what a key pressed while it opens its radio does, and what another radio chosen in a pause leaves to look back at. |
 | `node --test test/pan.test.mjs` | test | Moving along the band (src/pan.js). |
 | `node --test test/panels.test.mjs` | test | The panels of a band's view (src/panels/) in jsdom, over a band the test holds: what each says, what it draws and what a click does. |
@@ -506,14 +511,18 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/remote.cjs` | test | A radio behind NAT in a real browser: the static page as GitHub Pages serves it, a rendezvous behind its public gate and uplink (native/server/gate.rs, built by scripts/native.sh), a simulated radio… |
 | `node --test test/remote.test.mjs` | test | A radio over the internet (src/remote.js) with a rendezvous, a radio and a browser's WebRTC made up here: no server is asked and no network is used. |
 | `node --test test/request.test.mjs` | test | The browser suites judge this tree's own build (test/request.cjs). |
+| `node --test test/room.test.mjs` | test | Devices shown on another computer (src/gear/room.js), through a gate made of a few lines here; the real one is held to it by native/server/tests/rooms.rs and test/share.cjs. |
 | `node --test test/rows.test.mjs` | test | How many rows of the waterfall a frame fills (src/rows.js). |
 | `node --test test/rules.test.mjs` | test | The rules of a receive profile as the page asks them, of the module scripts/native.sh builds: the cases native/rhai/tests/rules.rs holds the library to, and the proven ones. |
 | `node test/rust.test.mjs` | build | node test/rust.test.mjs: the facts the site takes from the server's Rust source (scripts/rust.mjs). |
 | `node --test test/scan-view.test.mjs` | test | A radio that scans, on the page (src/scan-view.js), in jsdom: over the panel Found and the engine it ships with. |
 | `node test/scanner.test.mjs` | build, test | The scan (src/scanner.js) without a page: a band, readings of it, and a clock the test moves. |
 | `node test/serve.test.mjs` | build | node test/serve.test.mjs: the static server of the browser tests (scripts/serve.mjs). |
+| `node --test test/served-page.test.mjs` | pages | What a browser suite's own server answers (test/served-page.cjs), read without a browser: the data it puts into the page parses, and the parts the page asks for are there. |
 | `node --test test/setup-model.test.mjs` | test | What the set-up view decides about radios (src/setup-model.js). |
 | `node --test test/setup.test.mjs` | test | The set-up view (src/setup.js) over the page's own HTML in jsdom, and its example server (src/setup-demo.js), every line and branch. |
+| `node test/share.cjs` | radios | Devices shared between two people, in the built page: the owner's browser has the modelled Flipper of test/fake-flipper.js on Web Serial and an invented device with a screen on USB, beside it a… |
+| `node --test test/share.test.mjs` | test | The two sides of a shared device as the page shows them (src/gear/share.js), over the real room, store and face, with a gate of a few lines. |
 | `node --test test/signals.test.mjs` | test | The signals in view (src/signals.js): the level of a channel, and its rows in jsdom, kept in place while frames come. |
 | `node test/site.cjs` | entities-1 | The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with 404.html… |
 | `node --test test/sound-delay.test.mjs` | build, test | How far the sound runs behind, as the listener chooses (src/sound-delay.js), every line and branch, over the page's own HTML in jsdom. |
@@ -598,6 +607,7 @@ needs to set them by hand.
 | `ALGOGLYPH_BASE` | `scripts/plates.mjs`, `scripts/modulations.mjs` | the algoglyph site they read |
 | `RTL_433_TESTS` | `scripts/confusion.mjs` | a checkout of rtl_433's recordings; without it nothing is checked, and it says so |
 | `GATE_APP`, `GATE_REMOTE`, `GATE_URL`, `GATE_TRIES`, `GATE_WAIT`, `GIGALIXIR_EMAIL`, `GIGALIXIR_API_KEY` | `scripts/gate-deploy.sh` | where the gate is put, how long its answer is waited for, and the credential |
+| `GATE_REPOSITORY`, `GITHUB_OUTPUT` | `scripts/gate-due.sh` | the repository whose commits are judged, where it is another one, and the file that gets the answer; it reads `GATE_URL` and `GATE_WAIT` too |
 | `CHROME` | the browser suites | the browser, where it is not `/usr/bin/google-chrome` |
 | `WG_COVERAGE` | the browser suites | a file for which lines of `src/` ran |
 | `WG_WAIT_MS` | `test/e2e.cjs` | a shorter wait for an element that is missing, while a change is in work |
