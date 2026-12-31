@@ -160,3 +160,9 @@ before a test is added or a line is exempted. With the body in braces and the wa
 binary two days old and lacked eleven fields; a local build had failed (Rust 1.90 where `.rust-version` asks for another)
 under a wrapper that ended with 0. Read the build's own last line and the binary's time. Without a build here, take the
 artifact `built` of the branch's own CI run and give it with `--program`.
+
+**A step that holds an address waits until something is held.** Verify production of #183 and #184 went red on a step of
+`test/radios.cjs` that passed before the deploy. Its route stood on `<origin>/app/api/status`; the published page lies under
+`/waveglass/app/` and asks its server there, so the route matched nothing and the outcome was a race. An address of the
+page's own is made from the page's address (`APP`), never from its origin, and the step waits for the held request
+(`waitForRequest`) before it does what the request is held for. Counted afterwards, a late one would pass too.

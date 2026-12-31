@@ -51,3 +51,10 @@ Czech texts, and values the gate let through: two gains swapped, limits the wron
 - It judges the stations, bands, radios, tools, operations and receivers of symbols. The papers have a gate of their own
   (`project.articles-are-papers`), and so has the knowledge base.
 - It proves that a value is there and right. Whether a page helps its reader is still read by a person.
+
+## Landing
+
+The board asked for a word before anything is merged into main, and the session that asked had been still for about 44
+hours. The owner was asked on 2026-12-31 (session 17e7dcdc): "Můžu PR #184 (plné stránky reference na webu waveglass)
+sloučit do main a tím nasadit na veřejný web, jakmile bude celé CI zelené?" The answer: "Sloučit po zeleném CI".
+It was merged as `3ed80f99`, with every check of its run green.
