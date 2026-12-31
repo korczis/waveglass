@@ -1407,9 +1407,12 @@ test('a guest who loses the gate before the word of the host reads it when they 
       const { gate } = at;
       let cut = false;
       at.wire = async (id, side, what) => { const lost = () => { if (cut && side === 'guest') throw Object.assign(new Error('away'), { status: 0 }); }; lost(); const is = await gate(id, side, what); lost(); return is; };
+      let go;
+      if (how === 'press') at.held = new Promise((r) => { go = r; }); // else the guest may hear of the press before they are lost
       await g.wish('a', 'ok');
       cut = true;
       await until(() => !seen.state.here, 'away');
+      if (go) { at.held = null; go(); }
       if (how === 'press') await until(() => pressed.length === 1, 'made'); else { await yes(h); assert.equal(pressed.length, 1); }
       if (forgotten) { await t.pass(S.GONE_MS + 1); await until(() => !h.guests().length, 'forgotten'); }
       cut = false;
