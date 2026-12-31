@@ -103,6 +103,16 @@
    "api": "https://korczis.github.io/waveglass/api/stages.json"
   },
   {
+   "kind": "driver",
+   "plural": "drivers",
+   "title": "Drivers",
+   "about": "The hardware waveglass knows, each as a record: how it is connected, what it tunes, its gains and its switches. Another radio is another record.",
+   "source": "drivers",
+   "count": 4,
+   "page": "https://korczis.github.io/waveglass/drivers/",
+   "api": "https://korczis.github.io/waveglass/api/drivers.json"
+  },
+  {
    "kind": "feature",
    "plural": "features",
    "title": "Features",
@@ -9353,6 +9363,111 @@
     ],
     "guide": [
      "principle"
+    ]
+   }
+  },
+  {
+   "kind": "driver",
+   "id": "flipper",
+   "title": "Flipper Zero",
+   "summary": "Flipper Zero: screen, buttons, card, remotes nearby.",
+   "page": "https://korczis.github.io/waveglass/drivers/flipper/",
+   "api": "https://korczis.github.io/waveglass/api/drivers/flipper.json",
+   "app": "https://korczis.github.io/waveglass/app/?pane=radios&type=flipper",
+   "facts": {
+    "kind": "device",
+    "tested": true
+   },
+   "relations": {
+    "band": []
+   }
+  },
+  {
+   "kind": "driver",
+   "id": "hackrf",
+   "title": "HackRF",
+   "summary": "HackRF: 1 to 6000 MHz, up to 20 MHz of it at once.",
+   "page": "https://korczis.github.io/waveglass/drivers/hackrf/",
+   "api": "https://korczis.github.io/waveglass/api/drivers/hackrf.json",
+   "app": "https://korczis.github.io/waveglass/app/?pane=radios&type=hackrf",
+   "facts": {
+    "kind": "radio",
+    "from_mhz": 1,
+    "to_mhz": 6000,
+    "span_mhz": 20,
+    "tested": true
+   },
+   "relations": {
+    "band": [
+     "cb-radio",
+     "fm-broadcast",
+     "airband",
+     "2-m-amateur",
+     "marine-vhf",
+     "433-mhz-ism",
+     "pmr446",
+     "gsm-900",
+     "ads-b",
+     "wi-fi-2-4-ghz"
+    ]
+   }
+  },
+  {
+   "kind": "driver",
+   "id": "rtlsdr",
+   "title": "RTL-SDR",
+   "summary": "RTL-SDR: 24 to 1766 MHz, up to 2.4 MHz of it at once.",
+   "page": "https://korczis.github.io/waveglass/drivers/rtlsdr/",
+   "api": "https://korczis.github.io/waveglass/api/drivers/rtlsdr.json",
+   "app": "https://korczis.github.io/waveglass/app/?pane=radios&type=rtlsdr",
+   "facts": {
+    "kind": "radio",
+    "from_mhz": 24,
+    "to_mhz": 1766,
+    "span_mhz": 2.4,
+    "tested": true
+   },
+   "relations": {
+    "band": [
+     "cb-radio",
+     "fm-broadcast",
+     "airband",
+     "2-m-amateur",
+     "marine-vhf",
+     "433-mhz-ism",
+     "pmr446",
+     "gsm-900",
+     "ads-b"
+    ]
+   }
+  },
+  {
+   "kind": "driver",
+   "id": "sim",
+   "title": "Simulated radio",
+   "summary": "Simulated radio: 1 to 6000 MHz, up to 20 MHz of it at once.",
+   "page": "https://korczis.github.io/waveglass/drivers/sim/",
+   "api": "https://korczis.github.io/waveglass/api/drivers/sim.json",
+   "app": "https://korczis.github.io/waveglass/app/?pane=radios&type=sim",
+   "facts": {
+    "kind": "radio",
+    "from_mhz": 1,
+    "to_mhz": 6000,
+    "span_mhz": 20,
+    "tested": true
+   },
+   "relations": {
+    "band": [
+     "cb-radio",
+     "fm-broadcast",
+     "airband",
+     "2-m-amateur",
+     "marine-vhf",
+     "433-mhz-ism",
+     "pmr446",
+     "gsm-900",
+     "ads-b",
+     "wi-fi-2-4-ghz"
     ]
    }
   },

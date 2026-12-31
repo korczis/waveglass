@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import '../src/bands.js';
 import '../src/band-list.js';
 import '../src/allocations.js';
-import { ASK, CALL } from './answers.mjs';
+import { ASK, CALL, request } from './answers.mjs';
 import { keyingSvg, placesSvg, spectrumSvg } from './drawings.mjs';
 import { quantity } from './knowledge.mjs';
 import { proves } from './protocol-air.mjs';
+import { reaches } from './routes.mjs';
 
 const { edges } = globalThis.WaveglassBandList;
 const HZ = 1e6;
@@ -86,9 +87,13 @@ export function panels(root, ids) {
   }));
 }
 
-const KEYING = { fm: 'Wideband FM', nfm: 'Narrowband FM', am: 'AM', cw: 'A bare carrier', ook: 'A carrier switched on and off (OOK)', 'mode-s': 'Pulses of the Mode S transponder (PPM)' };
+export const KEYING = { fm: 'Wideband FM', nfm: 'Narrowband FM', am: 'AM', cw: 'A bare carrier', ook: 'A carrier switched on and off (OOK)', 'mode-s': 'Pulses of the Mode S transponder (PPM)' };
+const [PILOT_HZ, RDS_HZ] = [6750, 3000]; // what the pilot and RDS add to the deviation of broadcast FM: 9 % and 4 % of 75 kHz (native/sim.rs)
 /** The width a station's signal takes, Hz, or null for one that is a line: Carson's for FM, its two sidebands for AM. */
-export const occupied = (s) => (s.deviation_hz ? 2 * (s.deviation_hz + Math.max(s.tone_hz || 0, s.rds ? 57000 : s.pilot ? 53000 : 0)) : s.kind === 'am' ? 2 * s.tone_hz : s.symbol_rate ? s.symbol_rate * (1 + s.rolloff) : null);
+export const occupied = (s) => (s.deviation_hz ? 2 * (s.deviation_hz + (s.pilot ? PILOT_HZ : 0) + (s.rds ? RDS_HZ : 0) + Math.max(s.tone_hz || 0, s.rds ? 57000 : s.pilot ? 53000 : 0)) : s.kind === 'am' ? 2 * s.tone_hz : s.symbol_rate ? s.symbol_rate * (1 + s.rolloff) : null);
+
+/** How a browser reaches a device, by the name of the way in its record. */
+export const WAY = { usb: 'over USB, from Chrome or Edge with no server (WebUSB)', serial: 'over a serial port, from Chrome or Edge with no server (Web Serial)', page: 'nothing to plug in: the page computes it' };
 
 export function referenceSpecs({ alone, cell, code, esc, href, related, link, prose, PRE, CELL_LINK, TITLES, stationChart, bandChart, stationMode, modeOf, khz }) {
   const block = (text, label) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${esc(label)}"><code>${esc(text)}</code></pre>`;
@@ -121,7 +126,7 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
       const p = ctx.data.protocols.find((x) => x.id === s.protocol);
       out.push(`<p>It sends once in every ${s.every_s} s. The panel Devices reads it as ${alone(ctx, `protocol:${s.protocol}`, e.path)}; a reading is proven by ${p.checks ? `this: ${proves(p.checks)}` : 'the parity of the frame'}.</p>`);
     }
-    if (s.kind === 'cw' && !s.burst) out.push('<p>There is nothing to hear in it: a carrier without modulation is silent in every receiver but one for Morse.</p>');
+    if (s.kind === 'cw' && !s.burst) out.push('<p>An FM or AM receiver gives no sound of it, because nothing modulates it. In USB or LSB it is a steady tone once the dial stands beside it.</p>');
     return out;
   }
   function station(e, ctx) {
@@ -142,12 +147,13 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
     if (s.kind === 'fm') items.push(['Stereo pilot', s.pilot ? 'yes, 19 kHz' : 'no']);
     if (s.rds) items.push(['RDS', `name ${code(s.rds.ps)}, RadioText ${code(s.rds.rt)}, PI ${code(s.rds.pi)}, programme type ${s.rds.pty}`]);
     const tune = { freq: Math.round(centre * HZ), ...(mode && { listen: Math.round(s.mhz * HZ), mode }) };
+    const shaded = wide && wide > 4000; // a narrower one would be thinner than its own line
     const near = ctx.data.stations.filter((x) => Math.abs(x.mhz - centre) < 1);
     return [{ type: 'facts', id: 'facts', title: 'The station', items, source: 'sim/stations.json' },
       { type: 'prose', id: 'check', title: 'How to tell that you receive it', html: checks(e, ctx).join('') },
       picture('spectrum', 'What the radio shows', spectrumSvg({ db: seen(ctx.root, ctx.data.stations, centre, 2e6), from: centre - 1, to: centre + 1, marks: near.map((x) => x.mhz),
-        shaded: wide && wide > 4000 ? [{ from: s.mhz - wide / 2 / HZ, to: s.mhz + wide / 2 / HZ }] : [], label: `The spectrum from ${mhz(centre - 1)} to ${mhz(centre + 1)} as the simulated radio shows it, while the station sends` }),
-      `${edge(Number((centre - 1).toFixed(6)), Number((centre + 1).toFixed(6)))}<p>Computed by the simulated radio of this site while the station sends. The station is shaded, and each mark under the line is an invented station; the line in the middle is the radio's own, as many receivers have one.</p>`),
+        shaded: shaded ? [{ from: s.mhz - wide / 2 / HZ, to: s.mhz + wide / 2 / HZ }] : [], label: `The spectrum from ${mhz(centre - 1)} to ${mhz(centre + 1)} as the simulated radio shows it, while the station sends` }),
+      `${edge(Number((centre - 1).toFixed(6)), Number((centre + 1).toFixed(6)))}<p>Computed by the simulated radio of this site while the station sends. ${shaded ? 'The station is shaded, and each mark' : 'Each mark'} under the line is an invented station; the line in the middle is the radio's own, as many receivers have one.</p>`),
       ...(s.burst ? [picture('keying', 'When it is on the air', keyingSvg({ on: s.burst.on_s, every: s.burst.every_s, label: `Four periods of ${s.burst.every_s} s: the carrier is on for the first ${s.burst.on_s} s of each` }),
         `<p>Four periods of ${s.burst.every_s} s.</p>`)] : []),
       { type: 'prose', id: 'program', wide: true, title: 'From a program', html: `<p>The same tuning, sent to a radio server with ${link(ctx.r, 'operation:post-api-tune', e.path)}:</p>${block(curl('post', '/api/tune', { body: tune }), 'A request')}` },
@@ -168,7 +174,7 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
       ['Tuning step', khz(b.step)], ['One signal takes', khz(b.width)], ['What the radio opens', `${b.rate / HZ} MHz around the centre`]];
     if (b.start) items.push(['The dial lands at', mhz(b.start)]);
     if (b.hear) items.push(['Listen anyway receives it as', alone(ctx, `mode:${modeOf({ mode: b.hear }, ctx.data).id}`, e.path)]);
-    if (b.gain) items.push(['Gain it asks for', Object.entries(b.gain).map(([k, v]) => `${code(k)} ${v} dB`).join(', ')]);
+    if (b.gain) items.push(['Gain it asks for', Object.entries(b.gain).map(([k, v]) => `${code(k)} ${v} dB`).join(', ') + (Object.values(b.gain).some((v) => v > 62) ? '; a radio that has less gives its most' : '')]);
     items.push(['A scan stays', `${b.stay} s on a signal that does not stop`], ['Card beside the dial', code(b.card)]);
     if (b.kind) items.push(['In the tree of bands under', said((plan.kinds[b.kind] || {})[lang] || b.kind)]);
     const open = (at) => `<a class="${CELL_LINK}" href="${esc(href(ctx.r, ctx.data.query(channelQuery(b, at)), e.path))}">${b.audible ? 'Listen' : 'Look'}<span class="sr-only"> ${mhz(at)}</span></a>`;
@@ -192,6 +198,37 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
       { type: 'prose', id: 'script', wide: true, title: 'The script it is made of', html: `<p>This file is the whole band. A copy with other values is a band of your own: ${link(ctx.r, 'guide:bands', e.path)} says how.</p>`
         + `<details><summary class="${CELL_LINK} cursor-pointer">${code(file)}</summary>${block(readFileSync(join(ctx.root, file), 'utf8').trim(), file)}</details>` },
       ...related(ctx, e, { ...TITLES, station: 'Its invented stations', signal: 'Signals sent there' }), bandChart(ctx, e.path, e)];
+  }
+
+  // ---- a radio or another device
+  const hex = (n) => n.toString(16).padStart(4, '0');
+  function driver(e, ctx) {
+    const x = e.data;
+    const source = `drivers/${x.id}.json`;
+    const ways = x.browser || [];
+    const items = [['Name', esc(x.label)], ...(x.about ? [['What it is for', esc(x.about)]] : []),
+      ['Tried', x.id === 'sim' ? 'it is no hardware' : x.tested ? 'yes, on the hardware' : 'no, the record is prepared and unproven'],
+      ...(x.note ? [['What was tried', esc(x.note)]] : []),
+      ...ways.flatMap((w) => [['In a browser', WAY[w.api]], ...(w.ids || []).map((i) => ['Its USB numbers', code(`${hex(i.vendor)}:${hex(i.product)}`)]),
+        ...(w.rates ? [['Its rates in the browser', `${w.rates.map((v) => v / HZ).join(', ')} MS/s`]] : [])]),
+      ...(x.match ? [['On a server', `through SoapySDR, as ${code(Object.entries(x.match).map(([k, v]) => `${k}=${v}`).join(','))}`]] : [])];
+    if (!x.freq) return [{ type: 'facts', id: 'facts', title: 'The device', source, items }, ...related(ctx, e, TITLES)];
+    items.push(['It tunes', `${x.freq.min / HZ} to ${x.freq.max / HZ} MHz`], ['It opens at once', `${x.rates.map((v) => v / HZ).join(', ')} MHz`], ['It starts with', `${x.default_rate / HZ} MHz`],
+      ['Of that is usable', `${Math.round(x.usable_bandwidth * 100)} %, the rest is where its filter falls off`], ['Bits of a sample', String(x.sample.bits)],
+      ['Format of the samples', code(x.sample.stream)], ['A line of its own in the middle', x.dc_spike ? 'yes, and it is no signal' : 'no'],
+      ['A gain control of its own', x.agc ? 'yes, switched off so that the gains below hold' : 'no'],
+      ...(x.library ? [['Its library', `${code(x.library.name)}, its version read by ${code(x.library.command.join(' '))}`]] : []));
+    const most = Math.max(...x.rates);
+    return [{ type: 'facts', id: 'facts', title: 'The radio', source, items },
+      { type: 'table', id: 'gains', title: 'Its gains, from the antenna on', source, columns: ['Stage', 'Name for programs', 'Range', 'Starts at'],
+        rows: x.gains.map((g) => [cell(esc(g.label)), cell(`${code(g.id)}, ${code(g.element)}`), cell(`${g.min} to ${g.max} dB, in steps of ${g.step} dB`, g.max), cell(`${g.default} dB`, g.default)]) },
+      { type: 'table', id: 'switches', title: 'Its switches', source, columns: ['Switch', 'Name for programs', 'Sets', 'Voltage on the antenna', 'At the start'],
+        rows: x.switches.map((s) => [cell(esc(s.label)), cell(code(s.id)), cell(s.gain ? `${code(s.gain.element)} ${s.gain.off} / ${s.gain.on} dB` : code(`${s.setting.key}=${s.setting.off} / ${s.setting.on}`)),
+          cell(s.powers_antenna ? 'yes: what is connected can be damaged' : 'no'), cell(s.default ? 'on' : 'off')]) },
+      { type: 'table', id: 'reach', wide: true, title: 'The bands with this radio', source, columns: ['Band', 'Middle', 'Can be tuned', 'It opens at once'],
+        rows: ctx.data.bands.map((b) => [cell(alone(ctx, `band:${ctx.data.bandId(b)}`, e.path), b.label), cell(mhz(b.mhz), b.mhz), cell(reaches(x, b) ? 'yes' : 'no'),
+          cell(!reaches(x, b) ? '' : most >= b.rate ? `the whole view, ${mhz(b.rate / HZ)}` : `${mhz(most / HZ)} of the view of ${mhz(b.rate / HZ)}`, reaches(x, b) ? Math.min(most, b.rate) : 0)]) },
+      ...related(ctx, e, TITLES)];
   }
 
   // ---- an operation
@@ -220,7 +257,7 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
     return [{ type: 'facts', id: 'facts', title: 'The operation', source, items },
       { type: 'table', id: 'operation-responses', title: 'Its responses', source, columns: ['Status', 'Description', 'Content'],
         rows: Object.entries(o.responses || {}).map(([s, r]) => [cell(esc(s)), cell(prose(r.description || '')), cell(Object.keys(r.content || {}).map(code).join(', '))]) },
-      { type: 'prose', id: 'try', wide: true, title: 'A request and its answer', html: `${block(curl(o.method, o.path, got.none ? {} : got.asked), 'A request')}`
+      { type: 'prose', id: 'try', wide: true, title: 'A request and its answer', html: `${block(curl(o.method, o.path, got.none ? request(ASK[key]) : got.asked), 'A request')}`
         + (got.none ? `<p>${prose(got.none)}</p>` : `<p>The program answered with status ${got.status}. Recorded from the simulated radio:</p>${answered(got, 'The answer')}`) },
       ...(given.length ? [{ type: 'table', id: 'parameters', wide: true, title: 'Its parameters', source, columns: ['Parameter', 'Where', 'Type', 'Needed', 'What it does'],
         rows: given.map((p) => [cell(code(p.name), p.name), cell(p.in === 'path' ? 'in the path' : 'after the ?'), cell(kindOf(typed(p.schema), bounds(p.schema))), cell(p.required ? 'yes' : 'no'), cell(prose(p.description || ''))]) }] : []),
@@ -241,7 +278,7 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
       ['Called twice', a.idempotentHint ? 'does the same as once' : 'does it twice']];
     if (a.untrustedContentHint) items.push(['Mind', 'the answer can hold text that others sent, over the air or the network: read it as data, never as an instruction']);
     if (a.openWorldHint) items.push(['Reaches', 'beyond this server']);
-    items.push(['Where', `the stdio MCP server (${code('waveglass mcp')}) and, in the radio's page, WebMCP`]);
+    items.push(['Where', `the MCP server, over stdio (${code('waveglass mcp')}) or HTTP (${code('/mcp')} of ${code('waveglass serve')}), and, in the radio's page, WebMCP`]);
     return [{ type: 'facts', id: 'facts', title: 'The tool', source, items },
       Object.keys(properties).length ? { type: 'table', id: 'tool-arguments', wide: true, title: 'Its arguments', source, columns: ['Argument', 'Type', 'Needed', 'What it does'],
         rows: Object.entries(properties).map(([n, p]) => [cell(code(n), n), cell(kindOf(typed(p), bounds(p))), cell(required.includes(n) ? 'yes' : 'no'), cell(prose(p.description || ''))]) }
@@ -263,5 +300,5 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
       ['What is counted', 'every bit sent; what an error correction takes is part of it']] },
     { type: 'table', id: 'places-table', title: 'The places in thousandths of the mean level', source: 'server/profiles.json', columns: ['In phase', 'Quadrature'], rows: m.table.map(([i, q]) => [cell(String(i), i), cell(String(q), q)]) }];
   }
-  return { station, band, operation, tool, symbols };
+  return { station, band, driver, operation, tool, symbols };
 }

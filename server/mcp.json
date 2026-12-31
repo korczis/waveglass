@@ -357,7 +357,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "a kind, singular or plural: guide, station, band, protocol, modulation, signal, law, source, mode, stage, feature, tool, operation"
+            "description": "a kind, singular or plural: guide, station, band, protocol, modulation, signal, law, source, mode, stage, driver, feature, tool, operation"
           },
           "id": {
             "type": "string",

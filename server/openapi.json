@@ -1539,7 +1539,7 @@
                       "items": {
                         "type": "object"
                       },
-                      "description": "The entities asked for, each with its facts, its relations and its page"
+                      "description": "Every entity, each with its facts, its relations and its page"
                     }
                   }
                 }
@@ -1810,7 +1810,7 @@
                   },
                   "method": {
                     "type": "string",
-                    "description": "What is asked: initialize, tools/list or tools/call"
+                    "description": "What is asked: initialize, ping, tools/list or tools/call"
                   },
                   "params": {
                     "type": "object",
@@ -2311,7 +2311,7 @@
                 },
                 "readings": {
                   "type": "integer",
-                  "description": "How many readings it gave since the band was tuned"
+                  "description": "How many readings it gave since it was first heard"
                 },
                 "trend": {
                   "type": "array",
@@ -2357,7 +2357,7 @@
           },
           "seq": {
             "type": "integer",
-            "description": "Counts the frames; a step of more than one is a frame you missed"
+            "description": "Counts the frames, those of a smooth stream included: while somebody reads one, a plain stream goes up by three with nothing missed"
           },
           "between": {
             "type": "boolean",
@@ -2769,7 +2769,7 @@
                 "additionalProperties": {
                   "type": "number"
                 },
-                "description": "The gain of each stage named, dB; the others stay as they are"
+                "description": "The gain of each stage named, dB; the others are what the radio starts with"
               },
               "switches": {
                 "type": "object",
@@ -3153,7 +3153,7 @@
                   "properties": {
                     "revision": {
                       "type": "integer",
-                      "description": "Counts the changes of this radio; a change names the one it was made from"
+                      "description": "The revision of the whole list in which this radio last changed; a change of the radio names it"
                     },
                     "state": {
                       "type": "object",
@@ -3176,7 +3176,7 @@
                             "failing",
                             "taken"
                           ],
-                          "description": "Its hardware: unknown before the first answer, idle, streaming samples, failing, or taken by another program"
+                          "description": "Its hardware: unknown while its process is not up, idle, streaming samples, failing, or taken by another radio of this server"
                         },
                         "error": {
                           "type": [
@@ -3187,7 +3187,7 @@
                         },
                         "starts": {
                           "type": "integer",
-                          "description": "How often its process started since the radio was last switched on"
+                          "description": "How often its process started since the radio was last switched on or changed"
                         },
                         "job": {
                           "$ref": "#/components/schemas/JobState"
@@ -3245,7 +3245,7 @@
           },
           "device": {
             "type": "string",
-            "description": "What the hardware calls itself"
+            "description": "The name of its hardware, from the driver's record"
           },
           "simulated": {
             "type": "boolean",

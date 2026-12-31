@@ -1,16 +1,18 @@
 // The pages of the reference say what their records hold (rule project.no-thin-page): the gate over the built site, and
 // what it must refuse: a value that is missing, another one, a field nobody decided about. Then what the pages are made
 // of: the pictures, a schema as rows, the tuning of a channel, and an answer cut, compared and kept free of this computer.
-// Run after scripts/build.mjs; it starts nothing (scripts/answers.mjs --check asks the program).
+// Run after scripts/build.mjs; the program itself is asked by scripts/answers.mjs --check.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ASK, CALL, differences, private_, stale, trimmed } from '../scripts/answers.mjs';
+import { ASK, CALL, ask, differences, main as record, private_, stale, trimmed } from '../scripts/answers.mjs';
 import { across, keyingSvg, placesSvg, spectrumSvg } from '../scripts/drawings.mjs';
 import { bounds, centreOf, channelQuery, fields, inMhz, occupied, opening, panels, parameters, seen } from '../scripts/reference.mjs';
 import { inBand, load, modulationOf, routes } from '../scripts/routes.mjs';
-import { TOLD, judge, leaves, main, told, untold } from '../scripts/told.mjs';
+import { address, asked, quick, shortcuts } from '../scripts/ways.mjs';
+import { TOLD, judge, leaves, main, told, untold, whole } from '../scripts/told.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -21,6 +23,10 @@ const check = (name, fn) => {
   try { fn(); console.log(`ok   ${name}`); }
   catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message}`); }
 };
+const checked = async (name, fn) => {
+  try { await fn(); console.log(`ok   ${name}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message}`); }
+};
 const page = (path) => told(readFileSync(join(DIST, path, 'index.html'), 'utf8'));
 const station = data.stations.find((s) => s.rds);
 const at = `stations/${String(station.mhz).replace('.', '-')}-mhz`;
@@ -28,7 +34,7 @@ const at = `stations/${String(station.mhz).replace('.', '-')}-mhz`;
 check('every value of every station, band, tool, operation and receiver of symbols stands on its page, in each language', () => {
   const { findings, pages, values } = judge(DIST, ROOT);
   assert.deepEqual(findings, []);
-  const kinds = ['station', 'band', 'protocol', 'tool', 'operation'];
+  const kinds = ['station', 'band', 'driver', 'protocol', 'tool', 'operation'];
   assert.equal(pages, 2 * r.entities.filter((e) => kinds.includes(e.kind) || (e.kind === 'mode' && e.data.table)).length);
   assert.ok(values > pages, `${values} values`);
   const [log, err] = [[], []];
@@ -52,8 +58,28 @@ check('a value that is gone, another value and a field nobody decided about are 
   assert.match(untold('band', { ...band, rate: 3e6 }, its, data)[0], /What the radio opens/);
 });
 
+check('a number inside another, a gain of another stage, limits the wrong way round and another key are refused', () => {
+  assert.equal(whole('96.3 MHz', '6.3 MHz'), false);
+  assert.equal(whole('96.3 MHz', '96'), false);
+  assert.equal(whole('at 16.3 MHz and 6.3 MHz', '6.3 MHz'), true);
+  assert.equal(whole('-9 dB', '9 dB'), false);
+  const good = page(at);
+  assert.match(untold('station', { ...station, mhz: Number(String(station.mhz).slice(1)) }, good, data)[0], /^mhz: "Frequency"/);
+  assert.match(untold('station', { ...station, kind: 'am' }, good, data).join(), /"Sent as"/);
+  const gained = data.bands.find((b) => b.gain && new Set(Object.values(b.gain)).size > 1);
+  const [[a, x], [b, y]] = Object.entries(gained.gain);
+  assert.match(untold('band', { ...gained, gain: { [a]: y, [b]: x } }, page(`bands/${data.bandId(gained)}`), data)[0], /Gain it asks for/);
+  const parted = data.bands.find((q) => (q.parts || []).some((p) => p.from !== p.to));
+  const turned = parted.parts.map((p) => ({ ...p, from: p.to, to: p.from }));
+  assert.match(untold('band', { ...parted, parts: turned }, page(`bands/${data.bandId(parted)}`), data)[0], /the table parts has no row/);
+  const keyed = data.operations.find((o) => o.method === 'put' && o.path === '/api/radios');
+  const its = page('operations/put-api-radios');
+  assert.deepEqual(untold('operation', keyed, its, data), []);
+  assert.match(untold('operation', { ...keyed, summary: 'Another' }, its, data).join(), /"What it does".*"Key"/);
+});
+
 check('every reason for leaving a value out is written, and no rule stands for a field that no record has', () => {
-  const items = { protocol: data.protocols, station: data.stations, band: data.bands, tool: data.tools, operation: data.operations, mode: data.modes };
+  const items = { driver: data.drivers, protocol: data.protocols, station: data.stations, band: data.bands, tool: data.tools, operation: data.operations, mode: data.modes };
   for (const [kind, rules] of Object.entries(TOLD)) {
     const has = new Set(items[kind].flatMap((x) => leaves(x, rules).map(([p]) => p)));
     for (const [path, rule] of Object.entries(rules)) {
@@ -72,8 +98,8 @@ check('a station that is no carrier is not called one, and what takes no place i
   assert.equal(occupied({ kind: 'cw' }), null);
   assert.equal(occupied({ kind: 'am', tone_hz: 700 }), 1400);
   assert.equal(occupied({ kind: 'nfm', deviation_hz: 2500, tone_hz: 1000 }), 7000);
-  assert.equal(occupied({ kind: 'fm', deviation_hz: 40000, tone_hz: 880, pilot: true }), 186000);
-  assert.equal(occupied({ kind: 'fm', deviation_hz: 40000, tone_hz: 880, pilot: true, rds: {} }), 194000);
+  assert.equal(occupied({ kind: 'fm', deviation_hz: 40000, tone_hz: 880, pilot: true }), 199500);
+  assert.equal(occupied({ kind: 'fm', deviation_hz: 40000, tone_hz: 880, pilot: true, rds: {} }), 213500);
   assert.equal(occupied({ kind: 'qpsk', symbol_rate: 4800, rolloff: 0.35 }), 6480);
 });
 
@@ -187,6 +213,56 @@ check('every operation and tool has its answer or says why none is shown, and wh
     const { properties, required = [] } = data.tools.find((t) => t.name === name).inputSchema;
     for (const k of [...Object.keys(given), ...required]) assert.ok(properties[k] && (k in given), `${name}: ${k}`);
   }
+});
+
+await checked('a program that ends, says nothing or never hears its air is an error, and none of it is left running', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'waveglass-told-'));
+  const program = (name, text) => { const f = join(dir, name); writeFileSync(f, `#!${process.execPath}\n${text}`, { mode: 0o755 }); return f; };
+  try {
+    await assert.rejects(ask(join(dir, 'none')), /ENOENT/);
+    await assert.rejects(ask(program('ends', 'process.exit(3);')), /the program ended \(3\)/);
+    const pid = join(dir, 'pid');
+    const mark = `require('fs').writeFileSync(${JSON.stringify(pid)}, String(process.pid));`;
+    const over = () => assert.throws(() => process.kill(Number(readFileSync(pid, 'utf8')), 0), /ESRCH/);
+    await assert.rejects(ask(program('silent', `${mark} setInterval(() => {}, 1000);`), { within: 1500 }), /gave no address in 1.5 s/);
+    over();
+    const deaf = program('deaf', `${mark} const s = require('http').createServer((q, r) => r.end('{}')); s.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + s.address().port));`);
+    await assert.rejects(ask(deaf, { tries: 2 }), /the answers would be poorer/);
+    over();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+await checked('the answers are written, compared, and refused with a word of this computer', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'waveglass-told-'));
+  const file = join(dir, 'answers.json');
+  const said = [];
+  const { about: _, ...now } = data.answers;
+  const run = (argv, more = {}) => record(argv, { log: (x) => said.push(x), err: (x) => said.push(x), file, asks: async () => now, words: ['no-such-word'], ...more });
+  try {
+    assert.equal(await run([]), 0);
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), data.answers);
+    assert.equal(await run(['--check', '--program', 'x']), 0);
+    assert.equal(await run(['--check'], { asks: async () => ({ ...now, tools: {} }) }), 1);
+    assert.match(said.at(-1), /is gone[\s\S]*run node scripts\/answers\.mjs/);
+    assert.equal(await run([], { words: ['attic'] }), 1);
+    assert.match(said.at(-1), /nothing is written/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  // which device of the air sent last is chance: the names in its values are no difference, those beside them are
+  assert.deepEqual(differences({ a: { values: { humidity: 1 } } }, { a: { values: { button: 1 } } }), []);
+  assert.deepEqual(differences({ a: { x: 1 } }, { a: { y: 1 } }), ['the answer.a.x is gone', 'the answer.a.y is new']);
+});
+
+check('every part of the address the page reads is told, none that it does not, and every key', () => {
+  const parts = address(readFileSync(join(ROOT, 'server/address.json'), 'utf8'));
+  assert.deepEqual(parts.map((p) => p.key).filter((k) => !k.includes('<')).sort(), asked(ROOT));
+  const app = readFileSync(join(ROOT, 'src/app.js'), 'utf8');
+  const names = quick(JSON.parse(readFileSync(join(ROOT, 'server/profiles.json'), 'utf8')).profiles);
+  const keys = shortcuts(app, names);
+  assert.equal(keys.length, app.split('const SHORTCUTS = [')[1].split('\n  ];')[0].match(/\{ keys: /g).length);
+  assert.deepEqual(keys.find((k) => k.names), { keys: ['1', '2', '3', '4', '5'], what: 'WFM, NFM, AM, USB, LSB', names: true });
+  assert.throws(() => shortcuts('const SHORTCUTS = [\n    { keys: [\'x\'], run: 1 },\n  ];', []), /cannot be read/);
+  const { tables } = page('api');
+  assert.equal(tables.address.length, parts.length + 1);
+  assert.equal(tables.keys.length, keys.length + 1);
 });
 
 process.exitCode = failures ? 1 : 0;

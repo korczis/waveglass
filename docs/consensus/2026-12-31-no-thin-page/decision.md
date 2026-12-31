@@ -39,8 +39,15 @@ say is a claim; what stands below was read in the code or measured on the site.
 
 The first two were one mistake: the page took the span of the radio's first start for that of every band.
 
+## What a reader found after the gate was green
+
+An independent review read every new text against the program. It found sixteen statements that were wrong or loose, seven
+Czech texts, and values the gate let through: two gains swapped, limits the wrong way round, 6.3 MHz on a page that says
+96.3. All are corrected. `scripts/told.mjs` now compares whole words and numbers, column by column, and
+`test/told.test.mjs` holds each of those cases.
+
 ## What this does not do
 
-- It judges the stations, bands, tools, operations and receivers of symbols. The papers have a gate of their own
+- It judges the stations, bands, radios, tools, operations and receivers of symbols. The papers have a gate of their own
   (`project.articles-are-papers`), and so has the knowledge base.
 - It proves that a value is there and right. Whether a page helps its reader is still read by a person.

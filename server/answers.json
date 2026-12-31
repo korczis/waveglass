@@ -4651,7 +4651,7 @@
    "none": "It does not end: each event is a frame, as `GET /api/spectrum` answers one."
   },
   "get /api/iq": {
-   "none": "It does not end and holds samples, not text: signed bytes, I and Q in turn."
+   "none": "It goes on for as long as the radio delivers, and holds samples, not text: signed 16-bit numbers, little-endian, I and Q in turn."
   },
   "get /api/recording": {
    "none": "It is an archive of samples, not text: a SigMF recording."

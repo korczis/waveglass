@@ -225,6 +225,73 @@ The arguments and what each may change are in [`server/mcp.json`](../server/mcp.
 | [`drivers/rtlsdr.json`](../drivers/rtlsdr.json) | RTL-SDR | yes | Tuner gain | Bias tee (4.5 V on the antenna), which puts a voltage on the antenna |
 | [`drivers/sim.json`](../drivers/sim.json) | Simulated radio | — | LNA gain, VGA gain | RF amplifier (about +11 dB) |
 
+## The address of the radio
+
+What stands behind `?` in the address of the radio's page, or behind `#`. The page writes most of them itself, so an address that is copied opens the same radio.
+
+| Part | For example | What it does |
+| --- | --- | --- |
+| `f` | `f=98.6` | The middle of the band the radio opens, MHz |
+| `sr` | `sr=8` | How much of the band it opens, MHz: one of the radio's own rates |
+| `fft` | `fft=4096` | Points of the spectrum's transform: more tell signals closer together apart |
+| `listen` | `listen=99.1` | The frequency to receive, MHz, inside the open band |
+| `m` | `m=wfm` | The receiver, by its short name or its id |
+| `hand` | `hand=1` | The receiver was picked by hand, so it stays when the frequency goes to another band |
+| `bw` | `bw=220` | The width of the channel filter, kHz |
+| `de` | `de=50` | FM de-emphasis, microseconds: 50 in Europe, 75 in the Americas |
+| `hb` | `hb=1` | WFM: cut the treble of a weak station; 0 leaves it |
+| `st` | `st=1` | WFM: stereo; 0 is mono |
+| `p.<name>` | `p.squelch=4` | Any other parameter of the receiver, by its name |
+| `<gain or switch>` | `lna=24` | A gain of the radio, dB, or a switch, 0 or 1, by its id. One that puts a voltage on the antenna is never taken from an address |
+| `step` | `step=100000` | The step of the dial, Hz |
+| `sq` | `sq=0` | The squelch by level, where the receiver has none of its own; 0 is off |
+| `module` | `module=pmr446` | The view of a band, by its id, where more than one lies on the frequency |
+| `zoom` | `zoom=4` | How many times the spectrum is drawn closer |
+| `max` | `max=1` | The spectrum fills the window |
+| `explain` | `explain=1` | The explanations are open |
+| `setup` | `setup=1` | The management of this server's radios is open |
+| `pane` | `pane=radios` | The list of radios is open; with type, at the way to connect one |
+| `type` | `type=hackrf` | Which kind of radio or device to connect, by the name of its record; it needs pane=radios |
+| `demo` | `demo=1` | The simulated radio of the page, with no server and no device |
+| `rx` | `rx=browser` | The receiver runs in this browser and not on the server |
+| `bridge` | `bridge=attic` | Which radio of a server that has several, by its id |
+| `remote` | `remote=<id>` | A radio shared over the internet, by its id; its key stands after the # |
+| `lang` | `lang=cs` | The language of the page of a radio server, en or cs; on this site each language has an address of its own |
+| `stood` | `stood=1` | The page writes it into the link to the other language: the address says where the radio stood and asks for nothing |
+| `key` | `key=<key>` | The same as #key, for links made before; what stands before the # is sent to the server, so give the key after it |
+| `#key` | `#key=<key>` | The key of a shared radio. It stands after the #, so no server sees it, and the page takes it out of the address |
+| `#radio` | `#radio=<address>` | The address of a radio's own page: this page offers to add that radio |
+| `#shared` | `#shared=<key>` | The key of a device somebody shares with you, taken out of the address as well |
+
+## Keys
+
+They work while the page has the focus and no field is being written in.
+
+| Key | What it does |
+| --- | --- |
+| `Space` | Listen or stop |
+| `←`, `→` | Tune one step down or up |
+| `Shift`, `←/→` | Tune ten steps |
+| `[`, `]` | Previous or next signal |
+| `,`, `.` | Move a quarter of the view down or up the band; the wheel and a drag over the spectrum move it too |
+| `A` | Scan the band, or stop the scan |
+| `Shift`, `1–9` | A preset of this band |
+| `−`, `+` | Narrow or widen the channel filter |
+| `1`, `2`, `3`, `4`, `5` | WFM, NFM, AM, USB, LSB |
+| `0` | The receiver follows the frequency |
+| `M` | Mute |
+| `S` | Keep the station in memories, or forget it |
+| `R` | Record what you hear, or end the recording |
+| `G` | Find a band, a channel or a frequency |
+| `/` | Go to a frequency |
+| `F` | Spectrum full screen |
+| `B` | Fold the pane beside the rail, or open it |
+| `C` | Choose the radio |
+| `P` | Pause the display |
+| `Esc` | Leave full screen |
+| `E` | Explain what is on screen, with the signal chain |
+| `?` | This list |
+
 ## Receivers
 
 Where a mode is asked for, in a link, over HTTP or by a tool, the short name and the id both work.
@@ -315,10 +382,11 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/sources.mjs` | `node scripts/sources.mjs --from <directory>` | What decoders the known projects have, and what became of each here: protocols/sources/inventory.json. |
 | `scripts/surface-baseline.mjs` |  | The shrink-only baseline of the public-surface gates (rule fleet.public-surfaces-stay-modern): the failing checks a gate tolerates today, each with its reason and the issue that will fix it. |
 | `scripts/surface-hook.mjs` | `node scripts/surface-hook.mjs pre-commit` | The surface gates on every commit and push, by hook (rule fleet.public-surfaces-stay-modern, item 6). |
-| `scripts/told.mjs` | `node scripts/told.mjs [--dist dist]` | Whether a page of the reference says what its record holds (rule project.no-thin-page): every value of a station, a band, a tool, an operation and a receiver of symbols stands on its page, in both… |
+| `scripts/told.mjs` | `node scripts/told.mjs [--dist dist]` | Whether a page of the reference says what its record holds (rule project.no-thin-page): every value of a station, a band, a tool, an operation, a radio and a receiver of symbols stands on its page,… |
 | `scripts/touched.mjs` |  | Which modules a commit can break, so that before a commit scripts/proven.mjs asks those alone (rule project.proven-and-measured): a module whose source, test or benchmark is in the change, and one… |
 | `scripts/ui-tested.mjs` | `node scripts/ui-tested.mjs <cov-x.ui.json>... [--json <file>]` | Every control, page, form and address parameter was used by a test in a real browser (rule project.every-control-tested). |
 | `scripts/waveform.mjs` |  | A device burst drawn from its runs (ADR 0009): the carrier keyed on and off over time (OOK). |
+| `scripts/ways.mjs` |  | The ways to work the radio's page without the mouse: what its address takes (server/address.json) and what its keys do (the table of src/app.js), as rows for the page of the API (scripts/pages.mjs)… |
 | `scripts/zola.mjs` |  | Zola renders the site (ADR 0004): the page models the scripts derive are written as site/data/ and site/content/ (generated, never committed), and Zola, at the version .zola-version pins, renders… |
 
 ## Suites

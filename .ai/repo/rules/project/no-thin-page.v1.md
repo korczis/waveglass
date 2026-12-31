@@ -3,8 +3,8 @@ id: project.no-thin-page
 version: 1
 kind: rule
 title: A page of the reference says everything its record holds, and says it right
-description: The owner's order of 2026-12-31. scripts/told.mjs reads the built site and refuses a station, band, tool, operation or receiver of symbols whose page lacks a value of its record or shows another; scripts/answers.mjs keeps the answers the pages print true to the program.
-statement: Print on the page of each station, band, MCP tool, API operation and receiver of symbols every value of its record under its own label or in its own row, in both languages, or leave it out in scripts/told.mjs with a reason; give every argument, parameter and field a reader can set a description in its source; record the answers a page shows with scripts/answers.mjs from the simulated radio, never by hand; and give a new kind of entity its contract in scripts/told.mjs in the change that adds it, or name the gate that judges it instead.
+description: The owner's order of 2026-12-31. scripts/told.mjs reads the built site and refuses a station, band, radio, tool, operation or receiver of symbols whose page lacks a value of its record or shows another; scripts/answers.mjs keeps the answers the pages print true to the program.
+statement: Print on the page of each station, band, radio or device, MCP tool, API operation and receiver of symbols every value of its record under its own label or in its own row, in both languages, or leave it out in scripts/told.mjs with a reason; give every argument, parameter and field a reader can set a description in its source; record the answers a page shows with scripts/answers.mjs from the simulated radio, never by hand; and give a new kind of entity its contract in scripts/told.mjs in the change that adds it, or name the gate that judges it instead.
 status: active
 class: blocking
 depends_on: [project.every-entity-has-a-page@1, project.new-code-tested@1]
@@ -31,6 +31,13 @@ Three reviewers of different makers refused a floor of words as the gate
 - **Answers are recorded.** `scripts/answers.mjs` starts the program with the simulated radio and a state of its own and
   asks each operation and tool once. An operation whose answer cannot be shown says why in `ASK`. A word of the computer
   it ran on (its name, a folder) is refused before anything is written.
+- **Compared whole, and where it belongs.** A number inside another (6.3 in 96.3) and a cell in the wrong column are
+  refused. A rule names the value it expects; one that asks only for some text passed two operations that named the wrong
+  key (found by a reader, 2026-12-31).
+- **What the address and the keys do** is told in `server/address.json` and read from `src/app.js` by
+  `scripts/ways.mjs`; `test/told.test.mjs` refuses a parameter the page reads and nobody describes.
+- **Prose, pictures and the Czech words are read by a person.** No gate judges them: the same change had a width, a
+  sound and a data format wrong in its sentences, all green. A second reader compares each new sentence with the code.
 - **Pictures are drawn from the data the page prints** (`scripts/drawings.mjs`), with their words beside them as text.
 
 # Failure behaviour

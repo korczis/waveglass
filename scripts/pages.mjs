@@ -17,6 +17,7 @@ import { esc, href, inLanguage, link, modeOf, slug, stationMode } from './routes
 import { mhz, referenceSpecs } from './reference.mjs';
 import { API_PATH, alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
+import { address, quick, shortcuts } from './ways.mjs';
 import { keyed, proves } from './protocol-air.mjs';
 import { span } from './protocol-contract.mjs';
 
@@ -39,7 +40,7 @@ function related(ctx, e, titles) {
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
 const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
-  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations' };
+  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations', driver: 'Drivers' };
 
 /** Whether a protocol ever met a real device: how it read the recordings other people made of one, or that there was
  *  none (protocols/captures.json, counts alone). */
@@ -339,6 +340,11 @@ function apiModel(ctx) {
     specs: [{ type: 'prose', id: 'about', wide: true, title: 'Two APIs', html: '<p>The entities are files of this site, so a request sent from here is answered at once. The radio server runs beside your own radio: '
       + 'its operations can be read here and sent from the Swagger page of that server.</p>' },
     { type: 'explorer', id: 'explorer', wide: true, title: 'Read and try', source: 'server/openapi.json', items: specs.map(([p, title, id], i) => ({ id, href: at(p), title, on: i === 0 })) },
+    { type: 'table', id: 'address', wide: true, title: 'What the address of the radio takes', source: 'server/address.json', columns: ['Part', 'For example', 'What it does'],
+      rows: address(readFileSync(join(ctx.root, 'server/address.json'), 'utf8')).map((a) => [cell(code(a.key), a.key), cell(code(a.example.includes('=') ? a.example : `${a.key}=${a.example}`)), cell(esc(a.about))]) },
+    { type: 'table', id: 'keys', title: 'What its keys do', source: 'src/app.js', columns: ['Key', 'What it does'],
+      rows: shortcuts(readFileSync(join(ctx.root, 'src/app.js'), 'utf8'), quick(JSON.parse(readFileSync(join(ctx.root, 'server/profiles.json'), 'utf8')).profiles))
+        .map((s) => [cell(`<span translate="no">${s.keys.map((k) => `<kbd>${esc(k)}</kbd>`).join(' ')}</span>`), cell(s.names ? `<span translate="no">${esc(s.what)}</span>` : esc(s.what))]) },
     { type: 'table', id: 'files', wide: true, title: 'Every list', source: 'scripts/pages.mjs', columns: ['What', 'How many', 'File'],
       rows: r.kinds.map((k) => [cell(`<a class="${CELL_LINK}" href="${esc(at(k.path))}">${esc(k.title)}</a>`, k.title), cell(String(k.count), k.count), cell(`<a class="${CELL_LINK}" translate="no" href="${esc(at(`api/${k.plural}.json`))}">api/${esc(k.plural)}.json</a>`)]) }] }, ctx);
 }

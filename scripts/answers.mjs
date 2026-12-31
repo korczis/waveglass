@@ -36,14 +36,14 @@ export const ASK = {
   'get /api/readings': { query: { limit: 3, bridge: 'sensors' } },
   'post /api/radios': { admin: true, body: { id: 'garden', name: 'Garden', driver: 'sim', enabled: false } },
   'get /api/radios': { admin: true },
-  'get /api/radios/found': { none: 'It looks for the devices plugged into the computer it runs on, and the simulated radio is none.' },
+  'get /api/radios/found': { admin: true, none: 'It looks for the devices plugged into the computer it runs on, and the simulated radio is none.' },
   'patch /api/radios/{id}': { admin: true, path: { id: 'garden' }, revised: true, body: { name: 'Garden shed' } },
-  'put /api/radios': { none: 'It replaces every radio of a server, so it is not run for a page: what it takes is what `GET /api/radios` gives.' },
+  'put /api/radios': { admin: true, body: { revision: 1, radios: [{ id: 'garden', name: 'Garden', driver: 'sim', enabled: false }] }, none: 'It replaces every radio of a server, so it is not run for a page: what it takes is what `GET /api/radios` gives.' },
   'delete /api/radios/{id}': { admin: true, path: { id: 'garden' }, revised: true },
   'post /api/profiles': { admin: true, file: 'docs/examples/profiles/voice-narrow.rhai' },
   'delete /api/profiles/{id}': { admin: true, path: { id: 'local.profile.analog.fm.voice-narrow' } },
   'get /api/stream': { none: 'It does not end: each event is a frame, as `GET /api/spectrum` answers one.' },
-  'get /api/iq': { none: 'It does not end and holds samples, not text: signed bytes, I and Q in turn.' },
+  'get /api/iq': { none: 'It goes on for as long as the radio delivers, and holds samples, not text: signed 16-bit numbers, little-endian, I and Q in turn.' },
   'get /api/recording': { none: 'It is an archive of samples, not text: a SigMF recording.' },
   'get /api/audio': { none: 'It does not end and holds sound, not text: 48 kHz, 16 bits, two channels.' },
   'get /api/ws': { none: 'It becomes a WebSocket, which `curl` does not show.' },
@@ -79,13 +79,14 @@ export function trimmed(value, at = '', cut = {}) {
 }
 
 const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
-/** What `now` is made of that `was` is not: a sentence for each difference. A null fits whatever comes later. */
+/** What `now` is made of that `was` is not: a sentence for each difference. A null fits whatever comes later, and the
+ *  names in the `values` of a reading are those of whichever device sent last. */
 export function differences(was, now, at = 'the answer') {
   const [a, b] = [typeOf(was), typeOf(now)];
   if (a === 'null' || b === 'null') return [];
   if (a !== b) return [`${at} was ${a} and is ${b}`];
   if (a === 'array') return was.length && now.length ? differences(was[0], now[0], `${at}[]`) : [];
-  if (a !== 'object') return [];
+  if (a !== 'object' || at.endsWith('.values')) return [];
   return [...Object.keys(was).filter((k) => !(k in now)).map((k) => `${at}.${k} is gone`),
     ...Object.keys(now).filter((k) => !(k in was)).map((k) => `${at}.${k} is new`),
     ...Object.keys(was).filter((k) => k in now).flatMap((k) => differences(was[k], now[k], `${at}.${k}`))];
@@ -95,7 +96,8 @@ export function differences(was, now, at = 'the answer') {
 const own = () => [hostname(), hostname().split('.')[0], homedir(), tmpdir()].filter((w) => w.length > 3);
 export function private_(text, words = own()) { return words.filter((w) => text.toLowerCase().includes(w.toLowerCase())); }
 
-async function started(program) {
+/** The program with three simulated radios, a state of its own and a port of its own: its address, and how to stop it. */
+async function started(program, within) {
   const state = mkdtempSync(join(tmpdir(), 'waveglass-answers-'));
   const sim = (id, name, job) => ({ id, name, driver: 'sim', enabled: true, ...(job && { job }) });
   writeFileSync(join(state, 'radios.json'), JSON.stringify({ schema: 'waveglass-radios/1', revision: 1, radios: [sim('attic', 'Attic'),
@@ -104,22 +106,26 @@ async function started(program) {
   writeFileSync(join(state, 'admin.sha256'), `${createHash('sha256').update(KEY).digest('hex')}\n`);
   const server = spawn(program, ['serve'], { stdio: ['ignore', 'pipe', 'inherit'],
     env: alone({ WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_ADDR: '127.0.0.1', WAVEGLASS_PORT: '0', WAVEGLASS_STATION: 'Attic' }) });
+  const gone = new Promise((done) => { server.once('exit', done); server.once('error', done); });
+  const stop = async () => { server.kill(); await gone; rmSync(state, { recursive: true, force: true }); };
+  let late;
   const at = await new Promise((done, failed) => {
+    late = setTimeout(() => failed(new Error(`the program gave no address in ${within / 1000} s`)), within);
     server.on('error', failed);
     server.on('exit', (code) => failed(new Error(`the program ended (${code})`)));
     server.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) done(m[0]); });
-  });
-  return { at, stop: () => { server.kill(); rmSync(state, { recursive: true, force: true }); } };
+  }).catch(async (e) => { await stop(); throw e; }).finally(() => clearTimeout(late));
+  return { at, stop };
 }
 
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
-const request = (ask) => ({ ...(ask.path && { path: ask.path }), ...(ask.query && { query: ask.query }), ...(ask.body && { body: ask.body }), ...(ask.file && { file: ask.file }), ...(ask.admin && { admin: true }) });
+export const request = (ask) => ({ ...(ask.path && { path: ask.path }), ...(ask.query && { query: ask.query }), ...(ask.body && { body: ask.body }), ...(ask.file && { file: ask.file }), ...(ask.admin && { admin: true }) });
 
 /** Every operation and tool asked once of the program: { operations, tools }. */
-export async function ask(program, root = ROOT) {
+export async function ask(program, { root = ROOT, within = 30000, tries = 300 } = {}) {
   const { paths } = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
   const { tools } = JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8'));
-  const { at, stop } = await started(program);
+  const { at, stop } = await started(program, within);
   const headers = (admin) => ({ 'Content-Type': 'application/json', ...(admin && { Authorization: `Bearer ${KEY}` }) });
   const json = async (path, options) => (await fetch(at + path, options)).json();
   const mcp = (name, args) => json(`/mcp${ON[name] ? `?bridge=${ON[name]}` : ''}`, { method: 'POST', headers: headers(), body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
@@ -128,12 +134,14 @@ export async function ask(program, root = ROOT) {
     await json('/api/tune', { method: 'POST', headers: headers(), body: JSON.stringify(ASK['post /api/tune'].body) });
     const reader = new AbortController(); // somebody listens and watches, as the page does: the station gets its name
     for (const p of ['/api/stream', '/api/audio']) fetch(at + p, { signal: reader.signal }).then(async (r) => { for await (const _ of r.body); }).catch(() => {});
-    for (let i = 0; i < 150; i += 1) { // until the radio has read its RDS, another one a device, and the third its range
+    let heard = false;
+    for (let i = 0; i < tries && !heard; i += 1) { // until the radio has read its RDS, another one a device, and the third its range
       const [frame, kept, scan] = [await json('/api/spectrum'), await json('/api/readings?bridge=sensors'), await json('/api/emissions?bridge=mast&from_mhz=95&to_mhz=102')];
-      if (frame.stations && frame.stations.some((s) => s.name) && frame.interference && kept.readings && kept.readings.length
-        && (scan.emissions || []).length > 3) break;
-      await wait(200);
+      heard = Boolean(frame.stations && frame.stations.some((s) => s.name) && frame.interference && kept.readings && kept.readings.length
+        && (scan.emissions || []).length > 3);
+      if (!heard) await wait(200);
     }
+    if (!heard) throw new Error('the simulated radios gave no name of a station, no device or no scan in time, so the answers would be poorer');
     const operations = {};
     const order = Object.entries(paths).flatMap(([path, ops]) => Object.keys(ops).map((m) => `${m} ${path}`));
     // what is added is changed and then taken away
@@ -161,7 +169,7 @@ export async function ask(program, root = ROOT) {
     }
     reader.abort();
     return { operations: Object.fromEntries(order.map((k) => [k, operations[k]])), tools: calls };
-  } finally { stop(); }
+  } finally { await stop(); }
 }
 function shown(answer) {
   const { value, cut } = trimmed(answer);
@@ -179,16 +187,16 @@ export function stale(was, now) {
   }));
 }
 
-export async function main(argv, { log = console.log, err = console.error } = {}) {
+export async function main(argv, { log = console.log, err = console.error, file = join(ROOT, FILE), asks = ask, words } = {}) {
   const at = argv.indexOf('--program');
-  const now = await ask(at >= 0 ? resolve(argv[at + 1]) : join(ROOT, 'server/native/waveglass'));
+  const now = await asks(at >= 0 ? resolve(argv[at + 1]) : join(ROOT, 'server/native/waveglass'));
   const text = `${JSON.stringify({ about: 'What the program answers with the simulated radio, by node scripts/answers.mjs; do not edit.', ...now }, null, 1)}\n`;
-  const told = private_(text);
+  const told = private_(text, words);
   if (told.length) { err(`answers: ${told.length} words of this computer stand in the answers; nothing is written`); return 1; }
   if (argv.includes('--check')) {
-    const wrong = stale(JSON.parse(readFileSync(join(ROOT, FILE), 'utf8')), now);
+    const wrong = stale(JSON.parse(readFileSync(file, 'utf8')), now);
     if (wrong.length) { err(`${wrong.join('\n')}\n${FILE} is not what the program answers now: run node scripts/answers.mjs`); return 1; }
-  } else writeFileSync(join(ROOT, FILE), text);
+  } else writeFileSync(file, text);
   log(`${FILE}: ${Object.keys(now.operations).length} operations and ${Object.keys(now.tools).length} tools, as the program answers them`);
   return 0;
 }
