@@ -1,5 +1,7 @@
 {
  "messages": {
+  "What it is used for here": "K čemu tu slouží",
+  "What it gives you": "Co vám dá",
   "{1} ‰ to {2} ‰, in steps of {3} ‰": "{1} ‰ až {2} ‰, po {3} ‰",
   "{1} % to {2} %, in steps of {3} %": "{1} % až {2} %, po {3} %",
   "{1} Bd to {2} Bd, in steps of {3} Bd": "{1} Bd až {2} Bd, po {3} Bd",

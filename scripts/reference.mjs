@@ -10,7 +10,7 @@ import { ASK, CALL, request } from './answers.mjs';
 import { keyingSvg, placesSvg, spectrumSvg } from './drawings.mjs';
 import { quantity } from './knowledge.mjs';
 import { proves } from './protocol-air.mjs';
-import { reaches } from './routes.mjs';
+import { reaches, speaksOf } from './routes.mjs';
 
 const { edges } = globalThis.WaveglassBandList;
 const HZ = 1e6;
@@ -212,7 +212,10 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
       ...ways.flatMap((w) => [['In a browser', WAY[w.api]], ...(w.ids || []).map((i) => ['Its USB numbers', code(`${hex(i.vendor)}:${hex(i.product)}`)]),
         ...(w.rates ? [['Its rates in the browser', `${w.rates.map((v) => v / HZ).join(', ')} MS/s`]] : [])]),
       ...(x.match ? [['On a server', `through SoapySDR, as ${code(Object.entries(x.match).map(([k, v]) => `${k}=${v}`).join(','))}`]] : [])];
-    if (!x.freq) return [{ type: 'facts', id: 'facts', title: 'The device', source, items }, ...related(ctx, e, TITLES)];
+    const its = ctx.data.features.filter((f) => speaksOf(f, x));
+    const uses = its.length ? [{ type: 'table', id: 'uses', wide: true, title: 'What it is used for here', source: '.ai/repo/features', columns: ['Feature', 'What it gives you'],
+      rows: its.map((f) => [cell(alone(ctx, `feature:${f.meta.id}`, e.path), f.meta.title), cell(prose(f.meta.headline))]) }] : [];
+    if (!x.freq) return [{ type: 'facts', id: 'facts', title: 'The device', source, items }, ...uses, ...related(ctx, e, TITLES)];
     items.push(['It tunes', `${x.freq.min / HZ} to ${x.freq.max / HZ} MHz`], ['It opens at once', `${x.rates.map((v) => v / HZ).join(', ')} MHz`], ['It starts with', `${x.default_rate / HZ} MHz`],
       ['Of that is usable', `${Math.round(x.usable_bandwidth * 100)} %, the rest is where its filter falls off`], ['Bits of a sample', String(x.sample.bits)],
       ['Format of the samples', code(x.sample.stream)], ['A line of its own in the middle', x.dc_spike ? 'yes, and it is no signal' : 'no'],
@@ -225,7 +228,7 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
       { type: 'table', id: 'switches', title: 'Its switches', source, columns: ['Switch', 'Name for programs', 'Sets', 'Voltage on the antenna', 'At the start'],
         rows: x.switches.map((s) => [cell(esc(s.label)), cell(code(s.id)), cell(s.gain ? `${code(s.gain.element)} ${s.gain.off} / ${s.gain.on} dB` : code(`${s.setting.key}=${s.setting.off} / ${s.setting.on}`)),
           cell(s.powers_antenna ? 'yes: what is connected can be damaged' : 'no'), cell(s.default ? 'on' : 'off')]) },
-      { type: 'table', id: 'reach', wide: true, title: 'The bands with this radio', source, columns: ['Band', 'Middle', 'Can be tuned', 'It opens at once'],
+      ...uses, { type: 'table', id: 'reach', wide: true, title: 'The bands with this radio', source, columns: ['Band', 'Middle', 'Can be tuned', 'It opens at once'],
         rows: ctx.data.bands.map((b) => [cell(alone(ctx, `band:${ctx.data.bandId(b)}`, e.path), b.label), cell(mhz(b.mhz), b.mhz), cell(reaches(x, b) ? 'yes' : 'no'),
           cell(!reaches(x, b) ? '' : most >= b.rate ? `the whole view, ${mhz(b.rate / HZ)}` : `${mhz(most / HZ)} of the view of ${mhz(b.rate / HZ)}`, reaches(x, b) ? Math.min(most, b.rate) : 0)]) },
       ...related(ctx, e, TITLES)];

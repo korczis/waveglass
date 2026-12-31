@@ -135,6 +135,8 @@ export const inBand = (b, s) => {
 const STATION_MODULATION = { fm: 'fm', nfm: 'fm', am: 'am-dsb', cw: 'cw', ook: 'ook', 'mode-s': 'ppm' };
 /** The modulation of the knowledge base a receiver of symbols is for: its own name, turned round (dqpsk-pi4), or its family's. */
 export const modulationOf = (id, d) => [id, id.split('-').reverse().join('-'), id.split('-')[0]].find((x) => d.knowledge.records.some((r) => r.kind === 'modulation' && r.id === x));
+/** Whether a feature's title or summary names a radio or a device. */
+export const speaksOf = (f, x) => `${f.meta.title} ${f.meta.summary}`.toLowerCase().includes(x.label.split(' ')[0].toLowerCase());
 /** Whether a radio tunes the middle of a band. */
 export const reaches = (x, b) => b.mhz * 1e6 >= x.freq.min && b.mhz * 1e6 <= x.freq.max;
 const some = (id) => (id ? [id] : []);
@@ -260,7 +262,8 @@ export const KINDS = [
     title: (x) => x.label,
     summary: (x) => (x.freq ? `${x.label}: ${x.freq.min / 1e6} to ${x.freq.max / 1e6} MHz, up to ${Math.max(...x.rates) / 1e6} MHz of it at once.` : `${x.label}: ${x.about}.`),
     row: (x) => ({ kind: x.kind || 'radio', ...(x.freq && { from_mhz: x.freq.min / 1e6, to_mhz: x.freq.max / 1e6, span_mhz: Math.max(...x.rates) / 1e6 }), tested: x.tested }),
-    relations: (x, d) => ({ band: x.freq ? d.bands.filter((b) => reaches(x, b)).map((b) => slug(b.label)) : [] }),
+    relations: (x, d) => ({ band: x.freq ? d.bands.filter((b) => reaches(x, b)).map((b) => slug(b.label)) : [],
+      feature: d.features.filter((f) => speaksOf(f, x)).map((f) => f.meta.id) }),
     app: (x) => appQuery({ pane: 'radios', type: x.id }),
   },
   {

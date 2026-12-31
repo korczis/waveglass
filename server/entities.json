@@ -9379,7 +9379,10 @@
     "tested": true
    },
    "relations": {
-    "band": []
+    "band": [],
+    "feature": [
+     "flipper-zero"
+    ]
    }
   },
   {
@@ -9409,6 +9412,9 @@
      "gsm-900",
      "ads-b",
      "wi-fi-2-4-ghz"
+    ],
+    "feature": [
+     "webusb-hackrf"
     ]
    }
   },
@@ -9438,7 +9444,8 @@
      "pmr446",
      "gsm-900",
      "ads-b"
-    ]
+    ],
+    "feature": []
    }
   },
   {
@@ -9468,6 +9475,10 @@
      "gsm-900",
      "ads-b",
      "wi-fi-2-4-ghz"
+    ],
+    "feature": [
+     "public-demo",
+     "radio-selector"
     ]
    }
   },
