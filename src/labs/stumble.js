@@ -30,8 +30,8 @@
       const rows = costs(m, s.kind, Number(s.at) - 1, Number(s.by) % m);
       const [places, steps] = rows.map((r) => r.reduce((a, b) => a + b, 0));
       const all = LONG * Math.log2(m);
-      const hit = rows[1].filter(Boolean).length;
-      return { rows, num: { places, steps, hit }, out: { places: `${places} / ${all}`, steps: `${steps} / ${all}`, hit: `${hit} / ${LONG}` } };
+      const [lost, hit] = rows.map((r) => r.filter(Boolean).length);
+      return { rows, num: { places, steps, lost, hit }, out: { places: `${places} / ${all}`, steps: `${steps} / ${all}`, hit: `${hit} / ${LONG}` } };
     },
     option: (d, s, ui) => ({
       grid: { left: 44, right: 28, top: ui.width < 480 ? 64 : 40, bottom: 44 }, legend: { top: 0, textStyle: { color: ui.ink } }, tooltip: { trigger: 'axis' },
@@ -39,10 +39,10 @@
       series: [ui.say('bits wrong, as places'), ui.say('bits wrong, as steps')].map((name, i) => ({ type: 'bar', name, data: d.rows[i].map((v, k) => [k, v]), itemStyle: { color: ui.color[i === 0 ? 2 : 0] } })),
     }),
     tasks: [
-      { ask: 'Find an accident after which most of the message in places is lost and the message in steps has one wrong step.', why: 'After a slip every place is read wrong, until something known arrives. The step across the slip is the only one whose two ends were turned differently.',
-        done: (n, s) => s.kind === 'slip' && n.hit === 1 && n.places > 15, solution: { m: '4', kind: 'slip', at: 2, by: 1 } },
+      { ask: 'Find an accident after which more than half of the symbols of the message in places are wrong, and only one step of the message in steps.', why: 'After a slip every place is read wrong, until something known arrives. The step across the slip is the only one whose two ends were turned differently.',
+        done: (n, s) => n.hit === 1 && n.lost > LONG / 2, solution: { m: '4', kind: 'slip', at: 2, by: 1 } },
       { ask: 'Find an accident that costs the message in steps more bits than the one in places.', why: 'A point that noise has moved is the end of one step and the beginning of the next. Its neighbours are right, and both steps are wrong.',
-        done: (n) => n.steps > n.places && n.hit === 2, solution: { m: '4', kind: 'point', at: 10, by: 1 } },
+        done: (n) => n.steps > n.places, solution: { m: '4', kind: 'point', at: 10, by: 1 } },
       { ask: 'Move one point so that the message in steps loses only one step.', why: 'Only the last point of a message has no step after it. Everywhere else a wrong symbol spoils two.',
         done: (n, s) => s.kind === 'point' && n.hit === 1, solution: { m: '4', kind: 'point', at: 24, by: 1 } }],
   };

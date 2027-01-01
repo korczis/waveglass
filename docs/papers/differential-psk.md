@@ -5,7 +5,7 @@ members: mode:dbpsk, mode:dqpsk, mode:dqpsk-pi4, mode:d8psk
 ---
 ## Abstract
 
-Four modes of waveglass put no message into the angle of a symbol. They put it into the change from the last symbol to this one. So a receiver may begin anywhere on the circle, and may even lose its place on the way, and still read what follows. This paper asks what is paid for that. A wrong symbol spoils two steps, which costs a few tenths of a decibel. If the receiver also does without a carrier and multiplies each point by the one before it, the price rises to between one and three decibels, depending on the number of places. Both prices were measured on the receiver of waveglass and agree with the formulas. Then come the cases in which a step is wrong all the same: a carrier that turns on with each symbol, and a mode that is taken for its neighbour. Two labs go with it. In the first you make one accident happen to a message in places and to the same message in steps. In the second you compare three ways of reading.
+Four modes of waveglass put no message into the angle of a symbol. They put it into the change from the last symbol to this one. So a receiver may begin anywhere on the circle, and may even lose its place on the way, and still read what follows. This paper asks what is paid for that. A wrong symbol spoils two steps, which costs a few tenths of a decibel. If the receiver multiplies each point by the one before it and does not decide first, it needs no carrier, and the price rises: by the formulas to between 0.7 and 2.8 dB at one wrong bit in 100,000, depending on the number of places. The points of waveglass were read in both ways at one strength for each mode, and the shares of wrong steps come near the formulas. These points had passed the carrier loop. So the product was tried on them, and a receiver without a carrier was not. Then come the cases in which a step is wrong all the same: a carrier that turns on with each symbol, and a mode that is taken for its neighbour. Two labs go with it. In the first you make one accident happen to a message in places and to the same message in steps. In the second you compare three ways of reading.
 
 **The question of this paper:** what does a receiver no longer need to know when the message stands in the steps, and what does it lose?
 
@@ -37,7 +37,7 @@ The unknown angle has dropped out. This was tried on the receiver of waveglass: 
 
 Noise can push the carrier loop so far that it settles one place further on. This is called a cycle slip. For a message in places it is a disaster, since every symbol after it is read wrong until something known arrives. For a message in steps only the one step across the slip is lost.
 
-It happens at the edge of reception, and more often with a wide loop. DQPSK at 7 dB, a symbol over the noise, was run through the receiver for five seconds at 40,000 Bd, with the loop at 50 ‰. In about 198,000 symbols it slipped eleven times. Read as steps, 6 % of the symbols were wrong. Read as places, 63 % were. With D8PSK at 13 dB it slipped nineteen times, and the two shares were 4.5 and 78 %. With the loop at 10 ‰, where waveglass begins, no slip was seen in the same number of symbols at the same strength. The receiver did not say locked in any of these four runs, so on the page you would not have trusted them.
+It happens at the edge of reception, and more often with a wide loop. DQPSK at 7 dB, a symbol over the noise, was run through the receiver for five seconds at 40,000 Bd, with the loop at 50 ‰. In the 195,940 symbols that were compared it slipped eleven times. Read as steps, 6 % of the symbols were wrong. Read as places, 63 % were. With D8PSK at 13 dB it slipped nineteen times, and the two shares were 4.5 and 78 %. With the loop at 10 ‰, where waveglass begins, no slip was seen in the same number of symbols at the same strength. The receiver did not say locked in any of these four runs, so on the page you would not have trusted them.
 
 <!-- lab:stumble -->
 
@@ -95,7 +95,7 @@ All of them are $E_b/N_0$, the energy of a bit over the noise in one hertz.
 
 ## The receiver against the formulas
 
-Do the formulas hold for a receiver that has to find its clock and its level first? The points that waveglass gave at 40,000 Bd were read in both ways, some 180,000 steps in each run, and compared with what had been sent. The computed shares are those of [(3)](#eq-twice) and [(5)](#eq-pawula).
+Do the formulas hold for a receiver that has to find its clock, its level and its carrier first? The points that waveglass gave at 40,000 Bd were read in both ways, 195,940 steps in each run, and compared with what had been sent. The carrier loop had already turned these points. The columns of the product therefore say how well the second way reads such points, and not what a receiver would do that has no loop. They are shares of wrong steps at one strength. The decibels of the table further up were not measured. The computed shares are those of [(3)](#eq-twice) and [(5)](#eq-pawula).
 
 | Mode, a symbol over the noise | Decided, measured | Decided, computed | Product, measured | Product, computed |
 |---|---|---|---|---|
@@ -159,9 +159,9 @@ The eighth of a circle at each symbol is also the same as a carrier that lies of
 
 [D8PSK](mode:d8psk) has a step every 45 degrees and sends three bits with each: 14,400 bits a second at 4800 Bd. VDL Mode 2, the data link of airliners, is an example.
 
-Everything is narrow here. A step may be wrong by 22.5 degrees and no more. Two points that are compared with each other each bring their noise, and so reading by the product needs 15.8 dB a bit for one error in 100,000, against 13.3 dB between decided places. That is the largest loss of the four, close to the three decibels that are the limit for a great many places. If a bit has 16 dB and the carrier turns by 8 degrees from symbol to symbol, the product is wrong about once in a thousand. At 4800 Bd 8 degrees are 107 Hz.
+Everything is narrow here. A step may be wrong by 22.5 degrees and no more. Two points that are compared with each other each bring their noise, and so reading by the product needs 15.8 dB a bit for one error in 100,000, against 13.3 dB between decided places. That is the largest loss of the four, close to the three decibels that are the limit for a great many places. If a bit has 16 dB and the carrier turns by 8 degrees from symbol to symbol, the product has one wrong bit in 1,000, which is one wrong step in 340. At 4800 Bd 8 degrees are 107 Hz.
 
-So D8PSK wants a receiver that follows the carrier. That of waveglass says locked from 16.0 dB for a symbol, as with 8-PSK. It catches the carrier only from 50 Hz at the usual width of the loop. With 50 ‰ it found it from 300 Hz. At 400 Hz it did not go to the truth but to the false carrier next to it: it said locked and showed −200 Hz. Widening the loop therefore helps up to a point and then does harm.
+So D8PSK wants a receiver that follows the carrier. The limit for the lock of waveglass is 16.0 dB for a symbol, as with 8-PSK. At that strength the word still comes and goes, and at 17 dB it stays. It catches the carrier only from 50 Hz at the usual width of the loop. With 50 ‰ it found it from 300 Hz. At 400 Hz it did not go to the truth but to the false carrier next to it: it said locked and showed −200 Hz. Widening the loop therefore helps up to a point and then does harm.
 
 The false carriers lie at every 600 Hz. To see whether you sit on one, move the dial by 600 Hz and compare the sharpness of the points. On the true carrier the error was 3.5 % at 30 dB, on the false one 7 to 8 %, because there the filter stands beside the signal and cuts off one of its sides. This is a better sign than the word "locked", which was said both times.
 

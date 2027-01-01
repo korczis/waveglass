@@ -86,7 +86,7 @@ function shares(row, db) {
     rings[r][1] += 1;
     if (got !== sentAs) { rings[r][0] += 1; bits += ones(got ^ sentAs); }
   });
-  return { held, wrong: (100 * wrong) / (to - from), bits: bits / wrong, rings: Object.keys(rings).sort().map((r) => (100 * rings[r][0]) / rings[r][1]) };
+  return { held, wrong: (100 * wrong) / (to - from), bits: bits / wrong, counts: Object.keys(rings).sort().map((r) => rings[r]), rings: Object.keys(rings).sort().map((r) => (100 * rings[r][0]) / rings[r][1]) };
 }
 test('the shares of wrong symbols, computed and measured, in all and by ring', () => {
   for (const [row, db, by, got] of [['qam-16', 16, '0.71', '0.89'], ['qam-16', 18, '0.057', '0.077'], ['qam-32', 20, '0.25', '0.39'], ['qam-64', 22, '1.05', '1.77'], ['qam-64', 24, '0.10', '0.29'], ['apsk-16', 16, '1.24', '1.53'], ['apsk-16', 18, '0.18', '0.22'], ['apsk-32', 20, '0.68', '0.82'], ['apsk-32', 22, '0.09', '0.12']]) {
@@ -98,6 +98,7 @@ test('the shares of wrong symbols, computed and measured, in all and by ring', (
     if (row === 'qam-64' && db === 24) { near(all.rings.at(-1), 0.54, 0.02, 'the corners'); near(all.rings[0], 0.22, 0.02, 'the inside'); near(all.held, 0.91, 0.01, 'held'); }
     if (row === 'apsk-16') { const [inner, outer] = db === 16 ? [2.4, 1.2] : [0.43, 0.15]; near(all.rings[0], inner, 0.06, 'inner'); near(all.rings[1], outer, 0.06, 'outer'); if (db === 18) assert.ok(all.held < 0.05, `${all.held}`); }
     if (row === 'apsk-32') { const [inner, outer] = db === 20 ? [1.8, 0.1] : [0.28, 0]; near(all.rings[0], inner, 0.06, 'inner'); near(all.rings[2], outer, 0.05, 'outer'); }
+    if (row === 'apsk-32' && db === 22) { assert.deepEqual(all.counts.at(-1), [4, 94885], 'the outer ring, counted'); says(APSK, '| 0.28 % | 0.004 % |'); says(APSK, 'missed 4 times in 94,885 symbols at 22 dB'); says(APSK, 'over sixty times as often'); assert.ok(all.rings[0] / all.rings[2] > 60); }
   }
   says(QAM, 'In the run at 18 dB a wrong symbol cost 1.16 bits'); near(shares('qam-32', 18).bits, 1.16, 0.01, 'bits');
 });
@@ -120,8 +121,6 @@ test('from how far off each table finds its carrier', () => {
     ['qam-64', 10, 10, 4, true], ['qam-64', 15, 10, 4, false], ['qam-32', 25, 10, 4, false], ['qam-64', 50, 50, 2, false], ['qam-64', 75, 50, 2, true], ['apsk-16', 15, 10, 4, true], ['apsk-16', 25, 10, 2, false], ['apsk-16', 150, 50, 2, true], ['apsk-32', 100, 50, 2, true], ['apsk-32', 150, 50, 2, false]]) {
     assert.equal(caught(row, hz, loop, seconds), yes, `${row} ${hz} Hz off with ${loop}, ${seconds} s`);
   }
-  const five = heard('apsk-32', noisy(turned(air('apsk-32', { seconds: 4 }), 0, 5), 30)); near(five.evm, 0.08, 0.005, 'one that ends beside its places');
-  for (const row of ['qam-32', 'qam-64']) { const late = heard(row, noisy(turned(air(row, { seconds: 4 }), 0, row === 'qam-32' ? 25 : 15), 30)); assert.ok(late.locked && late.late > 0.1 && late.late < 0.3, `${row}: only near the end, ${late.late}`); }
   for (const [hz, shown] of [[200, -200], [400, 0]]) { const r = heard('apsk-16', noisy(turned(air('apsk-16'), 0, hz), 30), { 'carrier-loop': 50 }); assert.ok(r.locked); near(r.carrier, shown, 8, `16-APSK at ${hz}`); }
   // at 400 Hz the four inner places come round as twelve
   const { points } = heard('apsk-16', noisy(turned(air('apsk-16'), 0, 400), 30), { 'carrier-loop': 50 });
@@ -130,8 +129,40 @@ test('from how far off each table finds its carrier', () => {
   let peaks = 0; seen.forEach((v, k) => { if (v > seen[(k + 35) % 36] && v >= seen[(k + 1) % 36]) peaks += 1; });
   assert.equal(peaks, 12, seen.join(' '));
 });
+/** Four runs of four seconds at 30 dB with the carrier `hz` off, two to each side, each with its own beginning and its own noise: [the sign, the phase it begins at in degrees, and with 5 added the seed of the noise]. */
+const FOUR = [[1, 0], [-1, 20], [1, 50], [-1, 70]];
+const four = (row, hz, loop = 10) => FOUR.map(([side, phase]) => ({ hz: side * hz, ...heard(row, noisy(turned(air(row, { seconds: 4 }), phase, side * hz), 30, 5 + phase), { 'carrier-loop': loop }) }));
+test('four runs at each offset: how many were caught in time, and how many of 32-APSK stood beside their places', () => {
+  for (const text of [QAM, APSK]) says(text, 'begun at 0, 20, 50 and 70 degrees');
+  const intime = (runs) => runs.filter((r) => r.late > 0.9 && Math.abs(r.carrier - r.hz) < 1).length;
+  says(QAM, 'In runs of four seconds it was caught in time from 15 Hz in all of four, from 20 in two of four, and from 25 in none, though all four were locked in the end');
+  assert.deepEqual([15, 20].map((hz) => intime(four('qam-32', hz))), [4, 2]);
+  const late = four('qam-32', 25); assert.deepEqual([intime(late), late.filter((r) => r.locked).length], [0, 4]);
+  says(QAM, 'With 0, 5 and 10 Hz the carrier was caught in time in each of four runs'); assert.deepEqual([0, 5, 10].map((hz) => intime(four('qam-64', hz))), [4, 4, 4]);
+  says(QAM, 'two locked only near the end, and two not at all');
+  const far = four('qam-64', 15); assert.deepEqual([far.filter((r) => r.held === 0).length, far.filter((r) => r.locked && r.late < 0.2).length], [2, 2]);
+  says(QAM, 'one run of four was locked for only 81 % of the second half'); const wide = four('qam-64', 0, 50); assert.equal(intime(wide), 3); near(Math.min(...wide.map((r) => r.late)), 0.81, 0.01, 'the fourth');
+  assert.equal(intime(four('apsk-16', 15)), 4, '16-APSK');
+  says(APSK, 'All twenty were called locked at the end and showed the right offset. But 13 of them stood beside the places: two, one, four, three and three');
+  const three = [0, 5, 10, 15, 25].map((hz) => four('apsk-32', hz));
+  assert.ok(three.flat().every((r) => r.locked && Math.abs(r.carrier - r.hz) < 0.5));
+  assert.deepEqual(three.map((runs) => runs.filter((r) => askew('apsk-32', r.points) > 5).length), [2, 1, 4, 3, 3]);
+});
+test('the limit of the lock is no strength to work at: how long the word stands there, and above it', () => {
+  says(QAM, 'it stood for 40 % of the second half, and one decibel higher for nearly all of it'); says(QAM, 'the lock stood for 7 % of the second half. One decibel more made it 71 %, and two made it 98'); says(APSK, 'the word stood for only 14 % of the second half of four seconds. One decibel higher it was 90');
+  for (const [row, db, share] of [['qam-16', 16.3, 0.4], ['qam-16', 17.3, 1], ['qam-64', 22.6, 0.07], ['qam-64', 23.6, 0.71], ['qam-64', 24.6, 0.98], ['apsk-32', 21.2, 0.14], ['apsk-32', 22.2, 0.9]]) near(heard(row, noisy(air(row, { seconds: 4 }), db)).late, share, 0.01, `${row} at ${db} dB`);
+});
+test('wide, then the dial, then narrow: a loop made narrow before the dial is moved finds nothing', () => {
+  says(QAM, 'Made narrow at once, it never locked in two seconds. Made narrow after the dial had been moved, it was locked for 89 % of them');
+  const off = (hz, loop) => heard('qam-16', noisy(turned(air('qam-16'), 0, hz), 30), { 'carrier-loop': loop });
+  const wide = off(200, 50); assert.ok(wide.locked); near(wide.carrier, 200, 1, 'the offset the page shows');
+  assert.equal(off(200, 10).held, 0, 'narrowed at once');
+  near(off(200 - Math.round(wide.carrier), 10).held, 0.89, 0.005, 'the dial first');
+});
 test('what else is called locked: simpler signals, and a bare carrier', () => {
-  for (const [row, as, yes] of [['bpsk', 'qam-16', true], ['qpsk', 'qam-16', true], ['psk-8', 'qam-16', true], ['bpsk', 'qam-64', false], ['qpsk', 'qam-64', false], ['qam-16', 'qam-64', false]]) {
+  says(QAM, 'all sixteen are always drawn, whatever arrives. Count those in which dots gather');
+  says(QAM, 'No bare carrier was called locked, and neither was BPSK, QPSK, 8-PSK, 16- or 32-QAM nor one of the two APSK'); says(QAM, 'It does not prove that the signal is 64-QAM');
+  for (const [row, as, yes] of [['bpsk', 'qam-16', true], ['qpsk', 'qam-16', true], ['psk-8', 'qam-16', true], ['bpsk', 'qam-64', false], ['qpsk', 'qam-64', false], ['qam-16', 'qam-64', false], ['psk-8', 'qam-64', false], ['qam-32', 'qam-64', false], ['apsk-16', 'qam-64', false], ['apsk-32', 'qam-64', false]]) {
     const r = heard(as, noisy(air(row), 30));
     assert.equal(r.locked, yes, `${row} as ${as}`);
     if (yes) near(r.evm, row === 'psk-8' ? 0.08 : 0.036, 0.003, `${row} as ${as}`); else assert.equal(r.held, 0);
@@ -145,21 +176,26 @@ test('what else is called locked: simpler signals, and a bare carrier', () => {
   const cross = heard('qam-32', bare); assert.ok(cross.locked); near(cross.evm, 0.05, 0.003, 'the cross');
   for (const row of ['qam-64', 'apsk-16', 'apsk-32']) assert.equal(heard(row, bare).held, 0, row);
 });
-/** The turn, of a quarter circle, at which the last points stand, and the lock, for a clear message begun at `phases` angles. */
+/** The turn, in degrees of a quarter circle and without its sign, that lays the 400 points before `end` best onto their places. */
+function askew(row, points, end = points.length / 2) {
+  const places = own(row);
+  let best = [Infinity, 0];
+  for (let deg = -45; deg < 45; deg += 1) {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    let e = 0;
+    for (let k = 2 * (end - 400); k < 2 * end; k += 2) { const [i, q] = [points[k] * c - points[k + 1] * s, points[k] * s + points[k + 1] * c]; const [a, b] = places[nearest(places, i, q)]; e += (i - a) ** 2 + (q - b) ** 2; }
+    if (e < best[0]) best = [e, deg];
+  }
+  return Math.abs(best[1]);
+}
+/** At which turn the last points stand, at which those after 3,000 symbols did, and the lock, for a clear message begun at `phases` angles. */
 function rests(row, loop, db, phases = 24) {
   const clear = station(row, 8000).map((v) => 0.1 * v);
-  const places = own(row);
   return Array.from({ length: phases }, (_, n) => {
     const iq = turned(clear, (90 * n) / phases);
     const { points, locked, late, evm } = heard(row, db === null ? iq : noisy(iq, db, 5 + n, RATE / 32), { 'symbol-rate': RATE / 32, 'carrier-loop': loop });
-    let best = [Infinity, 0];
-    for (let deg = -45; deg < 45; deg += 1) {
-      const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
-      let e = 0;
-      for (let k = points.length - 800; k < points.length; k += 2) { const [i, q] = [points[k] * c - points[k + 1] * s, points[k] * s + points[k + 1] * c]; const [a, b] = places[nearest(places, i, q)]; e += (i - a) ** 2 + (q - b) ** 2; }
-      if (e < best[0]) best = [e, deg];
-    }
-    return { beside: Math.abs(best[1]) > 5, by: Math.abs(best[1]), locked, late, evm };
+    const by = askew(row, points);
+    return { beside: by > 5, by, early: askew(row, points, 3000) > 5, began: askew(row, points, 2000) > 5, locked, late, evm };
   });
 }
 test('where the loop comes to rest: computed by the lab, and found in the receiver', () => {
@@ -175,6 +211,15 @@ test('where the loop comes to rest: computed by the lab, and found in the receiv
   assert.equal(count(clean), 5); for (const r of clean) { assert.ok(r.locked); near(r.evm, r.beside ? 0.083 : 0.041, 0.006, 'the error'); if (r.beside) near(r.by, 22.5, 1.1, 'by 22 degrees'); }
   const noise = rests('apsk-32', 10, 30);
   assert.deepEqual([count(noise), noise.filter((r) => r.beside && r.locked).length], [7, 3]); for (const r of noise) near(r.evm, r.beside ? 0.088 : 0.053, 0.006, 'the error at 30 dB');
+  says(APSK, 'all seven were called locked for between 62 and 73 % of the second half of the run, and three of them at its very end');
+  const words = noise.filter((r) => r.beside).map((r) => r.late); near(Math.min(...words), 0.62, 0.006, 'least'); near(Math.max(...words), 0.73, 0.006, 'most');
+  says(APSK, 'which still stood there after 3,000 symbols stood there to the end'); assert.ok(noise.every((r) => r.early === r.beside)); assert.ok(noise.some((r) => r.began && !r.beside), 'some passed by');
+  // where the two rings balance, by equation (6), and that the inner one is no halfway there
+  says(APSK, 'which is at 22.63 degrees'); says(APSK, 'would be halfway at 45');
+  const sine = (deg) => Math.sin((deg * Math.PI) / 180);
+  const pull = (deg) => 4 * sine(deg) + 12 * sine(deg - 30);
+  assert.ok(pull(22.625) < 0 && pull(22.635) > 0); near(Math.abs(labs.resting.sweep('apsk-16').rests[0]), 22.63, 0.13, 'by the lab');
+  assert.ok(4 * sine(22.63) > 1.5, 'the inner ring pulls');
   assert.equal(count(rests('apsk-32', 10, 25)), 2);
   for (const [loop, db] of [[25, null], [25, 30], [50, 30], [50, null]]) assert.equal(count(rests('apsk-32', loop, db)), 0, `${loop} ${db}`);
   for (const row of ['qam-16', 'qam-32', 'qam-64', 'apsk-16']) assert.equal(count(rests(row, 10, 30)), 0, row);

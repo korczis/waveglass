@@ -5,7 +5,7 @@ members: mode:bpsk-pi2, mode:psk-8-3pi8
 ---
 ## Abstract
 
-Two modes of waveglass carry their message in the angle, as any phase keying does, but the whole table of angles moves on by a fixed amount at each symbol. The message does not become faster by this, and noise does it the same harm. What changes is the way from one symbol to the next. With two places and a quarter turn the signal never comes near zero, and the strongest moment falls by two decibels. An amplifier that is driven hard then spoils the neighbouring channel nine decibels less. With eight places and a turn of 67.5 degrees none of this was found in our measurements: that turn has other reasons. The paper shows both in a lab and on the signal of the simulated station. Then it asks what a receiver sees that turns the table back wrongly. Often it sees nothing wrong at all, since a turn at each symbol and a carrier beside the dial are the same thing.
+Two modes of waveglass carry their message in the angle, as any phase keying does, but the whole table of angles moves on by a fixed amount at each symbol. The message does not become faster by this, and noise does it the same harm. What changes is the way from one symbol to the next. With two places and a quarter turn the signal never comes near zero, and the strongest moment falls by two decibels. Behind an amplifier that puts out one strength only, the neighbouring channel then gets nine decibels less. With eight places and a turn of 67.5 degrees none of this was found in our measurements: that turn has other reasons. The paper shows both in a lab and on the signal of the simulated station. Then it asks what a receiver sees that turns the table back wrongly. Often it sees nothing wrong at all, since a turn at each symbol and a carrier beside the dial are the same thing.
 
 **The question of this paper:** what is a turn that carries no message good for, and how do you notice that you have taken back the wrong one?
 
@@ -55,7 +55,7 @@ $$
 
 ## What the turn really changes
 
-The simulated station of each mode sent its message of 1,024 symbols, with a roll-off of 35 %. The signal was measured as it leaves the sender. Then it went through an amplifier that keeps the phase and puts out one strength at all times. No worse amplifier exists in this respect. The last column says how much power lies in a channel as wide as the signal, one width to the side.
+The simulated station of each mode sent its message of 1,024 symbols, with a roll-off of 35 %. The signal was measured as it leaves the sender. Then it went through an amplifier that keeps the phase and puts out one strength at all times. That is a hard case and not the worst one. An amplifier after [Saleh, 1981](#ref-saleh1981), which also turns the phase, left the neighbour −21.9 dB of π/2-BPSK with the mean power at its limit, and −18.1 when driven 6 dB beyond it. Of BPSK it left −15.6 and −10.5. So how much the turn gains depends on the amplifier, and in these three cases it gained between six and nine decibels. The last column says, for the amplifier of one strength, how much power lies in a channel as wide as the signal, one width to the side.
 
 | Mode | Weakest, of the mean level | Strongest, over the mean power | Next door, after that amplifier |
 |---|---|---|---|
@@ -85,9 +85,23 @@ $\theta'$ is what the receiver takes for the turn, and $\psi$ the angle that nob
 
 ## The spectrum in a mirror
 
-A turn taken back in the wrong direction is the other case. Some converters deliver the spectrum as in a mirror, its low side up. Then every angle changes its sign, the turn as well, and $\rho$ becomes $-2\theta$ for a receiver that is otherwise right. For π/2-BPSK this is half a circle and so one place. For 3π/8-8-PSK it is 135 degrees and so three places. Both are whole numbers, by bad luck, and both modes lock in the mirror. This was tried for all fifteen modes of symbols with the receiver of waveglass, and each of them said locked. A lock therefore says nothing about the side of the spectrum.
+A turn taken back in the wrong direction is the other case. Some converters deliver the spectrum as in a mirror, its low side up. Then every angle changes its sign: that of the turn, and that of the message too. What a receiver sees that is otherwise right is
 
-What remains is a pattern that can be recognised. If the message is known in one place, say at the start of a frame, compare. An error that grows by the same number of places with each symbol does not come from noise. It is a turn or a carrier, and the number tells which.
+$$
+z_k = c_k^{*}\, e^{\,j\left(-2k\theta + \psi\right)}
+$$
+<a id="eq-mirror"></a>
+
+The first factor counts the places backwards: a symbol at place $i$ is found at $-i$. The second lets the whole run on. For π/2-BPSK $2\theta$ is half a circle and so one place. Its two places stay where they are when counted backwards, so only the running on is left. For 3π/8-8-PSK it is 135 degrees and so three places back at each symbol, which is the same as five forward. Numbered round the circle, the symbol $i_k$ is read as
+
+$$
+\hat\imath_k = \left(-i_k + 5k + n\right) \bmod 8
+$$
+<a id="eq-backwards"></a>
+
+with an unknown $n$ that stays the same. Both turns come to whole numbers of places, by bad luck, and both modes lock in the mirror. This was tried for all fifteen modes of symbols with the receiver of waveglass, and each of them said locked. A lock therefore says nothing about the side of the spectrum.
+
+What remains is a pattern that can be recognised. If the message is known in one place, say at the start of a frame, compare. An error that grows by the same number of places with each symbol does not come from noise. It is a turn or a carrier, and the number tells which. If no such number is found, count the known places backwards and compare again. If it is found then, the spectrum is mirrored.
 
 ## BPSK-PI2: two places, one always at a right angle
 
@@ -99,7 +113,11 @@ A sender with a small amplifier wins most by this. The peak lies 1.8 dB over the
 
 Push the idea to its end and you get a signal of constant strength. Minimum shift keying, MSK, changes its frequency between two values so that the phase moves a quarter of a turn in each bit, evenly. [Gronemeyer and McBride, 1976](#ref-gronemeyer1976) treated it beside QPSK with one axis delayed, and [Amoroso and Kivett, 1977](#ref-amoroso1977) reduced sending and receiving it to plain two-phase keying. [Laurent, 1986](#ref-laurent1986) showed that any such signal is a sum of pulses, of which the first does nearly all the work.
 
-Can the receiver of π/2-BPSK read MSK, then? We tried it, for two seconds at 25 dB and 4800 Bd. It says locked, with an error of 26 % because the pulse is another one. Each of its steps, compared with the bit that was sent, was right, 6,000 out of 6,000. MSK keeps its message in the steps, so take the change between two places as the bit. GMSK with a bandwidth-time product of 0.5 locks too, with an error of 34 %. With 0.3, the value of GSM, the error is 45 % and over the limit of this mode, 42 %. So it says no for more than nine tenths of the time. And still all 6,000 steps were right. This is a case where the points are better than the word beside them.
+Can the receiver of π/2-BPSK read MSK, then? We tried it, for two seconds at 25 dB and 4800 Bd. It says locked, with an error of 26 % because the pulse is another one. The message can be read from the changes between the places, and it comes out inverted. In MSK a 1 turns the phase a quarter forward and a 0 a quarter back. The receiver takes a quarter forward off each symbol. So a 1 leaves the place as it is, and a 0 moves it to the other side. Write a 1 where the place stays and a 0 where it changes, and 6,000 of 6,000 bits were right. Read the other way, all 6,000 were wrong.
+
+GMSK with a bandwidth-time product of 0.5 locks too, with an error of 34 %. With 0.3, the value of GSM, the error is 45 % and over the limit of this mode, 42 %. So it says no for more than nine tenths of the time. And still all 6,000 bits were right, in the same inverted reading. This is a case where the points are better than the word beside them.
+
+GSM itself codes its bits before it keys them, by [the specification of its modulation](https://www.etsi.org/deliver/etsi_ts/145000_145099/145004/05.01.00_60/ts_145004v050100p.pdf): two equal bits in a row turn the phase forward, two unequal ones back. Coded so, the message stands in the places and no longer in the changes, as it is or inverted throughout. This was tried with the sender of the test, not on a real signal.
 
 If you take the signal for plain BPSK, the receiver does not lock in the middle of the dial. It does when the carrier lies 1200 Hz off, a quarter of 4800 Bd. On the lower side the message is then right, on the upper side every second bit is inverted. The error gives it away. It was 26 to 29 %, where noise alone would have given 3, since the filter stands beside the signal.
 
@@ -111,15 +129,15 @@ The strength for a lock is that of BPSK, 7.6 dB for a symbol, and the carrier is
 
 [3π/8-8-PSK](mode:psk-8-3pi8) turns by one and a half places at each symbol. So the even symbols stand on the eight places and the odd ones halfway between. On the air there are sixteen angles. After sixteen symbols the table is back where it began.
 
-The mode is known from EDGE, the faster data service of GSM. [Furuskar et al., 1999](#ref-furuskar1999) describe how it was made to fit into the channels, the networks and the phones that were there already. In GSM itself the phase moves by a quarter of a turn in each symbol, as above. A turn of 3π/8 is another mark than one of π/2. A receiver that has both on the same channel can turn the burst back both ways and see which of the two gives points that stand still. The turn also sees to it that no step is exactly half a circle. The table above shows how little that does for the evenness of the signal.
+The mode is known from EDGE, the faster data service of GSM. [Furuskar et al., 1999](#ref-furuskar1999) describe how it was made to fit into the channels, the networks and the phones that were there already. In GSM itself the phase moves by a quarter of a turn in each symbol at most; the Gaussian filter makes it less where the direction changes. A turn of 3π/8 is another mark than one of π/2. A receiver that has both on the same channel can turn the burst back both ways and see which of the two gives points that stand still. The turn also sees to it that no step is exactly half a circle. The table above shows how little that does for the evenness of the signal.
 
-A word of caution. EDGE gives its symbols a pulse of its own, longer and narrower than the root raised cosine on this page. The receiver here expects the root raised cosine. So do not expect a clean picture from a base station, even with the right symbol rate of 270,833 Bd. We have not tried it.
+A word of caution. EDGE gives its symbols a pulse of its own, by [the same specification](https://www.etsi.org/deliver/etsi_ts/145000_145099/145004/05.01.00_60/ts_145004v050100p.pdf) the main part of GMSK written as a sum of pulses, and five symbols long. The station and the receiver here have a root raised cosine of eight. Nor does the rate fit. A base station sends 270,833 symbols a second, and the setting of this mode ends at 40,000. So EDGE cannot be received here. What is shown is its table and its turn.
 
 Taking back the wrong turn is easier here than with two places, since one place is only 45 degrees. A receiver of 8-PSK does not lock to this signal on its own frequency, for what is left is half a place more than a whole number. Move the carrier by 300 Hz at 4800 Bd, either way, and it locks. At −900 Hz the turn is taken back entirely, and the message is right. But so little of the signal is left in the filter that the receiver said locked for only a fifth of the time. At −300 Hz it held the lock, and each symbol stood one place further than the last. Apart from that there was no error.
 
 It works the other way as well. Plain 8-PSK, read with this mode, locks at ±300 Hz. And the true mode, with its carrier 600 Hz off, locks with an offset of 0 Hz on the page, one place more at each symbol. So with these two modes there is a chain of false carriers every 300 Hz, each of them belonging to one or the other. Compare the middle of the signal in the spectrum with the dial. Nothing else here decides it.
 
-In the mirror each symbol stands five places further than the one before, which is the same as three the other way. Noise makes none of these patterns.
+The mirror does two things at once, as [(7)](#eq-backwards) says. It counts the places backwards, and it adds five at each symbol. Compared with the message as it was sent, more than two symbols in three are wrong whatever you add. Compared with the message counted backwards, all 4,000 were right once five were taken off at each. Noise makes none of these patterns.
 
 The rest is as for 8-PSK: 16.0 dB for a lock, and a carrier caught from 50 Hz at 10 ‰. With the loop at 50 ‰ it was caught from 200 Hz and not from 300.
 
@@ -129,7 +147,8 @@ The rest is as for 8-PSK: 16.0 dB for a lock, and a carrier caught from 50 Hz at
 |---|---|---|
 | Not locked, the signal strong and its rate known | the turn is wrong by part of a place | try the mode with the turn, or without |
 | Locked, an error far over that of the noise | the filter stands beside the signal | look for the middle in the spectrum and tune to it |
-| Locked, sharp, the message drifts by a place per symbol | a false carrier, or the mirror | move the dial by a place per symbol, or mirror |
+| Locked, sharp, the message drifts by a place per symbol | a false carrier, or with two places the mirror | move the dial by a place per symbol, or mirror |
+| Locked, sharp, the message drifts once it is counted backwards | the mirror, with eight places | mirror the spectrum |
 | Locked, sharp, the message off by the same number of places | the unknown turn of any phase keying | compare with a known word |
 
 A move of one place per symbol is the symbol rate divided by $M$: 2400 Hz for two places at 4800 Bd, 600 Hz for eight.
@@ -146,12 +165,12 @@ A signal of 12,500 Bd that should have two places does not lock as BPSK, though 
 
 ## In waveglass
 
-The turn is one number in the profile of a mode, in thousandths of a radian, 1571 and 1178. The [symbol receiver](stage:symbols) adds it up from symbol to symbol and turns each point back before its loop decides. The page of each mode shows the message with the turn and after it. The mirror is not handled there. If your source delivers one, it has to be turned round before the receiver.
+The turn belongs to the mode and is not among its settings. Those are the symbol rate, the roll-off and the carrier loop. To take another turn you choose another mode. The [symbol receiver](stage:symbols) adds the turn up from symbol to symbol and turns each point back before its loop decides. The page of each mode shows the message with the turn and after it. The mirror is not handled there. If your source delivers one, it has to be turned round before the receiver.
 
 ## Limits
 
 - The evenness was measured for one message of 1,024 symbols and the pulse of waveglass. A longer message of 49,800 random symbols gave the same peaks to within a tenth of a decibel for two places, 3.8 and 1.8 dB. A rarer row of symbols may go higher.
-- The amplifier of constant strength is a bound and not a model of a real one. Real ones also turn the phase and have a memory.
+- The amplifier of constant strength is not a model of a real one, nor is it a bound: one that also turns the phase was worse, as told above. Real ones have a memory too.
 - Other roll-offs give other numbers. At 20 % the peak of π/2-BPSK is 2.4 dB and the weakest moment 45 %. At 50 % they are 2.0 dB and 68 %.
 - MSK and GMSK were made by a sender written for the test, with 2 seconds each, one strength and the right symbol rate. Nothing was received from a real network.
 - "Not locked" is said of runs of two seconds at 30 dB.
@@ -159,7 +178,7 @@ The turn is one number in the profile of a mode, in thousandths of a radian, 157
 
 ## Conclusion
 
-A turn that is the same at each symbol carries no message and costs nothing, and the receiver needs only to know it. For two places it is worth having: a quarter turn keeps the signal away from zero, and an amplifier can be driven harder for the same peace next door. In the limit it leads to MSK, which this receiver can in fact read. For eight places the gain in evenness was not there, and the turn serves as a mark. The price is a new way of being wrong. A turn and a carrier are the same thing to a receiver, so it locks to a false sum of the two as readily as to the right one. It is the pattern of the errors that tells them apart, and the spectrum.
+A turn that is the same at each symbol carries no message and costs nothing, and the receiver needs only to know it. For two places it is worth having: a quarter turn keeps the signal away from zero, and an amplifier can be driven harder for the same peace next door. In the limit it leads to MSK, which this receiver can in fact read, with every bit inverted. For eight places the gain in evenness was not there, and the turn serves as a mark. The price is a new way of being wrong. A turn and a carrier are the same thing to a receiver, so it locks to a false sum of the two as readily as to the right one. It is the pattern of the errors that tells them apart, and the spectrum.
 
 ## References
 

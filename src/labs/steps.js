@@ -8,11 +8,21 @@
   const TAU = 2 * Math.PI;
   /** The bits that differ between two places so many sectors apart, on average, in a Gray code of two, four or eight places. */
   const COST = { 2: [0, 1], 4: [0, 1, 2, 1], 8: [0, 1, 2, 2, 2, 2, 2, 1] };
+  const memo = {};
+  /** The parts of the integral for an angle, whatever the noise: [the exponent over the strength, the weight]. Its integrand is a peak about as wide as the angle: t = near sinh(v) gives a narrow one as many parts as a wide one. */
+  function parts(angle) {
+    if (!memo[angle]) {
+      const near = 2 * Math.tan(angle / 2);
+      const end = Math.asinh(Math.PI / 2 / near);
+      memo[angle] = Array.from({ length: PARTS }, (_, i) => { const v = ((2 * i + 1) / PARTS - 1) * end; const k = 1 - Math.cos(angle) * Math.cos(near * Math.sinh(v)); return [k, (Math.sin(angle) * near * end * Math.cosh(v)) / k / PARTS / TAU]; });
+    }
+    return memo[angle];
+  }
   /** The chance that the angle between two points, each with its own noise, is more than `angle` off on one side; 0 < angle <= 180 degrees. */
   function apart(es, angle) {
     let sum = 0;
-    for (let i = 0; i < PARTS; i++) { const k = 1 - Math.cos(angle) * Math.cos(((i + 0.5) / PARTS - 0.5) * Math.PI); sum += Math.exp(-es * k) / k; }
-    return (Math.sin(angle) * sum) / PARTS / 4;
+    for (const [k, weight] of parts(angle)) sum += weight * Math.exp(-es * k);
+    return sum;
   }
   /** The chance of each error of so many sectors, 0 to m - 1, when a tail gives how often an angle is passed and the angle is wrong by `off`. */
   function spread(m, tail, off = 0) {
@@ -57,12 +67,12 @@
         ...(i === 1 && { markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: ui.muted }, data: [{ xAxis: Number(s.ebn0) }] } }) })),
     }),
     tasks: [
-      { ask: 'Find a strength at which DBPSK by the product has one wrong bit in 100,000 or a little fewer, and no stronger than needed.', why: 'Ten and a half decibels are enough. BPSK read by its places needs 9.6, so with two places the convenience of having no carrier costs less than a decibel.',
+      { ask: 'Without a slip, find a strength at which DBPSK by the product has one wrong bit in 100,000 or a little fewer, and no stronger than needed.', why: 'Ten and a half decibels are enough. BPSK read by its places needs 9.6, so with two places the convenience of having no carrier costs less than a decibel.',
         done: (n, s) => s.m === '2' && Number(s.slip) === 0 && n.product <= 1e-5 && n.product > 2e-6, solution: { m: '2', ebn0: 10.5, slip: 0 } },
       { ask: 'With four places and no slip, make the product at least ten times worse than the steps between decided places.', why: 'With more than two places the noise of the second point counts fully: it is as large as that of the first, so the same share of errors needs over two decibels more. The stronger the signal, the further apart the two curves lie.',
         done: (n, s) => s.m === '4' && Number(s.slip) === 0 && n.product >= 10 * n.decided, solution: { m: '4', ebn0: 10, slip: 0 } },
-      { ask: 'Give D8PSK 16 dB a bit and find a slip at which the product is wrong a hundred times as often as the steps between decided places.', why: 'The slip stands in every step, and the edge of a step is only 22.5 degrees away. A carrier loop takes it out before the decision, so the other two curves do not move.',
-        done: (n, s) => s.m === '8' && Number(s.ebn0) === 16 && Number(s.slip) > 0 && n.product >= 100 * n.decided, solution: { m: '8', ebn0: 16, slip: 8 } }],
+      { ask: 'Give D8PSK 16 dB a bit and find a slip at which the product has more than one wrong bit in 1,000.', why: 'The slip stands in every step, and the edge of a step is only 22.5 degrees away. A carrier loop takes it out before the decision, so the other two curves do not move.',
+        done: (n, s) => s.m === '8' && Number(s.ebn0) === 16 && n.product > 1e-3, solution: { m: '8', ebn0: 16, slip: 9 } }],
   };
   Object.assign(g.WaveglassLabs.steps, { wrong, apart, spread, between });
 })(globalThis);

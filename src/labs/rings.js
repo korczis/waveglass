@@ -30,8 +30,8 @@
     caption: 'One symbol in white noise, computed and not simulated. The mean power stays the same: what one ring gains the others lose. Each line down is ten times fewer errors.',
     controls: [
       { type: 'select', name: 'n', label: 'The table', options: [['16', '16-APSK'], ['32', '32-APSK']], value: '16' },
-      { type: 'range', name: 'second', label: 'Second ring over the first', min: 1.5, max: 4.5, step: 0.05, value: 3.15, unit: '' },
-      { type: 'range', name: 'third', label: 'Third ring over the second (32-APSK)', min: 1.2, max: 2.6, step: 0.05, value: 1.85, unit: '' },
+      { type: 'range', name: 'second', label: 'Second ring over the first', min: 1.5, max: 4.5, step: 0.01, value: 3.15, unit: '' },
+      { type: 'range', name: 'third', label: 'Third ring over the second (32-APSK)', min: 1.2, max: 2.6, step: 0.01, value: 1.86, unit: '' },
       { type: 'range', name: 'esn0', label: 'A symbol over the noise', min: 10, max: 26, step: 0.5, value: 18, unit: ' dB' }],
     outputs: { least: 'least distance of two places', peak: 'strongest place, over the mean', inner: 'inner ring, read wrong', outer: 'outer ring', all: 'all symbols' },
     run(s) {
@@ -51,11 +51,11 @@
     }),
     tasks: [
       { ask: 'Find the ratio of 16-APSK at which, at 18 dB, the fewest symbols are wrong: fewer than one in 1,000.', why: 'Near 2.5 the inner ring has room among its four places and the gap to the outer ring is still wide. The table of waveglass has 3.15 and is a little worse in plain noise, since it was chosen for a code and an amplifier.',
-        done: (n, s) => s.n === '16' && Number(s.esn0) === 18 && n.all < 1e-3, solution: { n: '16', second: 2.5, third: 1.85, esn0: 18 } },
+        done: (n, s) => s.n === '16' && Number(s.esn0) === 18 && n.all < 1e-3, solution: { n: '16', second: 2.5, third: 1.86, esn0: 18 } },
       { ask: 'Find a ratio of 16-APSK at which both rings are read wrong about equally often at 18 dB, within a quarter.', why: 'A smaller ratio pushes the two rings together, and the outer places suffer. A larger one leaves the four inner places too little of the power.',
-        done: (n, s) => s.n === '16' && Number(s.esn0) === 18 && Math.abs(Math.log(n.inner / n.outer)) < Math.log(1.25), solution: { n: '16', second: 2.7, third: 1.85, esn0: 18 } },
-      { ask: 'Set 32-APSK to the radii of waveglass, 2.84 and 1.85, and find a strength at which the inner ring is wrong ten times as often as the outer one.', why: 'The sixteen outer places stand apart as wide as the others, and nobody lies beyond them. The inner ring gives in first.',
-        done: (n, s) => s.n === '32' && Number(s.second) === 2.85 && Number(s.third) === 1.85 && n.inner > 10 * n.outer, solution: { n: '32', second: 2.85, third: 1.85, esn0: 22 } }],
+        done: (n, s) => s.n === '16' && Number(s.esn0) === 18 && Math.abs(Math.log(n.inner / n.outer)) < Math.log(1.25), solution: { n: '16', second: 2.7, third: 1.86, esn0: 18 } },
+      { ask: 'Set 32-APSK to the radii of waveglass, 2.84 and 1.86, and find a strength at which the inner ring is wrong ten times as often as the outer one.', why: 'The sixteen outer places stand apart as wide as the others, and nobody lies beyond them. The inner ring gives in first.',
+        done: (n, s) => s.n === '32' && Number(s.second) === 2.84 && Number(s.third) === 1.86 && n.inner > 10 * n.outer, solution: { n: '32', second: 2.84, third: 1.86, esn0: 22 } }],
   };
   Object.assign(g.WaveglassLabs.rings, { wrong, measure, all });
 })(globalThis);

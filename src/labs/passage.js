@@ -4,7 +4,7 @@
 // simulated station sends (native/symbols.rs); test/symbols.test.mjs holds it to that station (kit: src/labs/kit.js).
 (function (g) {
   'use strict';
-  const { fft } = g.WaveglassLabKit;
+  const { fft, placeOf } = g.WaveglassLabKit;
   const [LONG, SPS, SPAN, DRAWN] = [1024, 8, 8, 96]; // symbols of the message, samples each, symbols a pulse lasts, symbols drawn
   const RAD = Math.PI / 180;
   /** The sender's pulse at `t` symbols from its middle, for a roll-off `a`. */
@@ -17,7 +17,7 @@
   /** The signal of `m` places that turn on by `turn` degrees, as [I, Q] with a mean power of 1. It closes on itself: every turn here is back after the message. */
   function signal(m, turn, a) {
     let seed = 11;
-    const angles = Array.from({ length: LONG }, (_, k) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (2 * Math.PI * ((seed >>> 16) % m)) / m + (k * turn % 360) * RAD; });
+    const angles = Array.from({ length: LONG }, (_, k) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (2 * Math.PI * placeOf((seed >>> 16) % m)) / m + (k * turn % 360) * RAD; });
     const taps = Array.from({ length: SPAN * SPS + 1 }, (_, i) => pulse(i / SPS - SPAN / 2, a));
     const out = Array.from({ length: LONG * SPS }, () => [0, 0]);
     angles.forEach((angle, k) => taps.forEach((h, i) => { const to = out[(k * SPS + i) % out.length]; to[0] += h * Math.cos(angle); to[1] += h * Math.sin(angle); }));
@@ -37,7 +37,7 @@
   g.WaveglassLabs.passage = {
     title: 'The way between two places', height: 'h-96',
     label: 'The way of the signal on the plane over the first 96 symbols, and the circle of its mean strength',
-    caption: 'What the sender puts out, before the filter of the receiver. Near the middle the signal is weak, far outside it is strong. The amplifier of the last readout keeps the phase and puts out one strength at all times, the hardest case there is.',
+    caption: 'What the sender puts out, before the filter of the receiver. Near the middle the signal is weak, far outside it is strong. The amplifier of the last readout keeps the phase and puts out one strength at all times: a hard case, and not the worst.',
     controls: [
       { type: 'select', name: 'm', label: 'Places on the circle', options: [['2', '2'], ['4', '4'], ['8', '8']], value: '2' },
       { type: 'range', name: 'turn', label: 'The table turns on at each symbol by', min: 0, max: 90, step: 22.5, value: 0, unit: '°' },

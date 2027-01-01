@@ -48,6 +48,10 @@ its own that analyses its own signal and has an exercise of its own, and a check
   that holds an article to a lab, and the lab to itself, holds nothing: until 2027-01-01 the limit of 8-PSK was given as
   15.9 dB, by a lab that integrated over the circle where the receiver takes 64 turns of the table, and it is 16.0.
 - What the receiver says once is not what it says for good. A lock is given with the share of the run in which it was said.
+- A test that seeks the best match, over lags, turns or inversions, asserts which one it found, and the article says it. Until
+  2027-01-01 a paper called 6,000 bits of MSK right, and each of them had been read inverted: the search allowed that and no one was told.
+- A share that would be rounded to nothing is given as a count. Four errors in 94,885 are not none.
+- The judge of a lab's task takes every answer that fits the question. What it holds still, the question says, and a value it asks for is a mark of its slider.
 - A formula that is a bound is called one, with where it is exact. A lab that decides is held to a decision written apart from it.
 - A lab is the page's own computation. Where it stands for the receiver, the article says so in its Limits.
 

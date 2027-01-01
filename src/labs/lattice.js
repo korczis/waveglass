@@ -49,11 +49,11 @@
         ...(i === 0 && { markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: ui.muted }, data: [{ xAxis: Number(s.esn0) }] } }) })),
     }),
     tasks: [
-      { ask: 'Keep 16-QAM at 18 dB and turn the phase until the corners are read wrong more often than the places inside.', why: 'With the right phase a corner is the safest place, since it has neighbours on two sides only. A turn moves a place by its distance from the middle, and the corners lie three times as far out as the places inside.',
+      { ask: 'Keep 16-QAM at 18 dB and the level right, and turn the phase until the corners are read wrong more often than the places inside.', why: 'With the right phase a corner is the safest place, since it has neighbours on two sides only. A turn moves a place by its distance from the middle, and the corners lie three times as far out as the places inside.',
         done: (n, s) => s.table === 'qam-16' && Number(s.esn0) === 18 && Number(s.level) === 0 && n.corner > n.inside, solution: { table: 'qam-16', esn0: 18, turn: 8, level: 0 } },
-      { ask: 'With the right phase, find a level error that leaves the corners of 64-QAM at 24 dB hardly any errors and spoils more than one symbol in fifty.', why: 'Too high a level pushes the corners outwards, where nobody is. The places next to them are pushed over an edge.',
+      { ask: 'With the right phase, find a level error that spoils more than one symbol of 64-QAM in fifty at 24 dB, and fewer than one in 1,000 in the corners.', why: 'Too high a level pushes the corners outwards, where nobody is. The places next to them are pushed over an edge.',
         done: (n, s) => s.table === 'qam-64' && Number(s.esn0) === 24 && Number(s.turn) === 0 && n.corner < 1e-3 && n.all > 0.02, solution: { table: 'qam-64', esn0: 24, turn: 0, level: 14 } },
-      { ask: 'Find a phase error at which 64-QAM has more than one wrong symbol in twenty even at 30 dB.', why: 'The outermost places now stand near or beyond their edges. More power makes the picture sharper and not better.',
+      { ask: 'With the right level, find a phase error at which 64-QAM has more than one wrong symbol in twenty even at 30 dB.', why: 'The outermost places now stand near or beyond their edges. More power makes the picture sharper and not better.',
         done: (n, s) => s.table === 'qam-64' && Number(s.esn0) === 30 && Number(s.level) === 0 && n.all > 0.05, solution: { table: 'qam-64', esn0: 30, turn: 8, level: 0 } }],
   };
   Object.assign(g.WaveglassLabs.lattice, { wrong, kinds });

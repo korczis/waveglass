@@ -116,6 +116,8 @@
     const scale = Math.sqrt(made.reduce((a, [i, q]) => a + i * i + q * q, 0) / made.length);
     return made.map(([i, q]) => [i / scale, q / scale]);
   }
-  g.WaveglassLabKit = { alias, lightness, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt, beyond, room, missed, table };
+  /** The place, counted round a circle, whose name in a Gray code is `label`: as the profiles of phase keying name their places. */
+  function placeOf(label) { let place = 0; for (let l = label; l; l >>= 1) place ^= l; return place; }
+  g.WaveglassLabKit = { placeOf, alias, lightness, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt, beyond, room, missed, table };
   g.WaveglassLabs = g.WaveglassLabs || {};
 })(globalThis);

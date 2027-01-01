@@ -3,11 +3,12 @@
 // what it has to work with (kit: src/labs/kit.js).
 (function (g) {
   'use strict';
+  const { placeOf } = g.WaveglassLabKit;
   const [LONG, BAUD] = [64, 4800];
   const SENT = { bpsk: [2, 90], psk: [8, 67.5] }; // places, and the turn in degrees
   const wrap = (a) => a - 360 * Math.round(a / 360);
   /** The message as numbers of places, that of the simulated station. */
-  function message(m) { let seed = 11; return Array.from({ length: LONG }, () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed >>> 16) % m; }); }
+  function message(m) { let seed = 11; return Array.from({ length: LONG }, () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return placeOf((seed >>> 16) % m); }); }
   /** What is left of the turn at each symbol, in degrees: the sender's, with the spectrum as it is or mirrored, and the carrier's, less the receiver's. */
   const left = (turn, mirrored, off, taken) => wrap((mirrored ? -turn : turn) + (360 * off) / BAUD - taken);
   g.WaveglassLabs.untwist = {
@@ -48,9 +49,9 @@
     },
     tasks: [
       { ask: 'The receiver is set to plain 8-PSK, with no turn. Move the carrier until every point of 3π/8-8-PSK stands on a place.', why: 'A turn at each symbol is a carrier that lies off. 300 Hz either way, or 900, make up for what is missing to the next place, and a receiver of 8-PSK then says locked.',
-        done: (n, s) => s.mode === 'psk' && Number(s.taken) === 0 && Number(s.off) !== 0 && s.side === 'as' && n.on === 64, solution: { mode: 'psk', taken: 0, off: 300, side: 'as' } },
-      { ask: 'Mirror the spectrum, give the receiver the turn of the standard, and see that every point of 3π/8-8-PSK stands on a place and the message is wrong.', why: 'The mirror turns the sender\'s table the other way. What is left is twice 67.5 degrees, three places exactly, so the lock cannot show it.',
-        done: (n, s) => s.mode === 'psk' && s.side === 'mirror' && Number(s.taken) === 67.5 && Number(s.off) === 0 && n.on === 64 && n.wrong > 32, solution: { mode: 'psk', taken: 67.5, off: 0, side: 'mirror' } },
+        done: (n, s) => s.mode === 'psk' && Number(s.taken) === 0 && n.on === 64, solution: { mode: 'psk', taken: 0, off: 300, side: 'as' } },
+      { ask: 'Mirror the spectrum, give the receiver the turn of the standard, and see that every point of 3π/8-8-PSK stands on a place and the message is wrong.', why: 'The mirror turns the sender\'s table the other way, and counts the places themselves backwards. What is left of the turn is twice 67.5 degrees, three places exactly, so the lock cannot show it.',
+        done: (n, s) => s.mode === 'psk' && s.side === 'mirror' && Number(s.taken) === 67.5 && n.on === 64 && n.wrong > 0, solution: { mode: 'psk', taken: 67.5, off: 0, side: 'mirror' } },
       { ask: 'Read π/2-BPSK without an error by a receiver that turns nothing back.', why: 'At 4,800 symbols a second a quarter of a turn is 1200 Hz. Put the carrier that much lower, and plain BPSK reads every symbol. With real pulses the filter then stands beside the signal, and the points are far less sharp.',
         done: (n, s) => s.mode === 'bpsk' && Number(s.taken) === 0 && n.on === 64 && n.wrong === 0, solution: { mode: 'bpsk', taken: 0, off: -1200, side: 'as' } }],
   };

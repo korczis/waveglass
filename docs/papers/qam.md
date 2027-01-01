@@ -101,11 +101,13 @@ A bit is at stake only where it changes. On an axis of eight levels the sign cha
 
 [16-QAM](mode:qam-16) carries four bits in a symbol, 19,200 a second at 4800 Bd. It has three strengths. Four places lie inside at 45 % of the level, eight at its edges exactly at the mean level, and four in the corners at 134 %. The corners lie 2.6 dB over the mean. The signal between the symbols goes higher still: that of the simulated station peaked at 5.5 dB, where QPSK has 3.7.
 
-Of the three it is the one this receiver handles well. It says locked from 16.3 dB for a symbol. With the loop at 10 ‰ it caught the carrier from 25 Hz in two seconds, and in four from 35. With 50 ‰ it was 200 Hz. So begin wide if you are not sure of the dial, and make the loop narrow when it holds.
+Of the three it is the one this receiver handles well. The limit of its lock is 16.3 dB for a symbol. That is a computed strength: there noise alone makes as much error as the rule allows, so the word comes and goes. In a run of four seconds it stood for 40 % of the second half, and one decibel higher for nearly all of it.
+
+With the loop at 10 ‰ it caught the carrier from 25 Hz in two seconds, and in four from 35. With 50 ‰ it was 200 Hz. So begin wide if you are not sure of the dial. When it holds, move the dial by the offset the page shows, and only then make the loop narrow. The order matters, for a new width makes the receiver begin again and forget the carrier it had. In a run with the signal 200 Hz off, the wide loop held it. Made narrow at once, it never locked in two seconds. Made narrow after the dial had been moved, it was locked for 89 % of them.
 
 The eight places at the mean level have a strange effect. Give the receiver a bare carrier that carries nothing at all. One would think it settles on one of these eight places and says locked, as [QPSK](mode:qpsk) does. It does not. At the beginning the level is not yet known, and the point is drawn towards a diagonal. It comes to rest at 45 degrees, between an inner and a corner place. The error there is 34 %, and the lock is refused. This came out the same for each of six phases at the start.
 
-Simpler signals are another matter. BPSK and QPSK at 30 dB were called locked, with 3.6 % error, since four places of the grid form their square. 8-PSK was as well, with 8 %. Count the rings before you believe the word: sixteen, or only four.
+Simpler signals are another matter. BPSK and QPSK at 30 dB were called locked, with 3.6 % error, since four places of the grid form their square. 8-PSK was as well, with 8 %. The rings on the page do not tell you, since all sixteen are always drawn, whatever arrives. Count those in which dots gather before you believe the word: sixteen, or only four.
 
 ## QAM-32: a cross, since 32 is no square
 
@@ -115,7 +117,7 @@ The cross has two consequences. First, the strongest place is only 2.3 dB over t
 
 Nor is there a perfect order of names. In a square table two neighbours can always differ in one bit. Here a few pairs differ in more, whatever one does. In the run at 18 dB a wrong symbol cost 1.16 bits. [Vitthaladevuni et al., 2005](#ref-vitthaladevuni2005) worked out the share of wrong bits for crosses exactly.
 
-The lock asks for 19.5 dB. The carrier has to be closer than with 16-QAM: 25 Hz were too many for two seconds at 10 ‰, and in four the lock came only near the end. At 15 Hz it was caught in time in all of four runs, at 20 in two of four. With 50 ‰ it was caught from 100 Hz. At 4800 Bd 15 Hz is a third of a per cent of the symbol rate and at 440 MHz less than a tenth of a millionth. No cheap crystal holds that. You need the wider loop first, or the spectrum.
+The limit of the lock is 19.5 dB. The carrier has to be closer than with 16-QAM: 25 Hz were too many for two seconds at 10 ‰. In runs of four seconds it was caught in time from 15 Hz in all of four, from 20 in two of four, and from 25 in none, though all four were locked in the end. With 50 ‰ it was caught from 100 Hz. At 4800 Bd 15 Hz is a third of a per cent of the symbol rate and at 440 MHz less than a tenth of a millionth. No cheap crystal holds that. You need the wider loop first, or the spectrum, and then the dial moved onto the signal before the loop is made narrow.
 
 One warning is special to this table. The receiver of 32-QAM says locked to a bare carrier, with an error of 5 %. The mean level lies close to one of its places, and a single point there is enough. All points in one spot are no message.
 
@@ -125,23 +127,23 @@ One warning is special to this table. The receiver of 32-QAM says locked to a ba
 
 Everything is small here. Two neighbours lie 0.31 apart, half of what they have in 16-QAM. That is 6.2 dB for two bits more. The corners stand 3.7 dB over the mean. An amplifier must keep this distance from its limit and more, or the corners are pressed inwards. A receiver sees that at once, as a square with round shoulders.
 
-The lock is called from 22.6 dB. At 24 dB it was held for 91 % of the time. Up to 10 Hz the carrier was caught in every run of four seconds at 10 ‰. At 15 Hz the lock came only near the end. Wider loops reach further, though not reliably: with 50 ‰ a run with 50 Hz failed in two seconds, and one with 75 succeeded. In runs of four seconds one of four failed even with no offset at all. A wide loop follows the noise of its own decisions, and with 64 places many of them are wrong at the beginning.
+The limit of the lock is 22.6 dB. Do not take that for the strength at which you can work. In a run of four seconds at 4800 Bd exactly at the limit, the lock stood for 7 % of the second half. One decibel more made it 71 %, and two made it 98. At 40,000 Bd and 24 dB it was held for 91 % of five seconds. With 0, 5 and 10 Hz the carrier was caught in time in each of four runs of four seconds at 10 ‰. At 15 Hz it was not caught in time in any: two locked only near the end, and two not at all. Wider loops reach further, though not reliably: with 50 ‰ a run with 50 Hz failed in two seconds, and one with 75 succeeded. In four seconds and with no offset at all, one run of four was locked for only 81 % of the second half. A wide loop follows the noise of its own decisions, and with 64 places many of them are wrong at the beginning.
 
 So 64-QAM is a mode for a signal you know. Measure its middle in the spectrum, set the dial to it, take a loop of 10 or 25 ‰, and give it time.
 
-It has one virtue. Hardly anything else passes for it. No bare carrier was called locked, and neither BPSK, QPSK nor 16-QAM was, in runs of two seconds at 30 dB. If this receiver says 64-QAM, it very likely is.
+It is harder to please than the others. No bare carrier was called locked, and neither was BPSK, QPSK, 8-PSK, 16- or 32-QAM nor one of the two APSK, in runs of two seconds at 30 dB. So a lock speaks against these eight. It does not prove that the signal is 64-QAM. It says that the points lie near places of this grid, and nothing of a signal that was not tried. Nor does it say which of the four turns you have, or by which names the sender reads its places. Look whether all 64 places fill, and then whether the bits make sense.
 
 ## How many places can you afford?
 
 For 4800 Bd and a roll-off of 35 %, so 6480 Hz. All strengths are those of a symbol, $E_s/N_0$.
 
-| | Bits a second | Distance of neighbours | One symbol in 1,000 wrong | Lock | Phase, at most off by |
+| | Bits a second | Distance of neighbours | One symbol in 1,000 wrong | Limit of the lock | Phase, at most off by |
 |---|---|---|---|---|---|
 | 16-QAM | 19,200 | 0.63 | 17.6 dB | 16.3 dB | 16.9° |
 | 32-QAM | 24,000 | 0.45 | 20.7 dB | 19.5 dB | 10.9° |
 | 64-QAM | 28,800 | 0.31 | 24.0 dB | 22.6 dB | 7.7° |
 
-Each bit more costs about three decibels. In a narrow channel that is a good price, as the width stays. Where width is free, it is a bad one: for one wrong bit in 100,000 16-QAM needs 13.4 dB for each bit and 64-QAM 17.8, while QPSK does with 9.6.
+The limit of the lock is computed from the rule, for noise alone. To hold the lock the receiver needed one to two decibels more in the runs above. Each bit more costs about three decibels. In a narrow channel that is a good price, as the width stays. Where width is free, it is a bad one: for one wrong bit in 100,000 16-QAM needs 13.4 dB for each bit and 64-QAM 17.8, while QPSK does with 9.6.
 
 ## An example in numbers
 
@@ -149,7 +151,7 @@ A data link sends 64-QAM at 4800 Bd. A symbol arrives 26 dB over the noise.
 
 - The strength is enough. By noise alone fewer than one symbol in 10,000 would be wrong.
 - The dial is 60 Hz off, and nothing locks. In the spectrum you find the middle and correct it to within 5 Hz. Now it does.
-- The points are sharp inside and smeared at the corners, along the circle. That is the phase. You make the loop narrower, and the corners draw together.
+- The points are sharp inside and smeared at the corners, along the circle. That is the phase. You move the dial by the offset the page still shows and make the loop narrower, and the corners draw together.
 - On another day the corners are sharp and lie too far in. That is an amplifier, at the sender or in front of your converter. You turn down the gain. If that helps, it was yours.
 
 ## In waveglass
@@ -161,7 +163,7 @@ The three modes are tables in their profiles and nothing more. The [symbol recei
 - The formulas and the labs take white noise, and a phase and a level that are wrong but stand still. In the receiver both waver, and its errors come in groups.
 - The shares were measured in one run for each row, about 190,000 symbols. At 0.077 % that is some 150 wrong symbols, so the last digit means little.
 - waveglass has no equaliser. An echo, which every real cable and every street has, smears all places alike and closes 64-QAM long before the noise does. This was not measured.
-- The ranges of the carrier hold for 30 dB and for runs of two or four seconds, as told beside them. "Not caught" means not in that time.
+- The ranges of the carrier hold for 30 dB and for runs of two or four seconds, as told beside them. "Not caught" means not in that time. Four runs are four draws of noise, two with the carrier above the dial and two below, begun at 0, 20, 50 and 70 degrees. "In time" means locked for more than nine tenths of the second half. So few runs find a large risk and miss a small one.
 - The names of the bits are those of the profiles. Other systems share them out differently, cable television among them.
 
 ## Conclusion

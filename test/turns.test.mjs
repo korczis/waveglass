@@ -54,7 +54,8 @@ function long(row, db, loop = 10) {
   }
   return { held, slips: count.slips, all: count.all, pairs: count.pairs / count.decided, ...Object.fromEntries(['decided', 'product', 'places'].map((k) => [k, count[k] / count.all])) };
 }
-test('the steps of some 180,000 symbols, decided and by the product, against the formulas', () => {
+test('the steps of 195,940 symbols the loop has corrected, decided and by the product, against the formulas', () => {
+  says(STEPS, '195,940 steps in each run'); says(STEPS, 'The carrier loop had already turned these points'); says(STEPS, 'a receiver without a carrier was not');
   const { apart, spread, between } = labs.steps;
   const { beyond } = kit;
   for (const [row, db, name, d, dBy, p, pBy] of [['dbpsk', 6, 'DBPSK', 0.47, 0.48, 0.98, 0.93], ['dqpsk', 10, 'DQPSK', 0.32, 0.31, 1.78, 1.73], ['dqpsk-pi4', 10, 'π/4-DQPSK', 0.33, 0.31, 1.79, 1.73], ['d8psk', 16, 'D8PSK', 0.14, 0.13, 1.57, 1.41]]) {
@@ -63,6 +64,7 @@ test('the steps of some 180,000 symbols, decided and by the product, against the
     near(100 * (1 - between(spread(m, (a) => beyond(es, a)))[0]), dBy, 0.005, `${row}: equation (3)`);
     near(200 * apart(es, Math.PI / m), pBy, 0.005, `${row}: equation (5)`);
     const got = long(row, db);
+    assert.equal(got.all, 195940, `${row}: the steps compared`);
     near(100 * got.decided, d, 0.01, `${row}: decided`);
     near(100 * got.product, p, 0.03, `${row}: by the product`);
     near(got.pairs, 0.5, 0.06, `${row}: in pairs`);
@@ -70,10 +72,10 @@ test('the steps of some 180,000 symbols, decided and by the product, against the
   }
 });
 test('slips: a wide loop loses its place at the edge of reception, and only the message in places is lost with it', () => {
-  says(STEPS, 'In about 198,000 symbols it slipped eleven times. Read as steps, 6 % of the symbols were wrong. Read as places, 63 % were. With D8PSK at 13 dB it slipped nineteen times, and the two shares were 4.5 and 78 %');
+  says(STEPS, 'In the 195,940 symbols that were compared it slipped eleven times. Read as steps, 6 % of the symbols were wrong. Read as places, 63 % were. With D8PSK at 13 dB it slipped nineteen times, and the two shares were 4.5 and 78 %');
   for (const [row, db, slips, decided, places] of [['dqpsk', 7, 11, 0.06, 0.63], ['d8psk', 13, 19, 0.045, 0.78]]) {
     const wide = long(row, db, 50);
-    assert.equal(wide.slips, slips, `${row}`);
+    assert.deepEqual([wide.slips, wide.all], [slips, 195940], `${row}`);
     near(wide.decided, decided, 0.002, `${row}: as steps`);
     near(wide.places, places, 0.01, `${row}: as places`);
     const narrow = long(row, db, 10);
@@ -82,6 +84,8 @@ test('slips: a wide loop loses its place at the edge of reception, and only the 
 });
 test('the strengths of the papers: the limit of the lock, and the range of the carrier in two seconds', () => {
   for (const [row, db] of [['dbpsk', 7.6], ['dqpsk', 10], ['dqpsk-pi4', 10], ['d8psk', 16], ['bpsk-pi2', 7.6], ['psk-8-3pi8', 16]]) near(-10 * Math.log10(limitOf(row)), db, 0.051, row);
+  says(STEPS, 'At that strength the word still comes and goes, and at 17 dB it stays');
+  const late = (db) => heard('d8psk', noisy(air('d8psk', { seconds: 4 }), db)).late; near(late(16), 0.605, 0.01, 'at the limit'); assert.equal(late(17), 1);
   for (const [name, cells] of [['DBPSK', '4,800 | 7.6 dB | 9.9 dB | 10.3 dB | 200 Hz'], ['DQPSK', '9,600 | 10.0 dB | 9.9 dB | 12.0 dB | 100 Hz'], ['π/4-DQPSK', '9,600 | 10.0 dB | 9.9 dB | 12.0 dB | 100 Hz'], ['D8PSK', '14,400 | 16.0 dB | 13.3 dB | 15.8 dB | 50 Hz']]) says(STEPS, `| ${name} | ${cells} |`);
   const caught = (row, hz, loop) => { const r = heard(row, noisy(turned(air(row), 0, hz), 30), { 'carrier-loop': loop }); return r.locked && Math.abs(r.carrier - hz) < 10; };
   for (const [row, loop, yes, no] of [['dbpsk', 10, 200, 300], ['dqpsk', 10, 100, 150], ['dqpsk-pi4', 10, 100, 150], ['d8psk', 10, 50, 75], ['bpsk-pi2', 10, 200, 300], ['psk-8-3pi8', 10, 50, 75], ['d8psk', 50, 300, 400], ['psk-8-3pi8', 50, 200, 300]]) {
@@ -120,7 +124,19 @@ test('the three ways of reading: the strengths of the table, and noise drawn for
   for (const db of [4, 7, 10]) near(wrong(2, db, 0)[2] / (0.5 * Math.exp(-(10 ** (db / 10)))), 1, 1e-3, 'equation (4)');
   for (const [m, loss] of [[2, 1], [4, 1.71], [8, 1.92]]) near(Math.sin(Math.PI / m) ** 2 / (2 * Math.sin(Math.PI / m / 2) ** 2), loss, 0.005, 'equation (6)');
   near(1 / wrong(4, 10, 0)[1], 130000, 5000, 'the example, decided'); near(1 / wrong(4, 10, 0)[2], 2900, 60, 'the example, by the product');
-  near(wrong(8, 16, 8)[2], 1e-3, 1e-4, 'eight places and eight degrees');
+  says(STEPS, 'the product has one wrong bit in 1,000, which is one wrong step in 340');
+  near(1 / wrong(8, 16, 8)[2], 1000, 30, 'eight places and eight degrees, bits');
+  const eight = 3 * 10 ** 1.6;
+  near(1 / (apart(eight, ((22.5 - 8) * Math.PI) / 180) + apart(eight, ((22.5 + 8) * Math.PI) / 180)), 341, 2, 'the same, steps');
+  // the integral where its peak is narrow: beside the edge, against a plain sum of ever so many parts
+  for (const es of [1, 20, eight]) for (const deg of [0.5, 1, 2.5, 22.5, 60]) {
+    const angle = (deg * Math.PI) / 180;
+    const N = 20000;
+    let sum = 0;
+    for (let i = 0; i < N; i++) { const k = 1 - Math.cos(angle) * Math.cos(((i + 0.5) / N - 0.5) * Math.PI); sum += Math.exp(-es * k) / k; }
+    near(apart(es, angle) / ((Math.sin(angle) * sum) / N / 4), 1, 1e-5, `${es} ${deg}: the integral`);
+  }
+  near(100 * wrong(8, 16, 22)[2], 15.4, 0.01, 'half a degree from the edge');
   const names = labs.stumble.LABELS;
   const ones = (n) => n.toString(2).replace(/0/g, '').length;
   for (const [m, db, slip] of [[2, 4, 0], [2, 3, 12], [4, 5, 0], [4, 6, 10], [8, 9, 0], [8, 10, 6]]) {
@@ -162,8 +178,12 @@ test('how even a signal is: the station of each mode, an amplifier of one streng
     near(beside(through(iq, hard)), behind, 0.1, `${name}: behind the amplifier`);
     assert.ok(beside(iq) < -40.95, `${name}: ${beside(iq)}`);
     const lab = labs.passage.run({ m: String(size(row)), turn, roll: 35 }).num;
-    near(lab.most, high, 0.5, `${name}: the lab`); near(lab.hard, behind, 0.6, `${name}: the lab, behind`);
+    near(lab.most, high, 0.06, `${name}: the lab sends the message of the station`); near(lab.least, low, 0.012, `${name}: the lab, the weakest`); near(lab.hard, behind, 0.6, `${name}: the lab, behind`);
   }
+  // one strength at all times is no bound: an amplifier that also turns the phase is worse
+  says(TURNS, 'left the neighbour −21.9 dB of π/2-BPSK with the mean power at its limit, and −18.1 when driven 6 dB beyond it. Of BPSK it left −15.6 and −10.5');
+  const tube = (over) => (r) => { const v = r * 10 ** (over / 20); return [(2 * v) / (1 + v * v), ((Math.PI / 3) * v * v) / (1 + v * v)]; };
+  for (const [row, over, db] of [['bpsk-pi2', 0, -21.9], ['bpsk-pi2', 6, -18.1], ['bpsk', 0, -15.6], ['bpsk', 6, -10.5]]) near(beside(through(station(row, 6000), tube(over))), db, 0.06, `${row}, ${over} dB over the limit`);
   says(TURNS, 'the neighbouring channel gets −38 dB from π/2-BPSK and −26 from BPSK');
   near(beside(through(station('bpsk-pi2', 6000), clipped)), -38, 0.6, 'clipped'); near(beside(through(station('bpsk', 6000), clipped)), -26, 0.5, 'clipped');
   for (const [roll, low, high] of [[0.2, 45, 2.4], [0.5, 68, 2]]) { const [a, b] = evenness(station('bpsk-pi2', 1024, roll)); near(100 * a, low, 0.6, `${roll}`); near(b, high, 0.06, `${roll}`); }
@@ -177,15 +197,17 @@ test('how even a signal is: the station of each mode, an amplifier of one streng
   }
 });
 const mirrored = (iq) => iq.map((v, n) => (n % 2 ? -v : v));
-/** What a mode sent and heard as another reads like: locked or not, the error, and of 4,000 symbols how many are wrong once the same number of places is added at each (`add`, by the change from symbol to symbol). */
-function read(row, as, hz, mirror = false) {
+/** What a mode sent and heard as another reads like: locked or not, the error, and of 4,000 symbols how many are wrong once the same number of places is added at each (`add`, by the change from symbol to symbol). A mirror counts the places backwards, so they are compared that way, unless `count` is 1. */
+function read(row, as, hz, mirror = false, count = -1) {
   const shifted = noisy(turned(air(row), 0, hz), 30);
   const r = heard(as, mirror ? mirrored(shifted) : shifted);
   const m = size(row);
-  const place = labels(row, r.points.length / 2 + 40).map((l) => numbers(row)[l] * (mirror ? -1 : 1));
+  const place = labels(row, r.points.length / 2 + 40).map((l) => numbers(row)[l] * (mirror ? count : 1));
   const change = (list) => list.map((v, k) => mod(v - (list[k - 1] || 0), m));
   return { ...r, ...fit(change(placed(r.points, m)), change(place), m, 4000, 4000) };
 }
+/** A mode in the mirror, compared with its message as it was sent (1) or with its places counted backwards (-1). */
+const backwards = (row, count) => read(row, row, 0, true, count);
 test('the wrong turn taken back: not locked, or locked with a place more at each symbol, and the mirror locks in every mode', () => {
   for (const [row, as, hz] of [['bpsk-pi2', 'bpsk', 0], ['bpsk', 'bpsk-pi2', 0], ['psk-8-3pi8', 'psk-8', 0], ['psk-8', 'psk-8-3pi8', 0]]) assert.equal(read(row, as, hz).held, 0, `${row} as ${as}`);
   for (const [row, as, hz, mirror, add, most] of [['bpsk-pi2', 'bpsk', -1200, false, 0, 0], ['bpsk-pi2', 'bpsk', 1200, false, 1, 0], ['bpsk-pi2', 'bpsk-pi2', 0, true, 1, 0], ['psk-8-3pi8', 'psk-8-3pi8', 0, true, 5, 0],
@@ -193,6 +215,9 @@ test('the wrong turn taken back: not locked, or locked with a place more at each
     const r = read(row, as, hz, mirror);
     assert.ok(r.locked && r.wrong <= most && r.add === add, `${row} as ${as} at ${hz}${mirror ? ', mirrored' : ''}: ${r.locked} ${r.wrong} wrong, ${r.add} more`);
   }
+  says(TURNS, 'more than two symbols in three are wrong whatever you add. Compared with the message counted backwards, all 4,000 were right once five were taken off at each');
+  const plain = backwards('psk-8-3pi8', 1); assert.ok(plain.wrong > 2667, `${plain.wrong}`);
+  assert.deepEqual([backwards('psk-8-3pi8', -1), backwards('bpsk-pi2', 1)].map(({ wrong, add }) => [wrong, add]), [[0, 5], [0, 1]], 'two places stay where they are');
   says(TURNS, 'It was 26 to 29 %, where noise alone would have given 3');
   for (const hz of [1200, -1200]) { const { evm } = read('bpsk-pi2', 'bpsk', hz); assert.ok(evm > 0.255 && evm < 0.295, `${evm}`); }
   says(TURNS, 'said locked for only a fifth of the time');
@@ -203,11 +228,12 @@ test('the wrong turn taken back: not locked, or locked with a place more at each
   says(TURNS, 'all fifteen modes'); assert.equal(all.length, 15);
   for (const { id } of all) assert.ok(heard(id, mirrored(noisy(air(id), 30))).locked, `${id} mirrored`);
 });
-/** MSK, or with a `bt` GMSK, of random bits: the frequency moves between two values, a quarter of a turn in each bit. */
-function shifted(bt, seconds) {
+/** MSK, or with a `bt` GMSK, of random bits: a 1 moves the phase a quarter of a turn forward, a 0 back. With `coded` as GSM codes them first (3GPP TS 45.004, 2.3): forward for two equal bits in a row. */
+function shifted(bt, seconds, coded = false) {
   const [per, n] = [RATE / BAUD, seconds * RATE];
   const noise = kit.gauss(6);
   const bits = Array.from({ length: Math.ceil(n / per) + 8 }, () => Number(noise() > 0));
+  const keyed = coded ? bits.map((b, k) => Number(b === (bits[k - 1] ?? 1))) : bits;
   const wide = bt ? (Math.sqrt(Math.log(2)) / (2 * Math.PI * bt)) * per : 0; // the Gaussian filter, in samples
   const half = Math.ceil(3 * wide);
   const taps = Array.from({ length: 2 * half + 1 }, (_, k) => (wide ? Math.exp(-((k - half) ** 2) / (2 * wide * wide)) : 1));
@@ -215,21 +241,32 @@ function shifted(bt, seconds) {
   const iq = new Float32Array(2 * n);
   for (let k = 0, phase = 0; k < n; k++) {
     let f = 0;
-    taps.forEach((h, i) => { f += h * (bits[Math.max(0, Math.floor((k + i - half) / per))] ? 1 : -1); });
+    taps.forEach((h, i) => { f += h * (keyed[Math.max(0, Math.floor((k + i - half) / per))] ? 1 : -1); });
     phase += ((f / all) * Math.PI) / 2 / per;
     iq[2 * k] = 0.2 * Math.cos(phase); iq[2 * k + 1] = 0.2 * Math.sin(phase);
   }
   return { iq, bits };
 }
-test('MSK and GMSK read as π/2-BPSK: the word, the error, and six thousand steps', () => {
-  says(TURNS, 'Each of its steps, compared with the bit that was sent, was right, 6,000 out of 6,000');
+test('MSK and GMSK read as π/2-BPSK: the word, the error, and six thousand bits, each of them inverted', () => {
+  says(TURNS, 'Write a 1 where the place stays and a 0 where it changes, and 6,000 of 6,000 bits were right. Read the other way, all 6,000 were wrong');
+  const changes = (place) => place.map((p, k) => mod(p - (place[k - 1] || 0), 2));
   for (const [bt, error, low, high] of [[0, 0.26, 0.9, 1], [0.5, 0.34, 0.7, 1], [0.3, 0.45, 0, 0.1]]) {
     const { iq, bits } = shifted(bt, 2);
     const r = heard('bpsk-pi2', noisy(iq, 25));
     assert.ok(r.held >= low && r.held <= high, `${bt}: held ${r.held}`); near(r.evm, error, 0.015, `${bt}: the error`);
     const place = placed(r.points, 2);
-    assert.equal(fit(place.map((p, k) => mod(p - (place[k - 1] || 0), 2)), bits, 2, 3000, 6000).wrong, 0, `${bt}: steps`);
+    // the receiver takes a quarter of a turn back at each symbol, so a 1 leaves the place and a 0 changes it: one more than the bit, modulo two
+    const { wrong, lag, add } = fit(changes(place), bits, 2, 3000, 6000);
+    assert.deepEqual([wrong, add], [0, 1], `${bt}: each change is the bit inverted`);
+    const same = changes(place).slice(3000, 9000).filter((c, k) => c === bits[3000 + k + lag]).length;
+    assert.equal(same, 0, `${bt}: no change is the bit itself`);
   }
+  // as GSM codes its bits, the message stands in the places
+  says(TURNS, 'Coded so, the message stands in the places and no longer in the changes');
+  const gsm = shifted(0.3, 2, true);
+  const at = placed(heard('bpsk-pi2', noisy(gsm.iq, 25)).points, 2);
+  assert.equal(fit(at, gsm.bits, 2, 3000, 6000).wrong, 0, 'the places'); assert.ok(fit(changes(at), gsm.bits, 2, 3000, 6000).wrong > 2500, 'not the changes');
+  says(TURNS, 'the setting of this mode ends at 40,000'); assert.equal(kinds.get('psk-8-3pi8').parameters['symbol-rate'].max, 40000); assert.deepEqual(Object.keys(kinds.get('bpsk-pi2').parameters).sort(), ['carrier-loop', 'rolloff', 'symbol-rate']);
   near(Math.sqrt(limitOf('bpsk-pi2')), 0.42, 0.003, 'the limit of the mode');
 });
 test('the turn that is left: equation (5) in the lab, over every setting of its controls', () => {

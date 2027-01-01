@@ -5,7 +5,7 @@ members: mode:apsk-16, mode:apsk-32
 ---
 ## Abstract
 
-A satellite has little power and an amplifier that must use it well. A square of places is bad for it, as the corners are much stronger than the rest. 16- and 32-APSK put the places on rings instead, four on the inner one, twelve on the next and sixteen on a third. This paper asks what the radii decide. They share the power out between the rings, and so they decide which ring fails first. They also set how much is asked of the amplifier. In white noise the table of 16-APSK in waveglass is nearly one decibel worse than 16-QAM. Behind an amplifier near its limit it has only three quarters of the error of 16-QAM. Then comes an unpleasant finding about the receiver. Rings fit onto themselves at turns that are wrong for the table as a whole, and the loop can come to rest there. 32-APSK is then called locked with nearly every outer symbol in the wrong place. The paper says how often this happened and how to recognise it. Three labs let you move the rings, drive the amplifier, and watch where the loop comes to rest.
+A satellite has little power and an amplifier that must use it well. A square of places is bad for it, as the corners are much stronger than the rest. 16- and 32-APSK put the places on rings instead, four on the inner one, twelve on the next and sixteen on a third. This paper asks what the radii decide. They share the power out between the rings, and so they decide which ring fails first. They also set how much is asked of the amplifier. In white noise the table of 16-APSK in waveglass is nearly one decibel worse than 16-QAM. Behind an amplifier near its limit it has only three quarters of the error of 16-QAM. Then comes an unpleasant finding about the receiver. Rings fit onto themselves at turns that are wrong for the table as a whole, and the loop can come to rest there. 32-APSK is then called locked with nearly every outer symbol in the wrong place. The paper says how often this happened, that the word may come and go there, and how to recognise it. Three labs let you move the rings, drive the amplifier, and watch where the loop comes to rest.
 
 **The question of this paper:** what do rings gain over a square, and what can go wrong with them that cannot go wrong with a square?
 
@@ -44,7 +44,7 @@ $$
 
 The second has the sign for "at least", since the places of two rings need not face each other. Make the inner ring smaller, and its four places draw together. Make it larger, and the gap closes. In between lies a best ratio, and it depends on what you call best. At 18 dB in white noise it is 2.5, where one symbol in 1,100 is wrong. With the 3.15 of waveglass it is one in 570, and the inner ring is hit four times as often as the outer.
 
-Why then 3.15? [De Gaudenzi et al., 2006](#ref-gaudenzi2006design) chose the radii for what a code can get through, and for an amplifier that bends the signal, not for the fewest wrong symbols. With a strong code the single symbol may be wrong quite often.
+Why then 3.15? [De Gaudenzi et al., 2006](#ref-gaudenzi2006design) chose the radii for what a code can get through, and not for the fewest wrong symbols. They did so for a rectangular pulse, and they assumed that the sender corrects the bending of its amplifier perfectly beforehand. So the radii are not a remedy for an amplifier that is left uncorrected. With a strong code the single symbol may be wrong quite often.
 
 <!-- lab:rings -->
 
@@ -64,9 +64,9 @@ where $\rho_a(\vartheta)$ is the way from the place $a$ to its edge in the direc
 | 16-APSK, 16 dB | 1.24 % | 1.53 % | 2.4 % | 1.2 % |
 | 16-APSK, 18 dB | 0.18 % | 0.22 % | 0.43 % | 0.15 % |
 | 32-APSK, 20 dB | 0.68 % | 0.82 % | 1.8 % | 0.1 % |
-| 32-APSK, 22 dB | 0.09 % | 0.12 % | 0.28 % | 0.00 % |
+| 32-APSK, 22 dB | 0.09 % | 0.12 % | 0.28 % | 0.004 % |
 
-The points came close to what noise allows, closer than those of 64-QAM. In both tables a place of the inner ring is missed most often.
+The points came close to what noise allows, closer than those of 64-QAM. In both tables a place of the inner ring is missed most often. The outer ring of 32-APSK was missed 4 times in 94,885 symbols at 22 dB. That is rare and not never, and four are too few for a good share.
 
 ## What an amplifier does to them
 
@@ -95,11 +95,18 @@ The signal of the simulated stations was sent through such an amplifier, without
 
 The receiver finds its phase by decisions. It looks for the nearest place and asks on which side of it the point lies. Averaged over the table this gives a curve over the angle, and the loop comes to rest where the curve passes through zero in the right direction. For phase keying that is at the places and nowhere else. A table with rings has more such angles.
 
-Turn 16-APSK by 22.6 degrees. The outer ring has a place every 30 degrees, so it is now 7.4 degrees from fitting again. The inner ring is halfway to its next place and pulls in no direction. What the one ring wants and what the other wants cancel, and the loop stays. By the detector of the receiver and without noise the error there is 15 % of the level. The limit for the lock is 12. So you see a picture that stands still, smeared, and no lock.
+Turn 16-APSK by 22.6 degrees. The outer ring has a place every 30 degrees, so it is now 7.4 degrees short of fitting again, and its twelve points pull on. The inner ring has a place every 90 degrees and would be halfway at 45. At 22.6 its four points still belong to their own places and pull back. Each of them pulls harder, as they are further off, and there are fewer of them. The detector of the receiver gives each point the sine of its angle, so the two sides balance where
 
-In 32-APSK the same happens at 22.6 degrees, and worse. The third ring has a place every 22.5 degrees and fits almost exactly. Half of all symbols now lie on a place, each on that of its neighbour. The error is only 6 %, and the limit is 9. The receiver says locked. Every symbol of the outer ring is then read from the wrong place.
+$$
+4 \sin\theta + 12 \sin\left(\theta - 30^{\circ}\right) = 0
+$$
+<a id="eq-balance"></a>
 
-How often? The message of the station was given to the receiver at 24 phases spread over a quarter of the circle, 8,000 symbols each time and with the loop at 10 ‰. 32-APSK came to rest beside its places 5 times of 24 without noise and 7 times at 30 dB. At 25 dB it was twice. Without noise it was called locked each time, at 30 dB in three of the seven, for there the error lies right at the limit. With the loop at 25 ‰ it happened in none of 24 runs, neither at 30 dB nor without noise, and the same was true of 50 ‰. 16-APSK was right in all runs. Such a short series does not prove that a wide loop is always right. It does say what to try.
+which is at 22.63 degrees. A little before that angle the outer ring wins, a little beyond it the inner one. So the loop is driven back to it from either side and stays. By the detector of the receiver and without noise the error there is 15 % of the level. The limit for the lock is 12. So you see a picture that stands still, smeared, and no lock.
+
+In 32-APSK the same happens at 22.6 degrees too, and worse. The third ring has a place every 22.5 degrees and fits almost exactly. Half of all symbols now lie on a place, each on that of its neighbour. The error is only 6 %, and the limit is 9. The receiver says locked. Every symbol of the outer ring is then read from the wrong place.
+
+How often? The message of the station was given to the receiver at 24 phases spread over a quarter of the circle, 8,000 symbols each time and with the loop at 10 ‰. 32-APSK came to rest beside its places 5 times of 24 without noise and 7 times at 30 dB. At 25 dB it was twice. Without noise it was called locked each time. At 30 dB the error lies right at the limit, and the word came and went: all seven were called locked for between 62 and 73 % of the second half of the run, and three of them at its very end. So neither the word nor its absence tells you much here. With the loop at 25 ‰ it happened in none of 24 runs, neither at 30 dB nor without noise, and the same was true of 50 ‰. 16-APSK was right in all runs. Such a short series does not prove that a wide loop is always right. It does say what to try.
 
 <!-- lab:resting -->
 
@@ -107,7 +114,7 @@ How often? The message of the station was given to the receiver at 24 phases spr
 
 [16-APSK](mode:apsk-16) has the speed of 16-QAM, 19,200 bits a second at 4800 Bd. Its strongest places stand only 1.1 dB over the mean, where the corners of 16-QAM stand 2.6. Twelve of the sixteen symbols use the full power. Between the symbols the signal of the station peaked at 4.7 dB, against 5.5 for 16-QAM, so a part of the gain is lost on the way from place to place.
 
-Noise demands more: one symbol in 1,000 is wrong at 18.5 dB, and with 16-QAM at 17.6. The lock too begins higher, at 18.5 dB against 16.3, since the rule looks at how much the table differs from itself when it is turned, and two rings differ little. At exactly 18 dB it was hardly ever called locked, though only one symbol in 450 was wrong. If you read the bits by yourself, go by the points there and not by the word.
+Noise demands more: one symbol in 1,000 is wrong at 18.5 dB, and with 16-QAM at 17.6. The limit of the lock is higher too, 18.5 dB against 16.3, since the rule looks at how much the table differs from itself when it is turned, and two rings differ little. At exactly 18 dB it was hardly ever called locked, though only one symbol in 450 was wrong. If you read the bits by yourself, go by the points there and not by the word.
 
 The carrier was caught from 15 Hz in all of four runs at 10 ‰ in four seconds, and with 25 Hz not at all in two. With 50 ‰ 150 Hz was no trouble. From 200 Hz on the loop found false carriers. At 4800 Bd an offset of 400 Hz turns the table by 30 degrees at each symbol, and that is one place of the outer ring. The receiver said locked and showed an offset near zero. The outer points then stand on their ring as if all were well, each one place further than the last. The inner ring gives it away. It shows twelve points where there should be four.
 
@@ -115,24 +122,24 @@ The carrier was caught from 15 Hz in all of four runs at 10 ‰ in four seconds,
 
 [32-APSK](mode:apsk-32) carries five bits, 24,000 a second. The third ring holds half the symbols and stands 2.1 dB over the mean. For one wrong symbol in 1,000 it takes 21.9 dB, 1.2 more than 32-QAM.
 
-Noise hits the inner ring. Its four places have radius 0.24, and the way to an edge is as short as 0.17. The outer ring was not hit once at 22 dB in the run above. An amplifier gives another picture. It presses the outer ring most and turns it furthest. But this ring carries most of the power, and the receiver sets its level and its phase by it. So you see the outer ring nearly in place, and the two others too far out and turned. By computation the middle ring is the first to be misread. So look at how the inner rings stand. If they stand right and are blurred, it is noise. If they are turned and too far from the middle, it is an amplifier. If they are turned and at the right distance, it is the trap of the last section.
+Noise hits the inner ring. Its four places have radius 0.24, and the way to an edge is as short as 0.17. The outer ring was hit 4 times in 94,885 at 22 dB in the run above, a place of the inner ring over sixty times as often. An amplifier gives another picture. It presses the outer ring most and turns it furthest. But this ring carries most of the power, and the receiver sets its level and its phase by it. So you see the outer ring nearly in place, and the two others too far out and turned. By computation the middle ring is the first to be misread. So look at how the inner rings stand. If they stand right and are blurred, it is noise. If they are turned and too far from the middle, it is an amplifier. If they are turned and at the right distance, it is the trap of the last section.
 
-The lock begins at 21.2 dB. The carrier has to be found from close by. With the loop at 10 ‰, most runs of four seconds that began 25 Hz off or more failed or ended beside the places, and one that began 5 Hz off did too. With 50 ‰ 100 Hz was caught in two seconds and 150 was not.
+The limit of the lock is 21.2 dB, and there the word stood for only 14 % of the second half of four seconds. One decibel higher it was 90. The carrier is found from close by, and even that is not enough. At 4800 Bd, 30 dB and 10 ‰ four runs of four seconds each were made with the carrier 0, 5, 10, 15 and 25 Hz off. All twenty were called locked at the end and showed the right offset. But 13 of them stood beside the places: two, one, four, three and three. With 50 ‰ 100 Hz was caught in two seconds and 150 was not.
 
-And then there is that trap. Two things tell you that you sit in it. The error is 8 to 9 % at 30 dB, where it should be 5. That is right at the limit, so the word may come and go. And the inner four points and the twelve of the middle ring stand beside their circles while the sixteen outside are sharp. If so, do not wait, as the loop did not leave by itself in any of these runs. Start the receiver again, or set the loop to 25 ‰.
+And then there is that trap. Two things tell you that you sit in it. The error is 8 to 9 % at 30 dB, where it should be 5. That is right at the limit, so the word comes and goes. And the inner four points and the twelve of the middle ring stand beside their circles while the sixteen outside are sharp. If so, do not wait. In the 24 runs at 30 dB some passed by that angle at the beginning and went on. But which still stood there after 3,000 symbols stood there to the end, after 8,000. Start the receiver again, or set the loop to 25 ‰.
 
 ## Rings or a square?
 
 All strengths are for a symbol, $E_s/N_0$.
 
-| | Strongest place over the mean | One symbol in 1,000 wrong | Lock | Comes to rest beside its places |
+| | Strongest place over the mean | One symbol in 1,000 wrong | Limit of the lock | Comes to rest beside its places |
 |---|---|---|---|---|
 | 16-QAM | 2.6 dB | 17.6 dB | 16.3 dB | not seen |
 | 16-APSK | 1.1 dB | 18.5 dB | 18.5 dB | not seen |
 | 32-QAM | 2.3 dB | 20.7 dB | 19.5 dB | not seen |
 | 32-APSK | 2.1 dB | 21.9 dB | 21.2 dB | 7 of 24 at 30 dB |
 
-"Not seen" stands for 24 runs of 8,000 symbols at 30 dB with the loop at 10 ‰. With 16 places the exchange is clear: 0.9 dB more signal for 1.5 dB less at the strongest place. On a satellite the second counts more. With 32 the table alone gives little. The gain lies in the correction at the sender and in the codes that were made for it. [Casini et al., 2004](#ref-casini2004) describe a modem for DVB-S2 and how it finds clock and phase. That system sends a known row of symbols before each frame, from which a receiver can tell the right turn.
+"Not seen" stands for 24 runs of 8,000 symbols at 30 dB with the loop at 10 ‰, begun at 24 phases and each with its own draw of noise. The limit of the lock is computed for noise alone, and it takes a decibel or two more to hold. With 16 places the exchange is clear: 0.9 dB more signal for 1.5 dB less at the strongest place. On a satellite the second counts more. With 32 the table alone gives little. The gain lies in the correction at the sender and in the codes that were made for it. [Casini et al., 2004](#ref-casini2004) describe a modem for DVB-S2 and how it finds clock and phase. That system sends a known row of symbols before each frame, from which a receiver can tell the right turn.
 
 ## An example in numbers
 
@@ -153,7 +160,8 @@ Both tables stand in the profiles of the modes, to a thousandth of the level. Th
 - The radii are those of two codes of DVB-S2. With another ratio the numbers differ, and a receiver with this table then shows a ring beside its places.
 - A DVB-S2 signal cannot be read here. Its symbols are scrambled and framed, it runs at millions of symbols a second, and its codes are not in the program. Only the table was taken.
 - The amplifier is a model without memory, and it is not corrected. A real one behind a filter bends more.
-- The places of rest were computed without noise and then looked for in the receiver with one message of one station. The counts, 5, 7 and 2 of 24, depend on that message.
+- The places of rest were computed without noise and then looked for in the receiver with one message of one station. The counts, 5, 7 and 2 of 24, depend on that message. The 13 of 20 came from another message at another speed.
+- Four runs at an offset are four draws of noise, two with the carrier above the dial and two below, begun at 0, 20, 50 and 70 degrees.
 - The shares wrong come from one run each. At 0.12 % these are some 220 symbols.
 - The labs on the rings and the amplifier know only the places. The signal between them, which goes higher, is not in them.
 

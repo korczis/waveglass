@@ -890,6 +890,27 @@ test('the labs of grids and of rings: what a pointer tells, in which words a sha
   assert.deepEqual([{ n: '16' }, { n: '32' }].map((s) => chart('rings', s).series.length), [2, 3]);
   assert.deepEqual([['apsk-32', -20], ['apsk-32', 20], ['apsk-16', 20], ['qam-16', 1]].map(([table, turn]) => run('resting', { table, turn }).out.word), ['✓', '✓', '–', '✓']);
 });
+test('a task takes every answer that fits its question, and not only the one it was written with', () => {
+  const answered = (id, task, s) => labs[id].tasks[task].done(run(id, s).num, settings(labs[id], s));
+  for (const [id, task, yes, no] of [
+    ['stumble', 0, [{ m: '2', kind: 'slip', at: 10 }, { m: '2', kind: 'slip', at: 2 }, { m: '8', kind: 'slip', at: 12, by: 3 }], [{ m: '2', kind: 'slip', at: 13 }, { kind: 'point', at: 24 }]], // 15 of 24 symbols lost, and 12
+    ['stumble', 1, [{ m: '2', kind: 'point', at: 5 }, { m: '8', kind: 'point', at: 9, by: 2 }], [{ m: '2', kind: 'point', at: 24 }]],
+    ['steps', 2, [9, 12, 22].map((slip) => ({ m: '8', ebn0: 16, slip })), [{ m: '8', ebn0: 16, slip: 8 }, { m: '8', ebn0: 16, slip: 0 }, { m: '4', ebn0: 16, slip: 22 }]],
+    ['untwist', 0, [{ off: -300 }, { off: 900 }, { off: 300, side: 'mirror' }], [{ off: 0 }, { off: 600 }]],
+    ['untwist', 1, [{ taken: 67.5, side: 'mirror' }, { taken: 67.5, side: 'mirror', off: 600 }], [{ taken: 67.5 }, { taken: 67.5, side: 'mirror', off: 300 }]],
+    ['lattice', 0, [{ turn: 8, esn0: 18 }, { turn: -8, esn0: 18 }], [{ turn: 8, esn0: 18, level: 5 }, { turn: 0, esn0: 18 }]],
+    ['rings', 2, [22, 24].map((esn0) => ({ n: '32', second: 2.84, third: 1.86, esn0 })), [{ n: '32', second: 2.85, third: 1.86, esn0: 22 }]]]) {
+    for (const s of yes) assert.equal(answered(id, task, s), true, `${id} ${task}: ${JSON.stringify(s)}`);
+    for (const s of no) assert.equal(answered(id, task, s), false, `${id} ${task}: ${JSON.stringify(s)}`);
+  }
+  // what a task holds still, it says
+  for (const task of labs.lattice.tasks) assert.match(task.ask, /right (level|phase)|level right/);
+  assert.ok(['steps', 'rings'].every((id) => labs[id].tasks.every((t) => !/2\.85/.test(t.ask))));
+  // the radii a task names are marks of its sliders
+  const marks = Object.fromEntries(labs.rings.controls.map((c) => [c.name, c]));
+  for (const [name, v] of [['second', 2.84], ['third', 1.86]]) { const steps = (v - marks[name].min) / marks[name].step; assert.ok(labs.rings.tasks[2].ask.includes(String(v))); assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9, `${name} ${v}`); }
+  near(5.27 / 2.84, 1.86, 0.005, 'the third ring over the second');
+});
 test('a lab made for a page of many is told so, and the page gets what it is made of', () => {
   const mode = { table: [[1000, 0], [-1000, 0]], steps: true, turn: 0.25 };
   const spec = labSpec('sequence', 'x', mode);
