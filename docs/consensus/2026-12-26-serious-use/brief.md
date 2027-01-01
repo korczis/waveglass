@@ -2,7 +2,7 @@
 
 2026-12-26. Each reviewer answers alone, before reading another's answer.
 
-## What the owner asks
+## What the owner requires
 
 The public pages must read as the work of professionals, for people in trouble. The reader has an incident:
 somebody is inside their systems, they are being extorted, a room or a site may be watched, something transmits

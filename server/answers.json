@@ -4434,14 +4434,14 @@
       "api": "https://korczis.github.io/waveglass/api/guides.json"
      },
      {
-      "kind": "station",
-      "plural": "stations",
-      "title": "Stations",
-      "about": "The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.",
-      "source": "sim/stations.json",
-      "count": 17,
-      "page": "https://korczis.github.io/waveglass/stations/",
-      "api": "https://korczis.github.io/waveglass/api/stations.json"
+      "kind": "paper",
+      "plural": "papers",
+      "title": "Family papers",
+      "about": "Papers that treat several modes or devices at once, because they share their mathematics. Each member has a section of its own here and a page of its own with an exercise.",
+      "source": "docs/papers",
+      "count": 1,
+      "page": "https://korczis.github.io/waveglass/papers/",
+      "api": "https://korczis.github.io/waveglass/api/papers.json"
      }
     ],
     "entities": [
@@ -4456,7 +4456,7 @@
       "facts": {
        "audience": "listen, learn",
        "sections": 15,
-       "cites": 34
+       "cites": 37
       },
       "relations": {
        "guide": [
@@ -4489,6 +4489,13 @@
         "pmr446",
         "2-m-amateur",
         "airband"
+       ],
+       "decision": [
+        "0016-the-radio-is-bidirectional",
+        "0002-dsp-in-algoglyph"
+       ],
+       "module": [
+        "native-aside-rs"
        ]
       }
      },
@@ -4503,7 +4510,7 @@
       "facts": {
        "audience": "connect, integrate",
        "sections": 22,
-       "cites": 18
+       "cites": 22
       },
       "relations": {
        "guide": [
@@ -4524,14 +4531,22 @@
         "listen",
         "bridges",
         "entity"
+       ],
+       "module": [
+        "native-server-remote-rs",
+        "src-patience-js",
+        "src-gear-room-js"
+       ],
+       "decision": [
+        "0014-a-relay-where-no-direct-way-exists"
        ]
       }
      }
     ]
    },
    "cut": {
-    "kinds": 15,
-    "entities": 479,
+    "kinds": 18,
+    "entities": 813,
     "entities[].relations.stage": 15,
     "entities[].relations.mode": 6,
     "entities[].relations.feature": 7,

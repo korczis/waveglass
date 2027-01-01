@@ -19,7 +19,7 @@ provenance:
 
 The server that keeps several radios (ADR 0015) started a Python process for each of them, so it needed Python,
 NumPy, SciPy and SoapySDR's Python binding, and the receiver crossed from Python into Rust for every block. The
-owner's order of 2026-12-26 is to move everything to Rust and Rhai. The contract between the server and a radio's
+owner decided on 2026-12-26 that everything moves to Rust and Rhai. The contract between the server and a radio's
 process was already written down and tested, so the process could be replaced without touching the server's API.
 
 ## Decision

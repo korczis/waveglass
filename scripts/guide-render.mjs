@@ -7,11 +7,11 @@
 // and commands. scripts/pages.mjs calls guideSpecs() for each guide.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CELL_LINK, LINK, repoUrl } from './components.mjs';
+import { CELL_LINK, LINK, prose } from './components.mjs';
+import { partsFigure, pathFigure } from './module-pages.mjs';
 import { labSpec } from './labs.mjs';
 import { REFERENCES, equation, math, parts, read, referencesSpec, within, works } from './papers.mjs';
-import { bandList, facts, fill, jobSteps, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
-import { beside } from './listed.mjs';
+import { bandList, facts, fill, jobSteps, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
 import { modeOf, esc, href, link, slug } from './routes.mjs';
 
 /** Text put together from several messages, each already in the page's language. */
@@ -19,26 +19,11 @@ const joined = (ctx, parts) => `<span translate="no">${esc(parts.map(ctx.t || St
 /** What the repository's files say of themselves, quoted in the language they are written in. */
 const quoted = (html) => `<span translate="no" lang="en">${html}</span>`;
 const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>/g, '') });
-const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 export const PRE = 'not-prose p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
 
 const FOCUS = 'rounded-base focus:outline-none focus:ring-4 focus:ring-brand-medium';
 /** The facts of this build, read once. */
 const ADRS = '.ai/repo/adrs';
-/** The recorded decisions, in their order, from the front matter Majordomus validates. */
-export function decisions(root) {
-  return beside(root, ADRS).filter((n) => /^\d{4}-.+\.md$/.test(n)).sort().map((n) => {
-    const path = `${ADRS}/${n}`;
-    const text = readFileSync(join(root, path), 'utf8');
-    const get = (k) => {
-      const m = new RegExp(`^${k}: "?(.+?)"?$`, 'm').exec(text);
-      if (!m) throw new Error(`${path}: front matter has no ${k}`);
-      return m[1];
-    };
-    return { path, name: `ADR ${n.slice(0, 4)}: ${get('title')}`, status: get('status'), date: get('date') };
-  });
-}
-
 /** A figure's own size as attributes, so a page keeps its place before the image loads. */
 export function figureSize(root, file) {
   const [, w, h] = /<svg width="(\d+)" height="(\d+)"/.exec(readFileSync(join(root, 'docs/figures', file), 'utf8'));
@@ -47,13 +32,18 @@ export function figureSize(root, file) {
 
 const valuesOf = (ctx) => ctx.values || Object.assign(ctx, { values: facts(ctx.root) }).values;
 
-/** Markdown's inline links, code, bold and mathematics, as HTML; `res` resolves a link. */
+const LINKED = String.raw`\[[^\]]*\]\([^)\s]+\)`;
+const INLINE = new RegExp(String.raw`(\$[^$\s](?:[^$]*[^$\s])?\$(?!\w)|${LINKED}|\`[^\`]+\`|\*\*(?:\`[^\`]+\`|${LINKED}|[^*\`])+\*\*|(?<![\w*])\*[^*\s](?:[^*]*[^*\s])?\*(?![\w*]))`);
+/** Markdown's inline links, code, bold, italics and mathematics, as HTML; `res` resolves a link. */
 export function inline(md, res, where = 'docs/guides') {
-  return md.split(/(\$[^$\s](?:[^$]*[^$\s])?\$(?!\w)|\[[^\]]*\]\([^)\s]+\))/).map((part) => {
-    if (/^\$.+\$$/.test(part)) return math(part.slice(1, -1), where);
-    const m = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part);
-    if (m) return res(m[2], m[1]);
-    return part.split(/(`[^`]+`)/).map((t) => (/^`[^`]+`$/.test(t) ? `<code>${esc(t.slice(1, -1))}</code>` : strong(esc(t)))).join('');
+  return md.split(INLINE).map((part, i) => {
+    if (i % 2 === 0) return esc(part);
+    if (part[0] === '`') return `<code>${esc(part.slice(1, -1))}</code>`;
+    if (part[0] === '$') return math(part.slice(1, -1), where);
+    if (part.startsWith('**')) return `<strong>${inline(part.slice(2, -2), res, where)}</strong>`;
+    if (part[0] === '*') return `<em>${inline(part.slice(1, -1), res, where)}</em>`;
+    const [, label, target] = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part);
+    return res(target, label);
   }).join('');
 }
 
@@ -61,13 +51,13 @@ export function inline(md, res, where = 'docs/guides') {
 const cellsOf = (line) => line.slice(1, -1).split('|').map((c) => c.trim());
 /** The rows of each table of an article's Markdown, heads left out, a cell as its page draws it; `res` resolves a link. A table in a block of code is none. */
 export const tablesOf = (body, res) => read(body).split(/\n(?!\|)/).flatMap((b) => { const rows = b.split('\n').filter((l) => l.startsWith('|')); return rows.length ? [rows.slice(2).map((l) => cellsOf(l).map((c) => inline(c, res)))] : []; });
-/** A Markdown table (its head and rows of cells) as a scrollable region; `n`: which of its article it is. */
-function mdTable(head, rows, res, n) {
+/** A Markdown table (its head and rows of cells) as a scrollable region; `put` draws a cell, `n`: which of its article it is, 0 where the text is no article. */
+function mdTable(head, rows, put, n) {
   return `<div class="not-prose my-5 relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`
-    + `<table id="article-table-${n}" class="w-full text-sm text-left text-body"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>`
-    + head.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${inline(c, res)}</th>`).join('') + '</tr></thead><tbody>'
+    + `<table${n ? ` id="article-table-${n}"` : ''} class="w-full text-sm text-left text-body"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>`
+    + head.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${put(c)}</th>`).join('') + '</tr></thead><tbody>'
     + rows.map((row) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
-      + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}">${inline(c, res)}</${i ? 'td' : 'th'}>`).join('')
+      + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}">${put(c)}</${i ? 'td' : 'th'}>`).join('')
       + '</tr>').join('')
     + '</tbody></table></div>';
 }
@@ -75,7 +65,8 @@ function mdTable(head, rows, res, n) {
 /** The blocks of a section's Markdown: paragraphs, ### headings, lists, tables, code, figures. */
 export function blocks(lines, res, where, from, ctx) {
   const out = [];
-  const starts = (l) => /^(```|\$\$|### |!\[|\||- |\d+\. )/.test(l);
+  const put = (md) => inline(ctx.say ? ctx.say(md) : md, res, where); // `say`: a text whose Markdown is translated whole
+  const starts = (l) => /^(```|\$\$|### |!\[|\||- |\d+\. |>)/.test(l);
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
@@ -93,7 +84,7 @@ export function blocks(lines, res, where, from, ctx) {
       out.push(equation(lines.slice(i + 1, end).join(' '), id, id && ctx.equations.indexOf(id) + 1, where, FOCUS));
       i = end + (id ? 2 : 1);
     } else if (l.startsWith('### ')) {
-      out.push(`<h3>${inline(l.slice(4), res)}</h3>`);
+      out.push(`<h3>${put(l.slice(4))}</h3>`);
       i += 1;
     } else if (l.startsWith('![')) {
       const m = /^!\[([^\]]+)\]\(\.\.\/figures\/([\w.-]+)\)$/.exec(l);
@@ -104,21 +95,35 @@ export function blocks(lines, res, where, from, ctx) {
     } else if (l.startsWith('|')) {
       const rows = [];
       while (i < lines.length && lines[i].startsWith('|')) rows.push(cellsOf(lines[i++]));
-      out.push(mdTable(rows[0], rows.slice(2), res, ctx.tables.push(rows)));
+      out.push(mdTable(rows[0], rows.slice(2), put, ctx.tables ? ctx.tables.push(rows) : 0));
     } else if (/^(- |\d+\. )/.test(l)) {
       const tag = /^\d/.test(l) ? 'ol' : 'ul';
-      const items = [];
+      const first = tag === 'ol' ? Number(/^\d+/.exec(l)[0]) : 1;
+      const items = []; // each with the items that stand under it
       for (; i < lines.length && /^(- |\d+\. | {2,}\S)/.test(lines[i]); i += 1) {
-        if (/^ /.test(lines[i])) items[items.length - 1] += ` ${lines[i].trim()}`;
-        else items.push(lines[i].replace(/^(- |\d+\. )/, ''));
+        const under = items.length && items[items.length - 1].under;
+        if (/^ {2,}- /.test(lines[i])) under.push(lines[i].trim().slice(2));
+        else if (/^ {4,}/.test(lines[i]) && under.length) under[under.length - 1] += ` ${lines[i].trim()}`;
+        else if (/^ /.test(lines[i])) items[items.length - 1].text += ` ${lines[i].trim()}`;
+        else items.push({ text: lines[i].replace(/^(- |\d+\. )/, ''), under: [] });
       }
-      out.push(`<${tag}>${items.map((x) => `<li>${inline(x, res)}</li>`).join('')}</${tag}>`);
+      out.push(`<${tag}${first > 1 ? ` start="${first}"` : ''}>${items.map((x) => `<li>${put(x.text)}${x.under.length ? `<ul>${x.under.map((u) => `<li>${put(u)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</${tag}>`);
+    } else if (l.startsWith('>')) {
+      const said = [];
+      while (i < lines.length && lines[i].startsWith('>')) said.push(lines[i++].replace(/^> ?/, ''));
+      out.push(`<blockquote>${said.join('\n').split(/\n\n+/).map((p) => `<p>${put(p.replace(/\n/g, ' '))}</p>`).join('')}</blockquote>`);
     } else if (starts(l)) {
       throw new Error(`${where}: a line that opens a block and is none, such as $$ with its equation beside it: ${l}`);
     } else {
       const para = [];
-      while (i < lines.length && lines[i].trim() && !starts(lines[i])) para.push(lines[i++].trim());
-      out.push(`<p>${inline(para.join(' '), res)}</p>`);
+      while (i < lines.length && lines[i].trim() && !starts(lines[i]) && !/^ +- /.test(lines[i])) para.push(lines[i++].trim());
+      if (para.length) out.push(`<p>${put(para.join(' '))}</p>`);
+      const under = []; // the list of a paragraph that itself stands in an item: what is deeper than its dash goes on
+      for (const deep = /^ */.exec(lines[i] || '')[0].length; i < lines.length && (/^ +- /.test(lines[i]) || (under.length && /^ */.exec(lines[i])[0].length > deep)); i += 1) {
+        if (/^ +- /.test(lines[i])) under.push(lines[i].trim().slice(2));
+        else under[under.length - 1] += ` ${lines[i].trim()}`;
+      }
+      if (under.length) out.push(`<ul>${under.map((u) => `<li>${put(u)}</li>`).join('')}</ul>`);
     }
   }
   return out.join('');
@@ -318,9 +323,10 @@ const DERIVED = {
       html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` };
   },
   job: (e, ctx) => {
-    const file = 'examples/jobs/decode-433-mhz.json';
-    return { type: 'prose', id: 'job-file', wide: true, title: 'A job, whole', source: file,
-      html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` };
+    const whole = (file) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>`;
+    const [first, ...rest] = ctx.data.jobs;
+    return { type: 'prose', id: 'job-file', wide: true, title: 'A job, whole', source: first,
+      html: whole(first) + rest.map((f) => `<details><summary class="${CELL_LINK} cursor-pointer"><span translate="no"><code>${f}</code></span></summary>${whole(f)}</details>`).join('') };
   },
   figure: (e, ctx) => FIGURES[e.data.meta.figure](e, ctx, valuesOf(ctx)),
   stages: (e, ctx) => ({ type: 'table', id: 'guide-stages', wide: true, title: 'Every stage, in the order a sample meets it', source: 'server/dsp-chain.json',
@@ -336,14 +342,15 @@ const DERIVED = {
         cell(ctx.r.byKey.has(x.via) ? link(ctx.r, x.via, e.path, { cls: CELL_LINK }) : esc(x.via), ctx.r.byKey.has(x.via) ? ctx.r.byKey.get(x.via).title : x.via),
         cell(joined(ctx, x.modes.map((m) => t.modes.find((y) => y.id === m).label)))]) };
   },
-  modules: (e, ctx) => ({ type: 'table', id: 'modules', wide: true, title: 'Every module, in its own words', source: 'scripts/guides.mjs',
-    columns: ['Module', 'Runs in', 'What its header says'],
-    rows: modules(ctx.root).map((m) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, m.file))}"><code>${esc(m.file)}</code></a>`, m.file),
-      cell(esc(m.layer)), cell(quoted(esc(m.says).replace(/`([^`]+)`/g, '<code>$1</code>')), m.says)]) }),
+  modules: (e, ctx) => ({ type: 'table', id: 'modules', wide: true, title: 'Every module, in its own words', source: 'scripts/modules.mjs',
+    columns: ['Module', 'Runs in', 'What it does'],
+    rows: ctx.r.kinds.find((k) => k.kind === 'module').entities.map((m) => [cell(link(ctx.r, m.key, e.path, { cls: CELL_LINK }), m.title),
+      cell(esc(m.data.layer)), cell(prose(m.summary), m.summary)]) }),
+  parts: (e, ctx) => partsFigure(ctx, e.path),
+  path: (e, ctx) => pathFigure(ctx, e.path),
   adrs: (e, ctx) => ({ type: 'table', id: 'adrs', wide: true, title: 'The decisions behind it', source: ADRS,
-    columns: ['Decision', 'Status'],
-    rows: decisions(ctx.root).map((d) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, d.path))}">${quoted(esc(d.name))}</a>`, d.name),
-      cell(quoted(esc(`${d.status}, ${d.date}`)))]) }),
+    columns: ['Decision', 'State', 'In plain words'],
+    rows: ctx.r.kinds.find((k) => k.kind === 'decision').entities.map((d) => [cell(link(ctx.r, d.key, e.path, { cls: CELL_LINK }), d.title), cell(esc(d.row.state)), cell(prose(d.summary), d.summary)]) }),
   settings: (e, ctx, res) => {
     const t = readmeTable(ctx.root, 'Run it next to your radio');
     return { type: 'table', id: 'settings', wide: true, title: 'Every setting, its flag and its default', source: 'README.md',
@@ -360,7 +367,7 @@ export function articleSpecs(e, g, ctx) {
   const known = own.cites.length ? works(ctx.root) : {};
   const res = (target, label) => (target.startsWith('#')
     ? `<a class="${LINK}" href="${within(target, label, own, known, g.path)}">${esc(label)}</a>` : resolveTarget(target, label, { r: ctx.r, link, href, esc, cls: LINK,
-    repoUrl: (f) => repoUrl(ctx, f), root: ctx.root }, e.path, g.path));
+    root: ctx.root }, e.path, g.path));
   const specs = [];
   let cur = null;
   const flush = () => {
@@ -398,7 +405,7 @@ export function articleSpecs(e, g, ctx) {
 export function guideSpecs(e, ctx) {
   const g = e.data;
   const specs = articleSpecs(e, g, ctx);
-  if (specs.filter((s) => s.type === 'figure' && s.kind !== 'lab').length !== 1) throw new Error(`${g.path}: a guide places its figure once (<!-- spec:figure -->)`);
+  if (g.body.split('<!-- spec:figure -->').length !== 2) throw new Error(`${g.path}: a guide places its figure once (<!-- spec:figure -->)`);
   return specs;
 }
 

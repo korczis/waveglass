@@ -17,7 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import temml from 'temml';
-import { esc } from './escape.mjs';
+import { GITHUB, esc } from './escape.mjs';
 
 const FILE = 'docs/guides/references.json';
 /** What an article is held to, once it is a paper. */
@@ -167,6 +167,7 @@ export function judge(articles, baseline, was, specsOf) {
   const wrong = [];
   const held = new Set(Object.values(baseline).flat());
   for (const a of articles) {
+    for (const url of a.body.match(/https?:\/\/[^\s)\]>"]+/g) || []) if (GITHUB.test(url)) wrong.push(`${a.path}: it sends its reader to ${url}; link the page of this site (file:<path> or an entity)`);
     const gaps = lacks(a, a.body ? specsOf(a) : []);
     if (gaps.length && !held.has(a.path)) wrong.push(`${a.path}: ${gaps.join(', ')}`);
     if (!gaps.length && held.has(a.path)) wrong.push(`${a.path}: it is a paper, so it leaves ${BASELINE}`);

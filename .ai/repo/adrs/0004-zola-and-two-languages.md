@@ -14,7 +14,7 @@ provenance:
 
 # ADR 0004: the site is rendered by Zola, in English and Czech
 
-- Inputs: the owner's order of 2026-12-24 ("bilungual zola - cz + eng"), issue #27, a pilot in Zola 0.23.6.
+- Inputs: the requirement of 2026-12-24 that the site be made by Zola in Czech and English, issue #27, a pilot in Zola 0.23.6.
 
 ## Context
 

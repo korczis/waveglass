@@ -46,7 +46,7 @@ const row = (from, d, n, up = 10, half = 0) => Array.from({ length: n }, (_, k) 
 // middle, 2.34 kHz apart, which is where the unevenness comes from; 150.100 was the dial's step for the bin at 150.0988.
 const OWNERS = [150.0027, 150.0988, 150.1902, 150.2863, 150.3848, 150.4809, 150.5770, 150.6730].map((m) => Math.round(m * 1e6));
 
-check('the owner\'s eight lines are one row 96 kHz apart, each within the tolerance and one of them near it', () => {
+check('eight lines read off a display are one row 96 kHz apart, each within the tolerance and one of them near it', () => {
   const lines = watch(() => [...OWNERS.map((hz, k) => [hz, k ? 10 : 22]), [152e6, 21]]);
   assert.equal(lines.rows().length, 1);
   const note = lines.at(OWNERS[3]);
@@ -167,7 +167,7 @@ function cb({ seed = 1, looks = 100, comb = COMB, voices = [] } = {}) {
   return { ...page, on, scan, heard: (signals) => globalThis.WaveglassBandList.heard(CB, signals, { freq, rate }), left: page.lines.split(on).air };
 }
 for (const seed of [1, 2, 3]) {
-  check(`the owner's CB, seed ${seed}: one row of 42, and no channel, signal, count or scan takes a line for a transmitter`, () => {
+  check(`a CB band full of lines, seed ${seed}: one row of 42, and no channel, signal, count or scan takes a line for a transmitter`, () => {
     const { lines, signals, act, on, left, scan, heard } = cb({ seed });
     assert.deepEqual(lines.rows().map((r) => [r.at.length, r.coarse]), [[42, false]]);
     assert.ok(Math.abs(lines.rows()[0].spacing - 47634) < 100);

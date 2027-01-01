@@ -15,11 +15,10 @@ provenance:
 
 # ADR 0025: knowledge is a tree of records
 
-- Inputs: the owner's order of 2026-12-26: a knowledge base "derived, infered, dynamic, generic,
-  generated, data driven" of signals, ranges, protocols and modulations, "kazde by melo mit vlastni page
-  v academic paper quality, integrated, linked", "design by contract, idealne rust rhai plugins", able to
-  serve "jako data files pro generovani dalsich napr decoderu, ui", "hierarchicky, nejakou konvenci,
-  hodne granularni, dry, composable", "at to ma nejaky rad, zanoreni, razeni".
+- Inputs: the requirement of 2026-12-26: a knowledge base of signals, ranges, protocols and modulations that is derived
+  and driven by data; each with a page of its own in the quality of an academic paper, integrated and linked; by
+  contract, with plug-ins in Rust and Rhai; able to serve as data from which decoders and interfaces are made; in a fine,
+  composable hierarchy with one convention and an order.
 
 ## Context
 

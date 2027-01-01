@@ -2,7 +2,7 @@
    (scripts/pages.mjs, scripts/guide-render.mjs) to static markup that carries every fact; src/entity.js mounts the
    interactive parts. `c` is what every component shares: ui (the classes of scripts/shell.mjs), repo and revision. Flowbite Pro cards, tables and controls in Flowbite 4's semantic tokens. #}
 
-{% component Source(source, c) %}{% if source %}<p class="mt-3 text-sm text-body">From <a class="{{ c.ui.link }}" href="{{ source.href }}"><code>{{ source.file }}</code></a> at <code>{{ c.short }}</code>.</p>{% endif %}{% endcomponent Source %}
+{% component Source(source, c) %}{% if source %}<p class="mt-3 text-sm text-body">From {% if source.href %}<a class="{{ c.ui.link }}" href="{{ source.href }}"><code>{{ source.file }}</code></a>{% else %}<span translate="no"><code>{{ source.file }}</code></span>{% endif %} at <code>{{ c.short }}</code>.</p>{% endif %}{% endcomponent Source %}
 
 {% component MaxButton(s, c) %}<button type="button" data-max="{{ s.id }}-frame" class="{{ c.ui.icon }}" title="Fill the screen, Escape restores"><span class="sr-only">Fill the screen with {{ s.title }}</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>{% endcomponent MaxButton %}
 

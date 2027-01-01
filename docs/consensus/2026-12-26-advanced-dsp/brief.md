@@ -1,7 +1,7 @@
 # Brief: which advanced DSP belongs in algoglyph next, for waveglass to use (2026-12-26)
 
-The owner's question (Czech): "I have a feeling that algoglyph should implement more advanced DSP
-algorithms and that they should be used here in waveglass. Can you discuss it with several AIs?"
+The premise, from the owner: algoglyph should have more advanced DSP algorithms, and waveglass should
+use them. Several AIs are to review it.
 You are one of several independent reviewers; you do not see the others. Challenge the premise if
 the evidence does not support it. Read only; change nothing.
 

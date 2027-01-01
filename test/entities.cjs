@@ -568,15 +568,22 @@ async function step(name, fn) {
     assert.equal(guides.length, (await (await page.request.get(at('api/guides.json'))).json()).items.length, 'every guide');
     const drawn = (id) => L((x) => Number(document.getElementById(x).dataset.drawn || 0), id);
     const redrawn = (id, n) => page.waitForFunction(([x, k]) => Number(document.getElementById(x).dataset.drawn || 0) > k, [id, n], { timeout: 15000 });
-    const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
+    let own = ''; // the figure in hand: a page may hold several
+    const out = async () => Object.fromEntries(await page.$$eval(`#${own}-frame [data-fig-out]`, (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
     const props = (id) => L((x) => JSON.parse(document.getElementById(`${x}-props`).textContent), id);
     let far = 0;
     await page.setViewportSize({ width: 390, height: 844 });
+    const figures = []; // a guide has its own, and the architecture two more
     for (const route of guides) {
       await page.goto(at(route));
+      figures.push(...await page.$$eval('[data-figure]:not([data-figure="lab"])', (els, r) => els.map((el) => [r, el.id, el.dataset.figure]), route));
+    }
+    assert.equal(figures.length, guides.length + 2);
+    for (const [route, id, kind] of figures) {
+      await page.goto('about:blank');
+      await page.goto(at(route));
       await ready();
-      const id = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'id');
-      const kind = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'data-figure');
+      own = id;
       // ECharts loads only when the figure comes near the view
       if (await L((x) => document.getElementById(`${x}-frame`).getBoundingClientRect().top > innerHeight + 200, id)) {
         far += 1;
@@ -603,11 +610,12 @@ async function step(name, fn) {
         assert.equal((await out()).carson, `${((2 * (dev * 1000 + tone)) / 1000).toFixed(1)} kHz`, 'Carson\'s rule');
         assert.notEqual((await out()).beta, was.beta);
         assert.equal(await page.textContent('[data-fig-val="dev"]'), `${dev} kHz`);
-      } else if (kind === 'topology') {
+      } else if (kind === 'topology' || kind === 'parts') {
         const last = p.modes[p.modes.length - 1].id;
-        await page.click(`label:has(input[data-fig-control="mode"][value="${last}"])`);
+        const name = await page.getAttribute(`#${id}-frame input[data-fig-control]`, 'data-fig-control');
+        await page.click(`label:has(input[data-fig-control="${name}"][value="${last}"])`);
         await redrawn(id, n);
-        assert.equal(hashParams().get('mode'), last);
+        assert.equal(hashParams().get(name), last);
         assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes(last)).length));
         assert.equal((await out()).about, p.modes.find((m) => m.id === last).about);
       } else if (kind === 'dag') {
@@ -1099,6 +1107,58 @@ async function step(name, fn) {
       await shown();
       assert.ok(await page.isHidden('[data-graph-failed]'), `${asset}: drawn on the second try`);
     }
+  });
+
+  await step('the architecture is drawn, not sent to GitHub: a part shows its modules, a card opens the page of its module, whose neighbours are drawn in turn', async () => {
+    const drawn = (id) => page.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 30000 });
+    const near = async (id) => { await page.locator(`#${id}`).scrollIntoViewIfNeeded(); await drawn(id); };
+    /** A real click on the card `node` of the figure `id`, and the page it opens. */
+    const press = async (id, node, to) => {
+      const spot = await L(async ([x, n]) => {
+        const f = window.WaveglassEntity.figures.find((y) => y.id === x);
+        const p = f.graph.cy.getElementById(n).renderedPosition();
+        window.scrollBy({ top: f.box.getBoundingClientRect().top + p.y - innerHeight / 2, behavior: 'instant' });
+        await new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); });
+        const r = f.box.getBoundingClientRect();
+        return { x: r.left + p.x, y: r.top + p.y };
+      }, [id, node]);
+      if (coverage) await coverage.keep();
+      await Promise.all([page.waitForURL(to), page.mouse.click(spot.x, spot.y)]);
+      await ready();
+    };
+    const cards = (id) => L((x) => window.WaveglassEntity.figures.find((y) => y.id === x).graph.cy.nodes('.card').map((n) => n.id()), id);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto(at('guides/architecture/'));
+    await ready();
+    assert.equal(await page.locator('main a[href*="github.com"]').count(), 0, 'no reader of the article is sent to GitHub');
+    await near('parts');
+    assert.equal((await cards('parts')).length, await page.locator('#parts-frame input[name$="part"]').count() - 1, 'one card for each part that can be chosen');
+    const was = await page.getAttribute('#parts', 'data-drawn');
+    await page.click('#parts-frame label:has(input[value="radio"])');
+    await page.waitForFunction((n) => Number(document.querySelector('#parts').dataset.drawn) > Number(n), was);
+    assert.ok((await cards('parts')).every((c) => c.startsWith('native-radio-')));
+    await press('parts', 'native-radio-fan-rs', /modules\/native-radio-fan-rs\/$/);
+    assert.equal((await page.textContent('h1')).trim(), 'native/radio/fan.rs');
+    // the module stands among its neighbours, and one of them opens its own page
+    await near('place');
+    assert.ok((await cards('place')).includes('native-radio-fan-rs'));
+    await press('place', 'native-radio-engine-rs', /modules\/native-radio-engine-rs\/$/);
+    // very many neighbours stand together by part, and such a card opens the drawing of that part, full screen
+    await page.goto(at('modules/src-app-js/'));
+    await ready();
+    await near('place');
+    await press('place', 'of-page', /guides\/architecture\/#parts-frame\?part=page&max=parts-frame$/);
+    await drawn('parts');
+    assert.ok(await L(() => document.getElementById('parts-frame').classList.contains('viz-max')));
+    assert.ok((await cards('parts')).includes('src-app-js'));
+    await page.keyboard.press('Escape');
+    // a decision reads in the reader's language and leads on to the modules it names
+    await page.goto(at('cs/decisions/0006-bands-in-rhai/'));
+    await ready();
+    assert.match(await page.textContent('main'), /Každé pásmo je jeden krátký soubor/);
+    await page.click('.prose a[href*="modules/src-bands-js/"]');
+    await page.waitForURL(/cs\/modules\/src-bands-js\/$/);
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   await step('every article at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async (mine) => {

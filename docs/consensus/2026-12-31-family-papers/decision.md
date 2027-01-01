@@ -6,14 +6,12 @@ stands below was measured on the articles that exist, or decided by the owner.
 
 ## What the owner decided
 
-Asked through the dialog the same day (session 17e7dcdc), in short: "Jak napsát 58 chybějících článků na webu waveglass",
-for 42 device protocols, 15 modes of symbols and one DSP stage. The answer, verbatim: **"Rodinné články (Recommended)"**:
-about ten full papers for groups; each device and mode keeps its own page with an analysis of its own signal and an
-exercise of its own; the rule is adjusted and a check against copies is added.
+The same day, on how the 58 articles that are missing are written, for 42 device protocols, 15 modes of symbols and one DSP
+stage, the owner chose papers of families: about ten full papers for groups; each device and mode keeps its own page with
+an analysis of its own signal and an exercise of its own; the rule is adjusted and a check against copies is added.
 
-Asked again through the dialog (AskUserQuestion) on 2026-12-31, in short: "do main smím slučovat i další PR této zakázky na
-waveglass, a tím je nasazovat na veřejný web, vždy až po zeleném CI a nezávislé kontrole?", for the pull requests of this
-order, the articles among them. The answer, verbatim: **"Ano, celou zakázku (Recommended)"**.
+On 2026-12-31 the owner also cleared the pull requests of this order, the articles among them, to be merged into main and so
+published, each after its CI is green and an independent check.
 
 ## Where all three agree
 

@@ -29,12 +29,13 @@
 
   // what of the figure's data is drawn for its controls, and its readouts
   const GRAPHS = {
-    // who talks to whom: the roles and connections of the chosen way of running it
+    // what the one choice shows of it: the connections in use, and the cards they join
     topology(p, s) {
-      const edges = p.edges.filter((e) => e.modes.includes(s.mode)).map((e) => ({ ...e, live: e.first !== false })) // `first: false` is a lesser one;
+      const [mode] = Object.values(s);
+      const edges = p.edges.filter((e) => e.modes.includes(mode)).map((e) => ({ ...e, live: e.first !== false })) // `first: false` is a lesser one;
       const used = new Set(edges.flatMap((e) => [e.from, e.to]));
-      return { view: { nodes: p.nodes.filter((n) => used.has(n.id)).map((n) => ({ ...n, slot: 0, live: true })), edges },
-        out: { about: p.modes.find((m) => m.id === s.mode).about, edges: String(edges.length) } };
+      return { view: { nodes: p.nodes.filter((n) => used.has(n.id)).map((n) => ({ slot: 0, ...n, live: true })), edges },
+        out: { about: p.modes.find((m) => m.id === mode).about, edges: String(edges.length) } };
     },
     // the DSP chain: every stage, the path of the chosen mode lit
     dag(p, s) {
@@ -46,6 +47,8 @@
         : stages.filter((n) => n.part === 'receiver').map((n) => n.label).join(' → ') } };
     },
   };
+
+  GRAPHS.parts = GRAPHS.topology; // the parts of the program, a module among its neighbours, the way of a sample
 
   /** Drive the figure in `box`: `start` is the address's state, `setParam(name, value)` writes it. */
   function mount(box, { root, start, setParam }) {

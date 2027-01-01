@@ -4,8 +4,8 @@ The council of 2026-12-26: Claude, Codex (GPT-6) and Gemini, two rounds. Round 1
 round 2 after reading the others. The questions are in `brief.md` and `brief-round-2.md`, the
 answers in `review-*.md`. This page is what stands; where it and a review differ, this page counts.
 
-The owner's words: "melo byt dry, composable, nebranim se klidne i radikalnimu prepis, ale at je to
-dry a resuable" and "get completely rid off, part everything to rust/rhai".
+The owner required a design without duplication, composable and reusable, for which a radical rewrite
+is allowed, and decided that Python goes completely, with everything ported to Rust and Rhai.
 
 ## The idea
 
@@ -193,7 +193,7 @@ Joining bins into signals regardless of window seams is the fourth, when detecti
 
 | Question | Votes | Stands |
 |---|---|---|
-| When does Python end? | Claude, Gemini: slice 2. Codex: slice 4 | Slice 2: the owner ordered it, and two servers mean double tests |
+| When does Python end? | Claude, Gemini: slice 2. Codex: slice 4 | Slice 2: the owner decided it, and two servers mean double tests |
 | What is first? | Codex, Claude: the ledger. Gemini: the wasm engine | The ledger: useful at once, and touches no radio |
 | How much JavaScript may stay? | 500 lines, 1,500 lines, no number | No number: "may draw a decision, never make one", and a ceiling that only shrinks |
 | Are scripts and browser tests ported? | Codex: all. Claude, Gemini: Playwright stays | Scripts yes; Playwright specs stay, they drive a browser |

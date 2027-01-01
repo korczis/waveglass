@@ -15,10 +15,9 @@ provenance:
 
 # ADR 0009: a device protocol is a record, read by one decoder
 
-- Inputs: the owner's orders of 2026-12-25: protocol specific decoders, views and components "rhai
-  based", "design by contract", "extensible, hierarchical, composable", and "zacni pomalu pripravovat
-  na architekturu gnu radio like composable flow manager, each entity own module, doc, rhai,
-  readmne, auto registered".
+- Inputs: the requirements of 2026-12-25: protocol specific decoders, views and components in Rhai, by contract,
+  extensible, hierarchical and composable; and a slow preparation of an architecture like GNU Radio's, a flow of blocks
+  where each entity is a module of its own with its documentation, and is registered by being there.
 
 ## Context
 
@@ -66,3 +65,9 @@ algoglyph (ADR 0002). ADR 0010 says how the radio uses it.
 
 - Pairs keyed gap first were added for the HT12E and the HT6P20 (`first: "gap"` in `line`).
 - One decoder reads every keyed burst. Mode S has a receiver of its own (ADR 0011).
+- The encoder is no longer for tests and drawings alone: it may feed a transmitter, under the rules of ADR 0016.
+- Another record may read a record's example when the two name each other in `rivals`; the build refuses a collision that
+  no record names. A burst that stays open between them is said to be open, with no value (ADR 0020).
+- Bits in Manchester code, plain bits of one clock and pins of three states are read too, and the decoder is one file
+  for each coding, check and step (ADR 0024).
+- A record of one's own is a folder that the server reads when a radio starts, without a build (ADR 0030).

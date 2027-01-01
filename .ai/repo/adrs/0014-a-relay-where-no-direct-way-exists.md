@@ -17,23 +17,18 @@ provenance:
 
 ## Context
 
-ADR 0007 rejected a relay until a network needs one. Measured on 2026-12-25, the owner's does. Its provider
-puts it behind a carrier's NAT, so no port can be forwarded, and the NAT gives one socket another public port
-for each server it asks. A visitor on GitHub's network saw the radio in the list and got no connection.
+ADR 0007 rejected a relay until a network needs one. One was measured, on 2026-12-25, and it does: its provider keeps
+it behind a NAT of its own, so no port can be forwarded, and that NAT gives one socket another public port for each
+server it asks, which defeats STUN. A visitor saw the radio there in the list and got no connection. How common such
+networks are was not measured.
 
-The owner was asked through the dialog, in session 3654ba4c-6898-4ea8-b889-d3a68858268f: "Zvenku je nutný
-přenosový bod. Který mám použít?" The answer, verbatim: **"Cloudflare TURN (Recommended)"**. The other two
-were the gate on Gigalixir as a relay, and no relay.
+The owner chose a relay between the two, over the gate as a relay and over no relay. It is a TURN service, switched on on
+2026-12-26; above a free 1,000 GB a month it is charged for. A browser on the radio's own network may need a firewall
+rule beside it, because not every router returns packets to its own public address.
 
-At home the router does not return packets to its own public address, and the machine's firewall dropped what
-came in. Asked for one rule, UDP 60100-60199 from the home network alone, the owner answered: **"Ano, jen z
-LAN (Recommended)"**.
-
-The service was switched on on 2026-12-26 in the same session. Asked whether to accept its terms and charges
-above the free 1,000 GB a month, the owner answered: **"Ano, aktivovat (Recommended)"**. With the relay as the
-only way left in the answer, a browser without the radio's key was connected in 0.3 s; of 13 ordinary calls
-without the key 12 connected, in about half a second. The one that did not, soon after a restart, got an answer
-without a relay's address; why is not known. All were made from the home network.
+With the relay as the only way left in the answer, a browser without the radio's key was connected in 0.3 s; of 13
+ordinary calls without the key 12 connected, in about half a second. The one that did not, soon after a restart, got an
+answer without a relay's address; why is not known. All were made from the radio's own network.
 
 ## Decision
 
@@ -43,8 +38,8 @@ without a relay's address; why is not known. All were made from the home network
 3. The service is a setting (`WAVEGLASS_RELAY_KEY`, `WAVEGLASS_RELAY_TOKEN`). Without it, or when it does not
    answer within 5 s, the caller is answered with the direct ways alone. The 5 s bound the question for a credential.
    Since 2026-12-26 the answer goes out as soon as one public address and one at the relay are known, and waits
-   at most 2 s for the first and 4 s for the second. An address no STUN server answers holds nobody up: on the
-   owner's machine five of six answered within 18 ms and Tailscale's never did, so every caller waited 5 s.
+   at most 2 s for the first and 4 s for the second. An address no STUN server answers holds nobody up: where this was
+   measured five of six answered within 18 ms and that of a VPN never did, so every caller waited 5 s.
 4. `WAVEGLASS_REMOTE_PORTS` keeps the radio's sockets in a range that a firewall can name.
 
 ## Alternatives rejected
@@ -57,6 +52,6 @@ without a relay's address; why is not known. All were made from the home network
 
 - The relay sees both public addresses and how much passes, never what: DTLS ends in the browser and at the
   radio.
-- Cloudflare bills what it sends to its client, which is the radio's side: the questions, not the stream.
-- At home a page needs the radio's key to connect: the home addresses go only to a caller with it (ADR 0007).
-  Without the key it goes through the relay.
+- The service bills what it sends to its client, which is the radio's side: the questions, not the stream.
+- On the radio's own network a page needs the radio's key to connect: the addresses inside go only to a caller with it
+  (ADR 0007). Without the key it goes through the relay.

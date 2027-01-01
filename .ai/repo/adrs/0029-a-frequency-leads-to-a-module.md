@@ -15,11 +15,10 @@ provenance:
 
 # ADR 0029: a frequency leads to a module, and the module brings the rest
 
-- Input, the owner's order of 2026-12-26: everything hackable, extensible and modular, by contract; "z url,
-  ftekvence se dovodi cesta k module, tan ma vlastni decoder, parser, view, panel".
-- The owner's answers the same evening (AskUserQuestion), each the first of the choices offered: a module's own
-  panel is composed in Rhai from ready components ("Rhai skládá komponenty"); the first step is the resolver
-  with today's bands carried over ("Resolver + airband").
+- Input: the requirement of 2026-12-26: everything can be changed, extended and composed, by contract; from the address,
+  the frequency leads to a module, which has its own decoder, parser, view and panel.
+- The owner decided the same evening: a module's own panel is composed in Rhai from ready components; the first step is the
+  resolver, with today's bands carried over.
 - Builds on ADR 0006 (bands in Rhai), ADR 0009 (protocols are records) and ADR 0026 (receivers are profiles).
 
 ## Context
@@ -34,9 +33,8 @@ shown, and a script could ask for a panel of devices where no decoder reads any.
 - **The order is fixed and said on the page:** named in the address, opened by the reader, channel, part, span,
   centre in view. A script comes before a band of the frequency plan. `proofs/Waveglass/Modules.lean` proves
   that the best candidate is the one chosen.
-- **The way is drawn, not only taken** (`src/band-path.js`). The owner, the same evening: "proste to musi byt velizce
-  srozumitelne, intearaktivni, snadno pochopitelne, visalni". Five steps, frequency to view; each explains itself
-  and each is the control of what it shows.
+- **The way is drawn, not only taken** (`src/band-path.js`), because it has to be understood at a glance. Five steps,
+  frequency to view; each explains itself and each is the control of what it shows.
 - **A band's script is the module's record.** There is no second kind of file. Its span comes from `parts` and
   `plan`, its decoders from the frequencies of `protocols/`; neither is typed again.
 - **A module's stages must fit.** A panel that shows readings needs a decoder in the band that gives them. The
@@ -50,7 +48,7 @@ shown, and a script could ask for a panel of devices where no decoder reads any.
 
 - A link with a frequency and no mode now takes the band's receiver, where it used to keep the radio's.
 - **The receiver goes with the dial** (amended 2026-12-27). The first version only offered the band's own receiver on a
-  tune by hand. The owner found three places that played noise that way and asked for the choice to be made everywhere.
+  tune by hand. The owner found three places that played noise that way, so the choice is made everywhere.
   Until somebody picks a receiver, a tune into another band takes that band's (`src/auto-receiver.js`,
   `proofs/Waveglass/AutoReceiver.lean`); *Auto* beside the receivers, or the key 0, gives it back.
 - **A shared radio:** the receiver is the radio's, so it changes for every listener, as the frequency does, and only by a

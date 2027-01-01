@@ -17,8 +17,8 @@ provenance:
 
 ## Context
 
-- Inputs: ADR 0009; the owner's orders of 2026-12-25: the decoders of 433.92 MHz as a "full database",
-  with "specific panels / views", and "nenavidim python" (Rust for tools and performance).
+- Inputs: ADR 0009; the requirements of 2026-12-25: a full database of decoders for 433.92 MHz,
+  with panels and views of their own, and Rust in the place of Python for tools and performance.
 - Measured by `cargo bench --manifest-path native/Cargo.toml`: how many bursts 12 dB over the noise are
   read, how many are read in noise alone, and the share of one core it takes.
 
@@ -46,3 +46,8 @@ when the server is Rust.
 
 - Superseded on 2026-12-26: `server/devices.py` is gone. The radio calls `native/devices.rs` directly
   (`native/radio/engine.rs`).
+- Point 3 no longer holds for every burst that two records read: a check of eight bits or more that holds outweighs a
+  frame that has none. What stays open is counted and listed with the names of the records, never with a value (ADR 0020).
+- Aircraft stand in the same table, read by a receiver of their own (ADR 0011).
+- A burst no record reads is listed by its shape, with the protocols it looks like (ADR 0030).
+- A radio whose job is to decode keeps the table filled with no page open (ADR 0028).

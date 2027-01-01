@@ -15,9 +15,9 @@ provenance:
 
 # ADR 0008: one selector for every radio, one blackboard for the page's state
 
-- Inputs: the owner's orders of 2026-12-25: "aplikace musi drzet stav, mit na ui napojeny blackboard,
-  byt persistent, selector radia v top navbar" and "ujisti se, ze funguje, ze v browseru se pripojis na
-  moje radio za natem, snadnym vyberem v top navbar".
+- Inputs: the requirements of 2026-12-25: the application keeps its state on a persistent board that the interface is
+  wired to, the radio is selected in the top bar, and a radio behind NAT is reached from a browser by an easy choice
+  there.
 - Consulted: an independent agent on the interaction design (the selector, its states and keys, the
   board, what must never happen on load). A second model was asked and was out of quota that day.
 
@@ -54,7 +54,7 @@ it, so a radio opened there gets the low-latency path without a TLS proxy.
 
 ## Since
 
-- The rendezvous no longer waits for another project: it runs at home behind a gate (ADR 0013).
+- The rendezvous no longer waits for another project: it runs beside the radio, behind a gate (ADR 0013).
 - A page without a radio of its own asks the rendezvous once when it loads and says how many real radios can
   be heard. It connects none, and an empty or failed answer is not mentioned.
 - **Find a radio on this computer** asks `127.0.0.1` at the server's default port, by a click only, so the
@@ -69,3 +69,5 @@ it, so a radio opened there gets the low-latency path without a TLS proxy.
   answered; an address the page wrote afterwards is marked in the entry of the history (and as `stood=1` in the link to
   the other language), so neither Back nor a reload asks for a place where the radio once stood.
 - A page is no longer held to one radio: several run, one is shown and one is heard (ADR 0028).
+- `take()` is no longer the only way from one radio to another (ADR 0028). That a page never tunes, plays or asks for a
+  permission when it loads stands.

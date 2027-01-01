@@ -201,7 +201,7 @@ function panel() {
     await says(owner, 'share-live-said', /^Guests cannot press anything now\./);
     assert.ok(await owner.isDisabled('#btn-share-live-stop'));
     await saw(friend, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
-    await says(friend, 'unit-may', /^Majitel teď nikomu nedovoluje nic stisknout\.$/);
+    await says(friend, 'unit-may', /^Vlastník teď nikomu nedovoluje nic stisknout\.$/);
     await friend.focus('#unit-screen');
     await friend.keyboard.press('ArrowRight');
     await friend.waitForTimeout(500);
@@ -418,7 +418,7 @@ function panel() {
     await well(friend, 'guest-390', '#unit-ask');
     await pane(owner, 'sound');
     await friend.tap('[data-unit-key="right"]');
-    await says(friend, 'unit-word', /^Přejete si .+\. Majitel to vidí a rozhodne/);
+    await says(friend, 'unit-word', /^Přejete si .+\. Vlastník to vidí a rozhodne/);
     assert.ok(await friend.isDisabled('[data-unit-key="ok"]'), 'one wish at a time');
     await owner.waitForSelector('#share-bar');
     await says(owner, 'share-said', /^Petr \(\S{4}-\S{4}\) wishes the button Right on Flipper Zero$/);
@@ -431,7 +431,7 @@ function panel() {
     assert.deepEqual(await keys(), [], 'nothing by itself');
     await owner.click('#btn-share-drop');
     await gone();
-    await says(friend, 'unit-word', /^Majitel nestiskl/);
+    await says(friend, 'unit-word', /^Vlastník nestiskl/);
     assert.deepEqual(await keys(), []);
   });
   await step('a wish the gate did not take is over at once: the friend reads so, and the next one reaches the owner', async () => {
@@ -447,7 +447,7 @@ function panel() {
     assert.equal(await owner.textContent('#share-more'), '');
     await owner.click('#btn-share-drop');
     await gone();
-    await says(friend, 'unit-word', /^Majitel nestiskl/);
+    await says(friend, 'unit-word', /^Vlastník nestiskl/);
     assert.deepEqual(await keys(), []);
     await way.end();
   });
@@ -461,7 +461,7 @@ function panel() {
     await changes(friend, was);
     console.log(`     from the owner's click to the friend's new screen: ${Date.now() - began} ms`);
     assert.deepEqual(await keys(), ['key 2 2'], 'one word, one press');
-    await says(friend, 'unit-word', /^Majitel stiskl/);
+    await says(friend, 'unit-word', /^Vlastník stiskl/);
     await friend.focus('#unit-screen');
     await friend.keyboard.press('ArrowLeft');
     await wished(/the button Left on/);
@@ -506,7 +506,7 @@ function panel() {
     await wished(/the button OK on/);
     await confirms(false);
     await gone();
-    await says(friend, 'unit-word', /^Majitel nestiskl/);
+    await says(friend, 'unit-word', /^Vlastník nestiskl/);
     await owner.waitForTimeout(1000);
     assert.equal((await keys()).length, n);
     await friend.tap('[data-unit-key="right"]');
@@ -522,9 +522,9 @@ function panel() {
   await step('while the owner listens with the device, the friend reads that it waits', async () => {
     await pane(owner, 'radio');
     await owner.click('#btn-unit-listen');
-    await says(friend, 'unit-word', /^Majitel ho teď používá k něčemu jinému/);
+    await says(friend, 'unit-word', /^Vlastník ho teď používá k něčemu jinému/);
     await owner.click('#btn-unit-listen');
-    await says(friend, 'unit-word', /^(?!Majitel ho teď)./);
+    await says(friend, 'unit-word', /^(?!Vlastník ho teď)./);
   });
   await step('a wish made as the owner began to listen with the device is dropped, and its friend reads that', async () => {
     const n = (await keys()).length;
@@ -535,13 +535,13 @@ function panel() {
     await owner.waitForSelector('#unit-device', { state: 'hidden' });
     // what they say from here on comes with another name: the owner's page has the wish when it shows it
     await friend.evaluate(() => { const name = document.getElementById('in-unit-name'); name.value = 'Eva'; name.dispatchEvent(new Event('change')); document.querySelector('[data-unit-key="ok"]').click(); });
-    await says(friend, 'unit-word', /^Přejete si OK\. Majitel to vidí a rozhodne/);
+    await says(friend, 'unit-word', /^Přejete si OK\. Vlastník to vidí a rozhodne/);
     await says(owner, 'share-who', /^At least these watch now: Eva \(\S{4}-\S{4}\)$/);
     assert.equal(await owner.isVisible('#share-bar'), false, 'the owner is not asked about a device that takes none');
     way.open();
-    await says(friend, 'unit-word', /^Majitel ho teď používá k něčemu jinému/);
+    await says(friend, 'unit-word', /^Vlastník ho teď používá k něčemu jinému/);
     await owner.click('#btn-unit-listen');
-    await says(friend, 'unit-word', /^Majitel nestiskl OK\.$/);
+    await says(friend, 'unit-word', /^Vlastník nestiskl OK\.$/);
     assert.equal((await keys()).length, n);
     await friend.fill('#in-unit-name', 'Petr');
     await friend.press('#in-unit-name', 'Tab');
@@ -580,7 +580,7 @@ function panel() {
     await away(friend);
     assert.equal(await owner.isVisible('#share-on'), false);
     await owner.waitForTimeout(1500);
-    await says(friend, 'device-note', /^majitel ho teď nesdílí/);
+    await says(friend, 'device-note', /^vlastník ho teď nesdílí/);
     await radios(owner);
     await says(owner, 'share-standing-opens', /^It opens: Flipper Zero \(not here now\)$/);
     await well(owner, 'owner-standing', '#share-standing');
@@ -594,7 +594,7 @@ function panel() {
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 20000 });
     await owner.goto(at.url); // the owner's page is gone; what the browser keeps for the site stays
     await away(friend);
-    await says(friend, 'device-note', /^majitel ho teď nesdílí/);
+    await says(friend, 'device-note', /^vlastník ho teď nesdílí/);
     await connect();
     assert.equal(await linkOf(owner), link, 'it has no end by itself');
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 30000 });

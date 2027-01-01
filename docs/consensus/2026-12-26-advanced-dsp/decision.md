@@ -2,7 +2,7 @@
 
 Codex and DeepSeek answered the [brief](brief.md) without seeing each other. A separate Claude
 reviewer and the sessions that work on PR #65 and on the radios were asked too; their answers are
-not kept verbatim. Gemini and MiMo gave no review. There was no second round. The owner took the
+not kept word for word. Gemini and MiMo gave no review. There was no second round. The owner took the
 order below on 2026-12-26.
 
 **The premise holds in part.** What limits a listener is a squelch with one threshold and no

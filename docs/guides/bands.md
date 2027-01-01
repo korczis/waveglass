@@ -274,10 +274,10 @@ channel, a plan of channels gives the board. This is a whole band as the radio u
 
 ## A contract checks it
 
-A contract, [`server/band.schema.json`](file:server/band.schema.json), checks what the script
+A contract, `server/band.schema.json`, checks what the script
 answers, so a wrong mode or a misspelt key is refused with its name instead of breaking the view.
 A script reads no file and no network, and ends after a set number of operations. Every key and its
-default is in [`bands/README.md`](file:bands/README.md).
+default is in `bands/README.md`.
 
 ## The frequency finds it
 

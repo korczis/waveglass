@@ -16,7 +16,7 @@ DOI, two interactive labs with tasks the page judges itself, limits, a conclusio
   lengths, a frame of 24 to 80 bits, fields, a checksum or none, a recorded example and its sources. Many share one
   modulation (on-off keying) and one of four line codes. Each has a page already with 200 to 500 derived words, the frame drawn, fields and example.
 
-The owner's complaint on 2026-12-31: many pages are nearly empty; not all functions and potential are used; not documented.
+The reason for this review, 2026-12-31: many pages hold little, they do not show all that the program can do, and this is not documented.
 A page judged only by its length invites padding: 42 texts that explain on-off keying 42 times.
 
 Questions
