@@ -290,6 +290,18 @@ test('a lab runs its own model, marks a task its settings solve, and shows an an
   assert.ok(c.charts[0].drawn.length >= 3);
   assert.equal(went.at(-1), 'auto');
 });
+test('a lab made for this page takes what the page gives, and is drawn again when its box has another shape', async () => {
+  const w = open({ lab: 'sequence', given: { table: [[1000, 0], [-1000, 0]], steps: false, turn: 0 } });
+  const [f] = w.page.figures;
+  await w.page.drawFigure(f);
+  assert.match(w.out().wrong, /^0 \/ 64$/); // one bit a symbol: two places, not the four it has where none are given
+  const reach = () => w.option().xAxis.max;
+  const was = reach();
+  const size = async (wide) => { w.wide = wide; w.tell('size', f.box); await settle(); return w.charts[0].drawn.length; };
+  assert.equal(await size(800), 1, 'the same shape is not drawn again');
+  assert.equal(await size(400), 2);
+  assert.ok(reach() < was);
+});
 test('the page of the API brings its explorer and mounts it', async () => {
   const w = open({ explorer: true });
   await settle();

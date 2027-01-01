@@ -134,7 +134,7 @@
   "bits_per_symbol": {"key":"bits_per_symbol","label":{"en":"Bits in a symbol","cs":"Bitů v symbolu"},"unit":"bit","inherits":true},
   "modulation_index": {"key":"modulation_index","label":{"en":"Modulation index","cs":"Modulační index"},"unit":"","inherits":true},
   "bt": {"key":"bt","label":{"en":"Gaussian filter, bandwidth times symbol time","cs":"Gaussův filtr, šířka pásma krát doba symbolu"},"unit":"","inherits":false},
-  "roll_off": {"key":"roll_off","label":{"en":"Roll-off of the pulse filter","cs":"Strmost pulzního filtru (roll-off)"},"unit":"","inherits":false},
+  "roll_off": {"key":"roll_off","label":{"en":"Roll-off of the pulse filter","cs":"Činitel rozšíření pásma pulzního filtru (roll-off)"},"unit":"","inherits":false},
   "symbol_rate": {"key":"symbol_rate","label":{"en":"Symbol rate","cs":"Symbolová rychlost"},"unit":"baud","inherits":false},
   "bit_rate": {"key":"bit_rate","label":{"en":"Gross bit rate","cs":"Hrubá přenosová rychlost"},"unit":"bit/s","inherits":false},
   "chip_rate": {"key":"chip_rate","label":{"en":"Chip rate","cs":"Čipová rychlost"},"unit":"chip/s","inherits":false},

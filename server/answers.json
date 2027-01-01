@@ -1863,7 +1863,7 @@
      },
      "registry": {
       "authority": "server-815694816876",
-      "revision": "db731466eaabe19b"
+      "revision": "e2ab94bf6f7b4ae3"
      },
      "profiles": [
       {
@@ -2365,7 +2365,7 @@
    "type": "application/json",
    "answer": {
     "authority": "server-815694816876",
-    "revision": "db731466eaabe19b",
+    "revision": "e2ab94bf6f7b4ae3",
     "schema": 1,
     "host": 1,
     "source": {
@@ -2447,7 +2447,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off it may not be found.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -2526,7 +2526,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off it may not be found.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -2750,7 +2750,7 @@
    "type": "application/json",
    "answer": {
     "authority": "server-815694816876",
-    "revision": "0fd6b687bbdaa739",
+    "revision": "0481b18187bf00f1",
     "schema": 1,
     "host": 1,
     "source": {
@@ -2832,7 +2832,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off it may not be found.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -2911,7 +2911,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off it may not be found.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -3138,7 +3138,7 @@
    "type": "application/json",
    "answer": {
     "authority": "server-815694816876",
-    "revision": "db731466eaabe19b",
+    "revision": "e2ab94bf6f7b4ae3",
     "schema": 1,
     "host": 1,
     "source": {
@@ -3220,7 +3220,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off it may not be found.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -3299,7 +3299,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off it may not be found.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -3523,7 +3523,7 @@
     "configuration": 1,
     "plan": {
      "authority": "server-815694816876",
-     "registry": "db731466eaabe19b",
+     "registry": "e2ab94bf6f7b4ae3",
      "profile": "waveglass.profile.analog.fm.broadcast",
      "version": "1.0.0",
      "target": "native",
@@ -3591,7 +3591,7 @@
     "configuration": 1,
     "plan": {
      "authority": "server-815694816876",
-     "registry": "0fd6b687bbdaa739",
+     "registry": "0481b18187bf00f1",
      "profile": "waveglass.profile.analog.fm.voice",
      "version": "1.0.0",
      "target": "native",
@@ -4895,7 +4895,7 @@
      },
      "registry": {
       "authority": "server-815694816876",
-      "revision": "db731466eaabe19b"
+      "revision": "e2ab94bf6f7b4ae3"
      },
      "profiles": [
       {
@@ -5920,7 +5920,7 @@
    "asked": {},
    "answer": {
     "authority": "server-815694816876",
-    "revision": "db731466eaabe19b",
+    "revision": "e2ab94bf6f7b4ae3",
     "profiles": [
      {
       "id": "waveglass.profile.analog.fm.broadcast",
@@ -6076,7 +6076,7 @@
     "configuration": 3,
     "plan": {
      "authority": "server-815694816876",
-     "registry": "db731466eaabe19b",
+     "registry": "e2ab94bf6f7b4ae3",
      "profile": "waveglass.profile.analog.fm.voice",
      "version": "1.0.0",
      "target": "native",

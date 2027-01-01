@@ -13,6 +13,16 @@
    "api": "https://korczis.github.io/waveglass/api/guides.json"
   },
   {
+   "kind": "paper",
+   "plural": "papers",
+   "title": "Family papers",
+   "about": "Papers that treat several modes or devices at once, because they share their mathematics. Each member has a section of its own here and a page of its own with an exercise.",
+   "source": "docs/papers",
+   "count": 1,
+   "page": "https://korczis.github.io/waveglass/papers/",
+   "api": "https://korczis.github.io/waveglass/api/papers.json"
+  },
+  {
    "kind": "station",
    "plural": "stations",
    "title": "Stations",
@@ -434,6 +444,37 @@
      "changes",
      "explain",
      "tune"
+    ]
+   }
+  },
+  {
+   "kind": "paper",
+   "id": "coherent-psk",
+   "title": "Coherent phase keying",
+   "summary": "One circle with two, four or eight places for BPSK, QPSK, 4-QAM and 8-PSK, what a bit costs on each, and why a receiver never knows which way is up.",
+   "page": "https://korczis.github.io/waveglass/papers/coherent-psk/",
+   "api": "https://korczis.github.io/waveglass/api/papers/coherent-psk.json",
+   "app": null,
+   "facts": {
+    "treats": "BPSK, QPSK, QAM-4, PSK-8",
+    "sections": 18
+   },
+   "relations": {
+    "stage": [
+     "symbols"
+    ],
+    "mode": [
+     "dbpsk",
+     "dqpsk",
+     "d8psk",
+     "bpsk",
+     "bpsk-pi2",
+     "qpsk",
+     "dqpsk-pi4",
+     "qam-4",
+     "qam-16",
+     "psk-8",
+     "psk-8-3pi8"
     ]
    }
   },
@@ -8469,7 +8510,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "coherent-psk"
+    ]
    }
   },
   {
@@ -8658,7 +8702,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "coherent-psk"
+    ]
    }
   },
   {
@@ -8782,7 +8829,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "coherent-psk"
+    ]
    }
   },
   {
@@ -8849,6 +8899,9 @@
     "band": [],
     "guide": [
      "principle"
+    ],
+    "paper": [
+     "coherent-psk"
     ]
    }
   },
@@ -9419,6 +9472,9 @@
     "plate": "none"
    },
    "relations": {
+    "stage": [
+     "pilot-pll"
+    ],
     "mode": [
      "apsk-16",
      "apsk-32",
@@ -9435,6 +9491,12 @@
      "qam-4",
      "qam-64",
      "qpsk"
+    ],
+    "paper": [
+     "coherent-psk"
+    ],
+    "feature": [
+     "constellation"
     ],
     "guide": [
      "principle"

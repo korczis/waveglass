@@ -8,6 +8,8 @@
 //   guides       docs/guides/*.md              the explainers, each for its readers, with a figure
 //                                              (scripts/guides.mjs); every entity a guide links
 //                                              says so ("Explained in"), the inverse derived here
+//   papers       docs/papers/*.md              a paper for a family of modes or devices, a section for each
+//                                              (scripts/families.mjs); each member names it back
 //   stations     sim/stations.json             the invented stations the simulators put on the air
 //   bands        bands/*.rhai                  the bands and their views (server/bands.json)
 //   protocols    protocols/*.rhai              the devices a burst can be read as (server/protocols.json)
@@ -43,6 +45,7 @@ import { features as registry, matrix } from './existence.mjs';
 import { loadExamples, touches } from './examples.mjs';
 import { heldBy, loadHeld, ofFeature, ofProtocol, ofStage } from './held.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
+import { PAPER_KIND, backlink, loadPapers } from './families.mjs';
 import { beside } from './listed.mjs';
 import { prefix } from './i18n.mjs';
 import '../src/bands.js';
@@ -88,6 +91,7 @@ export function load(root = ROOT) {
   const proven = (of) => (x) => heldBy(root, held, x, of(held, x));
   return {
     guides: loadGuides(root),
+    papers: loadPapers(root),
     examples: loadExamples(root),
     knowledge: loadKnowledge(root),
     bandId: (b) => slug(b.label),
@@ -179,6 +183,7 @@ export const KINDS = [
       return k.app(item, d);
     },
   },
+  { ...PAPER_KIND, relations: (p) => linked(p) },
   {
     kind: 'station', plural: 'stations', name: 'Stations', names: true, source: 'sim/stations.json',
     about: 'The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.',
@@ -388,6 +393,7 @@ export function routes(root = ROOT, data = load(root)) {
       }
     }
   }
+  backlink(entities, byKey);
   return { lang: 'en', kinds, entities, byKey, site: JSON.parse(read(root, 'package.json')).homepage };
 }
 

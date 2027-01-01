@@ -26,7 +26,7 @@
     part(box, 'more').prepend(own.root);
     set(part(box, 'try'), say('What to try'));
     box.querySelector('ul').append(...[
-      say('Set the symbol rate to the sender\'s: the receiver follows one per cent either way.'),
+      say('Set the symbol rate to the sender\'s, as exactly as you know it: one per cent off it may not be found.'),
       say('Put the dial in the middle of the signal.'),
       say('Try another roll-off, then a wider carrier loop.'),
       say('Try another modulation: each has its own places.'),

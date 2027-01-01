@@ -44,6 +44,7 @@ check('one page per entity of each source', () => {
   const openapiDoc = json('server/openapi.json');
   const want = {
     guides: readdirSync(join(ROOT, 'docs/guides')).filter((n) => n.endsWith('.md')).length,
+    papers: readdirSync(join(ROOT, 'docs/papers')).filter((n) => n.endsWith('.md')).length,
     stations: json('sim/stations.json').stations.length,
     bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
@@ -581,11 +582,11 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   const res = (t, l) => resolveTarget(t, l, tctx, 'guides/x/', 'x.md');
   assert.equal(inline('a **b** `c<` [d](mode:wfm)', res),
     'a <strong>b</strong> <code>c&lt;</code> <a class="c" href="../../modes/wfm/">d</a>');
-  const bctx = { r, root: ROOT };
+  const bctx = { r, root: ROOT, tables: [] };
   const html = blocks(['### Head', '', '| A | B |', '|---|---|', '| 1 | `2` |', '', '1. one', '   more', '2. two', '',
     '```sh', 'echo <hi>', '```', '```', 'x', '```', '![A figure](../figures/hero.svg)'], res, 'x.md', 'guides/x/', bctx);
   assert.match(html, /<h3[^>]*>Head<\/h3>/);
-  assert.match(html, /<th scope="col"[^>]*>A<\/th>.*<th scope="row"[^>]*>1<\/th><td[^>]*><code>2<\/code><\/td>/);
+  assert.match(html, /<table id="article-table-1"[^>]*>.*<th scope="col"[^>]*>A<\/th>.*<th scope="row"[^>]*>1<\/th><td[^>]*><code>2<\/code><\/td>/);
   assert.match(html, /<ol><li>one more<\/li><li>two<\/li><\/ol>/); // .prose of styles/site.css draws lists
   assert.match(html, /aria-label="Commands"><code>echo &lt;hi&gt;<\/code>.*aria-label="Code"><code>x<\/code>/);
   assert.match(html, /<img [^>]*width="960" height="\d+" src="\.\.\/\.\.\/figures\/hero.svg" alt="A figure">/);
