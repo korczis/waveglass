@@ -58,20 +58,23 @@ async function allControls(p) {
   if (await p.evaluate(() => document.documentElement.classList.contains('fm-desk'))) await p.click('#fm-layout');
 }
 
-let rest = async () => {}; // the mouse released and the picture running (shared() in test/own-page.cjs), once there is a page
+// releases the mouse and lets the picture run, and says what was not so (shared() in test/own-page.cjs), once there is a page
+let rest = async () => [];
 async function step(name, fn) {
+  let fault = null;
+  let after = '';
+  try { await fn(); } catch (e) { fault = e; }
   try {
-    try { await fn(); } catch (e) { await rest().catch((x) => { e.message += `\nand after it: ${x.message}`; }); throw e; }
-    await rest();
-    say(`ok   ${name}`);
-  } catch (e) {
-    failures += 1;
-    // an assertion's first line says only that values differ: keep the values too
-    const lines = e.message.split('\n').filter((l) => l.trim());
-    const over = lines.slice(4).find((l) => l.includes('intercepts pointer events')); // what lay over the control, far down in the log
-    const msg = [...lines.slice(0, 4), ...(over ? [over.trim()] : [])].join(' ');
-    say(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}`);
-  }
+    const left = await rest();
+    if (left.length) fault ??= new Error(`it passed and left ${left.join(' and ')}`);
+  } catch (e) { after = e.message.split('\n')[0]; }
+  if (!fault && !after) { say(`ok   ${name}`); return; }
+  failures += 1;
+  // an assertion's first line says only that values differ: keep the values too
+  const lines = (fault ? fault.message : 'it passed, and the page was not put to rest').split('\n').filter((l) => l.trim());
+  const over = lines.slice(4).find((l) => l.includes('intercepts pointer events')); // what lay over the control, far down in the log
+  const msg = [...lines.slice(0, 4), ...(over ? [over.trim()] : [])].join(' ');
+  say(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}${after && `\n     after it: ${after}`}`);
 }
 
 // Why the list of aircraft is not whole: what each lacks, and the samples that were lost on the way. The
@@ -1242,7 +1245,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const h = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getZr().handler;
       return { pressed: !!h._downEl, moved: h.findHover(...h._downPoint).target !== h._downEl, released: h._upEl !== h._downEl };
     });
-    assert.deepEqual(await ends(), { pressed: true, moved: true, released: false }, 'the press came down on the line, which is elsewhere now');
+    assert.deepEqual(await ends(), { pressed: true, moved: true, released: false }, 'the press came down on a shape, and another stands there now');
     await page.mouse.up();
     assert.equal((await ends()).released, true, 'the release met another shape, so the chart gave no click');
     await page.waitForFunction((mhz) => Math.abs(window.__sdr.params.listen / 1e6 - mhz) < 0.06, at.mhz)

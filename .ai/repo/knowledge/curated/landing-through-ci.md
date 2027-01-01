@@ -176,4 +176,5 @@ line that still moved. With that lifting off, 0 of 60. What a step needs the pic
 
 **A button left down drags the next step's page.** The same failure left the mouse pressed; two steps later the move to
 the target dragged the band from 98.000 to 96.898 MHz, and the click was judged against the new centre. `step` now ends
-every step through `rest()` of `test/own-page.cjs`: the mouse released, its click kept from the page, a paused picture running.
+every step through `rest()` of `test/own-page.cjs`: the mouse released, its click kept from the page, a paused picture running. A step
+that passed and left either is red, by name; a release that fails has a line of its own and is tried again after the next step.
