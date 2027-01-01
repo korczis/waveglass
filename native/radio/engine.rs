@@ -539,7 +539,8 @@ struct Work<'a> {
     cut: u64,
     /// Which tuning it works by.
     number: u64,
-    /// The numbers of the sound and of the channel's IQ. Lost samples begin a run; a retune only makes none.
+    /// The numbers of the sound and of the channel's IQ. Samples that nobody counted begin another run, and so does
+    /// whatever another receiver makes: no block holds the end of one station and the beginning of the next.
     sound: Numbers,
     raw: Numbers,
     /// When the block that is worked on came, in microseconds since 1970: a head says that, not when it was done.
@@ -565,10 +566,15 @@ impl<'a> Work<'a> {
         self.channel = Kept(None);
     }
 
-    /// The device lost samples, and does not say how many: another run of the numbers begins too.
+    /// The device lost samples, and does not say how many.
     fn lost(&mut self) {
         lock(&self.i.state).overflows += 1;
         self.broken();
+        self.anew();
+    }
+
+    /// The numbers begin again.
+    fn anew(&mut self) {
         (self.sound, self.raw) = (Numbers::new(AUDIO_RATE, self.i.new_run()), Numbers::new(COMPOSITE_RATE, self.i.new_run()));
     }
 
@@ -969,6 +975,9 @@ impl Inner {
             dev.stop()?;
         }
         configure(dev, &self.set.record, new, Some(was))?;
+        if restart || !receiver_stays(was, new) {
+            work.anew();
+        }
         if centre(new) != centre(was) {
             if !restart {
                 self.drain(dev, work, room);

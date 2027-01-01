@@ -324,11 +324,14 @@ def main : IO Unit := do
   for began in [0, 99, 100, 101, 149, 150, 900] do
     let p := Whole.since 100 150 began
     IO.println s!"[\"since\",100,50,{began},{p.1},{p.2}]"
-  -- a piece filled with the blocks that came of it
-  for bs in ([[], [(100, 200)], [(90, 120), (120, 130), (180, 260)], [(100, 150), (140, 190)], [(0, 100), (200, 300)], [(150, 151), (150, 160), (199, 200)]] : List (List (Nat × Nat))) do
-    let r := Whole.filled 200 100 bs
-    let blocks := bs.map fun b => s!"[{b.1},{b.2 - b.1}]"
-    IO.println s!"[\"filled\",100,100,[{String.intercalate "," blocks}],{r.1},{r.2}]"
+  -- the verdict over a file of blocks (run, first, count), at every end the radio may give
+  for bs in ([[], [(7, 100, 50)], [(7, 100, 50), (7, 150, 10)], [(7, 100, 50), (7, 151, 10)], [(7, 100, 50), (7, 149, 10)], [(7, 100, 50), (8, 150, 10)], [(7, 100, 50), (7, 100, 50)]] : List (List (Nat × Nat × Nat))) do
+    let s := (bs.map fun b => (⟨b.1, b.2.2, b.2.1, 0⟩ : Whole.Head)).foldl Whole.write ⟨0, false, 0, 0⟩
+    let blocks := String.intercalate "," (bs.map fun b => s!"[{b.1},{b.2.1},{b.2.2}]")
+    IO.println s!"[\"audited\",[{blocks}],null,null,{Whole.audit s none}]"
+    for run in [7, 8] do
+      for first in [99, 150, 151, 160, 161] do
+        IO.println s!"[\"audited\",[{blocks}],{run},{first},{Whole.audit s (some (run, first))}]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]

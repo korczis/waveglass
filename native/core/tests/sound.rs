@@ -41,7 +41,7 @@ fn numbers_go_on_over_what_nobody_heard() {
 fn a_step_says_what_is_missing_and_what_is_there_already() {
     let a = Head { run: 1, count: 100, first: 1000, at: 2_000_000 };
     let at = |first| step(&a, &Head { run: 1, count: 100, first, at: 0 }, RATE);
-    assert_eq!(at(1100), Step::default(), "also after a retune: no sound was made meanwhile");
+    assert_eq!(at(1100), Step::default());
     assert_eq!(at(1340), Step { gap: 240, ..Step::default() });
     assert_eq!((at(1060).had, at(1000).had, at(0).had), (40, 100, 100));
     // another run counts anew: the radio's clock says how long it was away
@@ -129,6 +129,23 @@ fn blocks_for_a_line_are_of_one_length_and_join_nothing_over_a_gap() {
     assert_eq!(heads(&cutter.take(&block(1, 3000, 1000))), [(1, 1920, 80), (1, 3000, 960)]);
     assert_eq!(heads(&cutter.take(&block(2, 0, 10))), [(1, 3960, 40)]);
     assert_eq!((cutter.rest().map(|b| heads(&[b])), cutter.rest(), cutter.take(&[0])), (Some(vec![(2, 0, 10)]), None, vec![]));
+}
+
+#[test]
+fn what_was_made_before_a_retune_and_after_it_is_never_one_block() {
+    // 480 samples of one station and 480 of the next one, which begins another run: each goes out with its own time
+    let of = |run, first, at| Head { run, count: 480, first, at }.with(&samples(first, 480));
+    let mut cutter = Cutter::new(960, RATE);
+    assert_eq!(cutter.take(&of(7, 9600, 1_000_000)), Vec::<Vec<u8>>::new());
+    assert_eq!(cutter.take(&of(8, 0, 1_400_000)), [of(7, 9600, 1_000_000)]);
+    assert_eq!(cutter.take(&of(8, 480, 1_410_000)), [Head { run: 8, count: 960, first: 0, at: 1_410_000 }.with(&samples(0, 960))]);
+    assert_eq!(cutter.rest(), None);
+    // and the store gives of a run what is its own
+    let mut store = Store::new(10_000, RATE);
+    for b in [of(7, 9600, 1_000_000), of(8, 0, 1_400_000)] {
+        store.put(b);
+    }
+    assert_eq!(store.cut(Piece { run: 7, first: 9600, count: 960 }), of(7, 9600, 1_000_000));
 }
 
 #[test]

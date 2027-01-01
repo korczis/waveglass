@@ -11,7 +11,7 @@
   const LOST_MS = 5000;
   const ASK_MS = 15000;
   const ANSWER = 2 * 4 * 48000; // bytes of an answer, twice the longest piece of sound there is to ask for
-  const MANY = 4; // questions about lost pieces at a time: the recorder asks one, a tool of the page another
+  const MANY = 4; // questions about lost pieces on the channel at a time, whoever asked them: one that was given up is still answered
 
   /** What identifies one end of a connection: the hashes of its certificate. */
   const fingerprints = (sdp) => sdp.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('a=fingerprint:')).sort().join('\n');
@@ -99,24 +99,27 @@
      *  The recorder and a tool of the page may ask at once: a question has a number, the channel keeps the order, and
      *  the end of each answer names the question, so what came before it is that one's. */
     const again = async (piece, { signal } = {}) => {
-      if (asked.size >= MANY) throw new Error('four questions are under way');
+      if (pieces && pieces.owed() >= MANY) throw new Error('four questions are under way');
       n += 1;
       const mine = n;
       if (!pieces) {
         let got = [];
         let room = ANSWER; // whoever says more than was asked for is not listened to
+        let sent = 0; // and not answered yet
         const early = new Map(); // what is asked before the channel opens, by the number of the question
         const stop = open('again', (data) => {
-          if (typeof data !== 'string') { room -= data.byteLength; if (room >= 0) got.push(...window.WaveglassWhole.parser()(new Uint8Array(data))); return; }
+          if (typeof data !== 'string') { room -= data.byteLength; if (room >= 0) for (const b of window.WaveglassWhole.parser()(new Uint8Array(data))) got.push(b); return; }
           const { n: of, now } = JSON.parse(data);
           const all = got;
           got = [];
           room = ANSWER;
+          sent -= 1;
           const w = asked.get(of);
           if (w) w.yes([...all, { head: { count: 0, ...now }, samples: new Uint8Array(0) }]); // else it was given up
         }, () => { pieces = null; unasked(); }, 0);
-        stop.ch.onopen = () => { for (const q of early.values()) stop.ch.send(q); early.clear(); };
-        pieces = { ask(of, q) { if (stop.ch.readyState === 'open') stop.ch.send(q); else early.set(of, q); }, forget: (of) => early.delete(of), stop };
+        const send = (q) => { sent += 1; stop.ch.send(q); };
+        stop.ch.onopen = () => { for (const q of early.values()) send(q); early.clear(); };
+        pieces = { ask(of, q) { if (stop.ch.readyState === 'open') send(q); else early.set(of, q); }, forget: (of) => early.delete(of), owed: () => sent + early.size, stop };
       }
       const { stop, forget, ask: put } = pieces;
       let given = false;

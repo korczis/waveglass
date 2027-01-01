@@ -35,8 +35,11 @@ let els; let player; let clip; let kept; let tap; let next;
 const $ = (id) => (els[id] ||= new El());
 const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => { setTimeout(r, 5); }); assert.ok(ok()); };
 const said = () => { clip.paint(); return $('record-state').textContent; }; // the clock of the card does so four times a second
-const play = (seconds) => { for (let i = 0; i < seconds * 50; i++) { tap(new Float32Array(1920).fill(0.5), next && { run: 7, count: 960, first: next.at, at: 0 }); if (next) next.at += 960; } };
-/** Ends the recording, and the radio plays on: its next block says that the end is there. */
+/** When the radio had made so many samples, by its clock. */
+const at = (n) => 1e15 + (n * 1e6) / 48000;
+const stands = (run = 7) => ({ head: { run, count: 0, first: next.at, at: at(next.at) }, samples: new Uint8Array(0) });
+const play = (seconds) => { for (let i = 0; i < seconds * 50; i++) { tap(new Float32Array(1920).fill(0.5), next && { run: 7, count: 960, first: next.at, at: at(next.at + 960) }); if (next) next.at += 960; } };
+/** Ends the recording, and the radio plays on. */
 const stop = () => { const over = clip.finish(); play(1 / 50); return over; };
 beforeEach(() => {
   els = {}; kept = { format: 'wav' }; tap = null; next = { at: 0 };
@@ -46,7 +49,7 @@ beforeEach(() => {
   g.addEventListener = (...a) => outer.addEventListener(...a);
   g.removeEventListener = (...a) => outer.removeEventListener(...a);
   g.leaving = () => { const ev = new Event('beforeunload', { cancelable: true }); outer.dispatchEvent(ev); return ev.defaultPrevented; };
-  player = { again: null, newest: () => null, raw(f) { tap = f; return () => { tap = null; }; }, stream: () => 'the sound' };
+  player = { again: async () => [stands()], newest: () => null, raw(f) { tap = f; return () => { tap = null; }; }, stream: () => 'the sound' };
   clip = g.WaveglassClip({ $, say, rate: 48000, channels: 2, player: () => player,
     board: { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } }, facts: () => ({ freq: 99100000, mode: 'wfm', label: 'WFM' }) });
 });
@@ -80,19 +83,25 @@ test('it records until it is ended, minutes later, and gives the file', async ()
   await assert.rejects(fetch(first), 'the file before it is let go');
 });
 test('exact is said of no recording with a gap: it says how many, and how long they are together', async () => {
+  player.again = null;
   clip.toggle(); play(1);
   next.at += 24000; play(1);
   assert.match(said(), /· 1 gap, 0\.5 s missing$/);
   next.at += 38400; play(1);
   assert.equal(said(), 'recording 0:04, 826 kB of WAV · 2 gaps, 1.3 s missing');
   await stop();
-  assert.equal(said(), '0:04 at 48 kHz, stereo, WFM at 99.1000 MHz · 2 gaps, 1.3 s missing');
+  assert.equal(said(), '0:04 at 48 kHz, stereo, WFM at 99.1000 MHz · 2 gaps, 1.3 s missing · the end is not proven');
+  player.again = async () => [stands()]; // one that answers, and has nothing of it any more
+  next = { at: 0 }; clip.toggle(); play(1); next.at += 4800; play(1);
+  for (const over = stop(); ;) { play(1 / 50); if (await Promise.race([over.then(() => true), new Promise((r) => { setTimeout(r, 20); })])) break; }
+  assert.match(said(), /MHz · 1 gap, 0\.1 s missing$/);
 });
 test('an outage stands on the card while it lasts, and in the end of the recording', async () => {
   const real = performance.now.bind(performance);
   let more = 0;
   performance.now = () => real() + more;
   try {
+    player.again = null;
     clip.toggle(); play(1);
     assert.match(said(), /whole so far$/);
     more = 12000;
@@ -100,7 +109,7 @@ test('an outage stands on the card while it lasts, and in the end of the recordi
     const over = clip.finish();
     assert.equal($('record-state').textContent, 'the radio is asked whether the end is missing');
     await over;
-    assert.match(said(), /^0:1\d at .* · 1 gap, 12\.\d s missing · the very end could not be checked$/);
+    assert.match(said(), /^0:1\d at .* · 1 gap, 12\.\d s missing · the end is not proven$/);
   } finally { performance.now = real; }
 });
 test('a connection that dies is told in the card and in the file, and never called whole', async () => {
@@ -115,7 +124,7 @@ test('a connection that dies is told in the card and in the file, and never call
       const over = clip.finish();
       more += 16000; // the radio is asked for a while, and says nothing
       await over;
-      assert.match(said(), /^0:3\d at .* · 1 gap, 3\d\.\d s missing · the very end could not be checked$/);
+      assert.match(said(), /^0:3\d at .* · 1 gap, 3\d\.\d s missing · the end is not proven$/);
       assert.doesNotMatch(said(), /Exact|whole/);
       const wav = new Uint8Array(await (await fetch($('clip-link').href)).arrayBuffer());
       const text = new TextDecoder('latin1').decode(wav);
@@ -124,17 +133,19 @@ test('a connection that dies is told in the card and in the file, and never call
   } finally { performance.now = real; }
 });
 test('the gaps that are only counted are in the sum of the card', async () => {
+  player.again = null;
   clip.toggle();
   for (let i = 0; i < g.WaveglassWhole.GAPS + 3; i++) { play(1 / 50); next.at += 1; }
   play(1 / 50);
   assert.match(said(), / · 10003 gaps, 0\.2 s missing$/);
   await stop();
 });
-test('an end that nobody can vouch for is never called exact, and one that the next block proves is', async () => {
+test('an end that nobody can vouch for is never called exact, and one that the radio confirms is', async () => {
   const real = performance.now.bind(performance);
   let more = 0;
   performance.now = () => real() + more;
   try {
+    player.again = () => new Promise(() => {});
     clip.toggle(); play(1);
     more += 200; // ten blocks were lost, and the listener presses Stop
     const over = clip.finish();
@@ -142,41 +153,66 @@ test('an end that nobody can vouch for is never called exact, and one that the n
     over.then(() => { has = true; });
     await clip.settled(20);
     assert.equal(has, false, 'whoever closes the radio waits no longer than it wants to');
-    more += 4000;
+    more += 16000;
     await over;
-    assert.match(said(), /^0:01 at .* · 1 gap, 0\.2 s missing · the very end could not be checked$/);
+    assert.match(said(), /^0:01 at .* · the end is not proven$/);
     const wav = new TextDecoder('latin1').decode(await (await fetch($('clip-link').href)).arrayBuffer());
-    assert.match(wav, /Whether anything is missing at the very end is not known/);
+    assert.match(wav, /The end is not proven: the radio did not confirm/);
     next = { at: 0 };
+    player.again = async () => [stands()];
     clip.toggle(); play(1);
     more += 200;
     const proven = clip.finish();
-    play(1 / 50); // it follows what is there: the radio made nothing meanwhile
     await proven;
     assert.match(said(), /Exact: nothing was lost/);
     await clip.settled(1e6); // nothing is under way
   } finally { performance.now = real; }
 });
 test('a gap nobody can measure, and one too long to be written, are said as such', async () => {
+  player.again = null;
   clip.toggle(); play(1);
-  const other = (run, first) => tap(new Float32Array(1920).fill(0.5), { run, count: 960, first, at: 0 });
+  const other = (run, first, s = 1) => tap(new Float32Array(1920).fill(0.5), { run, count: 960, first, at: 1e15 + s * 1e6 });
   other(8, 0);
-  assert.match(said(), /· 1 gap, nobody knows how long$/);
+  assert.match(said(), /· 2 parts, for the radio was tuned, started or connected again, with 0\.01 s of silence between them$/);
+  other(8, 960 + 10 * 48000, 2); // it claims ten seconds in none
   const day = Date.now;
   Date.now = () => day() + 3600e3; // the computer slept
-  try { other(8, 960 + 3600 * 48000); } finally { Date.now = day; }
-  assert.match(said(), /^recording 0:01, .* · 2 gaps, 3600\.0 s missing · of 1 of them nobody knows how long · 3600\.0 s of it are too long for silence and left out of the file$/);
+  try { other(8, 960 + 3610 * 48000, 3602); } finally { Date.now = day; }
+  assert.match(said(), /^recording 0:03, .* · 2 parts, .* · 2 gaps, 360\d\.\d s missing · 360\d\.\d s of it are too long for silence and left out of the file$/);
   await clip.finish();
+});
+test('what nobody knows the length of is said beside the gaps, and a block that the format refused leaves nothing proven', async () => {
+  player.again = null;
+  player.newest = () => ({ run: 6, count: 960, first: 0, at: at(960) }); // a block of another run just before, and the clock stood
+  clip.toggle(); play(1);
+  assert.match(said(), /· 1 gap, nobody knows how long$/);
+  next.at += 24000; play(1);
+  assert.match(said(), /· 2 gaps, 0\.5 s missing · of 1 of them nobody knows how long$/);
+  await stop();
+  player.newest = () => null;
+  player.again = async () => [stands()];
+  const { FORMATS } = g.WaveglassRecorder;
+  let n = 0;
+  FORMATS.push({ id: 'full', label: 'F', about: () => '', extension: 'x', whole: true, offered: () => true, open: () => ({ write() { n += 1; if (n === 2) throw new Error('full'); }, bytes: () => 5, close: async () => new Blob(['sound']) }) });
+  kept.format = 'full'; next = { at: 0 };
+  clip.toggle();
+  play(1 / 50);
+  assert.throws(() => play(1 / 50), /full/);
+  next.at += 960;
+  await stop();
+  FORMATS.pop();
+  assert.match(said(), /· it is not proven that nothing is missing$/);
 });
 test('a lost piece is asked for again, also as the recording ends, and then it is whole', async () => {
   let gives;
-  player.again = (piece) => new Promise((r) => { gives = () => r([{ head: { run: 7, count: piece.count, first: piece.first, at: 0 }, samples: new Uint8Array(4 * piece.count) }]); });
+  player.again = (piece) => new Promise((r) => { gives = () => r([...(piece.first === 48000 ? [{ head: { run: 7, count: 960, first: 48000, at: at(48960) }, samples: new Uint8Array(4 * 960) }] : []), stands()]); });
   clip.toggle(); play(1);
   next.at += 960; play(1);
   assert.match(said(), /^recording 0:02, .* of WAV · 0\.02 s asked for again$/);
   const over = clip.finish();
+  gives(); gives = null; // where it ends
   assert.equal(said(), '0.02 s that were lost on the way are asked for again');
-  for (let i = 0; i < 30 && !gives; i++) { play(1 / 50); await new Promise((r) => { setTimeout(r, 50); }); }
+  for (let i = 0; i < 60 && !gives; i++) { play(3 / 50); await new Promise((r) => { setTimeout(r, 50); }); }
   assert.match(said(), /asked for again$/, 'and what plays meanwhile is no part of it');
   assert.equal(g.leaving(), true, 'there is no file yet: whoever leaves now would lose the recording');
   gives();

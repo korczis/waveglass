@@ -9,4 +9,4 @@ export function raw({ run, count, first, at }, samples) {
 }
 export const joined = (...parts) => Uint8Array.from(parts.flatMap((p) => [...p]));
 /** What a server answers that numbers its samples. */
-export const NUMBERED = { headers: new Headers({ 'content-type': 'application/vnd.waveglass.numbered' }) };
+export const NUMBERED = { headers: new Headers({ 'content-type': 'application/vnd.waveglass.numbered-2' }) };

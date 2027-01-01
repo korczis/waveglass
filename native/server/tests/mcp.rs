@@ -196,6 +196,17 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!((&heard["listen_mhz"], &heard["gaps"]), (&json!(99.1), &json!([])), "nothing of it was lost");
     assert!(heard["stereo"]["right_rms"].as_f64() < heard["stereo"]["left_rms"].as_f64(), "{heard}");
 
+    // somebody else tunes the radio meanwhile: what was heard is of neither station, and is told as neither
+    let other = Api::new(&url, "", "");
+    let hand = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(2));
+        other.post("/api/tune", &json!({ "listen": 98_700_000 })).unwrap();
+    });
+    let refused = a.tool("listen", json!({ "seconds": 6 })).unwrap_err();
+    assert!(refused.contains("was tuned from 99.1 to 98.7 MHz while it was heard"), "{refused}");
+    hand.join().unwrap();
+    a.tool("tune", json!({ "listen_mhz": 99.1 })).unwrap();
+
     // the receiver answers while someone listens
     let other = Api::new(&url, "", "");
     let listener = std::thread::spawn(move || other.audio(8.0).unwrap().samples.len() / 4);

@@ -90,13 +90,15 @@ pub struct Times {
     pub retry: (Duration, Duration),
     /// Without an answer by then the caller is answered without a relay.
     pub relay: Duration,
+    /// A page that takes an answer no faster than this is not waited for: the channel ends, and it may open another.
+    pub reply: Duration,
     /// How often a guest who is here is looked up again: a revoked key ends the connection.
     pub guest: Duration,
 }
 impl Default for Times {
     fn default() -> Self {
         let s = Duration::from_secs;
-        Self { held: s(40), stun: s(2), gather: s(4), connect: s(14), close: s(5), retry: (s(2), s(60)), relay: s(5), guest: s(2) }
+        Self { held: s(40), stun: s(2), gather: s(4), connect: s(14), close: s(5), retry: (s(2), s(60)), relay: s(5), reply: s(15), guest: s(2) }
     }
 }
 
@@ -406,6 +408,7 @@ struct Line {
     gathered: watch::Sender<bool>,
     streams: Arc<Mutex<HashSet<Carries>>>,
     began: Began,
+    reply: Duration,
 }
 #[async_trait::async_trait]
 impl PeerConnectionEventHandler for Line {
@@ -420,7 +423,7 @@ impl PeerConnectionEventHandler for Line {
         self.state.send_replace(state);
     }
     async fn on_data_channel(&self, channel: Arc<dyn DataChannel>) {
-        let (host, who, streams, state, went, began) = (self.host.clone(), self.who.clone(), self.streams.clone(), self.state.clone(), self.went.clone(), self.began.clone());
+        let (host, who, streams, state, went, began, reply) = (self.host.clone(), self.who.clone(), self.streams.clone(), self.state.clone(), self.went.clone(), self.began.clone(), self.reply);
         tokio::spawn(async move {
             let kind = match channel.label().await.as_deref() {
                 Ok("api") => None,
@@ -437,7 +440,18 @@ impl PeerConnectionEventHandler for Line {
             while let Some(event) = channel.poll().await {
                 match (event, kind) {
                     (DataChannelEvent::OnOpen, Some(Carries::Again)) => {}
-                    (DataChannelEvent::OnMessage(asked), Some(Carries::Again)) => again(&host, &began, &asked.data, &*channel).await,
+                    (DataChannelEvent::OnMessage(asked), Some(Carries::Again)) => {
+                        let Some((blocks, end)) = again(&host, &began, &asked.data).await else { continue };
+                        // in order and whole: one question is under way at a time, so this is all that waits for the line
+                        let sent = async { // it may have left
+                            for block in blocks { let _ = channel.send(BytesMut::from(&block[..])).await; }
+                            let _ = channel.send_text(&end).await;
+                        };
+                        if timeout(reply, sent).await.is_err() {
+                            drop(channel.close().await);
+                            break;
+                        }
+                    }
                     (DataChannelEvent::OnOpen, Some(kind)) => {
                         let (host, channel, left, began, on) = (host.clone(), channel.clone(), left.clone(), began.clone(), Handle::current());
                         thread::spawn(move || pump(&host, kind, &*channel, &left, &began, &on));
@@ -509,12 +523,11 @@ fn sound(host: &Host, channel: &dyn DataChannel, left: &AtomicBool, began: &Bega
         }
     }
 }
-/// The answer to one question on the channel `again`, in order and whole: one question is under way at a time, so this
-/// is all that waits for the line. The end names the question.
-async fn again(host: &Arc<Host>, began: &Began, asked: &[u8], channel: &dyn DataChannel) {
+/// The answer to one question on the channel `again`: the blocks there are, and the end, which names the question.
+async fn again(host: &Arc<Host>, began: &Began, asked: &[u8]) -> Option<(Vec<Vec<u8>>, String)> {
     let ask = serde_json::from_slice::<Value>(asked).unwrap_or_default();
     let of = |name: &str| ask[name].as_u64().unwrap_or_default();
-    let Some(piece) = Piece::asked(&format!("run={}&first={}&count={}", of("run"), of("first"), of("count"))) else { return };
+    let piece = Piece::asked(&format!("run={}&first={}&count={}", of("run"), of("first"), of("count")))?;
     let from = *began.lock().unwrap_or_else(PoisonError::into_inner);
     let there = match from.and_then(|from| piece.since(&from)) {
         Some(piece) => {
@@ -526,12 +539,9 @@ async fn again(host: &Arc<Host>, began: &Began, asked: &[u8], channel: &dyn Data
     let blocks = Parser::new(MEDIA, RATE).push(&there, 0).unwrap_or_default();
     let mut cutter = Cutter::new(SAMPLES, RATE);
     let now = blocks.iter().filter_map(|b| Head::read(b)).rfind(|h| h.count == 0).unwrap_or_default();
-    let whole = blocks.iter().flat_map(|b| cutter.take(b)).collect::<Vec<_>>();
-    for block in whole.into_iter().chain(cutter.rest()) {
-        let _ = channel.send(BytesMut::from(&block[..])).await; // it may have left
-    }
-    let end = json!({ "n": ask["n"], "now": { "run": now.run, "first": now.first, "at": now.at } });
-    let _ = channel.send_text(&end.to_string()).await;
+    let mut whole = blocks.iter().flat_map(|b| cutter.take(b)).collect::<Vec<_>>();
+    whole.extend(cutter.rest());
+    Some((whole, json!({ "n": ask["n"], "now": { "run": now.run, "first": now.first, "at": now.at } }).to_string()))
 }
 
 /// A tuning without the voltage on the antenna, for a radio that says `said` of itself: a key to a radio over the
@@ -676,7 +686,7 @@ impl Reception {
         let ((state, mut now), (gathered, all)) = (watch::channel(RTCPeerConnectionState::New), watch::channel(false));
         let relayed = relay.iter().any(|s| s.urls.iter().any(|u| u.starts_with("turn")));
         let went = Arc::new(Went::default());
-        let line = Arc::new(Line { went: went.clone(), host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default(), began: Arc::default() });
+        let line = Arc::new(Line { went: went.clone(), host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default(), began: Arc::default(), reply: self.times.reply });
         let pc = match self.open(line, relay).await {
             Ok(pc) => pc,
             Err(why) => {

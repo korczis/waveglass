@@ -37,16 +37,17 @@
   const LISTED = 100; // gaps a comment names
   const MARKED = 10000; // and that get a mark: a block of FLAC holds 16 MB, and a radio may claim a gap before every sample
   /** What is missing in a recording, in a sentence for the file: files speak English. */
-  function remark({ gaps, known, more = { gaps: 0, frames: 0 }, end }, rate) {
-    const lost = gaps.reduce((n, x) => n + x.frames, more.frames);
-    const number = gaps.length + more.gaps;
-    const old = (known ? '' : ' What was lost before the numbers of its samples is not known: the radio gives none.')
-      + (end ? ' Whether anything is missing at the very end is not known: nothing proved it.' : '');
-    if (!number) return !old ? 'Whole: nothing was lost between the radio and this file.' : old.trim();
+  function remark(told, rate) {
+    const { gaps: number, lost, joins, between } = g.WaveglassWhole.sum(told);
+    if (told.exact) return 'Whole: nothing was lost between the radio and this file.';
+    const said = [];
     const long = (x) => (x.frames ? `for ${x.about ? 'about ' : ''}${three(x.frames / rate)} s${x.left ? ' (too long: left out of the file)' : ''}` : 'for nobody knows how long');
-    const all = gaps.slice(0, LISTED).map((x) => `${three(x.at / rate)} s ${long(x)}`);
-    if (number > LISTED) all.push(`and ${number - LISTED} more`);
-    return `${number} gap${number > 1 ? 's' : ''}, ${three(lost / rate)} s in all, silence in their place: at ${all.join('; ')}.${old}`;
+    const at = (of, all) => [...of.slice(0, LISTED).map((x) => `${three(x.at / rate)} s ${long(x)}`), ...(all > LISTED ? [`and ${all - LISTED} more`] : [])].join('; ');
+    if (joins) said.push(`${joins + 1} parts: the radio was tuned, started or connected again, with ${three(between / rate)} s of silence between them: at ${at(told.gaps.filter((x) => x.part), joins)}.`);
+    if (number) said.push(`${number} gap${number > 1 ? 's' : ''}, ${three(lost / rate)} s in all, silence in their place: at ${at(told.gaps.filter((x) => !x.part), number)}.`);
+    if (!told.known) said.push('What was lost before the numbers of its samples is not known: the radio gives none.');
+    if (told.end) said.push('The end is not proven: the radio did not confirm that nothing is missing there.');
+    return said.join(' ') || 'It is not proven that nothing is missing.';
   }
   /** The gaps of a file that are written one by one; the remark counts them all. A WAV counts its samples in 32 bits. */
   const marked = (gaps) => gaps.filter((x) => x.at < 2 ** 32).slice(0, MARKED);
@@ -73,7 +74,7 @@
       chunk('LIST', () => {
         text('adtl');
         gaps.forEach((x, i) => {
-          chunk('labl', () => { u32(i + 1); text(`gap${x.about ? ', about' : ''}${x.left ? ', left out' : ''}\0`); });
+          chunk('labl', () => { u32(i + 1); text(`${x.part ? 'another part' : 'gap'}${x.about ? ', about' : ''}${x.left ? ', left out' : ''}\0`); });
           chunk('ltxt', () => { u32(i + 1); u32(x.left ? 0 : x.frames); text('gap '); u32(0); u32(0); });
         });
       });
@@ -139,7 +140,7 @@
         return { write: (f32) => flac.write(whole16(f32)).forEach(all.add), bytes: all.bytes,
           async close(told) {
             const said = [`COMMENT=${remark(told, rate)}`];
-            if (told.gaps.length) said.push(`WAVEGLASS_GAPS=${told.gaps.slice(0, MARKED).map((x) => `${x.at}+${x.frames || '?'}${x.left ? ' left out' : ''}`).join(',')}`);
+            if (told.gaps.length) said.push(`WAVEGLASS_GAPS=${told.gaps.slice(0, MARKED).map((x) => `${x.at}+${x.frames || '?'}${x.left ? ' left out' : ''}${x.part ? ' part' : ''}`).join(',')}`);
             const { head, rest } = flac.close(said); rest.forEach(all.add); return all.blob('audio/flac', [head]);
           } };
       } },

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../src/flac.js';
+import '../src/whole.js';
 import '../src/recorder.js';
 
 import { decode } from './flac-read.mjs';
@@ -9,7 +10,7 @@ import { decode } from './flac-read.mjs';
 const { FORMATS, offered, format, clock, size, wavHead, remark, PIECE } = globalThis.WaveglassRecorder;
 const sound = (n, k = 1) => Float32Array.from({ length: 2 * n }, (_, i) => k * Math.sin(i / 20));
 const AT = { rate: 48000, channels: 2, stream: () => { throw new Error('not for this format'); } };
-const WHOLE = { gaps: [], known: true };
+const WHOLE = { gaps: [], known: true, exact: true };
 /** The chunks of a WAV behind its head, each on an even place. */
 function chunks(b, at = 12, end = b.length) {
   const out = {};
@@ -61,7 +62,7 @@ test('the gaps stand in the file: where, how long, and whether that was counted'
   const flac = format('flac').open(AT);
   flac.write(sound(100));
   assert.deepEqual(decode(await bytes(await flac.close({ gaps, known: true }))).comments, ['waveglass', `COMMENT=${says}`, 'WAVEGLASS_GAPS=96000+48000,480000+14400']);
-  assert.ok(remark({ gaps: [], known: true }, 48000).startsWith(told));
+  assert.ok(remark(WHOLE, 48000).startsWith(told));
   assert.match(remark({ gaps: [], known: false }, 48000), /^What was lost .* is not known/);
   assert.match(remark({ gaps: gaps.slice(0, 1), known: false }, 48000), /^1 gap, 1\.000 s in all.* is not known/);
   const odd = [{ at: 480, frames: 0, about: true }, { at: 960, frames: 1382400000, about: false, left: true }];
@@ -73,8 +74,17 @@ test('the gaps stand in the file: where, how long, and whether that was counted'
   assert.match(remark({ gaps: Array(103).fill(gaps[0]), known: true }, 48000), /; and 3 more\.$/);
   // what the recording only counted is in the sum, and an end nobody proved is no whole
   const more = { gaps: 7, frames: 48000, open: 0, left: 0 };
-  assert.match(remark({ gaps: gaps.slice(0, 1), known: true, more, end: 'unknown' }, 48000), /^8 gaps, 2\.000 s in all.* Whether anything is missing at the very end is not known: nothing proved it\.$/);
-  assert.match(remark({ gaps: [], known: true, end: 'unknown' }, 48000), /^Whether anything is missing at the very end/);
+  assert.match(remark({ gaps: gaps.slice(0, 1), known: true, more, end: 'unknown' }, 48000), /^8 gaps, 2\.000 s in all.* The end is not proven: the radio did not confirm that nothing is missing there\.$/);
+  assert.match(remark({ gaps: [], known: true, end: 'unknown' }, 48000), /^The end is not proven/);
+  assert.equal(remark({ gaps: [], known: true, exact: false }, 48000), 'It is not proven that nothing is missing.', 'the one verdict decides, whatever else is not said');
+  // another station or connection: another part, and its own mark
+  const join = { at: 480, frames: 240, about: true, part: true };
+  assert.equal(remark({ gaps: [join, gaps[0]], known: true }, 48000), '2 parts: the radio was tuned, started or connected again, with 0.005 s of silence between them: at 0.010 s for about 0.005 s. 1 gap, 1.000 s in all, silence in their place: at 2.000 s for 1.000 s.');
+  const two = format('wav').open(AT);
+  two.write(sound(100));
+  assert.match(chunks(await bytes(await two.close({ gaps: [join], known: true }))).LIST[0].toString('latin1'), /another part, about/);
+  assert.match(decode(await bytes(await format('flac').open(AT).close({ gaps: [join], known: true }))).comments[2], /=480\+240 part$/);
+  assert.equal(globalThis.WaveglassWhole.sum({ gaps: [join, { at: 9, frames: 5, left: true }, { at: 20, frames: 0 }] }).left, 5);
 });
 test('a radio that claims a gap before every sample spoils no file', async () => {
   const gaps = Array.from({ length: 1000001 }, (_, i) => ({ at: 2 ** 31 + 2 * i, frames: 1, about: false }));

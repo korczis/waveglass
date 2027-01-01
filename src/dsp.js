@@ -349,11 +349,15 @@ function air(self) {
   // Which samples of the sound these are: the page's own sound is numbered here (src/whole.js), by what is made of
   // what came. Of IQ without numbers nobody knows what is missing.
   const nums = self.WaveglassWhole.numbers(48000);
+  let heard = ''; // the station the numbers are of
   const missed = (samples) => nums.pass(samples, plan.rate);
   // One block of IQ through the receiver the plan asks for: floats, or 16-bit integers.
   const receive = (iq) => {
     const t0 = performance.now();
     const { width, stereo, blend } = plan.how.values;
+    // another station or receiver is another part of a recording; of a server's channel its own numbers say so
+    const station = keyOf({ ...plan, epoch: 0 });
+    if (!plan.url && station !== heard) { if (heard) nums.again(); heard = station; }
     if (keyOf(plan) !== rxKey) { rxKey = keyOf(plan); buildRx(plan); }
     else if (width !== rx.width) { rx.setWidth(width); rx.width = width; }
     rx.setStereo(stereo !== false);
@@ -401,7 +405,7 @@ function air(self) {
       let brought = false;
       try {
         const res = await fetch(`${plan.url}${plan.url.includes('?') ? '&' : '?'}numbered=1`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`${plan.url}: HTTP ${res.status}`);
+        if (!res.ok) { res.body?.cancel().catch(() => {}); throw new Error(`${plan.url}: HTTP ${res.status}`); }
         const reader = res.body.getReader();
         const size = plan.block * 4;
         const blocks = res.headers?.get('content-type') === self.WaveglassWhole.MEDIA && self.WaveglassWhole.parser();
@@ -412,13 +416,18 @@ function air(self) {
           arrived(value.length, performance.now());
           for (let { head, samples } of blocks ? blocks(value) : [{ samples: value }]) {
             if (head && head.count) {
-              const s = last && self.WaveglassWhole.step(last, head, plan.rate);
+              const s = last && self.WaveglassWhole.joint(last, head, plan.rate);
+              if (s && s.old) continue; // it came again
               // another run of the radio: its clock says how long it was away, and the page's own goes on meanwhile
               // and a radio that gives no numbers does not say what is missing
               // what waits is from before the gap, and is heard before it is counted
-              if (!s || s.about) { rest(); nums.again(head.run > 0); } else if (s.gap) { rest(); missed(s.gap); }
-              if (s && s.had) samples = samples.subarray(s.had * 4); // it came again
-              if (!s || s.about || s.had < head.count) last = head;
+              if (!s || s.about) { rest(); nums.again(head.run > 0); } else {
+                if (s.gap) rest();
+                missed(s.gap);
+                if (s.part) nums.apart(); // the numbers go on over another connection, and a recording says that it was one
+                samples = samples.subarray(s.had * 4); // what came again over it
+              }
+              last = head;
             }
             const all = new Uint8Array(held.length + samples.length);
             all.set(held);
@@ -434,7 +443,7 @@ function air(self) {
         }
       } catch (e) {
         if (!brought) failures += 1;
-        if (failures > (plan.retries ?? 3)) { fail(e); return; }
+        if (failures > (plan.retries ?? 3)) { rest(); fail(e); return; }
         perf.reconnects += 1;
         self.postMessage({ note: `reconnecting: ${(e && e.message) || e}`, perf });
         await new Promise((r) => setTimeout(r, plan.retryMs ?? 1000));
@@ -453,6 +462,8 @@ function air(self) {
   };
   self.onmessage = async (e) => {
     if (e.data.iq) { if (x) feed(e.data); else waiting.push(e.data); return; }
+    // where the numbers of its sound stand. Of IQ that comes over a line nobody here knows what is still on its way
+    if (e.data.stands) { self.postMessage({ stands: plan.url ? null : nums.here() }); return; }
     if (e.data.rules) {
       try { asks = self.WaveglassRules.of(e.data.rules, self.WaveglassAsker); } catch (err) { self.postMessage({ unruled: { message: err.message } }); }
       return;
@@ -486,44 +497,60 @@ function air(self) {
   // `plan()`, sent again whenever it changes, pushing the audio it makes; `onBlock` sees each
   // block's readings. It ends when the player stops (`signal`) or the Worker fails. `onWorker` is
   // handed the Worker as it starts and null as it ends: a plan with `feed` gets its IQ from there.
-  window.WaveglassDsp.receive = (plan, onBlock, onNote, onWorker) => async (push, signal) => {
-    const dsp = window.WaveglassDsp;
-    const worker = dsp.air();
-    if (onWorker) onWorker(worker);
-    let poll = 0;
-    try {
-      await new Promise((resolve, reject) => {
-        if (signal.aborted) { resolve(); return; }
-        signal.addEventListener('abort', resolve, { once: true });
-        // the interpreter comes with the first profile that has rules; until it is there the usual decisions stand,
-        // and one that did not come, or found no room, is asked for again with the next tuning
-        let ruled = false;
-        const unruled = (e) => { ruled = false; if (onNote) onNote(e.message); };
-        worker.onerror = (e) => reject(new Error(e.message || 'the DSP worker failed'));
-        worker.onmessage = (e) => {
-          if (e.data.error) { reject(new Error(e.data.error)); return; }
-          if (e.data.unruled) { unruled(e.data.unruled); return; }
-          if (e.data.note) { if (onNote) onNote(e.data.note, e.data.perf); return; }
-          onBlock(e.data.quality, e.data.perf);
-          if (e.data.frames) push(e.data.frames, e.data.head); // points make none
-        };
-        let sent = JSON.stringify(plan());
-        const rule = () => {
-          const { how } = plan();
-          if (ruled || !how || !how.rules || !dsp.rules) return;
-          ruled = true;
-          dsp.rules().then((rules) => worker.postMessage({ rules }), unruled);
-        };
-        dsp.module().then((module) => { worker.postMessage({ module, plan: JSON.parse(sent) }); rule(); }, reject);
-        poll = setInterval(() => {
-          const now = JSON.stringify(plan());
-          if (now !== sent) { sent = now; worker.postMessage({ plan: JSON.parse(now) }); rule(); }
-        }, 50);
-      });
-    } finally {
-      clearInterval(poll);
-      if (onWorker) onWorker(null);
-      worker.terminate();
-    }
+  // `again` of it is what a recording asks (src/whole.js): nothing is kept here, and the Worker says where the numbers stand.
+  window.WaveglassDsp.receive = (plan, onBlock, onNote, onWorker) => {
+    let asks = null; // the questions the Worker has not answered yet
+    let put = null;
+    const source = async (push, signal) => {
+      const dsp = window.WaveglassDsp;
+      const worker = dsp.air();
+      const mine = [];
+      if (onWorker) onWorker(worker);
+      let poll = 0;
+      asks = mine;
+      put = () => worker.postMessage({ stands: true });
+      try {
+        await new Promise((resolve, reject) => {
+          if (signal.aborted) { resolve(); return; }
+          signal.addEventListener('abort', resolve, { once: true });
+          // the interpreter comes with the first profile that has rules; until it is there the usual decisions stand,
+          // and one that did not come, or found no room, is asked for again with the next tuning
+          let ruled = false;
+          const unruled = (e) => { ruled = false; if (onNote) onNote(e.message); };
+          worker.onerror = (e) => reject(new Error(e.message || 'the DSP worker failed'));
+          worker.onmessage = (e) => {
+            if (e.data.error) { reject(new Error(e.data.error)); return; }
+            if (e.data.unruled) { unruled(e.data.unruled); return; }
+            if ('stands' in e.data) { mine.shift().yes(e.data.stands ? [{ head: e.data.stands, samples: new Uint8Array(0) }] : []); return; }
+            if (e.data.note) { if (onNote) onNote(e.data.note, e.data.perf); return; }
+            onBlock(e.data.quality, e.data.perf);
+            if (e.data.frames) push(e.data.frames, e.data.head); // points make none
+          };
+          let sent = JSON.stringify(plan());
+          const rule = () => {
+            const { how } = plan();
+            if (ruled || !how || !how.rules || !dsp.rules) return;
+            ruled = true;
+            dsp.rules().then((rules) => worker.postMessage({ rules }), unruled);
+          };
+          dsp.module().then((module) => { worker.postMessage({ module, plan: JSON.parse(sent) }); rule(); }, reject);
+          poll = setInterval(() => {
+            const now = JSON.stringify(plan());
+            if (now !== sent) { sent = now; worker.postMessage({ plan: JSON.parse(now) }); rule(); }
+          }, 50);
+        });
+      } finally {
+        clearInterval(poll);
+        if (onWorker) onWorker(null);
+        worker.terminate();
+        if (asks === mine) asks = null;
+        for (const { no } of mine.splice(0)) no(new Error('the sound ended'));
+      }
+    };
+    return Object.assign(source, { again: Object.assign(() => new Promise((yes, no) => {
+      if (!asks) throw new Error('there is no sound');
+      asks.push({ yes, no });
+      put();
+    }), { from: () => ({ run: Infinity, first: 0 }) }) });
   };
 })();

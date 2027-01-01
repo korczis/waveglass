@@ -500,6 +500,8 @@ test('a radio that numbers its sound gives a lost piece again, on a channel that
   const head = { run: 7, count: 1, first: 40, at: 9 };
   const block = raw(head, [0, 64, 0, 192]);
   of('sound')[0].say(block.buffer);
+  const { stream } = got[0][1]; // which connection brought it
+  head.stream = stream;
   assert.deepEqual([got, of('sound')[0].options, of('audio').length, of('again').length], [[[[0.5, -0.5], head]], { ordered: true, maxPacketLifeTime: 1000 }, 0, 0]);
   const piece = { run: 7, first: 30, count: 10 };
   const stands = { run: 7, first: 900, at: 11 };
@@ -515,7 +517,7 @@ test('a radio that numbers its sound gives a lost piece again, on a channel that
   ch.say(raw({ ...head, first: 33 }, [0, 0, 0, 0]).buffer);
   ch.say(end(one.n - 1)); // the end of an answer nobody waits for any more: what came before it is nobody's
   for (const m of [block.buffer, end(one.n), raw({ ...head, first: 60 }, [0, 0, 0, 0]).buffer, end(two.n)]) ch.say(m);
-  assert.deepEqual((await first).map((b) => b.head), [head, { count: 0, ...stands }]);
+  assert.deepEqual((await first).map((b) => b.head).map(({ stream: _, ...h }) => h), [{ run: 7, count: 1, first: 40, at: 9 }, { count: 0, ...stands }]);
   assert.deepEqual((await also).map((b) => b.head.first), [60, 900]);
   // a radio that says more than anybody asks for fills no memory: the page listens again after the end of the answer
   const flood = raw({ ...head, count: 48000 }, new Uint8Array(4 * 48000)).buffer;
@@ -590,6 +592,24 @@ test('questions about lost pieces are few at a time, and one that is called off 
   const next = run(again(piece));
   assert.equal(pc.channels.filter((c) => c.kind === 'again').length, 2);
   await pass(15000); await next;
+  // one that is given up is still answered: whoever asks next waits behind it, however many they are
+  const before = pc.asked.length;
+  const two = [];
+  for (let i = 0; i < 24; i++) { // two who take turns, each giving up as the other begins
+    const mine = new AbortController();
+    two.push([mine, run(again(piece, { signal: mine.signal }))]);
+    if (i) two[i - 1][0].abort();
+    await turns();
+  }
+  assert.ok(pc.asked.length - before <= 4 * (pc.channels.filter((c) => c.kind === 'again').length - 2), `${pc.asked.length - before} questions`);
+  two.at(-1)[0].abort();
+  for (const [, q] of two) assert.ok((await q).message);
+  const open = pc.channels.filter((c) => c.kind === 'again').at(-1);
+  const answered = run(again(piece));
+  const now = pc.channels.filter((c) => c.kind === 'again').at(-1);
+  assert.notEqual(now, open, 'and with the last of them the channel ended');
+  now.say({ n: pc.asked.at(-1).n, now: { run: 7, first: 40, at: 1 } });
+  assert.equal((await answered).length, 1);
   p.dropped();
 });
 test('a stream the radio ends while the connection stands is asked for anew, less and less often', async () => {

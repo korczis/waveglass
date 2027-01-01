@@ -310,7 +310,7 @@
     },
     {
       "name": "listen",
-      "description": "Demodulate the channel at `listen_mhz` (or the current one) in the current mode for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy, each channel. Sound that was lost on the way is asked for again; `gaps` lists what is missing for good, with its place and length (silence stands there; a length of null is known to nobody), and is null where the radio is too old to say.",
+      "description": "Demodulate the channel at `listen_mhz` (or the current one) in the current mode for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy, each channel. Sound that was lost on the way is asked for again; `gaps` lists what is missing for good, with its place and length (silence stands there; a length of null is known to nobody), and is null where the radio is too old to say. Where the radio is tuned to another station or another radio is chosen meanwhile, it refuses.",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
       "inputSchema": {
         "type": "object",

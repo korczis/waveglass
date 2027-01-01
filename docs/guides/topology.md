@@ -323,7 +323,8 @@ whole blocks of 20 ms, so that left and right never change places.
 A recording is another matter: it can wait. So the page asks the radio for the sound with its numbers, one
 for every 20 ms. A number that is missing is a piece that is missing, of known length and place. While somebody records,
 the page asks for it again over a channel that loses nothing, one piece at a time, and only while the live sound flows.
-The radio keeps the last minute for that. What comes too late even so is silence of its length in the file, and counted.
+The radio keeps the last minute for that. What comes too late even so is silence of its length in the file, and counted,
+unless it is longer than ten minutes: then only its length is told.
 
 <!-- lab:uplink -->
 

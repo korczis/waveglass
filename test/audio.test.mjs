@@ -216,7 +216,7 @@ test('samples of 16 bits become floats, and a split frame waits for the rest of 
   }
   assert.deepEqual([...int16ToFloat(Uint8Array.of(0, 128, 255, 127, 0, 64)).samples], [-1, 32767 / 32768, 0.5], 'mono, little-endian');
 });
-const served = (pieces, more = {}) => { let i = 0; return { ok: true, body: { getReader: () => ({ read: async () => ({ value: pieces[i], done: i++ >= pieces.length }) }) }, ...more }; };
+const served = (pieces, more = {}) => { let i = 0; return { ok: true, body: { cancel: async () => {}, getReader: () => ({ read: async () => ({ value: pieces[i], done: i++ >= pieces.length }) }) }, ...more }; };
 test('a stream at an address is read to its end, whole frames at a time', async () => {
   let call;
   globalThis.fetch = async (...a) => { call = a; return served([Uint8Array.of(0), Uint8Array.of(64, 0, 192), Uint8Array.of(0, 32, 0, 32)]); };
@@ -238,6 +238,20 @@ test('a server that numbers its samples gives each block with its head, and a pi
   assert.deepEqual((await againAt('/api/audio?bridge=a')(piece)).map((b) => b.head.first), [5, 0, 9]);
   await againAt('/api/audio')(piece);
   assert.deepEqual(asked, ['/api/audio?bridge=a&numbered=1', '/api/audio/again?bridge=a&run=7&first=5&count=5', '/api/audio/again?run=7&first=5&count=5']);
+  // whatever is wrong with an answer, its body is let go of: a refusal, no sound, and one that breaks
+  let left = 0;
+  const cancel = async () => { left += 1; throw new Error('it ended by itself'); };
+  const body = (read) => ({ cancel, getReader: () => ({ read, cancel }) });
+  const nonsense = async () => ({ value: new Uint8Array(28).fill(255), done: false });
+  for (const [answer, why] of [[{ ok: false, status: 503, body: body() }, /HTTP 503$/], [{ ok: true, body: body(nonsense) }, /no numbered sound/], [{ ok: true, body: body(async () => { throw new Error('the line broke'); }) }, /the line broke/]]) {
+    const was = left;
+    globalThis.fetch = async () => answer;
+    await assert.rejects(againAt('/api/audio')(piece), why);
+    assert.equal(left, was + 1, String(why));
+  }
+  globalThis.fetch = async () => ({ ok: false, status: 503, body: body() });
+  await assert.rejects(readSource('/api/audio', () => assert.fail('played')), /HTTP 503$/);
+  assert.equal(left, 4);
   globalThis.fetch = async () => ({ ok: false, status: 503 });
   await assert.rejects(againAt('/api/audio')(piece), /^Error: \/api\/audio\/again: HTTP 503$/);
 });

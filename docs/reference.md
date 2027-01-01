@@ -692,6 +692,7 @@ needs to set them by hand.
 | `CHROME` | the browser suites | the browser, where it is not `/usr/bin/google-chrome` |
 | `WG_COVERAGE` | the browser suites | a file for which lines of `src/` ran |
 | `WG_WAIT_MS` | `test/e2e.cjs` | a shorter wait for an element that is missing, while a change is in work |
+| `WHOLE_SEEDS`, `WHOLE_FROM` | `test/whole.test.mjs` | over how many made lines a recording is judged, and the first of them; a longer search than the usual one |
 | `MIN_FREE_GIB` | the browser suites | the disk space, GiB, they need free before they start |
 | `WAVEGLASS_REAL_RADIO` | the suites for real hardware | `yes` lets them open a device; no other suite can |
 | `XDG_STATE_HOME` | `test/real-radio.mjs` | the folder for its notes of tunings that were not put back, where it is not `~/.local/state` |

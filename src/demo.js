@@ -209,36 +209,36 @@
       // All of it runs in a Worker (dsp.js `air`); the page sends it the plan when the tuning
       // changes and plays what comes back.
       audioSource() {
-        return async (push, signal) => {
-          const dsp = window.WaveglassDsp;
-          const plan = () => {
-            const near = stations.filter((st) => params.listen && !st.protocol && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
-            // the noise rides on a silent carrier, so it is there with or without a station
-            const txs = [{ mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0,
-              noise: HEARD_DBFS + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
-            for (const st of near) {
-              if (st.symbol_rate) {
-                txs.push({ symbols: { row: st.kind, symbolRate: st.symbol_rate, rolloff: st.rolloff }, offset: Math.round(st.mhz * 1e6 - params.listen), level: st.dbfs + gainDb(params) });
-                continue;
-              }
-              txs.push({ mode: KIND[st.kind] || 'nfm', offset: Math.round(st.mhz * 1e6 - params.listen),
-                level: st.dbfs + gainDb(params), tone: st.tone_hz || 0,
-                deviation: st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0,
-                // a stereo station: its tone on the left, right_tone_hz on the right (0: silent)
-                stereo: !!st.pilot, right: st.right_tone_hz ?? st.tone_hz,
-                rds: st.rds ? { pi: parseInt(st.rds.pi, 16), pty: st.rds.pty || 0, ps: st.rds.ps, rt: st.rds.rt || '' } : null });
+        const plan = () => {
+          const near = stations.filter((st) => params.listen && !st.protocol && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
+          // the noise rides on a silent carrier, so it is there with or without a station
+          const txs = [{ mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0,
+            noise: HEARD_DBFS + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
+          for (const st of near) {
+            if (st.symbol_rate) {
+              txs.push({ symbols: { row: st.kind, symbolRate: st.symbol_rate, rolloff: st.rolloff }, offset: Math.round(st.mhz * 1e6 - params.listen), level: st.dbfs + gainDb(params) });
+              continue;
             }
-            return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
-              listen: params.listen, how: pick.how, rate: DSP_RATE, block: DSP_BLOCK, lead: 0.3, txs };
-          };
-          const mine = {};
+            txs.push({ mode: KIND[st.kind] || 'nfm', offset: Math.round(st.mhz * 1e6 - params.listen),
+              level: st.dbfs + gainDb(params), tone: st.tone_hz || 0,
+              deviation: st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0,
+              // a stereo station: its tone on the left, right_tone_hz on the right (0: silent)
+              stereo: !!st.pilot, right: st.right_tone_hz ?? st.tone_hz,
+              rds: st.rds ? { pi: parseInt(st.rds.pi, 16), pty: st.rds.pty || 0, ps: st.rds.ps, rt: st.rds.rt || '' } : null });
+          }
+          return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
+            listen: params.listen, how: pick.how, rate: DSP_RATE, block: DSP_BLOCK, lead: 0.3, txs };
+        };
+        const mine = {};
+        const its = window.WaveglassDsp.receive(plan, (q) => { if (listening !== mine) return; quality = q; airBlocks++; });
+        return Object.assign(async (push, signal) => {
           listening = mine;
           try {
-            await dsp.receive(plan, (q) => { if (listening !== mine) return; quality = q; airBlocks++; })(push, signal);
+            await its(push, signal);
           } finally {
             if (listening === mine) { listening = null; quality = null; }
           }
-        };
+        }, { again: its.again });
       },
     };
   }

@@ -2922,20 +2922,31 @@
       stereo: { left_rms: r4(Math.sqrt(ls / n)), right_rms: r4(Math.sqrt(rs / n)), difference_rms: r4(Math.sqrt(ds / n)) } };
   }
   // `seconds` of what the receiver hears: from the player when it plays, else from the source. A piece lost on the way
-  // is asked for again; what is missing for good is silence of its length, and is told.
+  // is asked for again; what is missing for good is silence of its length, and is told. Everybody may tune the radio:
+  // the sound of another one, or of another station, is never told under this one's name.
   async function capture(seconds) {
     const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
     const need = Math.round(seconds * rate) * channels;
-    const blocks = []; let got = 0;
+    let blocks = []; let got = 0;
+    const heard = () => JSON.stringify([state.params.freq, state.params.listen, mode()]);
+    const { src } = state; const station = heard();
+    const changed = () => state.src !== src || heard() !== station;
     const from = state.player || state.src.audioSource();
     const again = state.player || typeof from === 'function' ? from.again || null : window.WaveglassAudio.againAt(from);
-    const whole = window.WaveglassWhole({ rate, channels, again, after: state.player && state.player.newest(), write(f32) { blocks.push(f32.slice()); got += f32.length; } });
+    const fresh = (after) => window.WaveglassWhole({ rate, channels, again, after, write(f32) { blocks.push(f32.slice()); got += f32.length; } });
+    let whole = fresh(state.player && state.player.newest());
+    let last = null; const began = performance.now();
     const abort = new AbortController();
     await new Promise((resolve, reject) => {
       let ends = false;
       // in either case the caller waits so much longer at the most: what is not there by then is told as missing
       const end = () => { if (!ends) { ends = true; whole.finish(15000).then(resolve); } };
-      const take = (f32, head) => { whole.take(f32, head); if (whole.told().frames * channels >= need) end(); };
+      const take = (f32, head) => {
+        // what still came of the station before is not a part of this one
+        if (last && head && !ends && (head.run !== last.run || head.stream !== last.stream) && performance.now() - began < 3000) { blocks = []; got = 0; whole = fresh(null); }
+        last = head;
+        whole.take(f32, head); if (whole.told().frames * channels >= need) end();
+      };
       const timer = setTimeout(() => { if (whole.told().frames) end(); else reject(new Error('no audio arrived')); }, (seconds + 15) * 1000);
       const done = () => clearTimeout(timer);
       if (state.player) {
@@ -2947,6 +2958,7 @@
       }
       abort.signal.addEventListener('abort', done);
     }).finally(() => abort.abort());
+    if (changed()) throw new Error('the radio was tuned or changed while it was heard: listen again');
     const all = new Float32Array(got);
     let at = 0;
     for (const b of blocks) { all.set(b, at); at += b.length; }
@@ -3090,7 +3102,8 @@
       if (!state.params.listen) throw new Error('no channel: pass listen_mhz inside the tuned band');
       if (kinds.draws(mode())) throw new Error('this receiver gives points and no sound: read them with the tool receiver, or tune another mode');
       const seconds = Math.max(0.5, Math.min(10, Number(a.seconds || 2)));
-      return Object.assign(await capture(seconds), { listen_mhz: state.params.listen / 1e6 });
+      const listen = state.params.listen / 1e6;
+      return Object.assign(await capture(seconds), { listen_mhz: listen });
     },
     ...Object.fromEntries(['survey', 'emissions', 'changes', 'explain'].map((q) => [q, (a) => survey.watch(q, a)])),
   };

@@ -43,15 +43,17 @@ struct Radio {
     still: Arc<AtomicBool>,
     /// What it calls numbered sound is none.
     wild: Arc<AtomicBool>,
+    /// It numbers its sound and has a second of it for whoever asks.
+    full: Arc<AtomicBool>,
 }
 impl Radio {
     fn new() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let radio = Self { at: format!("http://{}", listener.local_addr().unwrap()), asked: Arc::default(), on: Arc::new(AtomicBool::new(true)), still: Arc::default(), wild: Arc::default() };
-        let (asked, on, still, wild) = (radio.asked.clone(), radio.on.clone(), radio.still.clone(), radio.wild.clone());
+        let radio = Self { at: format!("http://{}", listener.local_addr().unwrap()), asked: Arc::default(), on: Arc::new(AtomicBool::new(true)), still: Arc::default(), wild: Arc::default(), full: Arc::default() };
+        let (asked, on, still, wild, full) = (radio.asked.clone(), radio.on.clone(), radio.still.clone(), radio.wild.clone(), radio.full.clone());
         spawn(move || for stream in listener.incoming() {
-            let (asked, on, still, wild) = (asked.clone(), on.clone(), still.clone(), wild.clone());
-            spawn(move || one(stream.unwrap(), &asked, &on, still.load(SeqCst), wild.load(SeqCst)));
+            let (asked, on, still, wild, full) = (asked.clone(), on.clone(), still.clone(), wild.clone(), full.clone());
+            spawn(move || one(stream.unwrap(), &asked, &on, still.load(SeqCst), wild.load(SeqCst), full.load(SeqCst)));
         });
         radio
     }
@@ -59,7 +61,7 @@ impl Radio {
         self.asked.lock().unwrap().join("\n")
     }
 }
-fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool, still: bool, wild: bool) {
+fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool, still: bool, wild: bool, full: bool) {
     let mut from = BufReader::new(to.try_clone().unwrap());
     let (mut head, mut length) = (String::new(), 0);
     while from.read_line(&mut head).unwrap() > 2 {
@@ -75,8 +77,13 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool, still: bo
     let path = head.split(' ').nth(1).unwrap().to_owned();
     let token = head.lines().find(|l| l.to_lowercase().starts_with("authorization")).unwrap_or("").to_owned();
     asked.lock().unwrap().push(format!("{path} {token} {}", String::from_utf8_lossy(&body)));
-    let media = if still || wild { MEDIA } else { "text/plain" };
+    let media = if still || wild || full { MEDIA } else { "text/plain" };
     let _ = to.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: {media}\r\nConnection: close\r\n\r\n").as_bytes());
+    let sound = |first, count: u32| Head { run: 9, count, first, at: 1 }.with(&vec![1; count as usize * 4]);
+    if path.starts_with("/api/audio/again") {
+        let _ = to.write_all(&[sound(0, 48_000), sound(48_000, 0)].concat());
+        return;
+    }
     let said = match path.as_str() {
         "/api/bridges" => json!({ "bridges": [{ "id": "b1", "name": "Bench", "driver": "sim", "device": "Simulated radio", "simulated": true,
             "frame": "frame/1", "tune_needs_token": false }] }),
@@ -94,7 +101,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool, still: bo
             let mut n = 0_u8;
             while on.load(SeqCst) { // frames and a word of silence, or sound in pieces of no whole block
                 n = n.wrapping_add(1);
-                let part = if wild { vec![255; 5000] } else if still { Head::default().bytes().to_vec() } else if path == "/api/stream" { format!(": keepalive\n\ndata: {{\"schema\":\"frame/1\",\"n\":{n}}}\n\n").into_bytes() } else { vec![n; 5000] };
+                let part = if full { sound(u64::from(n) * 960, 960) } else if wild { vec![255; 5000] } else if still { Head::default().bytes().to_vec() } else if path == "/api/stream" { format!(": keepalive\n\ndata: {{\"schema\":\"frame/1\",\"n\":{n}}}\n\n").into_bytes() } else { vec![n; 5000] };
                 if to.write_all(&part).is_err() {
                     return asked.lock().unwrap().push(format!("{path} left"));
                 }
@@ -317,6 +324,31 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     let secrets = owner.opens("secrets");
     owner.ends(&*secrets); // no other stream is given
     until("the radio is told that nobody listens", || radio.asked().contains("/api/audio left") && radio.asked().contains("/api/audio?numbered=1 left"));
+}
+
+#[test]
+fn an_answer_the_page_does_not_take_holds_nothing_up() {
+    for (reply, ends) in [(LONG, false), (Duration::ZERO, true)] {
+        let (radio, at) = (Radio::new(), place());
+        radio.full.store(true, SeqCst);
+        remote(&at, &settings(&radio, &at), Times { reply, ..quick() });
+        let (page, _) = Page::at(&at, KEY);
+        let sound = page.opens("sound");
+        page.hears(&*sound, 1);
+        let again = page.opens("again");
+        page.on.block_on(async {
+            while !matches!(timeout(LONG, again.poll()).await.expect("it opens"), Some(DataChannelEvent::OnOpen)) {}
+            // six seconds of sound in one go: more than what may wait for the line
+            for n in 0..6 { again.send_text(&json!({ "n": n, "run": 9, "first": 0, "count": 48_000 }).to_string()).await.unwrap(); }
+        });
+        if ends {
+            page.ends(&*again);
+            continue;
+        }
+        let all = page.hears(&*again, 6 * 201);
+        assert_eq!(all.iter().filter(|(text, _)| *text).count(), 6, "each answer is whole, and its end says whose it is");
+        assert_eq!(all.iter().filter_map(|(text, b)| (!text).then(|| split(b).unwrap().0.count)).sum::<u32>(), 6 * 48_000);
+    }
 }
 
 #[test]

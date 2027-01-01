@@ -25,23 +25,22 @@
     const state = (text) => { if ($('record-state').textContent !== text) $('record-state').textContent = text; };
     const seconds = (n) => { const s = Math.max(0.01, n / rate); return s.toFixed(s < 0.1 ? 2 : 1); };
     /** What is missing in a recording so far, or in all of it once it is over. */
-    function missing({ gaps, waiting, known, end, more = { gaps: 0, frames: 0, open: 0, left: 0 } }, f, over, quiet = 0) {
-      const sum = (of) => of.reduce((n, x) => n + x.frames, 0);
-      const number = gaps.length + more.gaps;
-      const open = gaps.filter((x) => !x.frames).length + more.open;
-      const lost = sum(gaps) + more.frames;
-      const left = sum(gaps.filter((x) => x.left)) + more.left;
+    function missing(it, f, over, quiet = 0) {
+      const { waiting, known, end, exact } = it;
+      const { gaps: number, lost, open, left, joins, between } = g.WaveglassWhole.sum(it);
       const said = [];
+      if (joins) said.push(say('{1} parts, for the radio was tuned, started or connected again, with {2} s of silence between them', joins + 1, seconds(between)));
       if (number === 1) said.push(open ? say('1 gap, nobody knows how long') : say('1 gap, {1} s missing', seconds(lost)));
       else if (number) said.push(say('{1} gaps, {2} s missing', number, seconds(lost)));
       if (open && number > 1) said.push(say('of {1} of them nobody knows how long', open));
       if (left) said.push(say('{1} s of it are too long for silence and left out of the file', seconds(left)));
-      if (end) said.push(say('the very end could not be checked'));
+      if (end && f.whole) said.push(say('the end is not proven'));
       if (quiet) said.push(say('nothing has come for {1} s', quiet.toFixed(0)));
       if (waiting) said.push(say('{1} s asked for again', seconds(waiting)));
       if (!known) said.push(say('this radio does not say what else was lost'));
       else if (!f.whole) said.push(say('as it was played'));
-      else if (!said.length) said.push(over ? say('Exact: nothing was lost between the radio and this file') : say('whole so far'));
+      else if (exact) said.push(say('Exact: nothing was lost between the radio and this file'));
+      else if (!said.length) said.push(over ? say('it is not proven that nothing is missing') : say('whole so far'));
       return said.join(' · ');
     }
     const stay = (ev) => { ev.preventDefault(); }; // leaving the page would lose what is being recorded

@@ -1,20 +1,21 @@
 // A recording that is whole, or says where it is not. A block of sound says which samples it holds (the head of
 // native/core/sound.rs: run, count, first, at), so a piece that the line dropped is known by its number, asked of
 // the radio again while the radio still has it, and put where it belongs. What the radio no longer has is silence of
-// the right length and is counted. A retune makes no samples and no hole: the numbers go on after it.
+// the right length and is counted. Another run of the numbers (the radio was retuned or started again) or another
+// connection begins another part, with an account of its own.
 //
 //   const whole = WaveglassWhole({ rate, channels, write, again, after })
 //   whole.take(f32, head)     each block of the source as it came; no head: nobody knows what is missing
 //   whole.quiet()             for how many seconds nothing has come, once that is longer than a second
-//   await whole.finish(ms)    what is on its way is waited for, `ms` at the most; then
-//   whole.told()              { frames, gaps, waiting, known }, and of a gap { at, frames, about, left }: `about` it was
-//                             reckoned and not counted, and with 0 frames nobody knows how long it is; `left` it is too
-//                             long to be written as silence. `more` sums up the gaps past the first 10000; `end` is
-//                             'unknown' where nothing proved that the recording has its end
+//   await whole.finish(ms)    what is on its way is waited for, `ms` by the wall clock at the most; then
+//   whole.told()              { frames, gaps, waiting, known, parts, exact }, and of a gap { at, frames, about, left, part }:
+//                             `about` it was reckoned and not counted, and with 0 frames nobody knows how long it is;
+//                             `left` it is too long to be written as silence; `part` another part begins behind it. `more`
+//                             sums up the gaps past the first 10000; `end` is 'unknown' where nobody confirmed the end
 //
-// A recording ends with the sound that could have come by the moment of finish(): what the radio had made by then, less
-// the way of a block that is quick. What came last does not prove that nothing was lost behind it, so the next block of
-// the live sound or the radio's own word is waited for; nothing made later is taken.
+// `exact` is one verdict, audit(), over what was counted as the file was written: one part, each sample the next one by
+// its number, no gap, and the last of them no earlier than the number at which the radio stood when it was asked at the
+// end. That question is put after finish() began, so its number lies behind everything made by then: no clock is asked.
 //
 // `again({ run, first, count }, { signal })` answers with the blocks the radio still has of that piece, [{ head, samples }], and
 // after them a head of no samples that says where its numbers stand now. `again.from()`, where there is one, is the
@@ -26,7 +27,7 @@
 function wholeOf(g) {
   const HEAD = 28;
   const SAMPLE = 4;
-  const MEDIA = 'application/vnd.waveglass.numbered';
+  const MEDIA = 'application/vnd.waveglass.numbered-2';
   const MOST = 2 ** 20;       // samples of one block, as native/core/sound.rs has it
   const KEPT_MS = 60000;      // how long a radio keeps its sound
   const PIECE = 4800;         // samples asked for at first: 19 kB, 0.1 s of sound
@@ -39,14 +40,15 @@ function wholeOf(g) {
   const FLOWS_MS = 300;       // the live sound comes: its last block is no older
   const GONE_MS = 3000;       // there is no live sound to hold up
   const PATIENCE_MS = 15000;  // a recording that ended waits so long for a piece, and after each that came
-  const SPARE_MS = 2000;      // how much later than its time a block may come, and all the silence beyond the time that passed
+  const SPARE_MS = 2000;      // how much later than its time a block may come, and all the silence beyond the time that passed;
+                              // and how far the radio's clock may run from its numbers before they are another run's
   const LOOK_MS = 100;
   const QUIET_MS = 1000;      // so long without a block is told
   const HEARD_MS = 20;        // less than that is no reckoning
   const LONG_S = 600;         // a longer gap is told and not written
   const AT_ONCE_S = 10;       // silence written in one go: the page is not held up
   const GAPS = 10000;         // gaps told one by one: a recording has no end of its own, and a bad line makes many a minute
-  let streams = 0;            // each stream of a radio without numbers of its own counts from 0
+  let streams = 0;            // each stream is another connection, and one without numbers of its own counts from 0 on it
 
   /** The head a block begins with; null for what is none. */
   function headOf(bytes, at = 0) {
@@ -67,7 +69,7 @@ function wholeOf(g) {
       while (held.length - at >= HEAD) {
         const head = headOf(held, at);
         if (!head) throw new Error('the radio sent no numbered sound');
-        if (!head.run) head.stream = stream;
+        head.stream = stream;
         const end = at + HEAD + head.count * SAMPLE;
         if (end > held.length) break;
         out.push({ head, samples: held.slice(at + HEAD, end) });
@@ -97,36 +99,49 @@ function wholeOf(g) {
     }
     return { gap: Math.max(0, b.first - endOf(a)), about: false, had: Math.min(Math.max(0, endOf(a) - b.first), b.count) };
   }
-  /** A piece of `piece.count` samples as what came of it and what did not, in order. */
-  function filled(piece, blocks) {
-    const out = [];
-    let at = piece.first;
-    const end = endOf(piece);
-    const lost = (to) => { if (to > at) out.push({ lost: to - at }); };
-    for (const b of [...blocks].sort((x, y) => x.head.first - y.head.first)) {
-      const from = Math.max(at, b.head.first);
-      const to = Math.min(end, endOf(b.head));
-      if (b.head.run !== piece.run || from >= to) continue;
-      lost(from);
-      out.push({ samples: b.samples, from: from - b.head.first, to: to - b.head.first });
-      at = to;
+  /** How block `b` follows block `a` in one file. `old`: it came twice, or late, and holds nothing newer. `part`: another
+   *  part begins with it, and where `about` is true nobody counted what is between. Numbers that go back, overlap, or
+   *  stand still for two seconds while the radio's clock goes on are another run under the same name: a radio that was
+   *  started again. What came twice is as old as it was. */
+  function joint(a, b, rate) {
+    const anew = () => ({ ...step({ ...a, run: -1 }, b, rate), part: true });
+    if (!same(a, b)) return anew();
+    if (endOf(b) <= endOf(a)) return b.at > a.at ? anew() : { old: true, gap: 0 };
+    const other = a.stream !== b.stream;
+    const s = step(a, b, rate);
+    const still = ((b.at - a.at) * rate) / 1e6 - (endOf(b) - endOf(a));
+    return still > (SPARE_MS * rate) / 1000 || (s.had && !other) ? anew() : { ...s, part: other };
+  }
+  /** Whether a file holds every sample from its first to the one at which the radio said that the recording ends. `a` is
+   *  what was counted as it was written: `next` is the number after its last sample, `end` what the radio confirmed
+   *  (proofs/Waveglass/Whole.lean). What is not known is not proven. */
+  const audit = ({ known, parts, gaps, torn, run, next, end }) => known && parts === 1 && !gaps && !torn && !!end && end.run === run && next >= end.first;
+  /** What is told of a recording, summed up for whoever puts it into words. */
+  function sum({ gaps, more = { gaps: 0, frames: 0, open: 0, left: 0 } }) {
+    const out = { gaps: more.gaps, lost: more.frames, open: more.open, left: more.left, joins: 0, between: 0 };
+    for (const x of gaps) {
+      if (x.part) { out.joins += 1; out.between += x.frames; } else { out.gaps += 1; out.lost += x.frames; out.open += x.frames ? 0 : 1; }
+      if (x.left) out.left += x.frames;
     }
-    lost(end);
     return out;
   }
-
   /** The numbers a page gives where it makes the sound itself, from the numbers of what it makes it of. */
   function numbers(rate) {
     let run = 0;
-    let stream = 0;
+    let stream = (streams += 1);
     let next = 0;
     let part = 0;
+    const here = () => ({ run, count: 0, first: next, at: Date.now() * 1000, stream });
     return {
       /** `samples` of the source, which has `from` a second, went by and no sound was made of them. */
       pass(samples, from) { const owed = part + samples * rate; next += Math.floor(owed / from); part = owed % from; },
       /** Something was lost and nobody counted it; 0 where the source gives no numbers. */
-      again(numbered = true) { run = numbered ? Math.max(run + 1, Date.now() * 1000) : 0; stream = numbered ? 0 : (streams += 1); next = 0; part = 0; },
-      head(count) { const head = { run, count, first: next, at: Date.now() * 1000, ...(stream && { stream }) }; next += count; return head; },
+      again(numbered = true) { run = numbered ? Math.max(run + 1, Date.now() * 1000) : 0; stream = (streams += 1); next = 0; part = 0; },
+      /** What it is made of comes over another connection: the numbers go on. */
+      apart() { stream = (streams += 1); },
+      /** Where the numbers stand: a head of no samples. */
+      here,
+      head(count) { const head = { ...here(), count }; next += count; return head; },
     };
   }
 
@@ -136,27 +151,31 @@ function wholeOf(g) {
     const clocks = () => ({ now: now(), wall: wall() });
     // a computer that slept stops one of the two clocks
     const since = (from) => Math.max(now() - from.now, wall() - from.wall);
-    const line = [];          // what waits behind a hole: { data } | { hole, since } | { lost, about }
+    // what waits behind a hole, in order: { data, run, first, count } | { hole, seen, by } | { lost, first, about, join }.
+    // A hole is { run, first, count, about, join }: `about` its length was reckoned, `join` another part begins behind
+    // it; `by` is the head before it. `tail` on any: it came after the end was asked for
+    let line = [];
     const gaps = [];
     const more = { gaps: 0, frames: 0, open: 0, left: 0 }; // those past the first GAPS: how many, how long, without a length, too long
     let newest = null;        // the gap of them all that came last
     let frames = 0;           // written
-    let known = true;
+    // counted as it is written, and all that audit() judges. `next`: the number the next sample has to have; NaN nobody
+    // knows it, undefined a part begins
+    const account = { known: true, parts: 0, gaps: 0, torn: false, run: 0, next: undefined, end: null };
     let any = false;          // a block came
     let last = after;         // the head of the newest block
     let spare = 0;            // samples that may still be missing: the time that passed, without what came of it
     let came = clocks();      // when it came, and before it when the recording began
     let lostAt = -Infinity;   // when a hole was seen last
     let lag = { best: Infinity, before: Infinity, until: 0 }; // the quickest way of a block, by the two clocks
-    let asking = null;        // what is asked for now: { it, since, off }
+    let asking = null;        // what is asked for now: { since, off }
     let rest = 0;             // when a piece may be asked for again, after the way to the radio failed
     let trip = 0;             // how long the last piece took
     let quick = Infinity;     // and the quickest
     let size = PIECE;         // samples asked for at a time: more while the line takes them easily
-    let ending = null;        // { resolve, since, until, most, tail } once the recording ended
-    // tail: { after, count, until, asked }: what is made after the head `after` and by `until`, the radio's clock in ms,
-    // is part of the recording, `count` samples at the most; null once that is settled
-    let unproven = false;     // nobody said whether the end is there
+    let ending = null;        // { resolve, began, moved, most, from, idle, open, next, left } once the recording ended
+    // open: the radio has not said yet where its numbers stand; from: the newest head as it ended, idle ms before that;
+    // next: the number behind what came since; left: another part began meanwhile, which is no part of the recording
     let closed = false;       // and all of it is written
     let stop = null;          // the watch over the holes
 
@@ -168,47 +187,76 @@ function wholeOf(g) {
       if (!gap.frames) more.open += 1;
       if (gap.left) more.left += gap.frames;
     }
-    function silence(count, about) {
+    /** What the format did not take is not in the file, whatever it says to its caller. */
+    function put(data) { const was = account.torn; account.torn = true; write(data); account.torn = was; }
+    function silence(count, { about, join, begun }) {
       const before = newest;
-      if (tooLong(count)) { mark({ at: frames, frames: count, about, left: true }); return 0; }
-      if (before && !before.left && before.at + before.frames === frames) {
+      const part = !!join && account.parts > 0;
+      account.gaps += 1;
+      account.next = about || join ? NaN : account.next + count;
+      if (tooLong(count)) { mark({ at: frames, frames: count, about, left: true, ...(part && { part }) }); return 0; }
+      if (before && !before.left && (begun || (!before.part && !part)) && before.at + before.frames === frames) {
         if (before !== gaps.at(-1)) more.frames += count;
         before.frames += count; before.about = before.about || about;
-      } else mark({ at: frames, frames: count, about });
-      for (let left = count; left > 0; left -= rate) write(new Float32Array(Math.min(left, rate) * channels));
+      } else mark({ at: frames, frames: count, about, ...(part && { part }) });
+      for (let left = count; left > 0; left -= rate) put(new Float32Array(Math.min(left, rate) * channels));
       frames += count;
       return count;
     }
+    function sound({ data, run, first, count }) {
+      if (account.next === undefined) account.parts += 1;
+      else if (run && account.next !== first && !Number.isNaN(account.next)) account.torn = true;
+      put(data);
+      frames += count;
+      account.run = run;
+      account.next = run ? first + count : NaN;
+    }
     function flush() {
-      let room = AT_ONCE_S * rate;
-      while (line.length && !line[0].hole && room > 0) {
-        const it = line[0];
-        if (it.data) { write(it.data); frames += it.data.length / channels; line.shift(); continue; }
+      // once the recording is over there is nothing that could be held up
+      let room = ending ? Infinity : AT_ONCE_S * rate;
+      let i = 0;
+      while (i < line.length && !line[i].hole && room > 0 && !(line[i].tail && ending.open)) {
+        const it = line[i];
+        if (it.data) { sound(it); i += 1; continue; }
         const n = tooLong(it.lost) ? it.lost : Math.min(it.lost, room);
-        room -= silence(n, it.about);
-        if (n < it.lost) it.lost -= n; else line.shift();
+        room -= silence(n, it);
+        if (n < it.lost) { it.lost -= n; it.begun = true; continue; }
+        if (it.join) account.next = undefined; // another part begins behind it
+        i += 1;
       }
-      if (line.length || ending?.tail) { stop = stop || every(look); return; }
+      if (i) line = line.slice(i);
+      if (line.length || (ending && ending.open)) { stop = stop || every(look); return; }
       if (stop) { stop(); stop = null; }
       if (ending) { closed = true; giveUp(); ending.resolve(); }
     }
-    const first = () => line.findIndex((it) => it.hole);
     /** The question under way is called off: nobody waits for its answer. */
     function giveUp() { const was = asking; asking = null; if (was) was.off.abort(); }
-    /** What is owed of a hole. Behind the end of a recording the numbers go on, and what the clock puts there is not owed. */
-    const owed = ({ tail, first: from, count }) => (tail ? Math.min(count, Math.max(0, tail.limit - from)) : count);
-    /** The first `n` samples of a hole as missing for good. At the end of a recording none was counted. */
-    function missed(hole, n) {
-      const count = owed({ ...hole, count: n });
-      return count ? [{ lost: count, about: !!hole.tail }] : [];
+    const gone = ({ hole, tail }, count) => ({ lost: count, first: hole.first, about: !!hole.about, join: !!hole.join, tail });
+    /** What fills the samples of `run` from `from` to `to`, as far as they are still missing. `at` is when
+     *  they were made; `near`: the line is in order, and nothing far back is looked for. */
+    function patch(run, from, to, at, make, near = false) {
+      for (let i = line.length - 1; i >= 0; i--) {
+        const it = line[i];
+        if (near && it.data && it.run === run && it.first + it.count <= from) return;
+        const { hole } = it;
+        if (!hole || hole.run !== run) continue;
+        const a = Math.max(from, hole.first);
+        const b = Math.min(to, endOf(hole));
+        // a radio started again under the same name has other samples of these numbers: their time says so
+        if (a >= b || (at && Math.abs(at - it.by.at - ((to - endOf(it.by)) * 1e6) / rate) > SPARE_MS * 1000)) continue;
+        const parts = [{ ...make(a, b, it), tail: it.tail }];
+        if (a > hole.first) parts.unshift({ ...it, hole: { ...hole, count: a - hole.first, join: false } });
+        if (b < endOf(hole)) parts.push({ ...it, hole: { ...hole, first: b, count: endOf(hole) - b } });
+        else if (hole.join && !parts.at(-1).join) parts.push({ lost: 0, about: true, join: true, tail: it.tail });
+        line.splice(i, 1, ...parts);
+      }
     }
-    /** How many samples of a block were made by `until`. */
-    const before = (head, until) => Math.min(head.count, Math.max(0, head.count - Math.ceil(((head.at / 1000 - until) * rate) / 1000 - 0.05)));
+    const fill = (head, f32, near) => patch(head.run, head.first, endOf(head), head.at, (a, b) => ({ data: f32.slice((a - head.first) * channels, (b - head.first) * channels), run: head.run, first: a, count: b - a }), near);
     /** Whether a piece would hold up no live sound. */
     function calm(t) {
       const idle = t - came.now;
       // a line that never is calm carries small pieces all the same, and once the recording is over they are for the file
-      return (t - lostAt >= CALM_MS || (ending && t - ending.since >= FILE_MS)) && (idle <= FLOWS_MS || idle >= GONE_MS);
+      return (t - lostAt >= CALM_MS || (ending && since(ending.began) >= FILE_MS)) && (idle <= FLOWS_MS || idle >= GONE_MS);
     }
     /** The live sound is lost, or late: whatever is asked for now is small, and waits. */
     function strained(t) { lostAt = t; size = PIECE; }
@@ -222,57 +270,67 @@ function wholeOf(g) {
       return took - Math.min(lag.best, lag.before) > LATE_MS;
     }
     /** The number of the oldest sample the radio still has once an answer to a question of now is here. */
-    function edge(hole, seen, t) {
+    function edge({ hole, seen }, t) {
       const idle = t - came.now;
-      const newest = same(last, hole) ? endOf(last) + (idle > FLOWS_MS ? samples(idle) : 0) : endOf(hole) + samples(t - seen);
-      return newest + samples(trip - KEPT_MS);
+      const to = last.run === hole.run ? endOf(last) + (idle > FLOWS_MS ? samples(idle) : 0) : endOf(hole) + samples(t - seen);
+      return to + samples(trip - KEPT_MS);
     }
     /** The most to ask for now: all that is owed is to be here in half the time that the radio keeps the oldest of it, or
      *  that a recording which ended waits. So little is asked for in small pieces and much in larger ones. */
-    function most({ hole, since: seen }, t) {
+    function most(it, t) {
       if (t - came.now >= GONE_MS) return PIECE_MOST;
-      const left = Math.min(hole.first - edge(hole, seen, t), ending ? samples(ending.most - t) : Infinity);
-      const all = line.reduce((n, it) => n + (it.hole ? owed(it.hole) : 0), 0);
+      const left = Math.min(it.hole.first - edge(it, t), ending ? samples(ending.most - since(ending.began)) : Infinity);
+      const all = line.reduce((n, x) => n + (x.hole ? x.hole.count : 0), 0);
       return Math.min(PIECE_MOST, Math.max(PIECE, Math.ceil((2 * all * samples(trip)) / Math.max(1, left))));
     }
     /** How many samples at the beginning of a hole nobody can give by the time they could come: the radio keeps its
      *  newest minute, and a source may give nothing from before it was joined. */
-    function gone({ hole, since: seen }, t, from) {
-      let oldest = edge(hole, seen, t);
+    function past(it, t, from) {
+      const { hole } = it;
+      let oldest = edge(it, t);
       if (from && from.run === hole.run) oldest = Math.max(oldest, from.first);
       if (from && from.run > hole.run) oldest = Infinity;
-      return Math.min(hole.count, Math.max(0, oldest - hole.first));
+      const n = Math.min(hole.count, Math.max(0, oldest - hole.first));
+      return n && hole.join ? hole.count : n; // how long it is was reckoned: there is nothing to keep to the sample
+    }
+    /** Gives up what nobody can give any more, in one go, up to the first hole that can still be filled. */
+    function sweep(t) {
+      const from = again && again.from ? again.from() : undefined;
+      const out = [];
+      let i = 0;
+      for (; i < line.length; i++) {
+        const it = line[i];
+        const n = it.hole ? past(it, t, from) : 0;
+        if (!it.hole) { out.push(it); continue; }
+        if (n) out.push(gone(it, n));
+        if (n === it.hole.count) continue;
+        out.push(n ? { ...it, hole: { ...it.hole, first: it.hole.first + n, count: it.hole.count - n } } : it);
+        i += 1;
+        break;
+      }
+      line = out.concat(line.slice(i));
+      return from !== null;
     }
     function look() {
       const t = now();
       // a question nobody answers holds up neither the next one nor the end of the recording
-      if (asking && t - asking.since > PATIENCE_MS) { giveUp(); rest = t + 1000; }
-      if (ending && t > Math.min(ending.until, ending.most)) {
+      if (asking && since(asking.began) > PATIENCE_MS) { giveUp(); rest = t + 1000; }
+      if (ending && (since(ending.began) > ending.most || since(ending.moved) > PATIENCE_MS)) {
         giveUp();
-        line.splice(0, line.length, ...line.flatMap((it) => (it.hole ? missed(it.hole, it.hole.count) : [it])));
-        if (ending.tail) unknown(ending.tail);
+        if (ending.open) ends(reckoned(ending));
+        line = line.map((it) => (it.hole ? gone(it, it.hole.count) : it));
+      } else if (ending && ending.open) {
+        if (!asking && t >= rest) askEnd(t); // where the end is comes first, and holds up little
+      } else if (line.length) {
+        const there = sweep(t);
+        const it = line.find((x) => x.hole);
+        if (it && there && !asking && t >= rest && calm(t)) ask(it, t);
       }
-      // where no live block comes that would tell the end, the radio is asked; if it does not say, the holes are next
-      const tail = again && ending && ending.tail;
-      const askNow = () => tail && !asking && t >= rest && Math.max(t - came.now, t - ending.since) > FLOWS_MS;
-      if (askNow() && !tail.asked) { tail.asked = true; askEnd(tail, t); }
-      const from = again && again.from ? again.from() : undefined;
-      let at = first();
-      for (; at >= 0 && line[at] !== asking?.it; at = first()) {
-        const it = line[at];
-        const n = gone(it, t, from);
-        const ready = !asking && t >= rest && from !== null && calm(t);
-        if (n < it.hole.count && !ready) break;
-        const lost = n ? missed(it.hole, n) : [];
-        if (n) line.splice(at, 1, ...lost, ...(n < it.hole.count ? [{ ...it, hole: { ...it.hole, first: it.hole.first + n, count: it.hole.count - n } }] : []));
-        if (n < it.hole.count) { ask(line[at + lost.length], t); break; }
-      }
-      if (at < 0 && askNow()) askEnd(tail, t);
       flush();
     }
     /** One question. What it says is nothing where nobody answered, or somebody nonsense, and undefined where it was given up. */
-    async function question(it, t, piece, read) {
-      const mine = { it, since: t, off: new AbortController() };
+    async function question(t, piece, read) {
+      const mine = { began: clocks(), off: new AbortController() };
       asking = mine;
       let said = null;
       try { said = read(await again({ run: piece.run, first: piece.first, count: piece.count }, { signal: mine.off.signal })); } catch (_) { /* the way to the radio is gone, and may come back */ }
@@ -288,78 +346,52 @@ function wholeOf(g) {
     }
     async function ask(it, t) {
       size = Math.min(size, most(it, t));
-      const { tail } = it.hole;
       const piece = { ...it.hole, count: Math.min(size, it.hole.count) };
-      const said = await question(it, t, piece, (blocks) => {
-        // at the end of a recording the blocks themselves say where it is: at the first sample made after it
-        const late = tail ? blocks.filter((b) => b.head.run === piece.run && before(b.head, tail.until) < b.head.count) : [];
-        const cut = Math.min(Infinity, ...late.map((b) => b.head.first + before(b.head, tail.until)));
-        const parts = [];
-        let at = piece.first;
-        for (const p of filled({ ...piece, count: Math.max(0, Math.min(piece.count, cut - piece.first)) }, blocks)) {
-          if (p.lost) { parts.push(...missed({ ...piece, first: at }, p.lost)); at += p.lost; continue; }
-          parts.push({ data: floats(p.samples).slice(p.from * channels, p.to * channels) });
-          at += p.to - p.from;
-        }
-        return { any: blocks.some((b) => b.head.count), parts, ends: cut < Infinity };
-      });
+      const said = await question(t, piece, (blocks) => ({ any: blocks.some((b) => b.head.count), blocks: blocks.map((b) => ({ head: b.head, data: floats(b.samples) })) }));
       if (said) {
-        if (ending && said.any) ending.until = now() + PATIENCE_MS;
-        const left = said.ends ? 0 : it.hole.count - piece.count;
-        if (left) said.parts.push({ hole: { ...it.hole, first: it.hole.first + piece.count, count: left }, since: it.since });
-        line.splice(line.indexOf(it), 1, ...said.parts);
+        if (ending && said.any) ending.moved = clocks();
+        for (const b of said.blocks) if (b.head.run === piece.run) fill(b.head, b.data);
+        // what is missing now is missing for good; of a hole nobody counted, all behind the first sample that is not there
+        patch(piece.run, piece.first, endOf(piece), 0, (a, b, x) => gone({ hole: { ...x.hole, join: b === endOf(x.hole) && x.hole.join } }, b - a));
       }
       if (said !== undefined) look();
     }
-    /** What a recording lacks at its end, as far as the clock knows: nobody said that it lacks nothing. */
-    function unknown(tail) { unproven = true; ending.tail = null; line.push({ lost: tail.count, about: true }); }
-    /** The samples behind `tail.after` up to the number `to`, as far as they were made by the end of the recording. */
-    function behind(tail, to) {
-      const from = endOf(tail.after);
-      // the clock of the radio cuts to the sample, so more is asked for than the clock here reckons; without one it has to do
-      const count = Math.min(to - from, tail.count + (tail.until ? samples(SPARE_MS) : 0));
-      return { hole: { run: tail.after.run, first: from, count, tail: { until: tail.until || Infinity, limit: from + tail.count } }, since: now() };
+    /** Where the recording ends: at the sample of number `to`, which the radio `confirmed` or not. */
+    function ends(to, confirmed = false) {
+      const { from, next } = ending;
+      ending.open = false;
+      const keep = [];
+      for (const it of line) {
+        if (!it.tail) { keep.push(it); continue; }
+        const left = to - (it.hole || it).first;
+        if (left <= 0) continue;
+        if (it.hole) keep.push({ ...it, hole: { ...it.hole, count: Math.min(it.hole.count, left) } });
+        else if (it.data) keep.push({ ...it, count: Math.min(it.count, left), data: it.data.subarray(0, left * channels) });
+        else keep.push({ ...it, lost: Math.min(it.lost, left) });
+      }
+      line = keep;
+      if (next < to) line.push({ hole: { run: from.run, first: next, count: to - next, about: !confirmed }, seen: now(), by: from });
+      if (confirmed) account.end = { run: from.run, first: to };
     }
-    /** The recording ended and no block comes: the radio says how far its numbers are, so whether it made any meanwhile. */
-    async function askEnd(tail, t) {
-      const said = await question(tail, t, { run: tail.after.run, first: endOf(tail.after), count: 1 }, (blocks) => blocks.findLast((b) => !b.head.count)?.head || {});
-      if (said && ending.tail === tail) {
-        ending.tail = null;
-        if (said.run === undefined) unknown(tail);
-        else if (said.run !== tail.after.run) line.push({ lost: tail.count, about: true });
-        else {
-          if (said.first > endOf(tail.after)) line.push(behind(tail, said.first));
-          // it had not come to the end of the recording when it said so: what it was making then is not in its numbers
-          const more = tail.until && said.at ? samples(tail.until - said.at / 1000) : 0;
-          if (more > 0) {
-            ending.tail = { ...tail, after: { ...tail.after, first: Math.max(said.first, endOf(tail.after)), count: 0, at: said.at }, count: Math.min(more, tail.count) };
-            rest = now() + LOOK_MS;
-          }
-        }
+    /** And where it ends by the clock here: with what came, and the time in which nothing came counts as missing. */
+    const reckoned = ({ from, idle }) => endOf(from) + (idle > FLOWS_MS ? samples(idle) : 0);
+    /** The recording ended: the radio says at which number it stands. Asked after the end, it is behind all that was made by then. */
+    async function askEnd(t) {
+      const { from, idle } = ending;
+      const begins = endOf(from);
+      const said = await question(t, { run: from.run, first: begins, count: PIECE }, (blocks) => ({ stands: blocks.findLast((b) => !b.head.count)?.head || {},
+        blocks: blocks.filter((b) => b.head.count && b.head.run === from.run).map((b) => ({ head: b.head, data: floats(b.samples) })) }));
+      if (said) {
+        ending.moved = clocks();
+        const { stands } = said;
+        // no more can have been made than time has passed; and where the answer took long, the recording does not go on for it
+        const room = begins + samples(idle + SPARE_MS);
+        const stood = ((stands.at - from.at) * rate) / 1e6 - (stands.first - begins); // its clock went on and its numbers did not
+        if (stands.run === from.run && stands.first >= begins && stands.first <= room && stands.at >= from.at && stood <= samples(SPARE_MS)) ends(stands.first, true);
+        else ends(Math.min(room, said.blocks.reduce((n, b) => Math.max(n, endOf(b.head)), reckoned(ending))));
+        for (const b of said.blocks) fill(b.head, b.data);
       }
       if (said !== undefined) look();
-    }
-    /** A block that came after the recording ended: its number says what was lost before it, and its time what of it was
-     *  made by then. The first one made later settles the end. */
-    function endWith(f32, head) {
-      const { tail } = ending;
-      const s = follows(tail.after, head);
-      if (!s.about && endOf(head) <= endOf(tail.after)) return; // it came twice and proves nothing
-      if (asking && asking.it === tail) giveUp();
-      const mine = tail.until ? before(head, tail.until) : 0;
-      const gap = mine ? s.gap : Math.min(s.gap, tail.count);
-      if (s.about || (gap && !again)) line.push({ lost: Math.min(gap, tail.count), about: s.about || !mine });
-      else if (gap) line.push(mine ? { hole: { run: head.run, first: endOf(tail.after), count: gap }, since: now() } : behind(tail, head.first));
-      if (mine > s.had) line.push({ data: f32.slice(s.had * channels, mine * channels) });
-      const count = tail.count - gap - Math.max(0, mine - s.had);
-      ending.tail = mine === head.count && count > 0 ? { ...tail, after: head, count } : null;
-      look();
-    }
-    /** How `head` follows `from`. Numbers that go back while the clock goes on are another run under the same name: a
-     *  radio that was started again. What came twice is as old as it was. */
-    function follows(from, head) {
-      const anew = head.run && same(from, head) && endOf(head) <= endOf(from) && head.at > from.at;
-      return step(anew ? { ...from, run: -1 } : from, head, rate);
     }
 
     return {
@@ -369,75 +401,78 @@ function wholeOf(g) {
         const passed = since(came);
         came = clocks();
         if (head && late(head, t)) strained(t);
-        if (ending) { // the recording is over; only whether the line is calm is still read
-          if (head && last && step(last, head, rate).gap) strained(t);
-          if (head) last = head;
-          if (ending.tail && head) endWith(f32, head);
+        const s = head && last && joint(last, head, rate);
+        if (ending && !ending.open && !s) return;
+        if (s && (s.old || (ending && (!ending.open || ending.left || s.part)))) {
+          // it came twice, or late, or is no part of the recording: it may be what is missing
+          if (s.gap) strained(t);
+          if (ending && s.part) ending.left = true;
+          if (!s.old) last = head;
+          if (!s.part) fill(head, f32, true);
+          look();
           return;
         }
-        let data = f32;
-        let anew = !last;
         spare += (passed * rate) / 1000;
-        if (!head || !head.run) known = false;
-        if (head && last) {
-          const s = follows(last, head);
-          anew = s.about;
+        if (!head || !head.run || !head.at) account.known = false;
+        let data = f32;
+        let first = head ? head.first : 0;
+        const tail = !!ending;
+        if (s) {
           // no more can be missing than time has passed here; before the first block only what the recording itself lacks
           // and many blocks that claim a little each may not claim more together either
-          const most = Math.min(samples(passed + (any ? SPARE_MS : 0)), Math.round(spare));
-          let gap = Math.min(s.gap, most);
+          const room = Math.min(samples(passed + (any ? SPARE_MS : 0)), Math.round(spare));
+          let gap = Math.min(s.gap, room);
           let about = s.about || (any && gap < s.gap);
           if (s.about && !gap) { // the radio's clock says nothing, or was set: the time that passed here does
-            const quiet = Math.min(samples(passed) - head.count, most);
+            const quiet = Math.min(samples(passed) - head.count, room);
             gap = quiet >= samples(HEARD_MS) ? quiet : 0;
           }
           spare -= gap;
-          if (gap || about) {
+          if (gap || s.part) {
             strained(t);
-            line.push(again && !about && head.run ? { hole: { run: head.run, first: head.first - gap, count: gap }, since: t } : { lost: gap, about });
+            // what the last part lost at its end is asked for as well, and what the radio has none of is the time between
+            const join = s.part && s.about;
+            const hole = s.about ? { run: last.run, first: endOf(last), count: gap, about, join } : { run: head.run, first: head.first - gap, count: gap };
+            if (again && gap && hole.run && (s.about || !about)) line.push({ hole, seen: t, by: last, tail });
+            else line.push({ lost: gap, first: endOf(last), about, join, tail });
+            if (s.part && !s.about) line.push({ lost: 0, about: false, join: true, tail });
           }
-          if (s.had) data = f32.subarray(s.had * channels);
+          if (s.had) { data = f32.subarray(s.had * channels); first += s.had; }
         }
         // a radio a little quicker than this clock uses up no more than the time beyond what is spare
         const slack = samples(SPARE_MS);
         spare = any ? Math.max(Math.min(spare, slack), spare - f32.length / channels) : slack;
         any = true;
-        if (head && (anew || endOf(head) > endOf(last))) last = head;
+        if (head) { last = head; if (ending) ending.next = endOf(head); }
         // the player goes on with the block: what waits is a copy of its own
-        if (data.length) line.push({ data: line.length ? data.slice() : data });
+        line.push({ data: line.length || tail ? data.slice() : data, run: head ? head.run : 0, first, count: data.length / channels, tail });
         flush();
       },
       quiet() { const ms = any && !ending ? since(came) : 0; return ms > QUIET_MS ? ms / 1000 : 0; },
       /** Resolves once nothing is on its way any more: at the latest after `most` ms, or when no piece came for a while. */
       finish(most = KEPT_MS) {
-        const t = now();
+        giveUp();
         const idle = any ? since(came) : 0;
-        let tail = null;
-        if (!last || !last.run) { // it has no numbers: only an end of silence is told
-          if (idle > SPARE_MS) line.push({ lost: samples(idle), about: true });
-        } else if (any) {
-          // a block that came late says that more is on its way than the time since it came
-          const took = last.at ? t - last.at / 1000 - Math.min(lag.best, lag.before) : idle;
-          const ms = Math.max(idle, Math.min(took, idle + SPARE_MS));
-          unproven = took - idle > SPARE_MS;
-          if (samples(ms)) tail = { after: last, count: samples(ms), until: last.at && last.at / 1000 + ms, asked: false };
-        }
+        const numbered = any && last && last.run > 0;
+        if (!numbered && idle > SPARE_MS) line.push({ lost: samples(idle), about: true });
         return new Promise((resolve) => {
-          ending = { resolve, since: t, until: t + (again ? PATIENCE_MS : GONE_MS), most: t + most, tail };
+          ending = { resolve, began: clocks(), moved: clocks(), most, from: last, idle, open: numbered, next: numbered && endOf(last), left: false };
+          if (numbered && !again) ends(reckoned(ending));
           look();
         });
       },
       told() {
         const count = (of) => line.reduce((n, it) => n + of(it), 0);
         const long = (n) => (tooLong(n) ? 0 : n);
-        return { frames: frames + count((it) => (it.hole ? owed(it.hole) : it.data ? it.data.length / channels : long(it.lost))),
-          gaps: gaps.map((x) => ({ ...x })), waiting: count((it) => (it.hole ? owed(it.hole) : 0)), known,
-          ...(more.gaps && { more: { ...more } }), ...(closed && unproven && { end: 'unknown' }) };
+        return { frames: frames + count((it) => (it.hole ? (it.hole.join ? long(it.hole.count) : it.hole.count) : it.data ? it.count : long(it.lost))),
+          gaps: gaps.map((x) => ({ ...x })), waiting: count((it) => (it.hole && !it.hole.join ? it.hole.count : 0)), known: account.known, parts: account.parts,
+          exact: closed && audit(account),
+          ...(more.gaps && { more: { ...more } }), ...(closed && any && account.known && !account.end && { end: 'unknown' }) };
       },
     };
   }
 
-  g.WaveglassWhole = Object.assign(whole, { HEAD, MEDIA, PIECE, PIECE_MOST, KEPT_MS, PATIENCE_MS, LONG_S, GAPS, answer, headOf, parser, step, filled, numbers, factory: wholeOf });
+  g.WaveglassWhole = Object.assign(whole, { HEAD, MEDIA, PIECE, PIECE_MOST, KEPT_MS, PATIENCE_MS, LONG_S, GAPS, answer, headOf, parser, step, joint, audit, sum, numbers, factory: wholeOf });
 }
 wholeOf(globalThis);
 })();

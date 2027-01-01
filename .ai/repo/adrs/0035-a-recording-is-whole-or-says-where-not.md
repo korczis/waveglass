@@ -28,16 +28,29 @@ stood in the file or on the page.
   number, with its place and its length. `proofs/Waveglass/Whole.lean` holds that however many blocks are lost, repeated
   or late, the recording is as long as the sound was, and that one without a mark is of one run and lacks nothing up to its last
   block.
-- **A retune is no gap.** While the radio settles, no sound is made, so no number is given, and the first sample after
-  it has the next one. What the page tells as a gap was made and lost. Samples that went by while nobody listened have
-  their numbers, so they are not taken for a retune. When the device itself lost samples it does not say how many: a new
-  run begins, and the length of that gap is reckoned from when the samples came by the radio's clock and called "about".
-  Another run always leaves its mark: where the clock says nothing, the time that passed for the listener does, and where
-  that says nothing either, the length is told as not known.
-- **A run is never the one before it.** It is the microsecond it began in, and one more where two begin together. In seconds,
-  as it was first, a radio started again at once gave the same number twice, and its new sound was taken for sound that
-  was there already. The page does not rely on it alone: numbers that go back while the radio's clock goes on are
-  another run to it.
+- **One verdict says "Exact", and only from the file's own account.** While a file is written it is counted: its parts,
+  whether each sample is the next one by its number, whether the format took every block, and every gap. At the end
+  `audit()` of `src/whole.js` reads that account and the number the radio gave for the end, and nothing else. It says
+  yes where the file is one part without a gap that reaches the number of the end; anything else, and anything not
+  known, is no. The words on the card and the remark in the WAV and the FLAC come from it. `audit_is_whole` in
+  `proofs/Waveglass/Whole.lean` holds that every sample from the first one to the end is in such a file. Two outside
+  reviews each found recordings called exact that lacked samples, as long as the word was put together from rules of
+  its own in several places. A piece that was lost and came again in its place is the radio's own, so it takes nothing
+  from the verdict.
+- **A retune begins another part.** So do another receiver, a radio that was started again and another connection. The
+  engine gives the sound a new run wherever it builds a new receiver, so no block holds the end of one station and the
+  beginning of the next, neither in the store nor on the way over the internet. At first a retune kept its numbers,
+  since no sound is made while the radio settles; then a block put together over it had one time and two stations, and
+  a file with two stations was called exact. When the device itself lost samples it does not say how many: a new run
+  begins too. How long the radio was away is reckoned from when the samples came by the radio's clock and called
+  "about". Another run always leaves its mark: where the clock says nothing, the time that passed for the listener
+  does, and where that says nothing either, the length is told as not known.
+- **A run is never the one before it.** It is the microsecond it began in, and one more where two begin together. In
+  seconds, as it was first, a radio started again at once gave the same number twice, and its new sound was taken for
+  sound that was there already. The page does not rely on it alone: numbers that go back or overlap, or that fall two
+  seconds behind the radio's clock, are another run to it. A radio that would start again under the same name within
+  the first two seconds of a run, and whose numbers happened to go on exactly, could not be told by the page; ours
+  never gives a name twice.
 - **The live sound goes on as it did, and what it lost is asked for again.** A second copy of the sound over a channel
   that loses nothing would take another 1.5 Mbit/s all the time and hold up the first. So only what is missing is sent
   again: one piece at a time, a tenth of a second long, 19 kB. With a second, which was tried first, a listener on a line
@@ -54,17 +67,18 @@ stood in the file or on the page.
   was lost and nothing came more than 0.3 s later than the quickest block: a sound that comes late is the first sign of
   a line that is full. On a line that is never calm this would leave
   the file for ever. So two seconds after a recording ended the smallest pieces are asked for all the same.
-- **The end has to be proven.** A block that came last does not say that nothing was lost behind it. So a recording has a
-  moment at which it ends: what the radio had made by the press of Stop, less the way of a quick block, by the radio's
-  own clock and to the sample. Nothing made later is taken, also where the radio is being retuned meanwhile. Whether
-  everything up to there has come is said by the next block of the live sound, which needs no question, or, where none
-  comes for 0.3 s, by the radio: every answer ends with where its numbers stand. Nothing made meanwhile (a retune, no
-  station chosen) is nothing missing; what was made is asked for. Where neither comes, the time since the last block is
-  a gap, "about", and the page and the file say that the end could not be checked. No length is too short for that: a
-  first version let 0.3 s pass unsaid, and two seconds where nobody could be asked.
-  A radio nobody listens to lets go of its sound. So whoever stops listening or chooses another radio while a recording
-  still waits has the sound go on unheard, five seconds at the most; then the recording says what is missing. The beginning is held to the last block before the recording. The card says at once how long nothing
-  has come.
+- **The end has to be proven.** A block that came last does not say that nothing was lost behind it. So the page asks
+  the radio after the press of Stop: every answer ends with the number at which it stands, and that number is the end.
+  It lies behind everything made by the press, so the recording goes on for as long as the question was on its way.
+  What came meanwhile waits and is cut at that number. No clock takes part: a first version cut by the time of the
+  blocks, and lost up to one of them where that time shook by a millisecond. The end is not confirmed where nobody
+  answers, or the answer is of another run, lies before what came, lies further on than time has passed, or says that
+  the radio's clock went on without its numbers. Then the time since the last block is a gap, "about", and the page and
+  the file say that the end is not proven. The browser's own receiver of a server's channel cannot say what is still on
+  its way to it, so the end of its recordings never is. A radio nobody listens to lets go of its sound. So whoever
+  stops listening or chooses another radio while a recording still waits has the sound go on unheard, five seconds at
+  the most; then the recording says what is missing. The beginning is held to the last block before the recording. The
+  card says at once how long nothing has come.
 - **No number is believed beyond the time that passed.** A gap is never longer than the time between the two blocks here,
   and two seconds for the network, and all of them together no longer than the time that passed and those two seconds:
   many blocks that claim a little each add up to nothing more. One of more than ten minutes, a computer that slept,
@@ -74,31 +88,36 @@ stood in the file or on the page.
   wants, and no more than ten minutes of them all are silence, also for a reader who sets no bound; what is longer is
   told and not written. So a radio, or whoever stands for one, makes nobody allocate by a number.
 - **A radio without numbers is not compared over its streams.** It is counted here, from 0 on each connection.
-- **Everything has a bound.** An answer has fifteen seconds and a number of bytes that fits the question, on the page over
-  HTTP and over the internet, and between two servers, however slowly it drips. One question of a recording is under way
-  at a time; one that is given up is called off, over the internet with the channel it went through, and there are four
-  at the most. The gaps are told one by one up to 10 000, and the rest is counted. Bytes that are no numbered sound end
-  the stream that brought them and are not gathered.
+- **Everything has a bound.** An answer has fifteen seconds and a number of bytes that fits the question, on the page
+  over HTTP and over the internet, and between two servers, however slowly it drips. One question of a recording is
+  under way at a time; one that is given up is called off. Over the internet four questions at the most are without an
+  answer on the whole channel, those given up among them and whoever asked. The radio's side waits fifteen seconds for
+  the page to take an answer, and then ends the channel. The rest of an answer that is refused is not waited for. The
+  gaps are told one by one up to 10 000, and the rest is counted. Bytes that are no numbered sound end the stream that
+  brought them and are not gathered.
 - **The page's own receiver counts what it made.** It takes the channel in blocks of its own length, so a rest of the
   samples always waits. The rest outlives a connection, and is heard before a gap is counted: otherwise up to one block
   was lost at each loss without a word, and the gap stood too early.
 - **Nothing waits for ever.** A question nobody answers is given up after fifteen seconds and asked again while the
-  recording runs. A recording that ended closes with what came: the place of what did not is a counted gap. Until the
-  file is there, the page asks before it is left. The tool `listen` asks for no more pieces once fifteen seconds have passed,
-  and a radio that does not answer one question is not asked the next.
+  recording runs. A recording that ended closes with what came, by one deadline of the wall clock, also in a page that
+  the browser wakes once a minute: the place of what did not come is a counted gap. Until the file is there, the page
+  asks before it is left. The tool `listen` asks for no more pieces once fifteen seconds have passed, and a radio that
+  does not answer one question is not asked the next.
 - **The radio keeps the last minute**, 11.5 MB at most, in memory alone. It is emptied when nobody has listened for
   the time after which the device is let go of, and when the device is. A piece that would be older by the time it could
   come is not asked for, nor one from before the first block of a connection over the internet: of a long hole its end is
   asked for, which can still be had.
 - **The recorder takes the source's own blocks**, before the player pads, drops or mutes any. What stays missing is
-  silence of its length. The page says "whole so far" or how many gaps while it records, and after it "Exact" only where
-  there is none and the end is proven. A WAV has a mark and a length on each gap (`cue `, `LIST adtl`) and a remark; a FLAC has the remark and
-  `WAVEGLASS_GAPS=<first sample>+<count>,...`. Opus and AAC are encoded by the browser from what it plays, and are called
-  that. A length nobody knows is `?` there, and a gap left out of the file says so. The first 10 000 gaps are
-  written one by one, and the remark counts all: a radio may claim a gap before every sample, and a block of FLAC holds 16 MB.
-- **Every way says the same.** `?numbered=1` on `/api/audio` and `/api/iq`, `/api/audio/again`, the channels `sound` and
-  `again` of a radio over the internet, the position on the WebSocket, the page's own receiver, the simulator and a
-  HackRF in the browser count alike. The tool `listen` answers with `gaps`.
+  silence of its length. The page says "whole so far" or how many gaps while it records, and after it what the verdict
+  above says. A WAV has a mark and a length on each gap (`cue `, `LIST adtl`) and a remark; a FLAC has the remark and
+  `WAVEGLASS_GAPS=<first sample>+<count>,...`. Opus and AAC are encoded by the browser from what it plays, and are
+  called that. A length nobody knows is `?` there, and a gap left out of the file says so. The first 10 000 gaps are
+  written one by one, and the remark counts all: a radio may claim a gap before every sample, and a block of FLAC holds
+  16 MB.
+- **Every way says the same.** `?numbered=1` on `/api/audio` and `/api/iq`, `/api/audio/again`, the channels `sound`
+  and `again` of a radio over the internet, the position on the WebSocket, the page's own receiver, the simulator and a
+  HackRF in the browser count alike. The tool `listen` answers with `gaps`, and refuses where the station or the radio
+  changed while it listened.
 - **Older programs go on as before.** Without `numbered=1` the bytes are those they always were. A radio that sends none
   is recorded as it comes; the page says that it does not know what was lost, and `gaps` is null.
 
@@ -121,7 +140,8 @@ the worker and the page's server: about a hundred lines in four modules, and sta
 Promised, of a WAV or a FLAC from a radio that numbers its sound: every place where something is missing is told on the card
 and in the file. It is silence of its length, and then the recording is as long as the sound. Two kinds of gap are told
 and have no silence: one of more than ten minutes, and one whose length nobody knows. Past the first 10 000 gaps only
-their number and their sum are told. Opus and AAC are what was played, and nothing of this holds of them. A connection that dies ends the recording in a gap to its end, never in a file called exact.
+their number and their sum are told. Opus and AAC are what was played, and nothing of this holds of them. A
+connection that dies ends the recording in a gap to its end, never in a file called exact.
 What was lost on the way comes back bit for bit where the radio still has it and the line carries it.
 
 Not promised:

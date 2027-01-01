@@ -1,5 +1,5 @@
 /-! Which samples of a sound are there and which are missing: `Numbers::pass`, `step`, `Piece::since` and `Store` of
-native/core/sound.rs, `step` and `filled` of src/whole.js. Time in microseconds. The numbers here have no bound; the
+native/core/sound.rs, `step` and `audit` of src/whole.js. Time in microseconds. The numbers here have no bound; the
 program's have 64 bits and stop at the top of them, where the sound would be six million years long, so what is proven
 of a gap and a place is true of the program for numbers below that. What is written is proven with its bounds: `put`
 is the loop of `joined` and `claim` the one of the page, whatever the numbers say. -/
@@ -42,7 +42,7 @@ theorem gap_exact (a b : Head) (rate : Nat) (h : a.run = b.run) :
   simp only [step, h, ne_eq, not_true_eq_false, ite_false]
   omega
 
-/-- The next block after a retune has the next number, so it is no gap. -/
+/-- The block with the next number is no gap. -/
 theorem next_is_no_gap (a b : Head) (rate : Nat) (h : a.run = b.run) (n : b.first = a.end_) :
     step a b rate = ⟨0, false, 0⟩ := by
   simp only [step, h, ne_eq, not_true_eq_false, ite_false, n]
@@ -198,25 +198,74 @@ theorem newest (room : Nat) (q : List Nat) : drop room q <:+ q := by
     · exact ih.trans (List.suffix_cons ..)
     · exact List.suffix_refl _
 
-/-- What came of a piece from `at_` to `last`, `(from, to)` of each block in order, as (there, missing). -/
-def filled (last : Nat) : Nat → List (Nat × Nat) → Nat × Nat
-  | at_, [] => (0, last - at_)
-  | at_, (f, t) :: rest =>
-    if max at_ f < min last t then
-      let r := filled last (min last t) rest
-      (min last t - max at_ f + r.1, max at_ f - at_ + r.2)
-    else filled last at_ rest
+/-- What the page counts while it writes a file (`account` of src/whole.js): the parts, whether anything was lost or did
+not follow by its number, the run, and the number the next sample has to have. -/
+structure Account where
+  parts : Nat
+  lost : Bool
+  run : Nat
+  next : Nat
 
-/-- What came and what did not are together the piece. -/
-theorem filled_exact (last at_ : Nat) (bs : List (Nat × Nat)) (h : at_ ≤ last) :
-    at_ + (filled last at_ bs).1 + (filled last at_ bs).2 = last := by
-  induction bs generalizing at_ with
-  | nil => simp [filled]; omega
+/-- A block is written: the first one begins the part, each other one has to go on where the last one ended. -/
+def write (s : Account) (b : Head) : Account :=
+  if s.parts = 0 then ⟨1, s.lost, b.run, b.end_⟩
+  else ⟨s.parts, s.lost || decide (b.run ≠ s.run ∨ b.first ≠ s.next), b.run, b.end_⟩
+
+/-- The one verdict: `stands` is the run and the number that the radio gave for the end. -/
+def audit (s : Account) (stands : Option (Nat × Nat)) : Bool :=
+  match stands with
+  | none => false
+  | some (run, first) => s.parts = 1 && !s.lost && run = s.run && decide (first ≤ s.next)
+
+/-- What was lost once stays lost. -/
+theorem lost_stays (bs : List Head) (s : Account) (h : (bs.foldl write s).lost = false) : s.lost = false := by
+  induction bs generalizing s with
+  | nil => exact h
   | cons b rest ih =>
-    obtain ⟨f, t⟩ := b
-    unfold filled; split
-    · have := ih (min last t) (by omega)
-      simp only; omega
-    · exact ih at_ h
+    have := ih (write s b) h
+    unfold write at this
+    split at this
+    · exact this
+    · simp only [Bool.or_eq_false_iff] at this; exact this.1
+
+/-- Every number from the one after `s` to the last one written is in some block of the run. -/
+theorem written (bs : List Head) (s : Account) (p : s.parts ≠ 0) (h : (bs.foldl write s).lost = false) :
+    (bs.foldl write s).run = s.run ∧ (bs.foldl write s).parts = s.parts ∧
+    ∀ n, s.next ≤ n → n < (bs.foldl write s).next → ∃ b ∈ bs, b.run = s.run ∧ b.first ≤ n ∧ n < b.end_ := by
+  induction bs generalizing s with
+  | nil => exact ⟨rfl, rfl, fun n a b => absurd b (Nat.not_lt.mpr a)⟩
+  | cons b rest ih =>
+    have here := lost_stays rest (write s b) h
+    have follows : b.run = s.run ∧ b.first = s.next := by
+      simp only [write, p, ite_false, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_or, Decidable.not_not] at here
+      exact here.2
+    have w : (write s b).parts = s.parts ∧ (write s b).run = b.run ∧ (write s b).next = b.end_ := by
+      simp [write, p]
+    have more := ih (write s b) (by rw [w.1]; exact p) h
+    refine ⟨more.1.trans (w.2.1.trans follows.1), more.2.1.trans w.1, fun n low high => ?_⟩
+    by_cases c : n < b.end_
+    · exact ⟨b, List.mem_cons_self .., follows.1, by omega, c⟩
+    · obtain ⟨x, hx, r, l, u⟩ := more.2.2 n (by rw [w.2.2]; omega) high
+      exact ⟨x, List.mem_cons_of_mem _ hx, r.trans (w.2.1.trans follows.1), l, u⟩
+
+/-- "Exact": from the first sample of the file to the number that the radio gave for the end, each one is in the file. -/
+theorem audit_is_whole (a : Head) (bs : List Head) (run first : Nat)
+    (h : audit ((a :: bs).foldl write ⟨0, false, 0, 0⟩) (some (run, first)) = true) :
+    ∀ n, a.first ≤ n → n < first → ∃ b ∈ a :: bs, b.run = run ∧ b.first ≤ n ∧ n < b.end_ := by
+  simp only [audit, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨_, clean⟩, same⟩, far⟩ := h
+  have w := written bs (write ⟨0, false, 0, 0⟩ a) (by simp [write]) clean
+  have r : run = a.run := same.trans (w.1.trans (by simp [write]))
+  have e : (write ⟨0, false, 0, 0⟩ a).next = a.end_ := by simp [write]
+  have f : (write ⟨0, false, 0, 0⟩ a).run = a.run := by simp [write]
+  simp only [List.foldl_cons] at far
+  intro n low high
+  by_cases c : n < a.end_
+  · exact ⟨a, List.mem_cons_self .., r.symm, low, c⟩
+  · obtain ⟨b, hb, br, l, u⟩ := w.2.2 n (by rw [e]; omega) (by omega)
+    exact ⟨b, List.mem_cons_of_mem _ hb, br.trans (f.trans r.symm), l, u⟩
+
+/-- An end that nobody confirmed is not proven, whatever the file holds. -/
+theorem no_end_no_proof (s : Account) : audit s none = false := rfl
 
 end Waveglass.Whole

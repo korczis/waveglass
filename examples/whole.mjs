@@ -28,11 +28,11 @@ await Promise.race([there, pause(Number(seconds) + 5), audio.readSource(`${url}/
   if (whole.told().frames >= seconds * at.rate) enough();
 }, over.signal).catch((e) => { if (e.name !== 'AbortError') console.error(e.message); })]);
 if (whole.told().frames < seconds * at.rate && began) await pause(Math.max(0, seconds - (performance.now() - began) / 1000));
-await whole.finish(); // the sound goes on meanwhile: its next block proves the end, and a radio nobody listens to keeps nothing
+await whole.finish(); // the sound goes on meanwhile: the radio is asked where it stands, and one nobody listens to keeps nothing
 over.abort();
 const told = whole.told();
 if (told.frames) {
   await writeFile(file, Buffer.from(await (await sink.close(told)).arrayBuffer()));
   console.log(`${file}: ${(told.frames / at.rate).toFixed(1)} s. ${recorder.remark(told, at.rate)}`);
 } else console.error('no sound came: tune a station and listen to it first');
-process.exitCode = told.known && !told.end && !told.gaps.length && told.frames >= seconds * at.rate ? 0 : 1;
+process.exitCode = told.exact && told.frames >= seconds * at.rate ? 0 : 1;

@@ -9,29 +9,30 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const MEDIA = 'application/vnd.waveglass.numbered';
+const MEDIA = 'application/vnd.waveglass.numbered-2';
 const COUNT = 960;
 const HEAD = 28;
 /** Block `n` of run 7 as native/core/sound.rs sends it, each of its samples with a value of its own. */
-function block(n, count = COUNT) {
+function block(n, count = COUNT, at = Date.now()) {
   const b = Buffer.alloc(HEAD + 4 * count);
   b.writeBigUInt64LE(7n, 0);
   b.writeUInt32LE(count, 8);
   b.writeBigUInt64LE(BigInt(n * COUNT), 12);
-  b.writeBigUInt64LE(BigInt(Date.now() * 1000), 20);
+  b.writeBigUInt64LE(BigInt(at * 1000), 20);
   for (let i = 0; i < 2 * count; i++) b.writeInt16LE((n * 31 + i) % 30000, HEAD + 2 * i);
   return b;
 }
 /** What the example says of a server that loses block 10 on the way, and gives it again or has let go of it. */
 async function recorded(keeps) {
   const asked = [];
+  let n; let began;
   const server = createServer((q, r) => {
     asked.push(q.url);
     if (!keeps && keeps !== false) { r.writeHead(503, { 'Content-Type': 'application/json' }).end('{"error":"no radio"}'); return; }
     r.writeHead(200, { 'Content-Type': MEDIA });
-    if (q.url.startsWith('/api/audio/again')) { r.end(Buffer.concat([...(keeps ? [block(10)] : []), block(200, 0)])); return; }
-    let n = 0;
-    const clock = setInterval(() => { if (n !== 10) r.write(block(n)); n += 1; }, 20);
+    if (q.url.startsWith('/api/audio/again')) { r.end(Buffer.concat([...(keeps && q.url.includes('first=9600&') ? [block(10, COUNT, began + 220)] : []), block(n, 0, began + 20 * n)])); return; }
+    n = 0; began = Date.now();
+    const clock = setInterval(() => { if (n !== 10) r.write(block(n, COUNT, began + 20 * (n + 1))); n += 1; }, 20);
     r.on('close', () => clearInterval(clock));
   });
   await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
@@ -49,7 +50,9 @@ async function recorded(keeps) {
 test('a block that was lost is asked for again and stands in the file, bit for bit', async () => {
   const { code, out, asked, wav } = await recorded(true);
   assert.match(out, /^a\.wav: 2\.\d s\. Whole: nothing was lost between the radio and this file\.\n$/);
-  assert.deepEqual([code, asked], [0, ['/api/audio?numbered=1', `/api/audio/again?run=7&first=${10 * COUNT}&count=${COUNT}`]]);
+  assert.equal(code, 0);
+  assert.deepEqual(asked.slice(0, 2), ['/api/audio?numbered=1', `/api/audio/again?run=7&first=${10 * COUNT}&count=${COUNT}`]);
+  assert.match(asked[2], /^\/api\/audio\/again\?run=7&first=\d+&count=4800$/, 'and where the recording ends');
   for (let n = 0; n < 100; n++) assert.ok(wav.subarray(44 + n * 4 * COUNT, 44 + (n + 1) * 4 * COUNT).equals(block(n).subarray(HEAD)), `block ${n}`);
 });
 test('what the radio let go of is silence of its length, and the exit code says so', async () => {

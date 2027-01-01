@@ -1642,6 +1642,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(Math.abs(heard.dominant_hz - 880) < 40, `listen: dominant ${heard.dominant_hz} Hz`);
       // 99.1 MHz is the left-only stereo test: its tone on the left, the right far down
       assert.ok(heard.stereo.right_rms < 0.1 * heard.stereo.left_rms, JSON.stringify(heard.stereo));
+      // somebody else tunes the radio meanwhile: what was heard is told under neither name
+      const hand = call('listen', { seconds: 4 });
+      await page.waitForTimeout(1000);
+      await page.evaluate(() => window.__sdr.src.tune({ listen: 98.7e6 }));
+      const other = await hand;
+      assert.ok(other.error && /tuned or changed while it was heard/.test(other.value), JSON.stringify(other));
+      const back = (await call('listen', { listen_mhz: 99.1, seconds: 1 })).value;
+      assert.deepEqual([back.listen_mhz, back.gaps], [99.1, []], JSON.stringify(back));
     }
     const nfm = (await call('tune', { mode: 'nfm' })).value;
     assert.equal(nfm.mode, 'nfm');
@@ -2068,9 +2076,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(wav.riff + wav.wave, 'RIFFWAVE');
     assert.deepEqual([wav.rate, wav.bits, wav.channels, wav.said], [48000, 16, 2, true]);
     assert.ok(wav.seconds > 10.9 && wav.seconds < took + 3, `clip of ${wav.seconds} s in ${took} s`);
-    // over the change of station too: a retune is no gap, and nothing was lost beside the server
-    assert.match(wav.tail, /Whole: nothing was lost between the radio and this file\./);
-    assert.match(await page.textContent('#record-state'), / · Exact: nothing was lost between the radio and this file$/);
+    // each change of station begins another part, and no file of several is called exact
+    assert.match(wav.tail, /3 parts: the radio was tuned, started or connected again/);
+    assert.doesNotMatch(wav.tail, /Whole|not proven|\d gaps?, /);
+    assert.match(await page.textContent('#record-state'), / · 3 parts, for the radio was tuned, started or connected again, with \d+\.\d+ s of silence between them$/);
     assert.ok(wav.rms > 0.01, `the clip carries the audio (rms ${wav.rms})`);
     assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);
     assert.equal(await page.getAttribute('#oscilla-link', 'href'), 'https://korczis.github.io/oscilla/#m=analyzer');
@@ -2083,7 +2092,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await scope.close();
     await page.click('#clip-close');
     assert.equal(await page.isVisible('#clip-link'), false);
-    // who stops listening ends the recording too: the sound goes on unheard until the next block proves its end
+    // who stops listening ends the recording too: the sound goes on unheard until the radio has said where it ends
     await page.keyboard.press('r');
     await page.waitForFunction(() => /^recording 0:0[1-9], /.test(document.getElementById('record-state').textContent), null, { timeout: 10000 });
     await page.click('#btn-play');

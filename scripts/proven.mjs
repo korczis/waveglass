@@ -212,10 +212,14 @@ export async function differs(lines, {
       const numbers = whole.numbers(c[0]);
       for (const n of c[2]) numbers.pass(n, c[1]);
       said = numbers.head(0).first; proven = c[3];
-    } else if (kind === 'filled') {
-      const [first, count, blocks, ...answer] = c;
-      const parts = whole.filled({ run: 7, first, count }, blocks.map(([f, n]) => ({ head: { run: 7, first: f, count: n } })));
-      said = [parts.reduce((n, p) => n + (p.lost ? 0 : p.to - p.from), 0), parts.reduce((n, p) => n + (p.lost || 0), 0)]; proven = answer;
+    } else if (kind === 'audited') {
+      const [blocks, run, first, ...answer] = c;
+      const a = { known: true, parts: 0, gaps: 0, torn: false, run: 0, next: undefined, end: run === null ? null : { run, first } };
+      for (const [of, from, count] of blocks) {
+        if (a.parts) a.torn ||= of !== a.run || from !== a.next; else a.parts = 1;
+        a.run = of; a.next = from + count;
+      }
+      said = [whole.audit(a)]; proven = answer;
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));

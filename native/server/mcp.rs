@@ -252,7 +252,7 @@ fn unheld(path: &str, status: &Value) -> String {
 }
 
 /// The newest frame of the current tuning: just after a retune the newest one can still be of the
-/// old band, so this waits, up to `wait`, for one whose centre and rate match.
+/// old band, so this waits, up to `wait`, for one whose centre, rate and station match.
 pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
     let status = get("/api/status")?;
     let asked = &status["params"];
@@ -262,7 +262,7 @@ pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
         if let Some(e) = f["error"].as_str() {
             return Err(e.into());
         }
-        if (num(&f["freq"]), num(&f["rate"])) == (num(&asked["freq"]), num(&asked["rate"])) || Instant::now() > end {
+        if ["freq", "rate", "listen"].iter().all(|k| num(&f[*k]) == num(&asked[*k])) || Instant::now() > end {
             return Ok(f);
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -463,7 +463,15 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             if hz == 0.0 {
                 return Err("no channel: pass listen_mhz inside the tuned band".into());
             }
+            if args["listen_mhz"].is_number() {
+                frame()?; // until then the sound is of the station before
+            }
             let heard = api.audio(seconds)?;
+            // everybody may tune the radio, and the sound of another station is not told under this one's name
+            let now = num(&api.get("/api/params")?["listen"]);
+            if now != hz {
+                return Err(format!("the radio was tuned from {} to {} MHz while it was heard: ask again", hz / 1e6, now / 1e6));
+            }
             let mut told = describe(&stereo(&heard.samples))?;
             told["gaps"] = missing(&heard);
             told["listen_mhz"] = json!(hz / 1e6);

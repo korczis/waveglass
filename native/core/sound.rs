@@ -3,9 +3,9 @@
 //! the samples are made ([`Numbers`]), and whoever holds two blocks knows what is missing between them ([`step`]).
 //! What was lost on the way is asked for again while the radio still has it ([`Store`]).
 //!
-//! A retune is no gap: while the radio settles no sound is made, so no number is given, and the first sample after it
-//! follows the last one before it. What was made and lost, or could have been made and was not since nobody listened,
-//! has its numbers.
+//! A retune begins another run: the sound after it is of another station, and how long the radio settled is known by its
+//! clock alone. Within a run what was made and lost, or could have been made and was not since nobody listened, has its
+//! numbers, and no block is put together of two runs ([`Cutter`]).
 //!
 //! A head is 28 bytes, little endian: run u64, count u32, first u64, at u64; then `count` samples of 4 bytes, left and
 //! right (or I and Q) of 16 bits. A head with no samples says that the stream is there and nothing came.
@@ -15,8 +15,9 @@ use std::collections::VecDeque;
 pub const HEAD: usize = 28;
 /// Bytes of a sample: two numbers of 16 bits.
 pub const SAMPLE: usize = 4;
-/// What a stream of such blocks is called.
-pub const MEDIA: &str = "application/vnd.waveglass.numbered";
+/// What a stream of such blocks is called. The 2 is the form of the head: another one gets another name, so that a
+/// program of either age takes the bare samples and never reads one form as the other.
+pub const MEDIA: &str = "application/vnd.waveglass.numbered-2";
 /// The most samples of one block: a longer one is nonsense, not sound.
 pub const MOST: u32 = 1 << 20;
 /// The most seconds of silence that are written in one whole. A number may claim anything, and silence costs whoever puts
@@ -28,7 +29,8 @@ const SECOND: u64 = 1_000_000;
 /// Which samples a block holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Head {
-    /// Another one means that samples were lost and nobody counted them: `first` counts anew. 0 is given by who only
+    /// Another one means that the radio was retuned or started again, or that samples were lost and nobody counted them:
+    /// `first` counts anew. No run is ever given twice. 0 is given by who only
     /// passes the sound on: what was lost before it is not known.
     pub run: u64,
     /// How many samples.
@@ -289,8 +291,8 @@ impl Parser {
     }
 }
 
-/// Blocks of one length out of blocks of any, for a line that takes a block whole or not at all. Over a gap nothing is
-/// joined: what waits goes out as it is.
+/// Blocks of one length out of blocks of any, for a line that takes a block whole or not at all. Over a gap, a retune or
+/// another run nothing is joined: what waits goes out as it is, with its own time.
 #[derive(Clone, Debug)]
 pub struct Cutter {
     size: u32,

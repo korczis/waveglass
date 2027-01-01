@@ -96,7 +96,7 @@
   async function readSource(source, push, signal) {
     if (typeof source === 'function') { await source(push, signal); return; }
     const res = await fetch(`${source}${source.includes('?') ? '&' : '?'}numbered=1`, { signal, cache: 'no-store' });
-    if (!res.ok) throw new Error(`${source}: HTTP ${res.status}`); // a refusal's words are no sound
+    if (!res.ok) { res.body?.cancel().catch(() => {}); throw new Error(`${source}: HTTP ${res.status}`); } // a refusal's words are no sound
     const reader = res.body.getReader();
     // a server from before the numbers sends what it always did
     const blocks = res.headers?.get('content-type') === window.WaveglassWhole.MEDIA && window.WaveglassWhole.parser();
@@ -123,20 +123,26 @@
     const end = () => off.abort();
     const late = setTimeout(end, ASK_MS);
     if (signal) signal.addEventListener('abort', end);
+    const nothing = () => {};
+    let refused = nothing; // whatever is wrong with an answer, the rest of it is not waited for
     try {
       const res = await fetch(`${path}/again?${query ? `${query}&` : ''}run=${run}&first=${first}&count=${count}`, { cache: 'no-store', signal: off.signal });
+      refused = () => res.body?.cancel();
       if (!res.ok) throw new Error(`${path}/again: HTTP ${res.status}`);
       const reader = res.body.getReader();
+      refused = () => reader.cancel();
       const read = window.WaveglassWhole.parser();
       const out = [];
       let room = window.WaveglassWhole.answer(count);
       for (let got = await reader.read(); !got.done; got = await reader.read()) {
         room -= got.value.length;
-        if (room < 0) { await reader.cancel(); throw new Error(`${path}/again: more than was asked for`); }
-        out.push(...read(got.value));
+        if (room < 0) throw new Error(`${path}/again: more than was asked for`);
+        for (const b of read(got.value)) out.push(b);
       }
+      refused = nothing;
       return out;
     } finally {
+      Promise.resolve(refused()).catch(() => {}); // it may have ended by itself
       clearTimeout(late);
       if (signal) signal.removeEventListener('abort', end);
     }
