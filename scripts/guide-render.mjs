@@ -47,6 +47,8 @@ export function inline(md, res, where = 'docs/guides') {
   }).join('');
 }
 
+/** A head cell as the words that stand before a value on a phone: no marks of Markdown, no address of a link. */
+const plainCell = (c) => esc(c.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, ''));
 /** The cells of a line of a Markdown table. */
 const cellsOf = (line) => line.slice(1, -1).split('|').map((c) => c.trim());
 /** The rows of each table of an article's Markdown, heads left out, a cell as its page draws it; `res` resolves a link. A table in a block of code is none. */
@@ -54,10 +56,10 @@ export const tablesOf = (body, res) => read(body).split(/\n(?!\|)/).flatMap((b) 
 /** A Markdown table (its head and rows of cells) as a scrollable region; `put` draws a cell, `n`: which of its article it is, 0 where the text is no article. */
 function mdTable(head, rows, put, n) {
   return `<div class="not-prose my-5 relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`
-    + `<table${n ? ` id="article-table-${n}"` : ''} class="w-full text-sm text-left text-body"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>`
+    + `<table${n ? ` id="article-table-${n}"` : ''} class="w-full text-sm text-left text-body${head.length > 2 ? ' stacks' : ''}"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>`
     + head.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${put(c)}</th>`).join('') + '</tr></thead><tbody>'
     + rows.map((row) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
-      + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}">${put(c)}</${i ? 'td' : 'th'}>`).join('')
+      + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}"${i && head.length > 2 ? ` data-label="${plainCell(head[i] || '')}"` : ''}>${put(c)}</${i ? 'td' : 'th'}>`).join('')
       + '</tr>').join('')
     + '</tbody></table></div>';
 }

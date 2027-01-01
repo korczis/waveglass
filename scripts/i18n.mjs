@@ -99,7 +99,7 @@ export const raised = (root, files) => [...new Set(files.flatMap((f) => (f.endsW
 const VOID = /^(?:area|br|col|hr|img|input|link|meta|source|wbr)$/;
 const TOKEN = /<!--[\s\S]*?-->|<(script|style)\b(?:"[^"]*"|[^">])*>[\s\S]*?<\/\1>|<\/?[a-zA-Z](?:"[^"]*"|[^">])*>|[^<]+|</g;
 const INLINE = /^(?:a|b|strong|em|i|code|span|output|kbd|sub|sup|small|svg|math|cite|br|abbr)$/;
-const ATTRS = / (aria-label|aria-roledescription|title|alt|placeholder)="([^"]*)"/g;
+const ATTRS = / (aria-label|aria-roledescription|title|alt|placeholder|data-label)="([^"]*)"/g;
 // the texts of the data a page's scripts draw (a figure's, a chart's, the matrix's)
 const TEXT_KEYS = new Set(['label', 'title', 'about', 'name', 'yName', 'categories', 'short', 'reason', 'labels']);
 

@@ -50,7 +50,9 @@ const options = (c) => (c.options ? { ...c, options: c.options.map(([value, labe
 const PREPARE = {
   facts: () => ({}),
   stats: (s) => ({ cols: COLS[Math.min(4, s.items.length)] }),
-  table: (s) => ({ count: String(s.rows.length), few: s.rows.length < 8 }), // a few rows are read, not searched
+  // a few rows are read, not searched; on a phone the rows of a table of more than two columns stand below each other,
+  // unless it is a long list: that one stays a table which scrolls (styles/app.css, .stacks)
+  table: (s) => ({ count: String(s.rows.length), few: s.rows.length < 8, stacks: s.columns.length > 2 && s.rows.length <= 24 }),
   chart: (s) => ({ json: json(s.props) }),
   related: () => ({}),
   prose: () => ({}),

@@ -395,6 +395,12 @@ async function step(name, fn) {
     }));
     assert.equal(rows.length, 4);
     for (const r of rows) assert.ok(r.moves && r.left >= 0 && r.right <= 390, JSON.stringify(rows));
+    // a card ends where its words do, however tall the longest of its row is
+    const empty = await L(() => [...document.querySelectorAll('[data-row] > *')].map((c) => {
+      const last = Math.max(...[...c.querySelectorAll('*')].filter((x) => x.offsetParent && !x.children.length).map((x) => x.getBoundingClientRect().bottom));
+      return { card: (c.querySelector('h3') || c).textContent.trim().slice(0, 40), px: Math.round(c.getBoundingClientRect().bottom - last) };
+    }).filter((c) => c.px > 60));
+    assert.deepEqual(empty, [], 'no card stands half empty on a phone');
     assert.equal(await L(() => window.scrollX), 0, 'the page itself stays');
     const all = page.locator('#entity-kinds li[data-all].md\\:hidden a').first();
     assert.ok(await all.isVisible(), 'a long kind leads to its catalogue');
