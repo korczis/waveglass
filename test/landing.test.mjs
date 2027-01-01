@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { guards } from './guards.mjs';
 import { STATIONS, open, row } from './landing-page.mjs';
+import { ON_WIDE, restShown, shown } from '../scripts/landing.mjs';
 
 function made({ t, ...page }) {
   t.mock.timers.reset();
@@ -116,4 +117,14 @@ test('the band is painted again in the colours of the other theme, and stands st
   const colours = () => w.drawn.at(-1).series.map((s) => (s.lineStyle || s.itemStyle).color);
   assert.deepEqual(colours(), ['#3987e5', '#d95926']);
   assert.deepEqual(w.drawn[0].series.map((s) => (s.lineStyle || s.itemStyle).color), ['#2a78d6', '#eb6834']);
+});
+
+test('a long list shows its first members on each width, and the link to all of them where some are hidden', () => {
+  const seen = (count, wide) => { const c = Array.from({ length: count }, (_, i) => shown(i, wide)); return [c.filter((x) => x === '').length, c.filter((x) => x !== 'hidden').length, restShown(count, wide)]; };
+  for (const wide of Object.values(ON_WIDE)) {
+    assert.deepEqual(seen(6, wide), [6, 6, null]); // the members on a phone, on a wide screen, and where the link stands
+    assert.deepEqual(seen(7, wide), [6, 7, 'md:hidden']);
+    assert.deepEqual(seen(wide, wide), [6, wide, 'md:hidden']);
+    assert.deepEqual(seen(wide + 1, wide), [6, wide, '']);
+  }
 });

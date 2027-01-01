@@ -37,6 +37,11 @@ this rule names how waveglass meets it.
   list fails the gate; an entry that is no longer a gap fails until `--shrink` writes the
   smaller list; an entry added against the base commit fails. `test/existence.test.mjs` proves
   the gate both ways on fixtures.
+- **No empty card beside a long one.** A list on the landing shows its first members (`ON_PHONE`, `ON_WIDE` in
+  `scripts/landing.mjs`) and leads to its catalogue; the markup keeps a link to each entity. Until 2027-01-01 a short
+  card (six laws on production that day, 22 modes once one more kind stood before them) was drawn 6,460 px tall beside 125
+  sources, and the page was 31,000 px long, with every gate green: only the phone's length was measured. `test/landing.cjs`
+  measures the blank part of each card and the length of the page on a wide screen too.
 - **Derived pages.** `scripts/build.mjs` writes the landing to `dist/index.html` (every
   `{{value}}` and block placeholder resolved, or the build fails), the app to
   `dist/app/index.html`, the matrix to `dist/existence.json`; `node scripts/figures.mjs` writes
