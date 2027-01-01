@@ -619,6 +619,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/told.test.mjs` | test | The pages of the reference say what their records hold (rule project.no-thin-page): the gate over the built site, and what it must refuse: a value that is missing, another one, a field nobody decided… |
 | `node --test test/tree.test.mjs` | build, test | The tree and its protocol (src/tree.js, src/tree.d.ts), and the bands in it (src/band-tree.js): over the examples of docs/tree.md, over random paths and over every band there is. |
 | `node --test test/tuner.test.mjs` | test | The tuning bar (src/tuner.js) over jsdom: the presets, the scan's button and words, and what each asks of the page. |
+| `node --test test/turns.test.mjs` | test | The papers on phase keying by steps and on tables that turn, held to the receiver of symbols itself (the wasm of src/dsp.js): each figure they give as measured is measured again beside the sentence… |
 | `node --test test/typed.test.mjs` | build, test | The numbers a person types and a link carries (src/typed.js), against the cases of proofs/Waveglass/Typed.lean. |
 | `node --test test/ui-tested.test.mjs` | pages | The gate of project.every-control-tested against what it must refuse. |
 | `node test/ui.cjs` | pages | Every page of the site opens, and every control of every kind of page is used as a reader uses it (rule project.every-control-tested): a link arrives where it says, anything else changes the page,… |

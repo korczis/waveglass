@@ -5,12 +5,6 @@
   "docs/modes": [
     "docs/modes/apsk-16.md",
     "docs/modes/apsk-32.md",
-    "docs/modes/bpsk-pi2.md",
-    "docs/modes/d8psk.md",
-    "docs/modes/dbpsk.md",
-    "docs/modes/dqpsk.md",
-    "docs/modes/dqpsk-pi4.md",
-    "docs/modes/psk-8-3pi8.md",
     "docs/modes/qam-16.md",
     "docs/modes/qam-32.md",
     "docs/modes/qam-64.md"

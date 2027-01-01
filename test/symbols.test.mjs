@@ -10,58 +10,12 @@ import { modes } from '../scripts/rust.mjs';
 import { TURN, keyed, sequenceSpecs } from '../scripts/sequence.mjs';
 import { how, kinds } from './receivers.mjs';
 import { sent } from './symbols-air.mjs';
+import { BAUD, Dsp, RATE, air, heard, limitOf, near, noisy, turned, x } from './symbols-heard.mjs';
 
-globalThis.window = globalThis;
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
-globalThis.document = { getElementById: (id) => id === 'agdsp-wasm' && { textContent: read('src/wasm/agdsp.wasm').toString('base64') } };
-await import('../src/dsp.js');
-const Dsp = globalThis.WaveglassDsp;
-const x = await Dsp.load();
-const RATE = 400000;
-const BAUD = 4800;
-const { gauss } = globalThis.WaveglassLabKit;
 const [STAGE, PAPER] = ['docs/stages/symbols.md', 'docs/papers/coherent-psk.md'].map((f) => String(read(f)));
 const says = (text, what) => assert.ok(text.includes(what), `the article no longer says "${what}"`);
-const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
 const symbolic = modes(new URL('..', import.meta.url).pathname).filter((m) => m.table);
-
-const turned = (iq, deg, hz = 0) => {
-  const out = new Float32Array(iq.length);
-  for (let n = 0; n < iq.length / 2; n++) {
-    const a = 2 * Math.PI * (deg / 360 + (hz * n) / RATE);
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    out[2 * n] = iq[2 * n] * c - iq[2 * n + 1] * s;
-    out[2 * n + 1] = iq[2 * n] * s + iq[2 * n + 1] * c;
-  }
-  return out;
-};
-/** The same with noise, a symbol of `baud` `db` over it. */
-const noisy = (iq, db, seed = 5, baud = BAUD) => {
-  const g = gauss(seed);
-  const power = iq.reduce((a, v) => a + v * v, 0) / (iq.length / 2);
-  const sd = Math.sqrt((power * RATE) / baud / 10 ** (db / 10) / 2);
-  return iq.map((v) => v + sd * g());
-};
-const made = {};
-/** Two seconds of a mode at 4800 Bd, by the sender of the tests. */
-const air = (row, more = {}) => {
-  const key = JSON.stringify([row, more]);
-  made[key] = made[key] || sent({ row, table: kinds.get(row).table, rate: RATE, seconds: 2, noise: 0, ...more });
-  return made[key];
-};
-/** What the receiver of a mode makes of it, in blocks of a millisecond: its points, when it first said locked, how often (`late`: in the second half), with which errors, the least error without it, and its last word. */
-function heard(row, iq, parameters = {}, rx = Dsp.receiver(x, how(row, parameters), RATE, 0)) {
-  const [points, errors] = [[], []];
-  let [first, held, late, free, since, longest] = [null, 0, 0, 9, 0, 0];
-  for (let i = 0; i < iq.length; i += 800) {
-    points.push(...rx.process(iq.subarray(i, i + 800)));
-    const s = rx.status();
-    if (!s.locked) since = i + 800;
-    longest = Math.max(longest, i + 800 - since);
-    if (s.locked) { held += 1; errors.push(s.evm); first = first ?? points.length / 2; if (i >= iq.length / 2) late += 1; } else if (points.length) free = Math.min(free, s.evm);
-  }
-  return { points, first, held: held / (iq.length / 800), late: late / (iq.length / 1600), errors, free, since: since / 2 / RATE, longest: longest / 2 / RATE, ...rx.status() };
-}
 
 test('the message on the page of each mode is the one its station sends, and the receiver has the places and the turn of it', () => {
   assert.equal(symbolic.length, 15);
@@ -242,16 +196,6 @@ test('32-APSK comes to rest beside its places now and then, and a wider loop doe
     }).filter(Boolean).length;
   assert.deepEqual([beside(10), beside(25)], [3, 0]);
 });
-/** The mean squared error under which the receiver says locked, as its source has it (algoglyph's modem/sync.rs, `unheld`), from the table of the profile, whose places all lie at 1: written here apart from the lab. */
-const limitOf = (row) => {
-  const places = kinds.get(row).table.map(([i, q]) => [i / Math.hypot(i, q), q / Math.hypot(i, q)]);
-  let sum = 0;
-  for (const [i, q] of places) for (let k = 0; k < 64; k++) {
-    const [c, s] = [Math.cos((2 * Math.PI * (k + 0.5)) / 64), Math.sin((2 * Math.PI * (k + 0.5)) / 64)];
-    sum += Math.min(...places.map(([a, b]) => (i * c - q * s - a) ** 2 + (i * s + q * c - b) ** 2));
-  }
-  return Math.min(sum / (64 * places.length) / 2, 0.35 / Math.max(places.length - 1, 2));
-};
 test('locked is said under the limit the papers give, by the receiver itself, and comes and goes at that strength', () => {
   says(PAPER, 'In runs of four seconds BPSK stayed locked at 9 dB and was hardly ever locked at 6, QPSK stayed so at 11 and never was at 8, and 8-PSK stayed so at 17 and never was at 15');
   for (const [row, no, between, yes, limit, least, first, one] of [['bpsk', 6, 7, 9, 0.42, 174, 450, 2800], ['qpsk', 8, 10, 11, 0.32, 230, 510, 660], ['psk-8', 15, 16, 17, 0.16, 367, 690, 1600]]) {

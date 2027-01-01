@@ -18,7 +18,7 @@
    "title": "Family papers",
    "about": "Papers that treat several modes or devices at once, because they share their mathematics. Each member has a section of its own here and a page of its own with an exercise.",
    "source": "docs/papers",
-   "count": 1,
+   "count": 3,
    "page": "https://korczis.github.io/waveglass/papers/",
    "api": "https://korczis.github.io/waveglass/api/papers.json"
   },
@@ -475,6 +475,64 @@
      "qam-16",
      "psk-8",
      "psk-8-3pi8"
+    ]
+   }
+  },
+  {
+   "kind": "paper",
+   "id": "differential-psk",
+   "title": "Differential phase keying",
+   "summary": "The message of DBPSK, DQPSK, π/4-DQPSK and D8PSK stands in the step from one symbol to the next. What that saves the receiver, what it costs, and when it still goes wrong.",
+   "page": "https://korczis.github.io/waveglass/papers/differential-psk/",
+   "api": "https://korczis.github.io/waveglass/api/papers/differential-psk.json",
+   "app": null,
+   "facts": {
+    "treats": "DBPSK, DQPSK, DQPSK-PI4, D8PSK",
+    "sections": 17
+   },
+   "relations": {
+    "paper": [
+     "coherent-psk"
+    ],
+    "mode": [
+     "qpsk",
+     "dbpsk",
+     "bpsk",
+     "dqpsk",
+     "dqpsk-pi4",
+     "psk-8",
+     "d8psk"
+    ],
+    "stage": [
+     "symbols"
+    ]
+   }
+  },
+  {
+   "kind": "paper",
+   "id": "rotating-tables",
+   "title": "Tables that turn",
+   "summary": "π/2-BPSK and 3π/8-8-PSK turn their table of places on with every symbol. What the turn does to the strength of the signal, how the receiver takes it back, and what you see when it takes back the wrong one.",
+   "page": "https://korczis.github.io/waveglass/papers/rotating-tables/",
+   "api": "https://korczis.github.io/waveglass/api/papers/rotating-tables.json",
+   "app": null,
+   "facts": {
+    "treats": "BPSK-PI2, PSK-8-3PI8",
+    "sections": 14
+   },
+   "relations": {
+    "paper": [
+     "coherent-psk"
+    ],
+    "mode": [
+     "bpsk",
+     "psk-8",
+     "dqpsk-pi4",
+     "bpsk-pi2",
+     "psk-8-3pi8"
+    ],
+    "stage": [
+     "symbols"
     ]
    }
   },
@@ -8544,7 +8602,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "rotating-tables"
+    ]
    }
   },
   {
@@ -8575,7 +8636,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "differential-psk"
+    ]
    }
   },
   {
@@ -8606,7 +8670,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "differential-psk"
+    ]
    }
   },
   {
@@ -8637,7 +8704,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "differential-psk"
+    ]
    }
   },
   {
@@ -8671,6 +8741,9 @@
     "band": [],
     "example": [
      "profiles-tetra-carrier"
+    ],
+    "paper": [
+     "differential-psk"
     ]
    }
   },
@@ -8736,7 +8809,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "rotating-tables"
+    ]
    }
   },
   {

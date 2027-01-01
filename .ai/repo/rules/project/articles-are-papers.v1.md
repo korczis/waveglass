@@ -32,7 +32,7 @@ its own that analyses its own signal and has an exercise of its own, and a check
   citations and labs are those of its built page (`shown`): what the page drops or draws as a formula is none of them.
 - An article meets two lengths. Its Markdown has at least 2,500 words, the owner's number of 2026-12-26, counted as it was
   from the start, with formulas, code and list of works. Beside it a second was added on 2027-01-01, and the first was not
-  replaced: at least 2,200 words read on the page, without formulas, code and the list of works. All 34 papers were
+  replaced: at least 2,200 words read on the page, without formulas, code and the list of works. All 36 papers were
   measured that way; the shortest has 2,237.
 - The gate finds a thin article, not a forged one.
 - An equation is `$$ … $$` with `<a id="eq-<id>"></a>` under it. Its number is counted, and a link to it must carry that number.
@@ -41,7 +41,7 @@ its own that analyses its own signal and has an exercise of its own, and a check
   article places it with `<!-- lab:<id> -->`; its settings stand in the address under its own name.
 - A figure somebody measured (how many presses of a hundred are read) says how it was measured, and the code it was
   measured on stands in `scripts/markdown-map.json` over the article, or a test measures it again on the receiver
-  (`test/symbols.test.mjs`). The decoder learnt to join splinters of noise on
+  (`test/symbols.test.mjs`, `test/turns.test.mjs`). The decoder learnt to join splinters of noise on
   2026-12-28, and until the next day the papers of three remotes still gave the figures of the one before, up to two decibels off.
 - A lab that follows the receiver's steps follows them as they are now: it changes with them, its tasks too.
 - A figure of the receiver comes from the receiver: from its source, computed again in the test, or from a run of it. A test

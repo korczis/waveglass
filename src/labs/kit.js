@@ -78,6 +78,14 @@
     const y = 0.2126 * r + 0.7152 * gr + 0.0722 * b;
     return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (y * 24389) / 27;
   }
-  g.WaveglassLabKit = { alias, lightness, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt };
+  const PARTS = 400;
+  /** The chance that noise carries a symbol of energy `es` over the noise past a line that lies `angle` away from it, on that side alone (Craig's integral). */
+  function beyond(es, angle) {
+    const end = Math.PI - angle;
+    let sum = 0;
+    for (let i = 0; i < PARTS; i++) sum += Math.exp(-(es * Math.sin(angle) ** 2) / Math.sin(((i + 0.5) * end) / PARTS) ** 2);
+    return (sum * end) / PARTS / (2 * Math.PI);
+  }
+  g.WaveglassLabKit = { alias, lightness, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt, beyond };
   g.WaveglassLabs = g.WaveglassLabs || {};
 })(globalThis);

@@ -863,6 +863,17 @@ test('the names of the places: the lab\'s and the paper\'s are the profiles\', a
   const other = LABELS.qpsk.map((l, i) => (l ^ LABELS.qam[i]).toString(2).replace(/0/g, '').length);
   assert.deepEqual(other.sort(), [0, 0, 2, 2]);
 });
+test('the labs of steps and of turning tables: what a pointer tells, and the legend above the drawing on a phone', () => {
+  const chart = (id, s, width = 700) => labs[id].option(run(id, s), settings(labs[id], s), { ...ui, width });
+  const price = chart('steps', {});
+  assert.match(price.tooltip.formatter([0, 1, 2].map((k) => ({ data: price.series[k].data[10], seriesName: 'abc'[k] }))), /^5 dB<br>a: \d\.\de-\d<br>b: \d\.\de-\d<br>c: \d\.\de-\d$/);
+  assert.equal(price.yAxis.axisLabel.formatter(-2), '10^-2');
+  assert.deepEqual(['steps', 'stumble'].map((id) => chart(id, {}, 390).grid.top > chart(id, {}).grid.top), [true, true]);
+  assert.deepEqual([0, 8, 20].map((ebn0) => run('steps', { m: '4', ebn0 }).out.places.slice(0, 3)), ['1 :', '1 :', '< 1']);
+  assert.match(run('steps', { m: '8', ebn0: 0, slip: 22 }).out.product, /^\d\d %$/);
+  assert.equal(chart('passage', {}).tooltip.formatter([{ data: [0.6, 0.8] }]), '100 %');
+  assert.equal(chart('untwist', {}).tooltip.formatter([{ data: [0, 1] }]), '90°');
+});
 test('a lab made for a page of many is told so, and the page gets what it is made of', () => {
   const mode = { table: [[1000, 0], [-1000, 0]], steps: true, turn: 0.25 };
   const spec = labSpec('sequence', 'x', mode);
