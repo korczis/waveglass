@@ -396,10 +396,10 @@ async function step(name, fn) {
     assert.equal(rows.length, 4);
     for (const r of rows) assert.ok(r.moves && r.left >= 0 && r.right <= 390, JSON.stringify(rows));
     assert.equal(await L(() => window.scrollX), 0, 'the page itself stays');
-    const all = page.locator('#entity-kinds li.md\\:hidden a').first();
+    const all = page.locator('#entity-kinds li[data-all].md\\:hidden a').first();
     assert.ok(await all.isVisible(), 'a long kind leads to its catalogue');
     const hidden = () => L(() => ['tools', 'operations'].map((k) => {
-      const ul = document.querySelector(`#agents li.md\\:hidden a[href$="${k}/"]`).closest('ul');
+      const ul = document.querySelector(`#agents li[data-all] a[href$="${k}/"]`).closest('ul');
       return [...ul.children].filter((li) => !li.offsetParent).length;
     }));
     const rest = await hidden();
@@ -414,7 +414,14 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForFunction(() => [...document.querySelectorAll('[data-row]')].every((r) => r.scrollWidth <= r.clientWidth));
     assert.equal(await all.isVisible(), false);
-    assert.deepEqual(await hidden(), [1, 1], 'a wide screen lists them all, without the link');
+    // a wide screen shows more of them and still leads to the catalogue: a card beside a long list was 6,000 px of nothing
+    const wide = await hidden();
+    assert.ok(wide.every((n, i) => n > 0 && n < rest[i]), `${rest} are hidden on a phone, ${wide} on a wide screen`);
+    const blank = await L(() => [...document.querySelectorAll('[data-row]')].flatMap((r) => [...r.children].map((c) => {
+      const last = Math.max(...[...c.querySelectorAll('*')].filter((x) => x.offsetParent && !x.children.length).map((x) => x.getBoundingClientRect().bottom));
+      return { card: (c.querySelector('h3') || c).textContent.trim().slice(0, 40), px: Math.round(c.getBoundingClientRect().bottom - last) };
+    })).filter((c) => c.px > 450));
+    assert.deepEqual(blank, [], 'no card stands empty beside a long one');
     // each figure holds its place before it loads
     assert.ok(await L(() => [...document.querySelectorAll('#figures img')].every((i) => i.getAttribute('width') && i.getAttribute('height'))));
   });
