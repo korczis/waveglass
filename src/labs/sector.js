@@ -2,14 +2,7 @@
 // by a fixed angle. Exact for one symbol in white noise, by Craig's integral on each side of the sector (kit: src/labs/kit.js).
 (function (g) {
   'use strict';
-  const PARTS = 400;
-  /** The chance that noise carries a point over a boundary that lies `angle` away from it, on that side alone. */
-  function beyond(es, angle) {
-    const end = Math.PI - angle;
-    let sum = 0;
-    for (let i = 0; i < PARTS; i++) sum += Math.exp(-(es * Math.sin(angle) ** 2) / Math.sin(((i + 0.5) * end) / PARTS) ** 2);
-    return (sum * end) / PARTS / (2 * Math.PI);
-  }
+  const { beyond } = g.WaveglassLabKit;
   /** Symbols read wrong, of `m` phases, at `db` over the noise, with the receiver's phase off by `error` degrees, less than half a sector. */
   function wrong(m, db, error) {
     const [half, off, es] = [Math.PI / m, (error * Math.PI) / 180, 10 ** (db / 10)];

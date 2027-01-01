@@ -44,7 +44,7 @@
      "websocket",
      "mcp"
     ],
-    "now": 1798826169.57,
+    "now": 1798836694.68,
     "bridges": [
      {
       "id": "attic",
@@ -83,14 +83,14 @@
         "age_s": 3600
        },
        "state": "running",
-       "since": 1798826168.239,
+       "since": 1798836693.194,
        "last": {
-        "at": 1798826169.423104,
-        "devices": 1,
-        "readings": 1,
+        "at": 1798836694.598952,
+        "devices": 2,
+        "readings": 2,
         "newest": {
-         "at": 1798826168.3,
-         "device": 1,
+         "at": 1798836693.2,
+         "device": 2,
          "values": {
           "humidity": 63,
           "battery_ok": true,
@@ -124,58 +124,58 @@
        "to": 108000000,
        "look_ms": 300,
        "state": "running",
-       "since": 1798826168.217,
+       "since": 1798836693.155,
        "last": {
-        "at": 1798826169.523316,
+        "at": 1798836694.672777,
         "hz": [
          87500000,
          108000000
         ],
         "passes": 0,
-        "window": 3,
+        "window": 4,
         "windows": 9,
-        "pass_s": 6,
-        "on_mhz": 103.5,
-        "seen": 0.62,
-        "found": 4,
+        "pass_s": 5,
+        "on_mhz": 108,
+        "seen": 0.931,
+        "found": 5,
         "strongest": [
          {
           "id": 1,
-          "mhz": 99.081845,
+          "mhz": 99.081693,
           "name": null,
           "state": "active",
-          "db": -29.4,
-          "best_snr_db": 49.2,
+          "db": -30,
+          "best_snr_db": 48.5,
           "heard": 1,
           "looks": 1,
-          "first_ago_s": 0.4,
-          "last_ago_s": 0.4,
+          "first_ago_s": 0.7,
+          "last_ago_s": 0.7,
           "band": "FM broadcast"
          },
          {
           "id": 2,
-          "mhz": 97.718869,
+          "mhz": 97.719359,
           "name": null,
           "state": "active",
-          "db": -31.2,
-          "best_snr_db": 47.6,
+          "db": -30.5,
+          "best_snr_db": 48.1,
           "heard": 1,
           "looks": 1,
-          "first_ago_s": 0.4,
-          "last_ago_s": 0.4,
+          "first_ago_s": 0.7,
+          "last_ago_s": 0.7,
           "band": "FM broadcast"
          },
          {
-          "id": 3,
-          "mhz": 96.318797,
+          "id": 4,
+          "mhz": 103.918092,
           "name": null,
           "state": "active",
-          "db": -38.6,
-          "best_snr_db": 40.1,
+          "db": -37.2,
+          "best_snr_db": 41.5,
           "heard": 1,
           "looks": 1,
-          "first_ago_s": 0.4,
-          "last_ago_s": 0.4,
+          "first_ago_s": 0.1,
+          "last_ago_s": 0.1,
           "band": "FM broadcast"
          }
         ]
@@ -430,14 +430,14 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.239,
+        "since": 1798836693.194,
         "last": {
-         "at": 1798826169.423104,
-         "devices": 1,
-         "readings": 1,
+         "at": 1798836694.598952,
+         "devices": 2,
+         "readings": 2,
          "newest": {
-          "at": 1798826168.3,
-          "device": 1,
+          "at": 1798836693.2,
+          "device": 2,
           "values": {
            "humidity": 63,
            "battery_ok": true,
@@ -472,58 +472,58 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.217,
+        "since": 1798836693.155,
         "last": {
-         "at": 1798826169.523316,
+         "at": 1798836694.672777,
          "hz": [
           87500000,
           108000000
          ],
          "passes": 0,
-         "window": 3,
+         "window": 4,
          "windows": 9,
-         "pass_s": 6,
-         "on_mhz": 103.5,
-         "seen": 0.62,
-         "found": 4,
+         "pass_s": 5,
+         "on_mhz": 108,
+         "seen": 0.931,
+         "found": 5,
          "strongest": [
           {
            "id": 1,
-           "mhz": 99.081845,
+           "mhz": 99.081693,
            "name": null,
            "state": "active",
-           "db": -29.4,
-           "best_snr_db": 49.2,
+           "db": -30,
+           "best_snr_db": 48.5,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.4,
-           "last_ago_s": 0.4,
+           "first_ago_s": 0.7,
+           "last_ago_s": 0.7,
            "band": "FM broadcast"
           },
           {
            "id": 2,
-           "mhz": 97.718869,
+           "mhz": 97.719359,
            "name": null,
            "state": "active",
-           "db": -31.2,
-           "best_snr_db": 47.6,
+           "db": -30.5,
+           "best_snr_db": 48.1,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.4,
-           "last_ago_s": 0.4,
+           "first_ago_s": 0.7,
+           "last_ago_s": 0.7,
            "band": "FM broadcast"
           },
           {
-           "id": 3,
-           "mhz": 96.318797,
+           "id": 4,
+           "mhz": 103.918092,
            "name": null,
            "state": "active",
-           "db": -38.6,
-           "best_snr_db": 40.1,
+           "db": -37.2,
+           "best_snr_db": 41.5,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.4,
-           "last_ago_s": 0.4,
+           "first_ago_s": 0.1,
+           "last_ago_s": 0.1,
            "band": "FM broadcast"
           }
          ]
@@ -759,14 +759,14 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.239,
+        "since": 1798836693.194,
         "last": {
-         "at": 1798826169.589595,
-         "devices": 1,
-         "readings": 1,
+         "at": 1798836694.598952,
+         "devices": 2,
+         "readings": 2,
          "newest": {
-          "at": 1798826168.3,
-          "device": 1,
+          "at": 1798836693.2,
+          "device": 2,
           "values": {
            "humidity": 63,
            "battery_ok": true,
@@ -801,58 +801,58 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.217,
+        "since": 1798836693.155,
         "last": {
-         "at": 1798826169.523316,
+         "at": 1798836694.672777,
          "hz": [
           87500000,
           108000000
          ],
          "passes": 0,
-         "window": 3,
+         "window": 4,
          "windows": 9,
-         "pass_s": 6,
-         "on_mhz": 103.5,
-         "seen": 0.62,
-         "found": 4,
+         "pass_s": 5,
+         "on_mhz": 108,
+         "seen": 0.931,
+         "found": 5,
          "strongest": [
           {
            "id": 1,
-           "mhz": 99.081845,
+           "mhz": 99.081693,
            "name": null,
            "state": "active",
-           "db": -29.4,
-           "best_snr_db": 49.2,
+           "db": -30,
+           "best_snr_db": 48.5,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.4,
-           "last_ago_s": 0.4,
+           "first_ago_s": 0.7,
+           "last_ago_s": 0.7,
            "band": "FM broadcast"
           },
           {
            "id": 2,
-           "mhz": 97.718869,
+           "mhz": 97.719359,
            "name": null,
            "state": "active",
-           "db": -31.2,
-           "best_snr_db": 47.6,
+           "db": -30.5,
+           "best_snr_db": 48.1,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.4,
-           "last_ago_s": 0.4,
+           "first_ago_s": 0.7,
+           "last_ago_s": 0.7,
            "band": "FM broadcast"
           },
           {
-           "id": 3,
-           "mhz": 96.318797,
+           "id": 4,
+           "mhz": 103.918092,
            "name": null,
            "state": "active",
-           "db": -38.6,
-           "best_snr_db": 40.1,
+           "db": -37.2,
+           "best_snr_db": 41.5,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.4,
-           "last_ago_s": 0.4,
+           "first_ago_s": 0.2,
+           "last_ago_s": 0.2,
            "band": "FM broadcast"
           }
          ]
@@ -1108,14 +1108,14 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.239,
+        "since": 1798836693.194,
         "last": {
-         "at": 1798826170.022629,
-         "devices": 1,
-         "readings": 1,
+         "at": 1798836694.992515,
+         "devices": 2,
+         "readings": 2,
          "newest": {
-          "at": 1798826168.3,
-          "device": 1,
+          "at": 1798836693.2,
+          "device": 2,
           "values": {
            "humidity": 63,
            "battery_ok": true,
@@ -1150,58 +1150,58 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.217,
+        "since": 1798836693.155,
         "last": {
-         "at": 1798826170.034785,
+         "at": 1798836694.97168,
          "hz": [
           87500000,
           108000000
          ],
          "passes": 0,
-         "window": 4,
+         "window": 5,
          "windows": 9,
-         "pass_s": 5,
-         "on_mhz": 108,
-         "seen": 0.931,
-         "found": 6,
+         "pass_s": 4,
+         "on_mhz": 87.5,
+         "seen": 0.993,
+         "found": 5,
          "strongest": [
           {
            "id": 1,
-           "mhz": 99.081845,
+           "mhz": 99.081693,
            "name": null,
            "state": "active",
-           "db": -29.4,
-           "best_snr_db": 49.2,
+           "db": -30,
+           "best_snr_db": 48.5,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.9,
-           "last_ago_s": 0.9,
+           "first_ago_s": 1,
+           "last_ago_s": 1,
            "band": "FM broadcast"
           },
           {
            "id": 2,
-           "mhz": 97.718869,
+           "mhz": 97.719359,
            "name": null,
            "state": "active",
-           "db": -31.2,
-           "best_snr_db": 47.6,
+           "db": -30.5,
+           "best_snr_db": 48.1,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.9,
-           "last_ago_s": 0.9,
+           "first_ago_s": 1,
+           "last_ago_s": 1,
            "band": "FM broadcast"
           },
           {
-           "id": 5,
-           "mhz": 103.918129,
+           "id": 4,
+           "mhz": 103.918092,
            "name": null,
            "state": "active",
-           "db": -37.1,
-           "best_snr_db": 41.6,
+           "db": -37.2,
+           "best_snr_db": 41.5,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.3,
-           "last_ago_s": 0.3,
+           "first_ago_s": 0.5,
+           "last_ago_s": 0.5,
            "band": "FM broadcast"
           }
          ]
@@ -1450,14 +1450,14 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.239,
+        "since": 1798836693.194,
         "last": {
-         "at": 1798826170.022629,
-         "devices": 1,
-         "readings": 1,
+         "at": 1798836694.992515,
+         "devices": 2,
+         "readings": 2,
          "newest": {
-          "at": 1798826168.3,
-          "device": 1,
+          "at": 1798836693.2,
+          "device": 2,
           "values": {
            "humidity": 63,
            "battery_ok": true,
@@ -1492,28 +1492,28 @@
        "starts": 1,
        "job": {
         "state": "running",
-        "since": 1798826168.217,
+        "since": 1798836693.155,
         "last": {
-         "at": 1798826170.034785,
+         "at": 1798836694.97168,
          "hz": [
           87500000,
           108000000
          ],
          "passes": 0,
-         "window": 4,
+         "window": 5,
          "windows": 9,
-         "pass_s": 5,
-         "on_mhz": 108,
-         "seen": 0.931,
-         "found": 6,
+         "pass_s": 4,
+         "on_mhz": 87.5,
+         "seen": 0.993,
+         "found": 5,
          "strongest": [
           {
            "id": 1,
-           "mhz": 99.081845,
+           "mhz": 99.081693,
            "name": null,
            "state": "active",
-           "db": -29.4,
-           "best_snr_db": 49.2,
+           "db": -30,
+           "best_snr_db": 48.5,
            "heard": 1,
            "looks": 1,
            "first_ago_s": 1,
@@ -1522,11 +1522,11 @@
           },
           {
            "id": 2,
-           "mhz": 97.718869,
+           "mhz": 97.719359,
            "name": null,
            "state": "active",
-           "db": -31.2,
-           "best_snr_db": 47.6,
+           "db": -30.5,
+           "best_snr_db": 48.1,
            "heard": 1,
            "looks": 1,
            "first_ago_s": 1,
@@ -1534,16 +1534,16 @@
            "band": "FM broadcast"
           },
           {
-           "id": 5,
-           "mhz": 103.918129,
+           "id": 4,
+           "mhz": 103.918092,
            "name": null,
            "state": "active",
-           "db": -37.1,
-           "best_snr_db": 41.6,
+           "db": -37.2,
+           "best_snr_db": 41.5,
            "heard": 1,
            "looks": 1,
-           "first_ago_s": 0.3,
-           "last_ago_s": 0.3,
+           "first_ago_s": 0.5,
+           "last_ago_s": 0.5,
            "band": "FM broadcast"
           }
          ]
@@ -1750,13 +1750,13 @@
       "error": null
      },
      "streaming": true,
-     "frames": 65,
+     "frames": 68,
      "overflows": 0,
      "error": null,
-     "since": 1798826163.069431,
+     "since": 1798836687.956944,
      "retries": 0,
-     "audio_seconds": 1.1632916666666675,
-     "iq_seconds": 1.1600000000000006,
+     "audio_seconds": 4.030479166666659,
+     "iq_seconds": 4.020000000000002,
      "viewers": 1,
      "listeners": 1,
      "iq_listeners": 0,
@@ -1871,7 +1871,7 @@
       }
      },
      "registry": {
-      "authority": "server-92458b772232",
+      "authority": "server-63f725db156e",
       "revision": "e2ab94bf6f7b4ae3"
      },
      "profiles": [
@@ -2065,7 +2065,7 @@
     "kernel": "25.5.0",
     "services": {},
     "versions": {},
-    "now": 1798826169.625
+    "now": 1798836694.736
    },
    "cut": {
     "limits.rates": 6,
@@ -2092,6 +2092,19 @@
     "devices": [
      {
       "device": 1,
+      "protocol": "ev1527",
+      "values": {
+       "button": 8
+      },
+      "hz": 433820000,
+      "level_db": -30.1,
+      "snr_db": 34.2,
+      "first": 1798836693.2,
+      "last": 1798836693.2,
+      "readings": 1
+     },
+     {
+      "device": 2,
       "protocol": "nexus-th",
       "values": {
        "humidity": 63,
@@ -2102,20 +2115,27 @@
       "hz": 433920000,
       "level_db": -35.2,
       "snr_db": 26.2,
-      "first": 1798826168.3,
-      "last": 1798826168.3,
+      "first": 1798836693.2,
+      "last": 1798836693.2,
       "readings": 1
      }
     ],
     "readings": [
      {
-      "at": 1798826168.3,
-      "device": 1,
+      "at": 1798836693.2,
+      "device": 2,
       "values": {
        "humidity": 63,
        "battery_ok": true,
        "channel": 2,
        "temperature": -1.2
+      }
+     },
+     {
+      "at": 1798836693.2,
+      "device": 1,
+      "values": {
+       "button": 8
       }
      }
     ],
@@ -2139,29 +2159,29 @@
     "from_mhz": 95,
     "to_mhz": 102,
     "step_mhz": 0.88,
-    "seen": 0.751,
+    "seen": 0.994,
     "stretches": [
      {
       "from_mhz": 95,
       "seen": 1,
       "looks": 1,
       "heard": 0,
-      "top_db": -75.7,
-      "ago_s": 0.5
+      "top_db": -76,
+      "ago_s": 0.7
      },
      {
       "from_mhz": 95.88,
       "seen": 1,
       "looks": 1,
       "heard": 1,
-      "top_db": -38.6,
-      "ago_s": 0.5
+      "top_db": -38.8,
+      "ago_s": 0.7
      }
     ],
-    "unseen_stretches": 1
+    "unseen_stretches": 0
    },
    "cut": {
-    "stretches": 7
+    "stretches": 8
    }
   },
   "get /api/emissions": {
@@ -2181,28 +2201,28 @@
     "emissions": [
      {
       "id": 1,
-      "mhz": 99.081845,
+      "mhz": 99.081693,
       "name": null,
       "state": "active",
-      "db": -29.4,
-      "best_snr_db": 49.2,
+      "db": -30,
+      "best_snr_db": 48.5,
       "heard": 1,
       "looks": 1,
-      "first_ago_s": 0.5,
-      "last_ago_s": 0.5,
+      "first_ago_s": 0.7,
+      "last_ago_s": 0.7,
       "band": "FM broadcast"
      },
      {
       "id": 2,
-      "mhz": 97.718869,
+      "mhz": 97.719359,
       "name": null,
       "state": "active",
-      "db": -31.2,
-      "best_snr_db": 47.6,
+      "db": -30.5,
+      "best_snr_db": 48.1,
       "heard": 1,
       "looks": 1,
-      "first_ago_s": 0.5,
-      "last_ago_s": 0.5,
+      "first_ago_s": 0.7,
+      "last_ago_s": 0.7,
       "band": "FM broadcast"
      }
     ],
@@ -2223,49 +2243,49 @@
    "answer": {
     "schema": "waveglass-changes/1",
     "minutes": 10,
-    "looked_at_mhz": 12.72,
+    "looked_at_mhz": 19.08,
     "new": [
      {
       "id": 1,
-      "mhz": 99.081845,
+      "mhz": 99.081693,
       "name": null,
       "state": "active",
-      "db": -29.4,
-      "best_snr_db": 49.2,
+      "db": -30,
+      "best_snr_db": 48.5,
       "heard": 1,
       "looks": 1,
-      "first_ago_s": 0.5,
-      "last_ago_s": 0.5,
+      "first_ago_s": 0.7,
+      "last_ago_s": 0.7,
       "band": "FM broadcast"
      },
      {
       "id": 2,
-      "mhz": 97.718869,
+      "mhz": 97.719359,
       "name": null,
       "state": "active",
-      "db": -31.2,
-      "best_snr_db": 47.6,
+      "db": -30.5,
+      "best_snr_db": 48.1,
       "heard": 1,
       "looks": 1,
-      "first_ago_s": 0.5,
-      "last_ago_s": 0.5,
+      "first_ago_s": 0.7,
+      "last_ago_s": 0.7,
       "band": "FM broadcast"
      },
      {
-      "id": 3,
-      "mhz": 96.318797,
+      "id": 4,
+      "mhz": 103.918092,
       "name": null,
       "state": "active",
-      "db": -38.6,
-      "best_snr_db": 40.1,
+      "db": -37.2,
+      "best_snr_db": 41.5,
       "heard": 1,
       "looks": 1,
-      "first_ago_s": 0.5,
-      "last_ago_s": 0.5,
+      "first_ago_s": 0.2,
+      "last_ago_s": 0.2,
       "band": "FM broadcast"
      }
     ],
-    "more_new": 1,
+    "more_new": 2,
     "gone": [],
     "more_gone": 0
    }
@@ -2285,21 +2305,21 @@
     "mhz": 99.1,
     "emission": {
      "id": 1,
-     "mhz": 99.081845,
+     "mhz": 99.081693,
      "name": null,
      "state": "active",
-     "db": -29.4,
-     "best_snr_db": 49.2,
+     "db": -30,
+     "best_snr_db": 48.5,
      "heard": 1,
      "looks": 1,
-     "first_ago_s": 0.5,
-     "last_ago_s": 0.5,
+     "first_ago_s": 0.7,
+     "last_ago_s": 0.7,
      "band": "FM broadcast"
     },
     "why": [
      {
       "ground": "measured",
-      "says": "it stood 49.2 dB over the noise at most; 10 dB opens a signal and 7 dB keeps it"
+      "says": "it stood 48.5 dB over the noise at most; 10 dB opens a signal and 7 dB keeps it"
      },
      {
       "ground": "measured",
@@ -2353,7 +2373,7 @@
    "status": 200,
    "type": "application/json",
    "answer": {
-    "authority": "server-92458b772232",
+    "authority": "server-63f725db156e",
     "revision": "e2ab94bf6f7b4ae3",
     "schema": 1,
     "host": 1,
@@ -2738,8 +2758,8 @@
    "status": 200,
    "type": "application/json",
    "answer": {
-    "authority": "server-92458b772232",
-    "revision": "36cf422723d82ef1",
+    "authority": "server-63f725db156e",
+    "revision": "434293f6eb3460be",
     "schema": 1,
     "host": 1,
     "source": {
@@ -3126,7 +3146,7 @@
    "status": 200,
    "type": "application/json",
    "answer": {
-    "authority": "server-92458b772232",
+    "authority": "server-63f725db156e",
     "revision": "e2ab94bf6f7b4ae3",
     "schema": 1,
     "host": 1,
@@ -3511,7 +3531,7 @@
    "answer": {
     "configuration": 1,
     "plan": {
-     "authority": "server-92458b772232",
+     "authority": "server-63f725db156e",
      "registry": "e2ab94bf6f7b4ae3",
      "profile": "waveglass.profile.analog.fm.broadcast",
      "version": "1.0.0",
@@ -3579,8 +3599,8 @@
    "answer": {
     "configuration": 1,
     "plan": {
-     "authority": "server-92458b772232",
-     "registry": "36cf422723d82ef1",
+     "authority": "server-63f725db156e",
+     "registry": "434293f6eb3460be",
      "profile": "waveglass.profile.analog.fm.voice",
      "version": "1.0.0",
      "target": "native",
@@ -4428,7 +4448,7 @@
       "title": "Family papers",
       "about": "Papers that treat several modes or devices at once, because they share their mathematics. Each member has a section of its own here and a page of its own with an exercise.",
       "source": "docs/papers",
-      "count": 1,
+      "count": 5,
       "page": "https://korczis.github.io/waveglass/papers/",
       "api": "https://korczis.github.io/waveglass/api/papers.json"
      }
@@ -4535,7 +4555,7 @@
    },
    "cut": {
     "kinds": 18,
-    "entities": 821,
+    "entities": 825,
     "entities[].relations.stage": 15,
     "entities[].relations.mode": 6,
     "entities[].relations.feature": 8,
@@ -4591,20 +4611,20 @@
    "type": "application/json",
    "answer": {
     "schema": "frame/1",
-    "t": 1798826169.864482,
-    "seq": 67,
+    "t": 1798836694.88297,
+    "seq": 70,
     "freq": 98600000,
     "rate": 8000000,
     "bins": 1024,
     "listen": 99100000,
     "mode": "wfm",
     "profile": "waveglass.profile.analog.fm.broadcast",
-    "configuration": 1,
+    "configuration": 2,
     "simulated": true,
     "floor": -78.7,
     "floors": [
-     -78.6,
-     -78.6
+     -78.7,
+     -78.7
     ],
     "noise": [
      -115.9,
@@ -4612,18 +4632,18 @@
     ],
     "peaks": [
      {
-      "hz": 99117489.4830416,
-      "db": -30.4,
+      "hz": 99118226.47052528,
+      "db": -29.5,
       "bin": 578,
-      "above": 48.1,
+      "above": 49.1,
       "name": "SIM FM 3",
       "interference": false
      },
      {
-      "hz": 97719130.80593976,
-      "db": -30.8,
-      "bin": 399,
-      "above": 47.9,
+      "hz": 97689839.15425126,
+      "db": -31.6,
+      "bin": 395,
+      "above": 47,
       "name": null,
       "interference": false
      }
@@ -4640,10 +4660,10 @@
     "channel": {
      "db": -22,
      "bandwidth": 220000,
-     "snr": 63.6,
+     "snr": 67.1,
      "cutoff": 15000,
      "pilot": 0.089,
-     "separation": 0.93,
+     "separation": 1,
      "rds": {
       "synced": true,
       "pi": "C0DE",
@@ -4654,8 +4674,8 @@
       "ta": false,
       "music": true,
       "clock": null,
-      "groups": 12,
-      "blocks": 52,
+      "groups": 45,
+      "blocks": 183,
       "block_errors": 0,
       "corrected": 0
      }
@@ -4667,14 +4687,14 @@
       "name": "SIM FM 3",
       "pty": 10,
       "rt": "RDS by algoglyph",
-      "at": 1798826169.9
+      "at": 1798836694.9
      }
     ],
     "devices": null,
     "devices_need": null,
     "db": [
-     -78.7,
-     -78.2
+     -78.1,
+     -80.4
     ]
    },
    "cut": {
@@ -4721,7 +4741,7 @@
      "content": [
       {
        "type": "text",
-       "text": "{\"centre_mhz\":98.6,\"floor_dbfs\":-78.6,\"peaks\":[{\"mhz\":99.082,\"dbfs\":-30.5,\"above_floor_db\":47.8,\"station\":\"SIM FM 3\",\"interference\":false},{\"mhz\":97.6813,\"dbfs\":-33.3,\"above_floor_db\":45.4,\"station\":null,\"interference\":false},{\"mhz\":96.2822,\"dbfs\":-39.6,\"above_floor_db\":39.0,\"station\":null,\"interference\":false},{\"mhz\":101.4823,\"dbfs\":-44.1,\"above_floor_db\":34.7,\"station\":null,\"interference\":false}…"
+       "text": "{\"centre_mhz\":98.6,\"floor_dbfs\":-78.6,\"peaks\":[{\"mhz\":99.1174,\"dbfs\":-30.5,\"above_floor_db\":48.0,\"station\":\"SIM FM 3\",\"interference\":false},{\"mhz\":97.681,\"dbfs\":-31.5,\"above_floor_db\":47.0,\"station\":null,\"interference\":false},{\"mhz\":96.2819,\"dbfs\":-39.0,\"above_floor_db\":39.6,\"station\":null,\"interference\":false},{\"mhz\":101.4814,\"dbfs\":-42.4,\"above_floor_db\":36.3,\"station\":null,\"interference\":false}…"
       }
      ],
      "structuredContent": {
@@ -4729,16 +4749,16 @@
       "floor_dbfs": -78.6,
       "peaks": [
        {
-        "mhz": 99.082,
+        "mhz": 99.1174,
         "dbfs": -30.5,
-        "above_floor_db": 47.8,
+        "above_floor_db": 48,
         "station": "SIM FM 3",
         "interference": false
        },
        {
-        "mhz": 97.6813,
-        "dbfs": -33.3,
-        "above_floor_db": 45.4,
+        "mhz": 97.681,
+        "dbfs": -31.5,
+        "above_floor_db": 47,
         "station": null,
         "interference": false
        }
@@ -4750,7 +4770,7 @@
     }
    },
    "cut": {
-    "result.content[].text": 611,
+    "result.content[].text": 610,
     "result.structuredContent.peaks": 6
    }
   }
@@ -4777,13 +4797,13 @@
       "error": null
      },
      "streaming": true,
-     "frames": 70,
+     "frames": 71,
      "overflows": 0,
      "error": null,
-     "since": 1798826163.069431,
+     "since": 1798836687.956944,
      "retries": 0,
-     "audio_seconds": 1.245187500000001,
-     "iq_seconds": 1.2400000000000009,
+     "audio_seconds": 4.157458333333328,
+     "iq_seconds": 4.14,
      "viewers": 1,
      "listeners": 1,
      "iq_listeners": 0,
@@ -4898,7 +4918,7 @@
       }
      },
      "registry": {
-      "authority": "server-92458b772232",
+      "authority": "server-63f725db156e",
       "revision": "e2ab94bf6f7b4ae3"
      },
      "profiles": [
@@ -5092,7 +5112,7 @@
     "kernel": "25.5.0",
     "services": {},
     "versions": {},
-    "now": 1798826170.18
+    "now": 1798836695.094
    },
    "cut": {
     "limits.rates": 6,
@@ -5108,7 +5128,7 @@
      "websocket",
      "mcp"
     ],
-    "now": 1798826170.208,
+    "now": 1798836695.103,
     "bridges": [
      {
       "id": "attic",
@@ -5147,14 +5167,14 @@
         "age_s": 3600
        },
        "state": "running",
-       "since": 1798826168.239,
+       "since": 1798836693.194,
        "last": {
-        "at": 1798826170.129958,
-        "devices": 1,
-        "readings": 1,
+        "at": 1798836695.09243,
+        "devices": 2,
+        "readings": 2,
         "newest": {
-         "at": 1798826168.3,
-         "device": 1,
+         "at": 1798836693.2,
+         "device": 2,
          "values": {
           "humidity": 63,
           "battery_ok": true,
@@ -5188,28 +5208,28 @@
        "to": 108000000,
        "look_ms": 300,
        "state": "running",
-       "since": 1798826168.217,
+       "since": 1798836693.155,
        "last": {
-        "at": 1798826170.13779,
+        "at": 1798836695.102592,
         "hz": [
          87500000,
          108000000
         ],
         "passes": 0,
-        "window": 4,
+        "window": 5,
         "windows": 9,
-        "pass_s": 6,
-        "on_mhz": 108,
-        "seen": 0.931,
-        "found": 6,
+        "pass_s": 4,
+        "on_mhz": 87.5,
+        "seen": 0.993,
+        "found": 5,
         "strongest": [
          {
           "id": 1,
-          "mhz": 99.081845,
+          "mhz": 99.081693,
           "name": null,
           "state": "active",
-          "db": -29.4,
-          "best_snr_db": 49.2,
+          "db": -30,
+          "best_snr_db": 48.5,
           "heard": 1,
           "looks": 1,
           "first_ago_s": 1.1,
@@ -5218,11 +5238,11 @@
          },
          {
           "id": 2,
-          "mhz": 97.718869,
+          "mhz": 97.719359,
           "name": null,
           "state": "active",
-          "db": -31.2,
-          "best_snr_db": 47.6,
+          "db": -30.5,
+          "best_snr_db": 48.1,
           "heard": 1,
           "looks": 1,
           "first_ago_s": 1.1,
@@ -5230,16 +5250,16 @@
           "band": "FM broadcast"
          },
          {
-          "id": 5,
-          "mhz": 103.918129,
+          "id": 4,
+          "mhz": 103.918092,
           "name": null,
           "state": "active",
-          "db": -37.1,
-          "best_snr_db": 41.6,
+          "db": -37.2,
+          "best_snr_db": 41.5,
           "heard": 1,
           "looks": 1,
-          "first_ago_s": 0.4,
-          "last_ago_s": 0.4,
+          "first_ago_s": 0.6,
+          "last_ago_s": 0.6,
           "band": "FM broadcast"
          }
         ]
@@ -5298,24 +5318,24 @@
     "simulated": true,
     "peaks": [
      {
-      "mhz": 99.0828,
-      "dbfs": -30.5,
-      "above_floor_db": 48,
+      "mhz": 99.0819,
+      "dbfs": -29.3,
+      "above_floor_db": 49.1,
       "station": "SIM FM 3",
       "interference": false
      },
      {
-      "mhz": 97.6899,
-      "dbfs": -31.6,
-      "above_floor_db": 47.1,
+      "mhz": 97.7169,
+      "dbfs": -32.6,
+      "above_floor_db": 46.1,
       "station": null,
       "interference": false
      }
     ],
     "interference": [],
     "db": [
-     -75.7,
-     -76.3
+     -76.7,
+     -77
     ]
    },
    "cut": {
@@ -5327,19 +5347,19 @@
    "asked": {},
    "answer": {
     "centre_mhz": 98.6,
-    "floor_dbfs": -78.7,
+    "floor_dbfs": -78.6,
     "peaks": [
      {
-      "mhz": 99.0825,
-      "dbfs": -30.5,
-      "above_floor_db": 48.1,
+      "mhz": 99.1182,
+      "dbfs": -29.5,
+      "above_floor_db": 49.1,
       "station": "SIM FM 3",
       "interference": false
      },
      {
-      "mhz": 97.7104,
-      "dbfs": -32.2,
-      "above_floor_db": 46.7,
+      "mhz": 97.7183,
+      "dbfs": -32,
+      "above_floor_db": 46.9,
       "station": null,
       "interference": false
      }
@@ -5370,6 +5390,29 @@
     "missing_s": 0,
     "devices": [
      {
+      "device": 1,
+      "protocol": "ev1527",
+      "integrity": "absent",
+      "numbered": true,
+      "values": {
+       "button": 8
+      },
+      "hz": 433820000,
+      "level_db": -30.1,
+      "snr_db": 34.2,
+      "first": 1798836693.2,
+      "last": 1798836693.2,
+      "readings": 1,
+      "trend": [
+       {
+        "at": 1798836693.2,
+        "values": {
+         "button": 8
+        }
+       }
+      ]
+     },
+     {
       "device": 2,
       "protocol": "nexus-th",
       "integrity": "absent",
@@ -5383,40 +5426,17 @@
       "hz": 433920000,
       "level_db": -35.2,
       "snr_db": 26.2,
-      "first": 1798826168.3,
-      "last": 1798826168.3,
+      "first": 1798836693.2,
+      "last": 1798836693.2,
       "readings": 1,
       "trend": [
        {
-        "at": 1798826168.3,
+        "at": 1798836693.2,
         "values": {
          "humidity": 63,
          "battery_ok": true,
          "channel": 2,
          "temperature": -1.2
-        }
-       }
-      ]
-     },
-     {
-      "device": 1,
-      "protocol": "ev1527",
-      "integrity": "absent",
-      "numbered": true,
-      "values": {
-       "button": 8
-      },
-      "hz": 433820000,
-      "level_db": -30.1,
-      "snr_db": 34.2,
-      "first": 1798826168.2,
-      "last": 1798826168.2,
-      "readings": 1,
-      "trend": [
-       {
-        "at": 1798826168.2,
-        "values": {
-         "button": 8
         }
        }
       ]
@@ -5428,7 +5448,7 @@
   "jobs": {
    "asked": {},
    "answer": {
-    "now": 1798826172.532,
+    "now": 1798836697.49,
     "radios": [
      {
       "bridge": "sensors",
@@ -5443,14 +5463,14 @@
         "age_s": 3600
        },
        "state": "running",
-       "since": 1798826168.239,
+       "since": 1798836693.194,
        "last": {
-        "at": 1798826172.530396,
-        "devices": 1,
-        "readings": 1,
+        "at": 1798836697.4833,
+        "devices": 2,
+        "readings": 2,
         "newest": {
-         "at": 1798826168.3,
-         "device": 1,
+         "at": 1798836693.2,
+         "device": 2,
          "values": {
           "humidity": 63,
           "battery_ok": true,
@@ -5474,58 +5494,58 @@
        "to": 108000000,
        "look_ms": 300,
        "state": "running",
-       "since": 1798826168.217,
+       "since": 1798836693.155,
        "last": {
-        "at": 1798826172.4901,
+        "at": 1798836697.470978,
         "hz": [
          87500000,
          108000000
         ],
-        "passes": 0,
-        "window": 8,
+        "passes": 1,
+        "window": 1,
         "windows": 9,
-        "pass_s": 5,
-        "on_mhz": 106.7,
-        "seen": 0.998,
-        "found": 6,
+        "pass_s": 4,
+        "on_mhz": 90.7,
+        "seen": 1,
+        "found": 5,
         "strongest": [
          {
           "id": 1,
-          "mhz": 99.081845,
+          "mhz": 99.081693,
           "name": null,
           "state": "active",
           "db": -29.7,
-          "best_snr_db": 49.2,
+          "best_snr_db": 48.9,
           "heard": 2,
           "looks": 2,
-          "first_ago_s": 3.4,
-          "last_ago_s": 0.5,
+          "first_ago_s": 3.5,
+          "last_ago_s": 1.2,
           "band": "FM broadcast"
          },
          {
           "id": 2,
-          "mhz": 97.718869,
+          "mhz": 97.719359,
           "name": null,
           "state": "active",
-          "db": -30.9,
-          "best_snr_db": 47.7,
+          "db": -31.2,
+          "best_snr_db": 48.1,
           "heard": 2,
           "looks": 2,
-          "first_ago_s": 3.4,
-          "last_ago_s": 0.5,
+          "first_ago_s": 3.5,
+          "last_ago_s": 1.2,
           "band": "FM broadcast"
          },
          {
-          "id": 5,
-          "mhz": 103.918129,
+          "id": 4,
+          "mhz": 103.918092,
           "name": null,
           "state": "active",
-          "db": -37.1,
+          "db": -37.4,
           "best_snr_db": 41.6,
-          "heard": 1,
-          "looks": 1,
-          "first_ago_s": 2.7,
-          "last_ago_s": 2.7,
+          "heard": 2,
+          "looks": 2,
+          "first_ago_s": 2.9,
+          "last_ago_s": 0.8,
           "band": "FM broadcast"
          }
         ]
@@ -5732,6 +5752,19 @@
     "devices": [
      {
       "device": 1,
+      "protocol": "ev1527",
+      "values": {
+       "button": 8
+      },
+      "hz": 433820000,
+      "level_db": -30.1,
+      "snr_db": 34.2,
+      "first": 1798836693.2,
+      "last": 1798836693.2,
+      "readings": 1
+     },
+     {
+      "device": 2,
       "protocol": "nexus-th",
       "values": {
        "humidity": 63,
@@ -5742,20 +5775,27 @@
       "hz": 433920000,
       "level_db": -35.2,
       "snr_db": 26.2,
-      "first": 1798826168.3,
-      "last": 1798826168.3,
+      "first": 1798836693.2,
+      "last": 1798836693.2,
       "readings": 1
      }
     ],
     "readings": [
      {
-      "at": 1798826168.3,
-      "device": 1,
+      "at": 1798836693.2,
+      "device": 2,
       "values": {
        "humidity": 63,
        "battery_ok": true,
        "channel": 2,
        "temperature": -1.2
+      }
+     },
+     {
+      "at": 1798836693.2,
+      "device": 1,
+      "values": {
+       "button": 8
       }
      }
     ],
@@ -5785,10 +5825,10 @@
       "station": "SIM FM 3"
      },
      {
-      "mhz": 97.7193,
+      "mhz": 97.7194,
       "dbfs": -30.6,
-      "above_floor_db": 48,
-      "present_percent": 62,
+      "above_floor_db": 48.1,
+      "present_percent": 67,
       "station": null
      }
     ],
@@ -5860,7 +5900,7 @@
     "demodulated_in": "server",
     "db": -22,
     "bandwidth": 220000,
-    "snr": 67,
+    "snr": 67.2,
     "cutoff": 15000,
     "pilot": 0.089,
     "separation": 1,
@@ -5874,8 +5914,8 @@
      "ta": false,
      "music": true,
      "clock": null,
-     "groups": 23,
-     "blocks": 95,
+     "groups": 73,
+     "blocks": 294,
      "block_errors": 0,
      "corrected": 0
     }
@@ -5884,7 +5924,7 @@
   "receiver_profiles": {
    "asked": {},
    "answer": {
-    "authority": "server-92458b772232",
+    "authority": "server-63f725db156e",
     "revision": "e2ab94bf6f7b4ae3",
     "profiles": [
      {
@@ -6040,7 +6080,7 @@
    "answer": {
     "configuration": 3,
     "plan": {
-     "authority": "server-92458b772232",
+     "authority": "server-63f725db156e",
      "registry": "e2ab94bf6f7b4ae3",
      "profile": "waveglass.profile.analog.fm.voice",
      "version": "1.0.0",
@@ -6169,7 +6209,7 @@
     "stereo": {
      "left_rms": 0.3545,
      "right_rms": 0.0089,
-     "difference_rms": 0.3456
+     "difference_rms": 0.3457
     },
     "listen_mhz": 99.1
    }
@@ -6360,7 +6400,7 @@
       "seen": 0.545,
       "looks": 5,
       "heard": 0,
-      "top_db": -75.6,
+      "top_db": -75.2,
       "ago_s": 0
      },
      {
@@ -6389,27 +6429,27 @@
     "emissions": [
      {
       "id": 1,
-      "mhz": 99.081954,
+      "mhz": 99.081936,
       "name": "SIM FM 3",
       "state": "active",
       "db": -29.5,
-      "best_snr_db": 49.3,
+      "best_snr_db": 49.2,
       "heard": 5,
       "looks": 5,
-      "first_ago_s": 4,
+      "first_ago_s": 4.1,
       "last_ago_s": 0,
       "band": "FM broadcast"
      },
      {
       "id": 2,
-      "mhz": 97.719085,
+      "mhz": 97.719147,
       "name": null,
       "state": "active",
-      "db": -30.6,
-      "best_snr_db": 48.1,
+      "db": -30.9,
+      "best_snr_db": 48.4,
       "heard": 5,
       "looks": 5,
-      "first_ago_s": 4,
+      "first_ago_s": 4.1,
       "last_ago_s": 0,
       "band": "FM broadcast"
      }
@@ -6429,11 +6469,11 @@
     "new": [
      {
       "id": 1,
-      "mhz": 99.118057,
+      "mhz": 99.081875,
       "name": "SIM FM 3",
       "state": "active",
-      "db": -29.4,
-      "best_snr_db": 49.3,
+      "db": -29.3,
+      "best_snr_db": 49.2,
       "heard": 5,
       "looks": 5,
       "first_ago_s": 4,
@@ -6442,11 +6482,11 @@
      },
      {
       "id": 2,
-      "mhz": 97.719366,
+      "mhz": 97.719319,
       "name": null,
       "state": "active",
-      "db": -30.8,
-      "best_snr_db": 48.2,
+      "db": -31,
+      "best_snr_db": 48,
       "heard": 5,
       "looks": 5,
       "first_ago_s": 4,
@@ -6455,11 +6495,11 @@
      },
      {
       "id": 3,
-      "mhz": 96.318823,
+      "mhz": 96.281183,
       "name": null,
       "state": "active",
-      "db": -38.7,
-      "best_snr_db": 40.4,
+      "db": -38.6,
+      "best_snr_db": 40.3,
       "heard": 5,
       "looks": 5,
       "first_ago_s": 4,
@@ -6481,7 +6521,7 @@
     "mhz": 99.1,
     "emission": {
      "id": 1,
-     "mhz": 99.118205,
+     "mhz": 99.081897,
      "name": "SIM FM 3",
      "state": "active",
      "db": -29.3,

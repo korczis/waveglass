@@ -627,12 +627,14 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/surface-gates.test.mjs` | pages | The surface gates refuse what they must. |
 | `node --test test/survey.test.mjs` | test | The page's way to the memory of the radio, over the wasm it ships. |
 | `node --test test/symbols.test.mjs` | test | The receiver of symbols held to what the site says of it. |
+| `node --test test/tables.test.mjs` | test | The papers on QAM and on APSK held to the receiver of symbols itself. |
 | `node --test test/taken.test.mjs` | build, test | The card for a radio that works for its job, every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/theme.test.mjs` | test | The dark mode of every page over jsdom, with Alpine's store as Alpine gives it. |
 | `node --test test/tips.test.mjs` | test | The tips over jsdom, which lays nothing out: the sizes are the test's, and so is the clock. |
 | `node test/told.test.mjs` | test | The pages of the reference say what their records hold. |
 | `node --test test/tree.test.mjs` | build, test | The tree and its protocol, and the bands in it: over the examples of docs/tree.md, over random paths and over every band there is. |
 | `node --test test/tuner.test.mjs` | test | The tuning bar over jsdom: the presets, the scan's button and words, and what each asks of the page. |
+| `node --test test/turns.test.mjs` | test | The papers on phase keying by steps and on tables that turn, held to the receiver of symbols itself. |
 | `node --test test/typed.test.mjs` | build, test | The numbers a person types and a link carries, against the cases of proofs/Waveglass/Typed.lean. |
 | `node --test test/ui-tested.test.mjs` | pages | The gate of project.every-control-tested against what it must refuse. |
 | `node test/ui.cjs` | pages | Every page of the site opens, and every control of every kind of page is used as a reader uses it. |

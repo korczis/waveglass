@@ -41,4 +41,4 @@ published, each after its CI is green and an independent check.
 
 - The check compares words. Two papers that say the same in other words pass it, and only a reader sees that.
 - It reads the English text. The Czech one is its translation, message by message (`i18n/cs.json`).
-- It does not write the papers: 11 modes and 42 protocols still stand in `scripts/papers-baseline.json`.
+- It does not write all the papers: on 2027-01-01, after those on steps, turning tables, grids and rings, 42 protocols still stand in `scripts/papers-baseline.json`, and no mode does.
