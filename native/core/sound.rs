@@ -7,12 +7,12 @@
 //! follows the last one before it. What was made and lost, or could have been made and was not since nobody listened,
 //! has its numbers.
 //!
-//! A head is 24 bytes, little endian: run u32, count u32, first u64, at u64; then `count` samples of 4 bytes, left and
+//! A head is 28 bytes, little endian: run u64, count u32, first u64, at u64; then `count` samples of 4 bytes, left and
 //! right (or I and Q) of 16 bits. A head with no samples says that the stream is there and nothing came.
 use std::collections::VecDeque;
 
 /// Bytes of a head.
-pub const HEAD: usize = 24;
+pub const HEAD: usize = 28;
 /// Bytes of a sample: two numbers of 16 bits.
 pub const SAMPLE: usize = 4;
 /// What a stream of such blocks is called.
@@ -30,7 +30,7 @@ const SECOND: u64 = 1_000_000;
 pub struct Head {
     /// Another one means that samples were lost and nobody counted them: `first` counts anew. 0 is given by who only
     /// passes the sound on: what was lost before it is not known.
-    pub run: u32,
+    pub run: u64,
     /// How many samples.
     pub count: u32,
     /// The number of the first, counted from the start of the run, lost ones included.
@@ -46,10 +46,10 @@ impl Head {
     /// It as it is sent.
     pub fn bytes(&self) -> [u8; HEAD] {
         let mut out = [0; HEAD];
-        out[..4].copy_from_slice(&self.run.to_le_bytes());
-        out[4..8].copy_from_slice(&self.count.to_le_bytes());
-        out[8..16].copy_from_slice(&self.first.to_le_bytes());
-        out[16..].copy_from_slice(&self.at.to_le_bytes());
+        out[..8].copy_from_slice(&self.run.to_le_bytes());
+        out[8..12].copy_from_slice(&self.count.to_le_bytes());
+        out[12..20].copy_from_slice(&self.first.to_le_bytes());
+        out[20..].copy_from_slice(&self.at.to_le_bytes());
         out
     }
     /// The head `raw` begins with; None where there is none, or it counts more than a block holds.
@@ -57,7 +57,7 @@ impl Head {
         let raw: &[u8; HEAD] = raw.get(..HEAD)?.try_into().ok()?;
         let u32_at = |i: usize| u32::from_le_bytes([raw[i], raw[i + 1], raw[i + 2], raw[i + 3]]);
         let u64_at = |i: usize| u64::from(u32_at(i)) | u64::from(u32_at(i + 4)) << 32;
-        let head = Self { run: u32_at(0), count: u32_at(4), first: u64_at(8), at: u64_at(16) };
+        let head = Self { run: u64_at(0), count: u32_at(8), first: u64_at(12), at: u64_at(20) };
         (head.count <= MOST).then_some(head)
     }
     /// The block of this head and its samples.
@@ -80,14 +80,14 @@ pub fn bare(block: &[u8]) -> &[u8] {
 #[derive(Clone, Copy, Debug)]
 pub struct Numbers {
     rate: u32,
-    run: u32,
+    run: u64,
     next: u64,
     /// What [`Numbers::pass`] owes: less than one sample, in parts of the other rate.
     part: u64,
 }
 impl Numbers {
     /// Of a stream with `rate` samples a second.
-    pub fn new(rate: u32, run: u32) -> Self {
+    pub fn new(rate: u32, run: u64) -> Self {
         Self { rate, run, next: 0, part: 0 }
     }
     /// So many samples of the radio, at its rate, went by and nobody made sound of them: they are missing.
@@ -134,7 +134,7 @@ pub fn step(a: &Head, b: &Head, rate: u32) -> Step {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Piece {
     /// Of which run.
-    pub run: u32,
+    pub run: u64,
     /// The number of the first.
     pub first: u64,
     /// How many, a second of sound at most.
@@ -188,15 +188,16 @@ pub fn holes(blocks: &[Vec<u8>], most: usize) -> Vec<Piece> {
 /// The newest blocks, so that one lost on its way can be sent again. In memory alone.
 #[derive(Clone, Debug)]
 pub struct Store<B> {
+    rate: u32,
     room: u64,
     held: u64,
     blocks: VecDeque<(Head, B)>,
     now: Head,
 }
 impl<B: AsRef<[u8]>> Store<B> {
-    /// At most `room` samples.
-    pub fn new(room: u64) -> Self {
-        Self { room, held: 0, blocks: VecDeque::new(), now: Head::default() }
+    /// At most `room` samples of a sound with `rate` a second.
+    pub fn new(room: u64, rate: u32) -> Self {
+        Self { rate, room, held: 0, blocks: VecDeque::new(), now: Head::default() }
     }
     /// Keeps a block; the oldest go while there are more samples than there is room for.
     pub fn put(&mut self, block: B) {
@@ -228,14 +229,16 @@ impl<B: AsRef<[u8]>> Store<B> {
     pub fn held(&self) -> u64 {
         self.held
     }
-    /// What there is of a piece: whole blocks, one after the other, cut to the sample.
+    /// What there is of a piece: whole blocks, one after the other, cut to the sample. A block that is cut at its end was
+    /// made so much earlier.
     pub fn cut(&self, Piece { run, first, count }: Piece) -> Vec<u8> {
         let end = first.saturating_add(count.into());
         let mut out = Vec::new();
         for (head, block) in self.blocks.iter().filter(|(h, _)| h.run == run && h.first < end && h.end() > first) {
             let (from, to) = (head.first.max(first), head.end().min(end));
             let at = |n: u64| (n - head.first) as usize * SAMPLE;
-            let cut = Head { first: from, count: (to - from) as u32, ..*head };
+            let later = (head.end() - to) * SECOND / u64::from(self.rate.max(1));
+            let cut = Head { first: from, count: (to - from) as u32, at: head.at.saturating_sub(later), ..*head };
             out.extend(cut.bytes());
             out.extend(&bare(block.as_ref())[at(from)..at(to)]);
         }
@@ -255,7 +258,8 @@ impl Parser {
     pub fn new(media: &str, rate: u32) -> Self {
         Self { held: Vec::new(), own: (media != MEDIA).then(|| Numbers::new(rate, 0)) }
     }
-    /// The whole blocks up to these bytes, which came at `at`; None for what is no such stream.
+    /// The whole blocks up to these bytes, which came at `at`; None for what is no such stream, of which nothing is kept:
+    /// whoever reads on fills no memory.
     pub fn push(&mut self, bytes: &[u8], at: u64) -> Option<Vec<Vec<u8>>> {
         self.held.extend_from_slice(bytes);
         let mut out = Vec::new();
@@ -269,7 +273,11 @@ impl Parser {
         }
         let mut from = 0;
         while self.held.len() - from >= HEAD {
-            let size = HEAD + Head::read(&self.held[from..])?.count as usize * SAMPLE;
+            let Some(head) = Head::read(&self.held[from..]) else {
+                self.held = Vec::new();
+                return None;
+            };
+            let size = HEAD + head.count as usize * SAMPLE;
             if self.held.len() - from < size {
                 break;
             }

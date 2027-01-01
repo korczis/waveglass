@@ -126,7 +126,7 @@ impl Radio {
 }
 fn radio(room: u64) -> Radio {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let r = Radio { at: format!("http://{}", listener.local_addr().unwrap()), store: Arc::new(Mutex::new(Store::new(room))), held: Arc::default(), asked: Arc::default() };
+    let r = Radio { at: format!("http://{}", listener.local_addr().unwrap()), store: Arc::new(Mutex::new(Store::new(room, RATE))), held: Arc::default(), asked: Arc::default() };
     let (store, held, asked) = (r.store.clone(), r.held.clone(), r.asked.clone());
     spawn(move || for s in listener.incoming() {
         let (store, held, asked) = (store.clone(), held.clone(), asked.clone());

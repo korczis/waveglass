@@ -35,16 +35,18 @@
 
   const three = (n) => n.toFixed(3);
   const LISTED = 100; // gaps a comment names
-  const MARKED = 100000; // and that get a mark: a block of FLAC holds 16 MB, and a radio may claim a gap before every sample
+  const MARKED = 10000; // and that get a mark: a block of FLAC holds 16 MB, and a radio may claim a gap before every sample
   /** What is missing in a recording, in a sentence for the file: files speak English. */
-  function remark({ gaps, known }, rate) {
-    const lost = gaps.reduce((n, x) => n + x.frames, 0);
-    const old = known ? '' : ' What was lost before the numbers of its samples is not known: the radio gives none.';
-    if (!gaps.length) return known ? 'Whole: nothing was lost between the radio and this file.' : old.trim();
+  function remark({ gaps, known, more = { gaps: 0, frames: 0 }, end }, rate) {
+    const lost = gaps.reduce((n, x) => n + x.frames, more.frames);
+    const number = gaps.length + more.gaps;
+    const old = (known ? '' : ' What was lost before the numbers of its samples is not known: the radio gives none.')
+      + (end ? ' Whether anything is missing at the very end is not known: nothing proved it.' : '');
+    if (!number) return !old ? 'Whole: nothing was lost between the radio and this file.' : old.trim();
     const long = (x) => (x.frames ? `for ${x.about ? 'about ' : ''}${three(x.frames / rate)} s${x.left ? ' (too long: left out of the file)' : ''}` : 'for nobody knows how long');
     const all = gaps.slice(0, LISTED).map((x) => `${three(x.at / rate)} s ${long(x)}`);
-    if (gaps.length > LISTED) all.push(`and ${gaps.length - LISTED} more`);
-    return `${gaps.length} gap${gaps.length > 1 ? 's' : ''}, ${three(lost / rate)} s in all, silence in their place: at ${all.join('; ')}.${old}`;
+    if (number > LISTED) all.push(`and ${number - LISTED} more`);
+    return `${number} gap${number > 1 ? 's' : ''}, ${three(lost / rate)} s in all, silence in their place: at ${all.join('; ')}.${old}`;
   }
   /** The gaps of a file that are written one by one; the remark counts them all. A WAV counts its samples in 32 bits. */
   const marked = (gaps) => gaps.filter((x) => x.at < 2 ** 32).slice(0, MARKED);

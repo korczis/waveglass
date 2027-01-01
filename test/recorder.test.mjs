@@ -71,13 +71,17 @@ test('the gaps stand in the file: where, how long, and whether that was counted'
   assert.deepEqual([parts.labl.map((m) => m.toString('latin1', 4)), parts.ltxt.map((m) => m.readUInt32LE(4))], [['gap, about\0', 'gap, left out\0'], [0, 0]]);
   assert.equal(decode(await bytes(await format('flac').open(AT).close({ gaps: odd, known: true }))).comments[2], 'WAVEGLASS_GAPS=480+?,960+1382400000 left out');
   assert.match(remark({ gaps: Array(103).fill(gaps[0]), known: true }, 48000), /; and 3 more\.$/);
+  // what the recording only counted is in the sum, and an end nobody proved is no whole
+  const more = { gaps: 7, frames: 48000, open: 0, left: 0 };
+  assert.match(remark({ gaps: gaps.slice(0, 1), known: true, more, end: 'unknown' }, 48000), /^8 gaps, 2\.000 s in all.* Whether anything is missing at the very end is not known: nothing proved it\.$/);
+  assert.match(remark({ gaps: [], known: true, end: 'unknown' }, 48000), /^Whether anything is missing at the very end/);
 });
 test('a radio that claims a gap before every sample spoils no file', async () => {
   const gaps = Array.from({ length: 1000001 }, (_, i) => ({ at: 2 ** 31 + 2 * i, frames: 1, about: false }));
   const flac = format('flac').open(AT);
   flac.write(sound(100));
   const { comments } = decode(await bytes(await flac.close({ gaps, known: true })));
-  assert.equal(comments[2].split(',').length, 100000, 'a block of comments holds 16 MB at the most');
+  assert.equal(comments[2].split(',').length, 10000, 'a block of comments holds 16 MB at the most');
   assert.match(comments[1], /^COMMENT=1000001 gaps, .* and 999901 more\.$/);
   const late = { at: 2 ** 32, frames: 5, about: false }; // a day later: no number of a mark says it
   const wav = format('wav').open(AT);

@@ -36,6 +36,8 @@ const $ = (id) => (els[id] ||= new El());
 const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => { setTimeout(r, 5); }); assert.ok(ok()); };
 const said = () => { clip.paint(); return $('record-state').textContent; }; // the clock of the card does so four times a second
 const play = (seconds) => { for (let i = 0; i < seconds * 50; i++) { tap(new Float32Array(1920).fill(0.5), next && { run: 7, count: 960, first: next.at, at: 0 }); if (next) next.at += 960; } };
+/** Ends the recording, and the radio plays on: its next block says that the end is there. */
+const stop = () => { const over = clip.finish(); play(1 / 50); return over; };
 beforeEach(() => {
   els = {}; kept = { format: 'wav' }; tap = null; next = { at: 0 };
   g.document = { createElement: () => new El(), activeElement: null };
@@ -66,13 +68,14 @@ test('it records until it is ended, minutes later, and gives the file', async ()
   $('btn-record').click();
   assert.equal($('btn-record').disabled, true, 'while the file is being closed');
   clip.toggle(); // R meanwhile starts nothing
+  play(1 / 50);
   await until(() => !$('clip-link').classList.contains('hidden'));
   assert.equal($('clip-link').textContent, 'Save WAV (1:15, 14.4 MB)');
   assert.match($('clip-link').download, /^waveglass-99\.1000MHz-wfm-\d{8}T\d{6}\.wav$/);
   assert.equal(said(), '1:15 at 48 kHz, stereo, WFM at 99.1000 MHz · Exact: nothing was lost between the radio and this file');
   assert.deepEqual([g.leaving(), $('btn-record').disabled, $('record-label').textContent, $('oscilla-link').classList.contains('hidden')], [false, false, 'Record', false]);
   const first = $('clip-link').href;
-  clip.toggle(); play(1); await clip.finish();
+  clip.toggle(); play(1); await stop();
   assert.notEqual($('clip-link').href, first);
   await assert.rejects(fetch(first), 'the file before it is let go');
 });
@@ -82,7 +85,7 @@ test('exact is said of no recording with a gap: it says how many, and how long t
   assert.match(said(), /· 1 gap, 0\.5 s missing$/);
   next.at += 38400; play(1);
   assert.equal(said(), 'recording 0:04, 826 kB of WAV · 2 gaps, 1.3 s missing');
-  await clip.finish();
+  await stop();
   assert.equal(said(), '0:04 at 48 kHz, stereo, WFM at 99.1000 MHz · 2 gaps, 1.3 s missing');
 });
 test('an outage stands on the card while it lasts, and in the end of the recording', async () => {
@@ -97,7 +100,7 @@ test('an outage stands on the card while it lasts, and in the end of the recordi
     const over = clip.finish();
     assert.equal($('record-state').textContent, 'the radio is asked whether the end is missing');
     await over;
-    assert.match(said(), /^0:1\d at .* · 1 gap, 12\.\d s missing$/);
+    assert.match(said(), /^0:1\d at .* · 1 gap, 12\.\d s missing · the very end could not be checked$/);
   } finally { performance.now = real; }
 });
 test('a connection that dies is told in the card and in the file, and never called whole', async () => {
@@ -112,12 +115,46 @@ test('a connection that dies is told in the card and in the file, and never call
       const over = clip.finish();
       more += 16000; // the radio is asked for a while, and says nothing
       await over;
-      assert.match(said(), /^0:3\d at .* · 1 gap, 3\d\.\d s missing$/);
+      assert.match(said(), /^0:3\d at .* · 1 gap, 3\d\.\d s missing · the very end could not be checked$/);
       assert.doesNotMatch(said(), /Exact|whole/);
       const wav = new Uint8Array(await (await fetch($('clip-link').href)).arrayBuffer());
       const text = new TextDecoder('latin1').decode(wav);
       assert.ok(wav.length > 4 * 30 * 48000 && text.includes('cue ') && text.includes('adtl'), 'its length, and the mark on the gap');
     }
+  } finally { performance.now = real; }
+});
+test('the gaps that are only counted are in the sum of the card', async () => {
+  clip.toggle();
+  for (let i = 0; i < g.WaveglassWhole.GAPS + 3; i++) { play(1 / 50); next.at += 1; }
+  play(1 / 50);
+  assert.match(said(), / · 10003 gaps, 0\.2 s missing$/);
+  await stop();
+});
+test('an end that nobody can vouch for is never called exact, and one that the next block proves is', async () => {
+  const real = performance.now.bind(performance);
+  let more = 0;
+  performance.now = () => real() + more;
+  try {
+    clip.toggle(); play(1);
+    more += 200; // ten blocks were lost, and the listener presses Stop
+    const over = clip.finish();
+    let has = false;
+    over.then(() => { has = true; });
+    await clip.settled(20);
+    assert.equal(has, false, 'whoever closes the radio waits no longer than it wants to');
+    more += 4000;
+    await over;
+    assert.match(said(), /^0:01 at .* · 1 gap, 0\.2 s missing · the very end could not be checked$/);
+    const wav = new TextDecoder('latin1').decode(await (await fetch($('clip-link').href)).arrayBuffer());
+    assert.match(wav, /Whether anything is missing at the very end is not known/);
+    next = { at: 0 };
+    clip.toggle(); play(1);
+    more += 200;
+    const proven = clip.finish();
+    play(1 / 50); // it follows what is there: the radio made nothing meanwhile
+    await proven;
+    assert.match(said(), /Exact: nothing was lost/);
+    await clip.settled(1e6); // nothing is under way
   } finally { performance.now = real; }
 });
 test('a gap nobody can measure, and one too long to be written, are said as such', async () => {
@@ -158,7 +195,7 @@ test('what a radio does not number, and what the browser encodes, is called neit
   kept.format = 'played';
   player.again = () => assert.fail('it is not asked for: the browser has encoded what was played');
   clip.toggle(); play(1); next.at += 48000; play(1);
-  await clip.finish();
+  await stop();
   g.WaveglassRecorder.FORMATS.pop();
   assert.match(said(), /· 1 gap, 1\.0 s missing · as it was played$/);
 });

@@ -394,6 +394,9 @@ function air(self) {
   const net = async () => {
     let failures = 0;
     let last = null; // the head of the newest block, also over a stream that ended
+    let held = new Uint8Array(0); // less than a block of samples, which waits for more: the next connection goes on with it
+    /** What waits is received as it is: what comes next does not follow it. */
+    const rest = () => { const waits = held; held = new Uint8Array(0); if (waits.length > 3) receive(new Int16Array(waits.slice(0, waits.length - (waits.length % 4)).buffer)); };
     for (;;) {
       let brought = false;
       try {
@@ -401,20 +404,21 @@ function air(self) {
         if (!res.ok) throw new Error(`${plan.url}: HTTP ${res.status}`);
         const reader = res.body.getReader();
         const size = plan.block * 4;
-        let held = new Uint8Array(0);
         const blocks = res.headers?.get('content-type') === self.WaveglassWhole.MEDIA && self.WaveglassWhole.parser();
-        if (!blocks) nums.again(false);
+        if (!blocks) { rest(); last = null; nums.again(false); }
         for (;;) {
           const { value, done } = await reader.read();
           if (done) throw new Error('the server ended the IQ stream');
           arrived(value.length, performance.now());
-          for (const { head, samples } of blocks ? blocks(value) : [{ samples: value }]) {
+          for (let { head, samples } of blocks ? blocks(value) : [{ samples: value }]) {
             if (head && head.count) {
               const s = last && self.WaveglassWhole.step(last, head, plan.rate);
               // another run of the radio: its clock says how long it was away, and the page's own goes on meanwhile
               // and a radio that gives no numbers does not say what is missing
-              if (!s || s.about) nums.again(head.run > 0); else missed(s.gap);
-              last = head;
+              // what waits is from before the gap, and is heard before it is counted
+              if (!s || s.about) { rest(); nums.again(head.run > 0); } else if (s.gap) { rest(); missed(s.gap); }
+              if (s && s.had) samples = samples.subarray(s.had * 4); // it came again
+              if (!s || s.about || s.had < head.count) last = head;
             }
             const all = new Uint8Array(held.length + samples.length);
             all.set(held);

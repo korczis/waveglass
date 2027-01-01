@@ -501,7 +501,8 @@ fn sound(host: &Host, channel: &dyn DataChannel, left: &AtomicBool, began: &Bega
         if left.load(SeqCst) {
             return;
         }
-        let blocks = parser.push(&item.unwrap_or_default(), 0).unwrap_or_default();
+        // what is no numbered sound has no next block either: the channel ends, and the page opens another
+        let Some(blocks) = parser.push(&item.unwrap_or_default(), 0) else { return };
         for block in blocks.iter().flat_map(|b| cutter.take(b)) {
             began.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| Head::read(&block).unwrap_or_default());
             let _ = on.block_on(channel.try_send(BytesMut::from(&block[..])));

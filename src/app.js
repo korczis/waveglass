@@ -2431,6 +2431,7 @@
     stopAudio();
     silent(s.error ? say('audio stopped: {1}', heard(s.error)) : say('The sound ended: the server closed its stream. Press Listen to hear it again.'));
   }
+  const REPAIR_MS = 5000;
   async function stopAudio() {
     if (!state.player) return;
     const pl = state.player;
@@ -2438,7 +2439,10 @@
     paintPlay();
     clip.finish();
     clip.paint();
-    await (stopping = pl.stop());
+    // the next block says whether a recording has its end, and a radio nobody listens to lets go of what it kept: the sound
+    // goes on for as long as the recording needs it, unheard; what does not come by then the file says
+    pl.setVolume(0);
+    await (stopping = clip.settled(REPAIR_MS).then(() => pl.stop()));
     state.local = null;
     state.perf = null;
     paintReceiverCost();

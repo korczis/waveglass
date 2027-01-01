@@ -324,6 +324,25 @@ fn an_answer_that_drips_is_cut_off() {
 }
 
 #[test]
+fn a_piece_asked_for_again_has_its_time_however_slowly_it_drips() {
+    let s = TcpListener::bind("127.0.0.1:0").unwrap();
+    let b = Bridge::new(&format!("http://{}", s.local_addr().unwrap()), "x", true, false, &Times { again: MS(300), ..Times::default() }).unwrap();
+    let cut = spawn(move || {
+        let mut conn = s.accept().unwrap().0;
+        conn.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+        for _ in 0..200 {
+            if conn.write_all(b" ").is_err() { return true; }
+            sleep(MS(50));
+        }
+        false
+    });
+    let began = Instant::now();
+    assert_eq!(b.again(Piece { run: 7, first: 0, count: 960 }), Err(no(503, "the radio bridge x does not answer")));
+    assert!(began.elapsed() < MS(2000));
+    assert!(cut.join().unwrap(), "and the bridge is told that nobody waits");
+}
+
+#[test]
 fn a_bridge_configured_and_heard_is_one_and_a_newer_frame_is_said() {
     let (real, table) = (Machine::new(about("b1"), 0), Arc::new(Table::default()));
     let newer = Machine::new(with(with(about("b2"), "frame", json!("frame/2")), "name", json!("Newer")), 0);

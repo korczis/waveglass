@@ -49,7 +49,7 @@ export function line({ seed, take, rate = 48000, kept = 60 * 48000, loss = 0.02,
     if (within(dead)) { if (roll() < 0.5) no(new Error('the connection ended')); return; }
     if (roll() < silent) return;
     const mine = world.blocks.slice(-Math.ceil(kept / N)).filter(({ head: h }) => h.run === piece.run && h.first < piece.first + piece.count && h.first + h.count > piece.first);
-    const cut = mine.map(({ head: h }) => { const from = Math.max(h.first, piece.first); const count = Math.min(h.first + h.count, piece.first + piece.count) - from; return { head: { ...h, first: from, count }, samples: made(h.run, from, count) }; });
+    const cut = mine.map(({ head: h }) => { const from = Math.max(h.first, piece.first); const count = Math.min(h.first + h.count, piece.first + piece.count) - from; return { head: { ...h, first: from, count, at: h.at - ((h.first + h.count - from - count) * 1e6) / rate }, samples: made(h.run, from, count) }; });
     const now = { head: { run: world.run, count: 0, first: world.next, at: (1e9 + world.ms) * 1000 }, samples: new Uint8Array(0) };
     world.way.push({ at: world.ms + roll.from(...delay) * 2, answer: () => (within(dead) ? null : yes([...cut, now])) });
   });

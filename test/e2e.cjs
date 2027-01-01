@@ -2083,6 +2083,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await scope.close();
     await page.click('#clip-close');
     assert.equal(await page.isVisible('#clip-link'), false);
+    // who stops listening ends the recording too: the sound goes on unheard until the next block proves its end
+    await page.keyboard.press('r');
+    await page.waitForFunction(() => /^recording 0:0[1-9], /.test(document.getElementById('record-state').textContent), null, { timeout: 10000 });
+    await page.click('#btn-play');
+    await page.waitForFunction(() => / · Exact: nothing was lost between the radio and this file$/.test(document.getElementById('record-state').textContent), null, { timeout: 10000 });
+    await page.click('#clip-close');
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !document.getElementById('btn-record').disabled, null, { timeout: 10000 });
   });
 
   await step('the step, the de-emphasis and the shortcuts, each by its own control', async () => {

@@ -52,10 +52,10 @@ const SOUND = part('  async function togglePlay()', '  // ---- clips:') + part('
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); }); };
 
 /** The page's sound around a radio: `tuned` is what a status brings, `make` how a player comes to be. */
-function page({ listen = HIS, make = async () => {}, leave = async () => {} } = {}) {
+function page({ listen = HIS, make = async () => {}, leave = async () => {}, settled = async () => {} } = {}) {
   const el = {};
   const $ = (id) => (el[id] ??= { textContent: '', classList: { toggle() {} }, setAttribute() {} });
-  const seen = { made: 0, stopped: 0, said: '', pressed: [], depths: [] };
+  const seen = { made: 0, stopped: 0, silent: [], said: '', pressed: [], depths: [] };
   const board = globalThis.WaveglassBoard.create({ storage: { getItem: () => null, setItem() {}, removeItem() {} } });
   const document = { querySelectorAll: () => [] };
   const state = { params: { freq: 98e6, listen, mode: 'wfm' }, player: null, waits: 0, src: { audioSource: () => 'api/audio' }, rxWhere: 'server' };
@@ -66,14 +66,14 @@ function page({ listen = HIS, make = async () => {}, leave = async () => {} } = 
     const stats = { engine: 'worklet', running: true, buffered: 0.6 };
     seen.ends = (how) => { Object.assign(stats, { running: false }, how); said(stats); };
     await make(seen);
-    return { keep(d) { seen.depths[seen.depths.length - 1] = d; }, stats, async stop() { seen.stopped += 1; await leave(); } };
+    return { keep(d) { seen.depths[seen.depths.length - 1] = d; }, stats, setVolume(v) { seen.silent.push(v); }, async stop() { seen.stopped += 1; await leave(); } };
   } } };
   const none = () => {};
   const hears = (m) => m !== 'spectrum';
   const its = new Function('noRadio', '$', 'state', 'window', 'say', 'heard', 'typed', 'kinds', 'mode', 'nothingToHear', 'silent', 'sounds', 'locked', 'works', 'takeOwn', 'clip', 'profile',
     'applyVolume', 'drawScope', 'paintReceiverCost', 'serverRadio', 'board', 'document', `${SOUND}; return { togglePlay, heedSound, giveUp, startAudio };`)(
     {}, $, state, window, (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), String, globalThis.WaveglassTyped, { draws: (m) => !hears(m), hears }, () => state.params.mode,
-    () => !hears(state.params.mode), (s) => { seen.said = s; }, () => { seen.said = ''; }, () => false, () => false, async () => {}, { paint: none, finish: none }, () => ({ short: 'WFM' }), none, none, none, () => true, board, document);
+    () => !hears(state.params.mode), (s) => { seen.said = s; }, () => { seen.said = ''; }, () => false, () => false, async () => {}, { paint: none, finish: none, settled }, () => ({ short: 'WFM' }), none, none, none, () => true, board, document);
   return { ...its, state, seen, board,
     tuned(to, own = false) {
       const { listen: was, freq } = state.params;
@@ -99,6 +99,19 @@ test('the page stops, says why, offers Stop, and plays again when the station is
   await settle();
   assert.deepEqual([!!p.state.player, p.state.waits, p.seen.said, p.shows()], [true, 0, '', ['Stop', false, 'playing WFM']]);
   assert.deepEqual([p.seen.made, p.seen.stopped, p.seen.pressed], [2, 1, [true, false]]);
+});
+test('a recording that still waits keeps the sound, unheard, for five seconds at the most', async () => {
+  let given = null; let has;
+  const p = await playing({ settled: (ms) => { given = ms; return new Promise((r) => { has = r; }); } });
+  p.togglePlay();
+  await settle();
+  assert.deepEqual([p.seen.silent, given, p.seen.stopped, p.shows()[0]], [[0], 5000, 0, 'Listen']);
+  p.togglePlay(); // and the next player waits for it
+  await settle();
+  assert.equal(p.seen.made, 1);
+  has();
+  await settle();
+  assert.deepEqual([p.seen.stopped, p.seen.made], [1, 2]);
 });
 test('the choice of the delay stands over the radio that goes and comes, and one made meanwhile is the next player\'s', async () => {
   const { auto, short, steady } = globalThis.WaveglassDelays;

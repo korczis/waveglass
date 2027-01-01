@@ -11,6 +11,7 @@
   const LOST_MS = 5000;
   const ASK_MS = 15000;
   const ANSWER = 2 * 4 * 48000; // bytes of an answer, twice the longest piece of sound there is to ask for
+  const MANY = 4; // questions about lost pieces at a time: the recorder asks one, a tool of the page another
 
   /** What identifies one end of a connection: the hashes of its certificate. */
   const fingerprints = (sdp) => sdp.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('a=fingerprint:')).sort().join('\n');
@@ -97,13 +98,14 @@
     /** What the radio still has of a piece of its sound, and after it a head of no samples: where its numbers stand.
      *  The recorder and a tool of the page may ask at once: a question has a number, the channel keeps the order, and
      *  the end of each answer names the question, so what came before it is that one's. */
-    const again = (piece) => {
+    const again = async (piece, { signal } = {}) => {
+      if (asked.size >= MANY) throw new Error('four questions are under way');
       n += 1;
       const mine = n;
       if (!pieces) {
         let got = [];
         let room = ANSWER; // whoever says more than was asked for is not listened to
-        const early = [];
+        const early = new Map(); // what is asked before the channel opens, by the number of the question
         const stop = open('again', (data) => {
           if (typeof data !== 'string') { room -= data.byteLength; if (room >= 0) got.push(...window.WaveglassWhole.parser()(new Uint8Array(data))); return; }
           const { n: of, now } = JSON.parse(data);
@@ -113,13 +115,25 @@
           const w = asked.get(of);
           if (w) w.yes([...all, { head: { count: 0, ...now }, samples: new Uint8Array(0) }]); // else it was given up
         }, () => { pieces = null; unasked(); }, 0);
-        stop.ch.onopen = () => { for (const q of early.splice(0)) stop.ch.send(q); };
-        pieces = (q) => { if (stop.ch.readyState === 'open') stop.ch.send(q); else early.push(q); };
+        stop.ch.onopen = () => { for (const q of early.values()) stop.ch.send(q); early.clear(); };
+        pieces = { ask(of, q) { if (stop.ch.readyState === 'open') stop.ch.send(q); else early.set(of, q); }, forget: (of) => early.delete(of), stop };
       }
-      return within(new Promise((yes, no) => {
-        asked.set(mine, { yes, no });
-        pieces(JSON.stringify({ n: mine, ...piece }));
-      }), ASK_MS, silent).finally(() => asked.delete(mine));
+      const { stop, forget, ask: put } = pieces;
+      let given = false;
+      try {
+        const said = await within(new Promise((yes, no) => {
+          asked.set(mine, { yes, no });
+          if (signal) signal.addEventListener('abort', () => no(new Error('nobody waits for it')), { once: true });
+          put(mine, JSON.stringify({ n: mine, ...piece }));
+        }), ASK_MS, silent);
+        given = true;
+        return said;
+      } finally {
+        asked.delete(mine);
+        forget(mine);
+        // what was given up would still be answered, one after the other: with the last of them the channel ends
+        if (!given && !asked.size && pieces && pieces.stop === stop) { pieces = null; stop(); }
+      }
     };
     /** The way between the two ends: its round trip, and what the far end is (`relay`: no direct way was found). */
     async function way() {
@@ -208,6 +222,20 @@
       }
     }
     keep();
+    // the sound has one channel, as the radio gives no second one: whoever listens beside the first hears the same
+    const ears = new Set();
+    let deaf = null; // closes it
+    function hear(push) {
+      const { int16ToFloat } = window.WaveglassAudio;
+      let read; // of one stream: a radio without numbers counts from 0 on the next one
+      ears.add(push);
+      deaf = deaf || listen({ kind() { read = numbered && window.WaveglassWhole.parser(); return numbered ? 'sound' : 'audio'; }, onItem(buf) {
+        const [b] = read ? read(new Uint8Array(buf)) : [{ samples: new Uint8Array(buf) }];
+        began = began || b.head;
+        for (const ear of ears) ear(int16ToFloat(b.samples, null, 2).samples, b.head); // each its own: a player mutes and gives it away
+      } });
+      return () => { ears.delete(push); if (!ears.size) { deaf(); deaf = null; } };
+    }
     const listen = (s) => { s.tries = 0; subs.add(s); attach(s); return () => { subs.delete(s); s.stop(); }; };
     return {
       simulated: false,
@@ -224,15 +252,9 @@
       connect: (onFrame, onLost) => listen({ kind: 'frames', onItem: (text) => onFrame(JSON.parse(text)), onState: onLost }),
       // a radio that says `sound` numbers its samples, and gives a lost piece again; an older one does neither
       audioSource: () => Object.assign((push, signal) => new Promise((done) => {
-        const { int16ToFloat } = window.WaveglassAudio;
-        let read; // of one stream: a radio without numbers counts from 0 on the next one
-        const stop = listen({ kind() { read = numbered && window.WaveglassWhole.parser(); return numbered ? 'sound' : 'audio'; }, onItem(buf) {
-          const [b] = read ? read(new Uint8Array(buf)) : [{ samples: new Uint8Array(buf) }];
-          began = began || b.head;
-          push(int16ToFloat(b.samples, null, 2).samples, b.head);
-        } });
+        const stop = hear(push);
         signal.addEventListener('abort', () => { stop(); done(); });
-      }), { again: Object.assign((piece) => now.again(piece), { from: () => began || null }) }),
+      }), { again: Object.assign((piece, how) => now.again(piece, how), { from: () => began || null }) }),
       close() { closed = true; now.close(); },
     };
   }

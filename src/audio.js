@@ -114,12 +114,32 @@
     }
   }
 
-  /** What the radio at `source` still has of a piece of its sound: [{ head, samples }]. */
-  const againAt = (source) => async ({ run, first, count }) => {
+  /** What the radio at `source` still has of a piece of its sound: [{ head, samples }]. It has so long and so many
+   *  bytes for it, and `signal` calls it off. */
+  const ASK_MS = 15000;
+  const againAt = (source) => async ({ run, first, count }, { signal } = {}) => {
     const [path, query] = source.split('?');
-    const res = await fetch(`${path}/again?${query ? `${query}&` : ''}run=${run}&first=${first}&count=${count}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`${path}/again: HTTP ${res.status}`);
-    return window.WaveglassWhole.parser()(new Uint8Array(await res.arrayBuffer()));
+    const off = new AbortController();
+    const end = () => off.abort();
+    const late = setTimeout(end, ASK_MS);
+    if (signal) signal.addEventListener('abort', end);
+    try {
+      const res = await fetch(`${path}/again?${query ? `${query}&` : ''}run=${run}&first=${first}&count=${count}`, { cache: 'no-store', signal: off.signal });
+      if (!res.ok) throw new Error(`${path}/again: HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const read = window.WaveglassWhole.parser();
+      const out = [];
+      let room = window.WaveglassWhole.answer(count);
+      for (let got = await reader.read(); !got.done; got = await reader.read()) {
+        room -= got.value.length;
+        if (room < 0) { await reader.cancel(); throw new Error(`${path}/again: more than was asked for`); }
+        out.push(...read(got.value));
+      }
+      return out;
+    } finally {
+      clearTimeout(late);
+      if (signal) signal.removeEventListener('abort', end);
+    }
   };
 
   function int16ToFloat(bytes, carry, channels = 1) {

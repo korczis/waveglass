@@ -33,7 +33,7 @@ fn it_answers_as_the_proven_definitions_do() {
             assert_eq!(Value::from(is_row(n(1), n(2), &[n(3)], &xs, n(5) as usize)), c[6], "{line}");
             seen.4 += 1;
         } else if c[0] == "follows" {
-            let head = |i: usize| Head { run: n(i) as u32, count: n(i + 1) as u32, first: n(i + 2) as u64, at: n(i + 3) as u64 };
+            let head = |i: usize| Head { run: n(i) as u64, count: n(i + 1) as u32, first: n(i + 2) as u64, at: n(i + 3) as u64 };
             assert_eq!(step(&head(1), &head(5), 48_000), Step { gap: n(9) as u64, about: c[10] == true, had: n(11) as u32 }, "{line}");
             sounds += 1;
         } else if c[0] == "passed" {

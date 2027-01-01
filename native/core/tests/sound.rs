@@ -6,16 +6,16 @@ const RATE: u32 = 48_000;
 fn samples(first: u64, n: u32) -> Vec<u8> {
     (first..first + u64::from(n)).flat_map(|k| (k as u32).to_le_bytes()).collect()
 }
-fn block(run: u32, first: u64, count: u32) -> Vec<u8> {
+fn block(run: u64, first: u64, count: u32) -> Vec<u8> {
     Head { run, count, first, at: 7 }.with(&samples(first, count))
 }
-fn heads(blocks: &[Vec<u8>]) -> Vec<(u32, u64, u32)> {
+fn heads(blocks: &[Vec<u8>]) -> Vec<(u64, u64, u32)> {
     blocks.iter().map(|b| split(b).unwrap().0).map(|h| (h.run, h.first, h.count)).collect()
 }
 
 #[test]
 fn a_head_is_read_as_it_was_written() {
-    let head = Head { run: 1_766_700_000, count: 960, first: u64::from(u32::MAX) + 5, at: 1_766_700_000_123_456 };
+    let head = Head { run: 1_766_700_000_123_455, count: 960, first: u64::from(u32::MAX) + 5, at: 1_766_700_000_123_456 };
     let raw = head.bytes();
     assert_eq!((Head::read(&raw), head.end()), (Some(head), u64::from(u32::MAX) + 965));
     assert_eq!(Head::read(&raw[1..]), None);
@@ -52,11 +52,11 @@ fn a_step_says_what_is_missing_and_what_is_there_already() {
 
 #[test]
 fn the_store_keeps_the_newest_and_gives_any_piece_of_it() {
-    let mut store = Store::new(1000);
+    let mut store = Store::new(1000, RATE);
     (0..30u64).filter(|k| *k != 25).for_each(|k| store.put(block(1, k * 100, 100)));
     store.put(vec![1, 2, 3]); // no block
     (0..9).for_each(|_| store.put(block(1, 3000, 0)));
-    let empty = Store::new(0);
+    let empty = Store::new(0, RATE);
     assert_eq!(format!("{:?}", { let mut s = empty.clone(); s.put(block(1, 5, 0)); s }), format!("{empty:?}"), "one without samples is not kept");
     assert_eq!(store.held(), 1000);
     let cut = |run, first, count| heads(&Parser::new(MEDIA, RATE).push(&store.cut(Piece { run, first, count }), 0).unwrap());
@@ -68,7 +68,14 @@ fn the_store_keeps_the_newest_and_gives_any_piece_of_it() {
     // and after what there is of a piece, where the numbers stand
     let now = Head { run: 1, count: 0, first: 3200, at: 9 };
     store.here(now);
-    assert_eq!(store.answer(Piece { run: 1, first: 2410, count: 5 }), [block(1, 2410, 5), now.with(&[])].concat());
+    // the end of the block was made 85 samples after the end of this piece of it
+    let mut late = Store::new(1000, RATE);
+    let made = Head { run: 1, count: 100, first: 2400, at: 5_000_000 };
+    late.put(made.with(&samples(2400, 100)));
+    late.here(now);
+    let piece = Head { first: 2410, count: 5, at: 5_000_000 - 85 * 1_000_000 / 48_000, ..made };
+    assert_eq!(late.answer(Piece { run: 1, first: 2410, count: 5 }), [piece.with(&samples(2410, 5)), now.with(&[])].concat());
+    assert_eq!(split(&late.cut(Piece { run: 1, first: 2410, count: 500 })).unwrap().0.at, 5_000_000, "its end is the block's own");
     store.clear();
     assert_eq!(store.answer(Piece { run: 1, first: 2410, count: 5 }), now.with(&[]));
     assert_eq!((store.held(), store.cut(Piece { run: 1, first: 2410, count: 5 })), (0, vec![]));
@@ -99,7 +106,10 @@ fn a_stream_is_cut_into_its_blocks_however_it_comes() {
         let got: Vec<_> = all.chunks(size).flat_map(|c| parser.push(c, 0).unwrap()).collect();
         assert_eq!(heads(&got), [(1, 0, 3), (0, 0, 0), (1, 3, 2)], "{size}");
     }
-    assert_eq!(Parser::new(MEDIA, RATE).push(&[255; 24], 0), None);
+    // what is no such stream is not gathered, however much of it comes
+    let mut lost = Parser::new(MEDIA, RATE);
+    assert!((0..1000).all(|_| lost.push(&[255; HEAD], 0).is_none()));
+    assert_eq!(format!("{lost:?}"), format!("{:?}", Parser::new(MEDIA, RATE)), "nothing of it is held");
     // a radio from before the numbers: they are given here, of run 0
     let mut old = Parser::new("audio/L16; rate=48000; channels=2", RATE);
     let mut got = old.push(&samples(0, 3)[..7], 5).unwrap();

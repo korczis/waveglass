@@ -546,6 +546,52 @@ test('a radio that numbers its sound gives a lost piece again, on a channel that
   assert.equal(source.again.from(), null, 'another connection begins anew');
   p.dropped();
 });
+test('two who listen share the one channel of sound there may be, and the last of them closes it', async () => {
+  const hello = world.radio;
+  world.radio = (q) => (q.do === 'hello' ? { ok: { ...hello(q).ok, sound: 1 } } : q.do ? hello(q) : null);
+  const { p, s, pc } = await connected();
+  const of = (kind) => pc.channels.filter((c) => c.kind === kind);
+  const ends = [new AbortController(), new AbortController()];
+  const got = [[], []];
+  const over = ends.map((e, i) => s.audioSource()((x) => { got[i].push([...x]); x.fill(0); }, e.signal)); // a player mutes what it is given
+  const block = raw({ run: 7, count: 1, first: 40, at: 9 }, [0, 64, 0, 192]).buffer;
+  assert.equal(of('sound').length, 1);
+  of('sound')[0].say(block);
+  ends[0].abort(); await over[0];
+  of('sound')[0].say(block);
+  assert.deepEqual(got, [[[0.5, -0.5]], [[0.5, -0.5], [0.5, -0.5]]]);
+  ends[1].abort(); await over[1];
+  s.audioSource()(() => {}, new AbortController().signal);
+  assert.equal(of('sound').length, 2, 'whoever listens next opens it anew');
+  p.dropped();
+});
+test('questions about lost pieces are few at a time, and one that is called off is not sent any more', async () => {
+  const hello = world.radio;
+  world.radio = (q) => (q.do === 'hello' ? { ok: { ...hello(q).ok, sound: 1 } } : q.do ? hello(q) : null);
+  const { p, s, pc } = await connected();
+  const { again } = s.audioSource();
+  const piece = { run: 7, first: 30, count: 10 };
+  const first = run(again(piece));
+  const ch = pc.channels.find((c) => c.kind === 'again');
+  ch.readyState = 'connecting';
+  const off = new AbortController();
+  const calledOff = run(again(piece, { signal: off.signal }));
+  const more = [run(again(piece)), run(again(piece))];
+  assert.match((await run(again(piece))).message, /^four questions are under way$/);
+  off.abort();
+  assert.match((await calledOff).message, /^nobody waits for it$/);
+  const sent = pc.asked.length;
+  ch.readyState = 'open';
+  ch.onopen();
+  assert.equal(pc.asked.length, sent + 2);
+  await pass(15000);
+  for (const q of [first, ...more]) assert.match((await q).message, /did not answer/);
+  // a radio that answers none of them keeps none of them: the channel ends with the last, and the next one opens another
+  const next = run(again(piece));
+  assert.equal(pc.channels.filter((c) => c.kind === 'again').length, 2);
+  await pass(15000); await next;
+  p.dropped();
+});
 test('a stream the radio ends while the connection stands is asked for anew, less and less often', async () => {
   const { s } = await connected();
   const pc = pcs[0];

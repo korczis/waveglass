@@ -45,6 +45,8 @@ pub struct Times {
     pub ask: Duration,
     /// The whole answer to that, however slowly it drips.
     pub about: Duration,
+    /// And a piece of the sound that is asked for again: the page waits no longer for it.
+    pub again: Duration,
     /// How often one address and port heard is asked who it is.
     pub prove_every: Duration,
     /// Between two such questions, whomever they go to.
@@ -57,7 +59,7 @@ pub struct Times {
 impl Default for Times {
     fn default() -> Self {
         let s = Duration::from_secs;
-        Self { connect: s(3), read: s(15), ready: s(25), ask: s(5), about: s(5), prove_every: s(10), prove_gap: Duration::from_millis(250), prove_max: 4, proof: s(30) }
+        Self { connect: s(3), read: s(15), ready: s(25), ask: s(5), about: s(5), again: s(15), prove_every: s(10), prove_gap: Duration::from_millis(250), prove_max: 4, proof: s(30) }
     }
 }
 
@@ -111,6 +113,7 @@ pub struct Bridge {
     guarded: bool,
     ready: Duration,
     about: Duration,
+    again: Duration,
     agent: Agent,
 }
 
@@ -138,7 +141,7 @@ impl Bridge {
         // a bridge is on this network or named by its owner: no proxy of the environment stands between
         let agent = Agent::config_builder().http_status_as_error(false).max_redirects(0).max_idle_connections(0).proxy(None)
             .timeout_connect(Some(times.connect)).timeout_recv_response(Some(times.read)).timeout_per_read(Some(times.read)).build().into();
-        Ok(Self { base: base.trim_end_matches('/').into(), name: name.into(), configured, guarded, ready: times.ready, about: times.about, agent })
+        Ok(Self { base: base.trim_end_matches('/').into(), name: name.into(), configured, guarded, ready: times.ready, about: times.about, again: times.again, agent })
     }
 
     fn silent(&self) -> Refused {
@@ -236,7 +239,7 @@ impl Bridge {
     }
     /// What the radio still has of a piece of the sound, as blocks.
     pub fn again(&self, piece: Piece) -> Result<Vec<u8>, Refused> {
-        let asked = self.agent.get(format!("{}{}", self.base, piece.path())).call().ok().filter(|a| a.status() == 200);
+        let asked = self.agent.get(format!("{}{}", self.base, piece.path())).config().timeout_global(Some(self.again)).build().call().ok().filter(|a| a.status() == 200);
         let mut answer = asked.ok_or_else(|| self.silent())?;
         answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(|_| self.silent())
     }

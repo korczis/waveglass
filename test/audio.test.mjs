@@ -3,7 +3,7 @@
 // it reads. What they compute answers the cases of proofs/Waveglass/Player.lean and Blocks.lean.
 // With real sound: test/e2e.cjs. Run: node --test test/audio.test.mjs
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { runInThisContext } from 'node:vm';
 import '../src/cushion.js';
 import '../src/sound-delay.js';
@@ -240,6 +240,27 @@ test('a server that numbers its samples gives each block with its head, and a pi
   assert.deepEqual(asked, ['/api/audio?bridge=a&numbered=1', '/api/audio/again?bridge=a&run=7&first=5&count=5', '/api/audio/again?run=7&first=5&count=5']);
   globalThis.fetch = async () => ({ ok: false, status: 503 });
   await assert.rejects(againAt('/api/audio')(piece), /^Error: \/api\/audio\/again: HTTP 503$/);
+});
+test('an answer about a lost piece is bounded in bytes and in time, and is called off by whoever asked', async () => {
+  const piece = { run: 7, first: 5, count: 5 };
+  let read = 0; let left = false;
+  globalThis.fetch = async () => ({ ok: true, ...NUMBERED, body: { getReader: () => ({ read: async () => { read += 1; return { value: new Uint8Array(1000), done: false }; }, cancel: async () => { left = true; } }) } });
+  await assert.rejects(againAt('/api/audio')(piece), /^Error: \/api\/audio\/again: more than was asked for$/);
+  assert.deepEqual([read, left], [5, true]);
+  const signals = [];
+  globalThis.fetch = (_, { signal }) => new Promise((_yes, no) => { signals.push(signal); signal.addEventListener('abort', () => no(new Error('called off'))); });
+  const off = new AbortController();
+  const given = assert.rejects(againAt('/api/audio')(piece, { signal: off.signal }), /called off/);
+  off.abort();
+  await given;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const late = assert.rejects(againAt('/api/audio')(piece), /called off/);
+    mock.timers.tick(14999);
+    assert.equal(signals[1].aborted, false);
+    mock.timers.tick(1);
+    await late;
+  } finally { mock.timers.reset(); }
 });
 test('who records gets every block as it came, before the page mutes any of it', async () => {
   const { give, player: p } = await fed({ worklet: true });

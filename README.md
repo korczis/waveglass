@@ -319,7 +319,9 @@ bar says what each part is.
 - **Says whether a recording is whole.** Every block of sound carries the number of its first sample. What the line
   lost is asked for again, also over the internet, and put where it belongs
   ([proven](proofs/Waveglass/Whole.lean)). What the radio no longer has (it keeps the last minute, in memory) is
-  silence of its length, which the page counts and the file marks; only a recording without a gap is called exact.
+  silence of its length, which the page counts and a WAV or a FLAC marks (the first 10 000 gaps one by one; one longer
+  than ten minutes is told and not written). Only a WAV or a FLAC without a gap is called exact, and only once the next
+  block or the radio itself confirmed its end: an end nobody can confirm is said to be unknown.
   A line that is dead shows at once, and a recording that ends in it says that its end is missing. A retune is no gap.
   Promised is that a file never hides a loss, not that nothing is lost: while the live sound is dead the page asks for
   nothing of that time until it returns or the recording ends, and the radio has only the last minute then. In Chrome the sound

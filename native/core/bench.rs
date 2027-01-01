@@ -73,7 +73,7 @@ fn main() {
     figure("native/core/ring.rs: a minute cut out", t.elapsed().as_secs_f64() * 1e6 / 200.0, 5_000.0);
 
     // the sound of a minute with its numbers, kept to be sent again; a piece of it; a recording put together
-    let (mut numbers, mut store, samples) = (Numbers::new(48_000, 1), Store::new(2_880_000), vec![1; 3_840]);
+    let (mut numbers, mut store, samples) = (Numbers::new(48_000, 1), Store::new(2_880_000, 48_000), vec![1; 3_840]);
     let t = Instant::now();
     for _ in 0..6_000 { store.put(numbers.block(&samples, 0)); }
     figure("native/core/sound.rs: a minute numbered and kept", t.elapsed().as_secs_f64() * 1e6 / 2.0, 200_000.0);

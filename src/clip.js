@@ -5,6 +5,7 @@
 //
 //   const clip = WaveglassClip({ $, say, board, rate, channels, player, facts })
 //   clip.toggle()   clip.finish()   clip.paint()     player: () => the player or null
+//   await clip.settled(ms)   until the recording that ended has its file, `ms` at the most
 //                                                    facts: () => ({ freq, mode, label }) of what plays
 (function (g) {
   const { offered, format, clock, size } = g.WaveglassRecorder;
@@ -14,7 +15,7 @@
 
   g.WaveglassClip = ({ $, say, board, rate, channels, player, facts }) => {
     let now = null;     // the recording: { sink, whole, untap, freq, mode, label, started, format }
-    let closing = false;
+    let closing = null; // the recording that ended and has no file yet: a promise of its end
     let look = 0;       // the clock of the card
     let url = '';
     let told = false;   // the card says how a recording went: the hint does not write over it
@@ -24,15 +25,18 @@
     const state = (text) => { if ($('record-state').textContent !== text) $('record-state').textContent = text; };
     const seconds = (n) => { const s = Math.max(0.01, n / rate); return s.toFixed(s < 0.1 ? 2 : 1); };
     /** What is missing in a recording so far, or in all of it once it is over. */
-    function missing({ gaps, waiting, known }, f, over, quiet = 0) {
+    function missing({ gaps, waiting, known, end, more = { gaps: 0, frames: 0, open: 0, left: 0 } }, f, over, quiet = 0) {
       const sum = (of) => of.reduce((n, x) => n + x.frames, 0);
-      const open = gaps.filter((x) => !x.frames).length;
-      const left = gaps.filter((x) => x.left);
+      const number = gaps.length + more.gaps;
+      const open = gaps.filter((x) => !x.frames).length + more.open;
+      const lost = sum(gaps) + more.frames;
+      const left = sum(gaps.filter((x) => x.left)) + more.left;
       const said = [];
-      if (gaps.length === 1) said.push(open ? say('1 gap, nobody knows how long') : say('1 gap, {1} s missing', seconds(sum(gaps))));
-      else if (gaps.length) said.push(say('{1} gaps, {2} s missing', gaps.length, seconds(sum(gaps))));
-      if (open && gaps.length > 1) said.push(say('of {1} of them nobody knows how long', open));
-      if (left.length) said.push(say('{1} s of it are too long for silence and left out of the file', seconds(sum(left))));
+      if (number === 1) said.push(open ? say('1 gap, nobody knows how long') : say('1 gap, {1} s missing', seconds(lost)));
+      else if (number) said.push(say('{1} gaps, {2} s missing', number, seconds(lost)));
+      if (open && number > 1) said.push(say('of {1} of them nobody knows how long', open));
+      if (left) said.push(say('{1} s of it are too long for silence and left out of the file', seconds(left)));
+      if (end) said.push(say('the very end could not be checked'));
       if (quiet) said.push(say('nothing has come for {1} s', quiet.toFixed(0)));
       if (waiting) said.push(say('{1} s asked for again', seconds(waiting)));
       if (!known) said.push(say('this radio does not say what else was lost'));
@@ -44,10 +48,10 @@
     const links = (shown) => { for (const id of ['clip-link', 'oscilla-link']) $(id).classList.toggle('hidden', !shown); };
 
     function paint() {
-      button.disabled = closing || (!player() && !now);
+      button.disabled = !!closing || (!player() && !now);
       button.setAttribute('aria-pressed', String(!!now));
       $('record-label').textContent = now ? say('Stop recording') : say('Record');
-      arrow.disabled = !!now || closing;
+      arrow.disabled = !!now || !!closing;
       $('record-format').textContent = format(board.get('format')).label;
       if (now) show();
       else if (!told) state(player() ? say('R records what you hear, for as long as you like.') : say('Listen first; R records what you hear, for as long as you like.'));
@@ -76,21 +80,24 @@
       g.addEventListener('beforeunload', stay);
       paint();
     }
-    async function finish() {
-      if (!now) return;
+    function finish() {
+      if (!now) return closing || Promise.resolve();
       const done = now;
       now = null;
-      closing = true;
+      closing = close(done);
+      paint();
+      return closing;
+    }
+    async function close(done) {
       clearInterval(look);
       const { waiting } = done.whole.told();
       if (done.whole.quiet()) state(say('the radio is asked whether the end is missing'));
       if (waiting) state(say('{1} s that were lost on the way are asked for again', seconds(waiting)));
-      paint();
       await done.whole.finish();
       done.untap();
       const it = done.whole.told();
       const blob = await done.sink.close(it);
-      closing = false;
+      closing = null;
       g.removeEventListener('beforeunload', stay); // what was lost may be waited for a minute, and there is no file before
       if (it.frames && blob.size) {
         if (url) URL.revokeObjectURL(url);
@@ -107,6 +114,13 @@
       paint();
     }
     const toggle = () => { if (now) return finish(); if (player() && !closing) start(); return undefined; };
+
+    async function settled(ms) {
+      if (!closing) return;
+      let late;
+      await Promise.race([closing, new Promise((r) => { late = setTimeout(r, ms); })]);
+      clearTimeout(late);
+    }
 
     const items = () => [...menu.querySelectorAll('button')];
     function list() {
@@ -148,6 +162,6 @@
     button.addEventListener('click', toggle);
     $('clip-close').addEventListener('click', () => { finish(); $('clip-toast').classList.add('hidden'); });
     paint();
-    return { toggle, finish, paint };
+    return { toggle, finish, paint, settled };
   };
 })(globalThis);

@@ -1717,7 +1717,7 @@
               ],
               "default": 0
             },
-            "description": "With 1 each block comes behind a head of 24 bytes, little-endian: run u32, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that samples were lost and nobody counted them. A retune skips no number. A radio with an older program sends the bare samples, and the media type says which it is"
+            "description": "With 1 each block comes behind a head of 28 bytes, little-endian: run u64, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that samples were lost and nobody counted them. A retune skips no number. A radio with an older program sends the bare samples, and the media type says which it is"
           }
         ]
       }
@@ -1790,7 +1790,7 @@
               ],
               "default": 0
             },
-            "description": "With 1 each block comes behind a head of 24 bytes, little-endian: run u32, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that samples were lost and nobody counted them. A retune skips no number. A radio with an older program sends the bare samples, and the media type says which it is"
+            "description": "With 1 each block comes behind a head of 28 bytes, little-endian: run u64, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that samples were lost and nobody counted them. A retune skips no number. A radio with an older program sends the bare samples, and the media type says which it is"
           }
         ],
         "description": "A receiver that gives points (PSK, QAM, APSK) has no sound: while one runs nothing is sent here, and its points are in the frames of /api/stream, in `channel.symbols`."

@@ -219,7 +219,7 @@ struct Inner {
     /// How often the samples were counted anew.
     epochs: AtomicU32,
     /// The newest run of the numbers that sound and IQ carry.
-    runs: AtomicU32,
+    runs: AtomicU64,
     /// The last sound, for who lost a piece of it on the way.
     again: Mutex<Store<Item>>,
 }
@@ -296,7 +296,7 @@ impl Radio {
         Self(Arc::new(Inner {
             set, tuning, crystal: Mutex::default(), tuned: AtomicU64::new(0), profiles, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
             thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(), kept,
-            epochs: AtomicU32::new(0), runs: AtomicU32::new(0), again: Mutex::new(Store::new(AGAIN)),
+            epochs: AtomicU32::new(0), runs: AtomicU64::new(0), again: Mutex::new(Store::new(AGAIN, AUDIO_RATE)),
         }))
     }
 
@@ -576,12 +576,12 @@ impl<'a> Work<'a> {
     /// is taken: they are missing under the new one.
     fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
-        lock(&i.again).here(self.sound.here(self.came));
         let past = self.settling.as_mut().map_or(0, |(s, since)| s.passes(iq.len(), nanos(since.elapsed())));
         let first = self.taken + past as u64;
         self.taken += iq.len() as u64;
         let iq = &iq[past..];
         if iq.is_empty() {
+            self.here();
             return Ok(());
         }
         self.settling = None;
@@ -603,6 +603,7 @@ impl<'a> Work<'a> {
         } else {
             self.receiver = Kept(None);
             if t.listen != 0 { self.sound.pass(iq.len() as u64, t.rate); }
+            self.here();
         }
         if t.listen != 0 && (i.iq.readers() > 0 || i.set.keep > 0) {
             self.cut(t, iq, which.first)?;
@@ -627,6 +628,12 @@ impl<'a> Work<'a> {
         Ok(())
     }
 
+    /// Where the numbers of the sound stand, said once all of this block has its numbers: who asks while the sound of it
+    /// is still being made hears of the block before.
+    fn here(&self) {
+        lock(&self.i.again).here(self.sound.here(self.came));
+    }
+
     /// The sound that was kept goes once nobody has listened for a while: it was for them.
     fn forget(&mut self) {
         if self.i.audio.readers() > 0 {
@@ -640,6 +647,7 @@ impl<'a> Work<'a> {
     fn listen(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
         let Some(how) = How::of(&t.plan) else {
             self.receiver = Kept(None); // a band only looked at
+            self.here();
             return Ok(());
         };
         let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, how))?;
@@ -838,11 +846,12 @@ impl Inner {
     fn readers(&self) -> usize {
         self.frames.readers() + self.audio.readers() + self.iq.readers()
     }
-    /// The number of another run: the time, so that a program started again gives none twice, and one more within a second.
-    fn new_run(&self) -> u32 {
-        let (now, next) = (unix() as u32, |was: u32| was.saturating_add(1));
-        let was = self.runs.fetch_update(Relaxed, Relaxed, |was| Some(next(was).max(now))).unwrap_or_default();
-        next(was).max(now)
+    /// The number of another run: the time in microseconds, so that a program started again gives none twice, however
+    /// quickly it was, and one more where two begin together.
+    fn new_run(&self) -> u64 {
+        let now = micros();
+        let was = self.runs.fetch_update(Relaxed, Relaxed, |was| Some((was + 1).max(now))).unwrap_or_default();
+        (was + 1).max(now)
     }
     fn over(&self) -> bool {
         lock(&self.thread).1
@@ -853,7 +862,7 @@ impl Inner {
         loop {
             let said = self.receive();
             lock(&self.state).streaming = false;
-            *lock(&self.again) = Store::new(AGAIN); // the device is let go of, and the sound with it
+            *lock(&self.again) = Store::new(AGAIN, AUDIO_RATE); // the device is let go of, and the sound with it
             if let Err(why) = said {
                 { let mut s = lock(&self.state); s.error = Some(why.clone()); s.retries += 1; }
                 self.frames.put(event(&wrong(&why)));

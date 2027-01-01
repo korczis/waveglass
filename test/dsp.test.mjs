@@ -475,6 +475,34 @@ test('the page\'s own sound says which it is: by the numbers of the IQ, and by n
   for (const lost of [undefined, 4000, 0]) await w.tell({ iq: new Int8Array(8000), at: 0, lost });
   assert.deepEqual(heads(w.said).map((h) => h.first), [0, 960, 1440]);
 });
+test('what waits for a whole block outlives the connection, and a gap stands where it is, whatever the sizes of the blocks', async () => {
+  // the line cuts the channel into 30 ms (12000 samples) and the receiver takes 50 ms (20000) at a time
+  const many = (() => { const tx = Dsp.transmitter(x, 'nfm', RATE, 0, -6, 1000, 2500); return new Uint8Array(Int16Array.from(tx.make(10 * 12000), (v) => Math.round(v * 32767)).buffer); })();
+  const piece = (k, run = 7) => raw({ run, count: 12000, first: k * 12000, at: 0 }, many.slice(k * 48000, (k + 1) * 48000));
+  const sound = (said) => said.filter((m) => m.frames).map((m) => m.head);
+  const as = (...parts) => Object.assign(parts, { numbered: true });
+  const ms = (h) => [h.first / 48, h.count / 48];
+  const plan = { retries: 1, block: 20000 };
+  const gone = [new Error('gone'), new Error('gone')];
+  // 180 ms without a gap, over three connections: all of it is there, and the same as over one
+  const cut = (await net([as(piece(0), piece(1)), as(piece(2)), as(piece(3), piece(4), piece(5)), ...gone], plan)).said;
+  const one = (await net([as(together(...[0, 1, 2, 3, 4, 5].map((k) => piece(k)))), ...gone], plan)).said;
+  assert.deepEqual(sound(cut).map(ms), [[0, 50], [50, 50], [100, 50]]);
+  assert.deepEqual(joined(cut.filter((m) => m.frames).map((m) => m.frames)), joined(one.filter((m) => m.frames).map((m) => m.frames)));
+  // 90 ms, then 60 ms lost, in one connection and over two: what waited is heard before the gap, which begins at 90 ms
+  for (const tries of [[as(piece(0), piece(1), piece(2), piece(5), piece(6))], [as(piece(0), piece(1), piece(2)), as(piece(5), piece(6))]]) {
+    const heads = sound((await net([...tries, ...gone], plan)).said);
+    assert.deepEqual(heads.map(ms), [[0, 50], [50, 40], [150, 50]], `${tries.length}`);
+  }
+  // another run, and a server that numbers no more: what waited is still of the run before
+  const other = sound((await net([as(piece(0), piece(1), raw({ run: 8, count: 12000, first: 0, at: 0 }, many.slice(0, 48000)), raw({ run: 8, count: 12000, first: 12000, at: 0 }, many.slice(0, 48000))), ...gone], plan)).said);
+  assert.deepEqual([other.map(ms), new Set(other.map((h) => h.run)).size], [[[0, 50], [50, 10], [0, 50]], 2]);
+  const old = sound((await net([as(piece(0), piece(1)), [many.slice(0, 80000)], ...gone], plan)).said);
+  assert.deepEqual([old.map(ms), old.at(-1).run], [[[0, 50], [50, 10], [0, 50]], 0]);
+  // a block that comes again after the connection is heard once
+  const twice = sound((await net([as(piece(0), piece(1)), as(piece(1), piece(2), piece(3)), ...gone], plan)).said);
+  assert.deepEqual(twice.map(ms), [[0, 50], [50, 50]]);
+});
 test('a stream that ends is opened again, and given up after so many empty ones in a row, as proven', async () => {
   for (const [[retries, , brought], tries, line] of guards('Blocks', 'tries')) {
     const { asked, said } = await net(brought.map((b) => (b ? [channel.slice(0, 16000)] : new Error('gone'))), { retries });
