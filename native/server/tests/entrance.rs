@@ -984,7 +984,8 @@ fn a_proxy_carries_a_secret_over_https_alone() {
         let _runs = Runs(command(nowhere, &[what], &lent(&env)).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap());
         until(to, || sees(to));
     }
-    assert!(asked.lock().unwrap().iter().all(|h| h.starts_with("connect ") && !h.contains("bearer")), "{:?}", asked.lock().unwrap());
+    // a program stopped as it connected has asked nothing: its head is empty
+    assert!(asked.lock().unwrap().iter().all(|h| h.is_empty() || h.starts_with("connect ") && !h.contains("bearer")), "{:?}", asked.lock().unwrap());
 }
 
 /// What a server listens with is its own: the process of a radio is not told.
