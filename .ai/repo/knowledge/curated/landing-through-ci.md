@@ -166,3 +166,15 @@ artifact `built` of the branch's own CI run and give it with `--program`.
 `/waveglass/app/` and asks its server there, so the route matched nothing and the outcome was a race. An address of the
 page's own is made from the page's address (`APP`), never from its origin, and the step waits for the held request
 (`waitForRequest`) before it does what the request is held for. Counted afterwards, a late one would pass too.
+
+**A step that waits for noise to do something waits by luck.** The deploy of 533e1740 (run 53048470713) stopped on a step
+of `test/e2e.cjs` that held the mouse on the live line and waited 20 s for another shape to come under it. Repeated
+alone it failed 18 times of 100, 10 of 60 at full speed (some 200 frames drawn meanwhile) and 8 of 40 slowed six times: it
+had chosen the height while the pointer was elsewhere, and ECharts lifts the shape under the pointer over the others, so the area hid the
+line that still moved. With that lifting off, 0 of 60. What a step needs the picture to do, it does to the picture itself
+(paused, then drawn lower), and it asserts that it came about. Look first at what the test's own pointer changes.
+
+**A button left down drags the next step's page.** The same failure left the mouse pressed; two steps later the move to
+the target dragged the band from 98.000 to 96.898 MHz, and the click was judged against the new centre. `step` now ends
+every step through `rest()` of `test/own-page.cjs`: the mouse released, its click kept from the page, a paused picture running. A step
+that passed and left either is red, by name; a release that fails has a line of its own and is tried again after the next step.

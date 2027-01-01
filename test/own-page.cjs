@@ -56,6 +56,13 @@ async function own(browser, { viewport, errors, readings = null, prepare = async
   if (fault) throw fault;
 }
 
+/** Remembers in `down` which buttons of this page's mouse are pressed: Playwright does not say. */
+function watched(mouse, down) {
+  const [press, release] = [mouse.down.bind(mouse), mouse.up.bind(mouse)];
+  mouse.down = (o = {}) => { down.add(o.button || 'left'); return press(o); };
+  mouse.up = async (o = {}) => { await release(o); down.delete(o.button || 'left'); };
+}
+
 /** The page most steps of a suite share, and never the same one for long: what loads and steps leave in it ends with it.
  *  (The recorder lets the memory of earlier loads go since 2026-12-30, test/browser-coverage.cjs.) `afresh()` closes it and
  *  opens another at its address, with its size, in the same context: what the browser keeps is there again, and what
@@ -67,8 +74,11 @@ function shared(context, { most, readings = null, prepare = async () => {}, pati
   const loads = []; // of each page so far
   let page = null;
   let reader = null;
+  let rests = 0;
+  let down = null; // the buttons of its mouse a step pressed and did not release
   const open = async () => {
     page = await context.newPage();
+    watched(page.mouse, down = new Set());
     const n = loads.push(0) - 1;
     page.on('domcontentloaded', () => { loads[n] += 1; });
     await prepare(page);
@@ -85,6 +95,41 @@ function shared(context, { most, readings = null, prepare = async () => {}, pati
     loads, open, read,
     /** Before a click that leaves the page: what it ran until now counts. */
     keep: async () => { if (reader) await reader.keep(); },
+    /** After every step, also one that failed: the mouse is released and the picture runs. Returns what was not so.
+     *  A button is released where it is, and the click this makes reaches nobody: a move would drag the band, the
+     *  click would tune. One that is not released is tried again after the next step; past the time limit nothing
+     *  more is done to the page, which may be in the next step by then. */
+    async rest() {
+      const [of, held, mine] = [page, down, `restless${rests += 1}`];
+      const left = [];
+      let [fault, over] = [null, false];
+      const deafen = (key) => {
+        window[key] = (ev) => { ev.stopImmediatePropagation(); ev.preventDefault(); };
+        window.addEventListener('click', window[key], { capture: true });
+      };
+      const hear = () => of.evaluate((key) => { window.removeEventListener('click', window[key], { capture: true }); delete window[key]; }, mine);
+      const clean = async () => {
+        if (held.size) {
+          try {
+            await of.evaluate(deafen, mine);
+            for (const button of [...held]) {
+              if (over) return;
+              left.push(`the ${button} button down`);
+              await of.mouse.up({ button }).catch((e) => { fault ??= e; });
+            }
+          } finally { await hear(); }
+        }
+        if (over) return;
+        if (await of.evaluate(() => { const still = !!window.__sdr?.paused; if (still) document.getElementById('btn-pause').click(); return still; })) left.push('the picture paused');
+      };
+      try { await within(clean(), 'a page at rest', patience); } catch (e) {
+        over = true;
+        if (held.size) hear().catch(() => {}); // a release may never answer: the clicks of the steps to come are theirs
+        throw e;
+      }
+      if (fault) throw fault;
+      return left;
+    },
     async afresh() {
       const [address, size] = [page.url(), page.viewportSize()];
       let fault = null;
