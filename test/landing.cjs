@@ -417,6 +417,10 @@ async function step(name, fn) {
     // a wide screen shows more of them and still leads to the catalogue: a card beside a long list was 6,000 px of nothing
     const wide = await hidden();
     assert.ok(wide.every((n, i) => n > 0 && n < rest[i]), `${rest} are hidden on a phone, ${wide} on a wide screen`);
+    const badges = await L(() => Math.max(...[...document.querySelectorAll('#entity-kinds ul')].map((ul) => [...ul.children].filter((li) => li.offsetParent).length)));
+    assert.ok(badges <= 25, `${badges} badges of one kind and its link are shown on a wide screen`);
+    const long = await L(() => document.documentElement.scrollHeight);
+    assert.ok(long < 30 * 900, `${long} px is more than 30 screens of a wide page`);
     const blank = await L(() => [...document.querySelectorAll('[data-row]')].flatMap((r) => [...r.children].map((c) => {
       const last = Math.max(...[...c.querySelectorAll('*')].filter((x) => x.offsetParent && !x.children.length).map((x) => x.getBoundingClientRect().bottom));
       return { card: (c.querySelector('h3') || c).textContent.trim().slice(0, 40), px: Math.round(c.getBoundingClientRect().bottom - last) };
