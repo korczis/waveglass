@@ -1,10 +1,16 @@
-/-! The device decoder of `native/rhai/protocol/` (ADR 0009), proven once over a faithful model.
+/-! The reader of on-off pairs of `native/rhai/protocol/coding/pairs.rs` (ADR 0009), proven once over a faithful model.
 
-One decoder reads every protocol record. This module proves, for ALL records that are well-formed,
-that the decoder is the exact left inverse of the encoder on a row of bits: `decode (encode bs) = bs`.
-Because the theorem is parameterised by the record's `Line`, every protocol discharges it as an
-instance — no per-protocol proof. The obligation a record owes is `WF` below: its three symbols'
-acceptance windows are pairwise disjoint and each nominal pulse/gap sits in its own window.
+It covers the records whose bits are on-off pairs, a pulse and a gap each.
+Codings of cells (Manchester, NRZ) are `Cells.lean`'s, a bit sent with its complement is
+`Complement.lean`'s, and Mode S has a receiver of its own. For every such record that is well-formed
+this module proves that the decoder is the exact left inverse of the encoder on a row of bits:
+`decode (encode bs) = bs`. The theorem takes the record's `Line` as its parameter, so there is no proof
+per protocol.
+
+What a record owes is `WF` below, and `WFWin` for times anywhere in their windows. No record is
+instantiated in Lean. The build checks the condition of `WFWin` with numbers: `native/rhai/record.rs`
+refuses a record in which the windows of two symbols meet in both their times ("cannot be told apart"),
+and `test/protocols.test.mjs` holds it to that.
 
 Faithfulness to `coding/pairs.rs`:
 - `symbol()` classifies a measured pulse/gap by `near(x, want) = |x - want*unit| ≤ want*unit*tol`,
@@ -75,7 +81,8 @@ def decBits (L : Line) (ps : List Pair) : List Bool := ps.filterMap (classify L)
 /-- A record's obligation: the three symbols are pairwise distinguishable (their windows are
     disjoint, witnessed at the nominal points the encoder actually sends) and each nominal pair sits
     in its own window. These are exactly the conditions under which the decoder cannot confuse one
-    symbol for another. A build checks them for each record's `Line` (see TODO in the README). -/
+    symbol for another. The build checks the stronger condition of `WFWin` for each record of pairs, in
+    numbers (`native/rhai/record.rs`); no record is instantiated in Lean. -/
 structure WF (L : Line) : Prop where
   zero_refl : accepts L.zero L.zero.nom
   one_refl : accepts L.one L.one.nom
@@ -108,7 +115,7 @@ theorem classify_encBit (L : Line) (wf : WF L) (b : Bool) :
         · exact absurd wf.one_refl ‹_›
 
 /-- The theorem: the decoder is the exact left inverse of the encoder on a row of bits. Whatever a
-    well-formed device encodes, the one decoder reads back, bit for bit — for every record at once. -/
+    well-formed device encodes, the decoder reads back, bit for bit — for every record of pairs at once. -/
 theorem decode_encode (L : Line) (wf : WF L) (bs : List Bool) :
     decBits L (encBits L bs) = bs := by
   unfold decBits encBits

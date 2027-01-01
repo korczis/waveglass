@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import '../src/band-list.js';
+import '../src/modules.js';
 import '../src/profiles.js';
 import { guards } from './guards.mjs';
 
@@ -33,6 +35,14 @@ test('the Flipper example describes its receive channel in a valid Rhai view', (
   assert.deepEqual(band.plan, [{ mhz: band.start, name: 'Flipper RX' }]);
   assert.equal(band.panels[0], 'density');
   assert.equal(band.audible, false);
+});
+
+test('a band of three keys is shown as itself where a use of the frequency plan lies over it', () => {
+  const cb = complete('cb-radio', rhai(readFileSync(join(root, 'examples/bands/cb-radio.rhai'), 'utf8')).ok);
+  const ism = { ...complete('ism', { label: 'ISM', mhz: 27.12, mode: 'nfm', audible: false, parts: [{ from: 26.957, to: 27.283, name: 'ISM' }] }), use: 0 };
+  const shown = (listen) => globalThis.WaveglassModules.resolve([ism, cb], { freq: 27.205e6, listen: listen * 1e6, rate: 8e6 }).band.id;
+  assert.equal(shown(27.205), 'cb-radio', 'on the frequency it names');
+  assert.deepEqual([27.22, 27.19].map(shown), ['ism', 'ism'], 'off it, the plan says what lies there');
 });
 
 test('server/bands.json is what the scripts say, one band for each', () => {

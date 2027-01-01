@@ -37,3 +37,5 @@ It is no decoder: a cited symbol rate is no evidence that a receiver works. The 
 - opens: ?f=161.500&sr=8&m=nfm&listen=161.975
 - mcp: entity
 - api: /api/entities
+- module: native/knowledge/lib.rs
+- module: native/waves/lib.rs

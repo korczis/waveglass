@@ -17,7 +17,9 @@ import { blocks, decisions, guideSpecs, inline, jobWays } from '../scripts/guide
 import { records } from '../scripts/release.mjs';
 import { audiences, facts, fill, headline, jobSteps, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap } from '../scripts/og.mjs';
-import { brokenLinks, openapi } from '../scripts/pages.mjs';
+import { MORE, READ, brokenLinks, openapi } from '../scripts/pages.mjs';
+import { comment, examplePaths, loadExamples, runs, testsOf } from '../scripts/examples.mjs';
+import { about, decoder, header, loadHeld, ofFeature, theorems, theoremsOf } from '../scripts/held.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
 import { footModel, langSwitch, navModel, ogName, radioSwitch, shellModel } from '../scripts/shell.mjs';
 import { LANGS, prefix } from '../scripts/i18n.mjs';
@@ -29,7 +31,13 @@ let failures = 0;
 const cases = [];
 const check = (name, fn) => cases.push([name, fn]);
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
-const r = routes(ROOT);
+const data = load(ROOT);
+const r = routes(ROOT, data);
+
+/** Every file a reader can copy, read from the disk: what no page would show is found by comparing with these. */
+const EXAMPLES = ['examples', 'docs/examples']; // apart from the reading of it: this suite proves the pages, not the examples
+const exampleFiles = () => EXAMPLES.flatMap((d) => readdirSync(join(ROOT, d), { recursive: true, withFileTypes: true })
+  .filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(ROOT.length + 1))).filter((f) => f !== 'examples/cs.json');
 
 check('one page per entity of each source', () => {
   // each source read on its own, not through the routes module
@@ -47,6 +55,7 @@ check('one page per entity of each source', () => {
     drivers: readdirSync(join(ROOT, 'drivers')).filter((n) => n.endsWith('.json')).length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
       .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,
+    examples: new Set(exampleFiles().map((f) => (/^examples\/protocols\//.test(f) ? dirname(f) : f))).size,
     tools: json('server/mcp.json').tools.length,
     operations: Object.values(openapiDoc.paths).reduce((a, ops) => a + Object.keys(ops).length, 0),
   };
@@ -62,6 +71,161 @@ check('one page per entity of each source', () => {
       assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, ...up, e.path]);
       assert.deepEqual(e.search, { t: e.title, k: e.kind, s: e.summary, p: e.path });
     });
+  }
+});
+
+check('every file of an example stands whole on a page that says how to use it and what tests it, and what it touches leads back', () => {
+  const all = r.kinds.find((k) => k.kind === 'example').entities;
+  const shown = new Set(all.flatMap((e) => e.data.files.map((f) => f.file)));
+  assert.deepEqual([...exampleFiles(), 'examples/cs.json'].filter((f) => !shown.has(f)), []);
+  for (const e of all) {
+    assert.ok(e.data.run.length && e.data.tests.length, e.key);
+    for (const t of e.data.tests) {
+      const line = readFileSync(join(ROOT, t.file), 'utf8').split('\n')[t.line - 1];
+      const said = t.file.endsWith('.yml') ? `node ${e.data.path}` : t.name.split(/['…]/)[0]; // the line the test begins on, its name up to what is escaped or filled in
+      assert.ok(line.includes(said), `${e.key}: ${t.file}:${t.line} is not ${t.name}`);
+    }
+    const touched = Object.entries(e.relations).filter(([k]) => k !== 'guide').flatMap(([k, ids]) => ids.map((id) => `${k}:${id}`));
+    assert.ok(touched.length, `${e.key} touches nothing`);
+    for (const key of touched) assert.ok(r.byKey.get(key).relations.example.includes(e.id), `${key} does not name ${e.key}`);
+  }
+  const by = (id) => r.byKey.get(`example:${id}`).relations;
+  assert.deepEqual([by('jobs-decode-433-mhz').protocol, by('jobs-decode-433-mhz').band], [['ev1527', 'nexus-th'], ['433-mhz-ism']]);
+  assert.deepEqual([by('drivers-attic-fm').driver, by('interference').tool, by('module').operation], [['rtlsdr'], ['watch'], ['get-api-module']]);
+  assert.deepEqual(by('jobs-scan-fm').band, ['fm-broadcast'], 'a band that begins where the scan ends is not scanned');
+  assert.deepEqual(by('jobs-listen-fm').guide, ['jobs']);
+  assert.match(readFileSync(join(DIST, 'bands/433-mhz-ism/index.html'), 'utf8'), /href="\.\.\/\.\.\/examples\/jobs-decode-433-mhz\/"/);
+});
+
+check('an example that does not say what it is, how it runs, or what tests it, and a folder nobody explains, are refused by name', () => {
+  assert.deepEqual(comment('// One line\n// and on.\n//\n// Another.\n//   node  it.mjs   # says a line\n//   node it.mjs 2\ncode'),
+    { about: ['One line and on.', 'Another.'], commands: [{ does: 'Says a line:', command: 'node  it.mjs' }, { does: 'From the root of the repository:', command: 'node it.mjs 2' }] });
+  assert.deepEqual(comment('// All of it').about, ['All of it']);
+  const root = mkdtempSync(join(tmpdir(), 'waveglass-examples-'));
+  const put = (f, text) => { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); };
+  try {
+    put('server/jobs.json', readFileSync(join(ROOT, 'server/jobs.json'), 'utf8'));
+    put('.github/workflows/ci.yml', '      - name: One\n        run: node examples/a.mjs 1\n      - name: Two\n        run: node examples/ab.mjs\n');
+    put('test/x.test.mjs', "const A = 'examples/a.mjs';\n// examples/c.mjs\ncheck('it\\'s run', () => {\n  const y = 1;\n\n  run('examples/a.mjs');\n  run('examples/a.mjs');\n});\nrun('examples/top.mjs');\n");
+    put('examples/a.mjs', '// It runs.\n//\n//   node examples/a.mjs\n');
+    assert.deepEqual(loadExamples(root).map((x) => [x.id, x.sort, x.tests]), [['a', 'A program', [{ file: 'test/x.test.mjs', line: 3, name: "it's run" }, { file: '.github/workflows/ci.yml', line: 2, name: 'One' }]]]);
+    assert.deepEqual(runs(root)('examples/top.mjs'), [], 'a line in no test of a file that has some');
+    put('test/whole.test.mjs', "read('examples/top.mjs');\n");
+    assert.deepEqual(runs(root)('examples/top.mjs'), [{ file: 'test/whole.test.mjs', line: 1, name: '' }], 'a file without a named test is one itself');
+    put('test/whole.test.mjs', "1; // examples/top.mjs\n/* examples/top.mjs\n * examples/top.mjs */\n");
+    assert.deepEqual(runs(root)('examples/top.mjs'), [], 'a mention in a comment is none');
+    rmSync(join(root, 'test/whole.test.mjs'));
+    put('.github/workflows/ci.yml', '      - name: One\n        run: |\n          node test/x.test.mjs\n          node examples/a.mjs\n      - name: Off\n        if: false\n        run: node examples/off.mjs\n      - name: Said\n        # node examples/said.mjs\n        run: true\n      - run: node examples/bare.mjs\n');
+    assert.deepEqual(['a', 'off', 'said', 'bare'].map((x) => runs(root)(`examples/${x}.mjs`).filter((y) => y.file.endsWith('ci.yml'))),
+      [[{ file: '.github/workflows/ci.yml', line: 4, name: 'node examples/a.mjs' }], [], [], [{ file: '.github/workflows/ci.yml', line: 11, name: 'node examples/bare.mjs' }]], 'a step of several things, one that never runs, a comment, one without a name');
+    const named = (text, at, path = 'examples/a.mjs') => testsOf(text.split('\n'), at, path).map((x) => x.name);
+    assert.deepEqual(named("const A = read('examples/a.mjs');\ncheck('uses it', () => A);\ncheck('two', () => {\n  use(A);\n  use(A);\n});\n// A\ncheck('three', () => 1); // A", 0), ['uses it', 'two'], 'a value is of every test that uses it, and of none that only speaks of it');
+    assert.deepEqual(named("const E = { a: 'examples/a.mjs', b: 'examples/b.mjs' };\nstep('one', () => {\n  use(E.b);\n});\nstep(`two ${1} px`, () => {\n  use(E.a);\n});", 0), ['two … px'], 'the key that holds it');
+    assert.deepEqual(named("const run = () => 'examples/a.mjs';\nconst [x, y] = [run()];\ncheck('last', () => {\n  use(y);\n});", 0), ['last'], 'through another value');
+    assert.deepEqual(named('fn helper() {\n    read("examples/a.mjs");\n}\n#[test]\nfn it_is_read() {\n    helper();\n}\n#[test]\n#[ignore]\nfn not_run() {\n    helper();\n}', 1), ['it_is_read'], 'a helper of Rust is no test, and an ignored one neither');
+    assert.deepEqual(named("check('before', () => 1);\nopen('examples/a.mjs');", 1), [], 'a test above is not the test it stands in');
+    for (const skipped of ["test.skip('no', () => {", "test('no', { skip: true }, () => {", "test('no', { skip: 'not here' }, () => {", "check.todo('no', () => {"]) assert.deepEqual(named(`${skipped}\n  read('examples/a.mjs');\n});`, 1), [], skipped);
+    assert.deepEqual(named("test('where it can', { skip }, () => {\n  read('examples/a.mjs');\n});", 1), ['where it can']);
+    assert.deepEqual([...examplePaths(join(root, 'none')).keys()], []);
+    const refused = (f, text, why) => { put(f, text); assert.throws(() => loadExamples(root), why); rmSync(join(root, f)); };
+    refused('examples/b.mjs', 'code\n', /examples\/b\.mjs: it does not begin with a comment/);
+    refused('examples/b.mjs', '// It runs.\ncode\n', /examples\/b\.mjs: its first comment has no line that starts it/);
+    refused('examples/c.mjs', '// It runs.\n//   node examples/c.mjs\n', /examples\/c\.mjs: no test names it/);
+    refused('examples/a.mjs', '// It runs.\n//   node examples/other.mjs\n', /examples\/a\.mjs: its first comment starts examples\/other\.mjs, and not itself/);
+    refused('examples/a.mjs', '// It runs.\n//   ls examples\n', /examples\/a\.mjs: no command of its first comment starts it/);
+    refused('examples/new/c.mjs', '// It runs.\n', /examples\/new\/c\.mjs: scripts\/examples\.mjs does not say how what stands in new\/ is used/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+check('how an example is used says what the servers and the page ask of it', () => {
+  const x = (id) => r.byKey.get(`example:${id}`).data;
+  const said = (id) => x(id).run.map((s) => `${s.does} ${s.command}`).join('\n');
+  for (const e of data.examples.filter((q) => q.path.startsWith('docs/examples/profiles/'))) {
+    const rules = /rules: #\{/.test(readFileSync(join(ROOT, e.path), 'utf8'));
+    assert.deepEqual([/accept_rules: true/.test(said(e.id)), /Add it with these expressions/.test(said(e.id))], [rules, rules], e.path);
+  }
+  assert.ok(data.examples.some((e) => /accept_rules: true/.test(said(e.id))));
+  assert.match(readFileSync(join(ROOT, 'src/profile-editor.js'), 'utf8'), /say\('Add it with these expressions'\)/);
+  // a band that would take the place of a shipped one says so, and what goes with it; one that is new does not
+  const gone = (id) => x(id).run.filter((s) => /takes the place of the shipped band/.test(s.does)).map((s) => s.names);
+  assert.deepEqual([gone('bands-433-mhz-ism'), gone('bands-cb-radio')], [[['about', 'hear', 'panels: devices']], [['about', 'step', 'rate', 'plan', 'parts', 'start']]]);
+  assert.doesNotMatch(said('bands-site-868'), /takes the place/);
+  for (const e of data.examples.filter((q) => /^examples\/(?:bands|panels|cards)\//.test(q.path))) assert.match(said(e.id), /scripts\/bands\.mjs[\s\S]*i18n\/cs\.json[\s\S]*routes\.mjs && node scripts\/build\.mjs/, e.path);
+  // the program is built before it is started, and a key is made before it is given
+  for (const e of data.examples) {
+    const commands = x(e.id).run.map((s) => s.command);
+    const first = commands.findIndex((c) => /(?:^|\s)server\/native\/waveglass /.test(c));
+    if (first >= 0) assert.ok(commands.slice(0, first).includes('scripts/native.sh'), e.path);
+    if (commands.some((c) => c.includes('WAVEGLASS_ADMIN_KEY'))) assert.ok(commands.includes('server/native/waveglass admin-key'), e.path);
+  }
+  assert.deepEqual(x('jobs-decode-433-mhz').values[0], { at: 'kind', name: 'Kind of job', value: 'Decode devices', word: true });
+  assert.deepEqual(x('panels-loudest').tests.filter((t) => t.file === 'test/examples.cjs').length, 3, 'refused and taken, seen in the page, run whole');
+  assert.deepEqual(x('share').tests.map((t) => t.name), [`node ${x('share').path}`], 'its step of CI starts nine other things');
+});
+
+check('what tests and proves a stage, a protocol and a feature is what the registry says of its own modules, and nothing where none is stated', () => {
+  const registry = json('proofs/registry.json');
+  const held = loadHeld(ROOT);
+  assert.deepEqual([...held.keys()], Object.keys(registry));
+  assert.deepEqual(theorems('theorem a_b (x) :\n@[simp] theorem c\'d : e\nprivate theorem f {n}\n  theorem inner\nlemma g'), [{ name: 'a_b', line: 1 }, { name: "c'd", line: 2 }, { name: 'f', line: 3 }]);
+  let shown = 0;
+  for (const e of r.entities.filter((x) => x.data.proven)) {
+    shown += 1;
+    assert.equal(new Set(e.data.proven.map((h) => h.module)).size, e.data.proven.length, `${e.key}: a module twice`);
+    for (const h of e.data.proven) {
+      const { test, bench, proof } = registry[h.module];
+      assert.deepEqual([h.test, h.bench, h.proof || { none: h.none }], [test, bench, proof], `${e.key}: ${h.module}`);
+      assert.ok(h.testAbout.length > 10 && (!h.proof || h.proofAbout.length > 20), `${h.module}: its test or its proof does not say what it is about`);
+      assert.doesNotMatch(h.module, /^src\/labs\//, `${e.key}: a lab is a model beside the code`);
+    }
+    assert.deepEqual(new Set((e.data.proofs || []).map((p) => p.file)), new Set(e.data.proven.flatMap((h) => h.proof || [])), e.key);
+  }
+  for (const { data: { proofs = [], labProofs = [] } } of r.entities) for (const p of [...proofs, ...labProofs]) {
+    const lines = readFileSync(join(ROOT, p.file), 'utf8').split('\n');
+    assert.ok(p.theorems.length && p.says.length, p.file);
+    for (const x of p.theorems) assert.ok(lines[x.line - 1].includes(`theorem ${x.name}`), `${p.file}:${x.line}`);
+  }
+  assert.ok(shown > 70, `${shown} pages`);
+  const modules = (key) => r.byKey.get(key).data.proven.map((h) => h.module);
+  const of = (key) => r.byKey.get(key).data;
+  assert.deepEqual([of('stage:nco').proven, of('stage:nco').labs.map((h) => h.module)], [undefined, ['src/labs/mixer.js', 'src/labs/drift.js']], 'the article links the receiver, whose theorem is about a width');
+  assert.deepEqual([modules('stage:channel-filter'), of('stage:decimation').proven, of('protocol:mode-s').proven], [['native/receiver.rs'], undefined, undefined]);
+  assert.equal(of('stage:decimation').labProofs[0].file, 'proofs/Waveglass/Alias.lean', 'about the labs, and said there');
+  assert.equal(of('stage:rds').proven, undefined, 'native/rds_code.rs is the simulated transmitter');
+  assert.deepEqual([modules('feature:public-demo'), modules('feature:constellation')], [['src/demo.js'], ['native/symbols.rs', 'src/panels/constellation.js']]);
+  assert.ok(modules('feature:flipper-zero').every((m) => m.startsWith('src/flipper/')));
+  // of the checks and codings only those the record uses
+  const names = (key, file) => of(key).proofs.find((p) => p.file.endsWith(file)).theorems.map((x) => x.name);
+  const bresser = names('protocol:bresser-3ch', 'Checks.lean');
+  assert.ok(bresser.includes('sum_changed') && bresser.includes('asked_differs') && !bresser.some((n) => /crc|lfsr|parity|xor/.test(n)), bresser.join());
+  assert.ok(modules('protocol:oregon-thgr810').includes('native/rhai/protocol/coding/manchester.rs'));
+  // the files named here exist and are registered: another name of theirs is found
+  const doc = readFileSync(join(ROOT, 'native/rhai/protocol/coding/mod.rs'), 'utf8');
+  for (const { data: p } of r.kinds.find((k) => k.kind === 'protocol').entities) for (const m of decoder(p)) assert.ok(held.has(m), `${p.id}: ${m} is in no registry`);
+  for (const c of ['pairs', 'complement', 'manchester', 'nrz', 'cells']) assert.match(doc, new RegExp(`mod ${c}\\b`), c);
+  assert.deepEqual(decoder({ line: { complement: true, open: [1] }, checks: [{ kind: 'sum' }, { kind: 'sum' }] }).map((m) => m.slice('native/rhai/protocol/'.length)),
+    ['coding/complement.rs', 'coding/pairs.rs', 'burst.rs', 'field.rs', 'states.rs', 'check/sum.rs']);
+  const lean = '/-! ## Units -/\n/-- Of all. -/\ntheorem every : 1\ntheorem lemma_ : 2\n/-! ## One -/\ndef oneOf := 1\ntheorem plain : lemma_\n/-! ## Last -/\n/-- `two.rs::of` -/\ndef total := 2\ntheorem by_hand : oneOf\ntheorem two_is : total\n';
+  const its = (m) => theoremsOf(lean, ['x/mod.rs', 'x/one.rs', 'x/two.rs'], [m]).map((x) => x.name);
+  assert.deepEqual([its('x/one.rs'), its('x/two.rs')], [['every', 'lemma_', 'plain', 'by_hand'], ['every', 'two_is']]);
+  assert.deepEqual([about('// One: `a.js` here,\n// and on. More.\ncode'), about('//! Rust\nx'), about('import X\n/-!\n# Title\n\nWhat it is. And more.\n\n- one\n- two **bold** -/'), about('x')], ['One: `a.js` here, and on.', 'Rust', 'What it is.', '']);
+  assert.deepEqual(header('/-! # T\n\nA\nb.\n\n- one\n- two **bold** -/'), ['A b.', 'one', 'two bold']);
+  const f = { path: 'f.md', body: 'in b.rs', sections: { Evidence: [['test', 't.rs'], ['module', 'a.rs']] } };
+  const two = new Map(['a.rs', 'b.rs'].map((module) => [module, { module, test: 't.rs' }]));
+  assert.deepEqual(ofFeature(two, f).map((h) => h.module), ['a.rs'], 'not the one its text or its test speaks of');
+  assert.deepEqual(ofFeature(two, { path: 'f.md', sections: {} }), []);
+  two.delete('a.rs');
+  assert.throws(() => ofFeature(two, f), /f\.md: a\.rs is not in proofs\/registry\.json/);
+});
+
+check('where a page sends a reader for more, that section is there', () => {
+  const headings = (file) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^#+ (.*)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-'));
+  for (const where of Object.keys(READ)) { const [file, at] = where.split('#'); assert.ok(at === undefined ? existsSync(join(ROOT, file)) : headings(file).includes(at), where); }
+  const used = new Set([...Object.values(MORE).flat(), ...r.kinds.find((k) => k.kind === 'example').entities.map((e) => e.data.more)]);
+  assert.deepEqual(Object.keys(READ).filter((k) => !used.has(k)), []);
+  for (const f of used) assert.ok(READ[f], f);
+  for (const [path, file] of [['tools/tune', 'docs/reference.md#tools-for-agents'], ['protocols', 'protocols/README.md'], ['protocols/ev1527', 'protocols/README.md']]) {
+    assert.ok(readFileSync(join(DIST, path, 'index.html'), 'utf8').includes(`/${file}"`), `${path} does not lead to ${file}`);
   }
 });
 
@@ -490,7 +654,7 @@ check('server/entities.json is current, and --check refuses a stale one', () => 
   assert.equal(readFileSync(join(ROOT, ENTITIES), 'utf8'), serialise(r));
   assert.equal(entitiesJson(r).entities.length, r.entities.length);
   const dir = mkdtempSync(join(tmpdir(), 'wg-routes-'));
-  for (const p of ['package.json', 'README.md', 'docs', 'src', 'server', 'drivers', 'sim', 'test', 'native', '.ai/repo', '.github']) {
+  for (const p of ['package.json', 'README.md', 'docs', 'examples', 'proofs', 'src', 'server', 'drivers', 'sim', 'test', 'native', '.ai/repo', '.github']) {
     cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (f) => !/native\/(?:.*\/)?target$/.test(f) });
   }
   const run = (...a) => spawnSync(process.execPath, [join(ROOT, 'scripts/routes.mjs'), '--root', dir, ...a], { encoding: 'utf8' });

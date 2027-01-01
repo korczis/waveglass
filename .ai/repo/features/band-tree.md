@@ -33,3 +33,5 @@ It counts only the signals inside the span the radio looks at now, so a branch w
 - api: /api/bands
 - mcp: presets
 - opens: ?f=98.000&sr=8&m=wfm&listen=99.1
+- module: src/band-tree.js
+- module: src/tree.js

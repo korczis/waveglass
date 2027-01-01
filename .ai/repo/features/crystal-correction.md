@@ -28,9 +28,12 @@ It measures nothing by itself and proposes no number. It leaves the clock of the
 - test: the correction of a crystal moves what is seen and never what is said, and stays with its radio
 - test: the HackRF on USB is corrected where it is tuned and nowhere else, and this browser keeps it by its serial number
 - test: test/crystal.test.mjs
+- example: examples/crystal.mjs
 - doc: **Corrects a radio's crystal.**
 - explained: Above zero when this radio shows a known carrier too high
 - ui: in-ppm
 - api: /api/tune
 - mcp: tune
 - opens: #run
+- module: native/radio/crystal.rs
+- module: src/crystal.js

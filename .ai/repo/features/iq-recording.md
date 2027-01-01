@@ -32,6 +32,8 @@ It keeps samples only while somebody watches or hears the radio, and only of the
 - doc: GET /api/recording
 - api: /api/recording
 - opens: #run
+- module: native/core/ring.rs
+- module: native/sigmf/lib.rs
 
 ## Existence
 

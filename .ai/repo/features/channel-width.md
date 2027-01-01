@@ -31,3 +31,4 @@ It does not go below or above the range each mode takes; a link outside it opens
 - api: /api/tune
 - mcp: tune
 - opens: ?f=98.000&m=wfm&listen=99.1&bw=150
+- module: native/receiver.rs

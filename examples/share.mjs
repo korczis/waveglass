@@ -1,9 +1,10 @@
 // A device shown to a friend, the owner's side and the friend's in one program: the friend presses a button and it is
-// pressed at once; the owner stops that; then the owner confirms each press, so a button is a wish that is pressed only by
-// a word about that one wish, once (src/gear/room.js, ADR 0019). The device is invented.
+// pressed at once; the owner stops that; then the owner confirms each press: what the friend presses is
+// a request, carried out once and only after that very request is confirmed (src/gear/room.js, ADR 0019). The device is invented.
 //
-//   node examples/share.mjs                          a room in memory, no network
-//   node examples/share.mjs http://127.0.0.1:8078    through a gate: PORT=8078 WAVEGLASS_GATE_UPLINK=<64 hex digits> waveglass gate
+//   node examples/share.mjs  # in a room in memory, without a network
+//   PORT=8078 WAVEGLASS_GATE_UPLINK=$(openssl rand -hex 32) server/native/waveglass gate  # or through a gate: start one, and leave it running
+//   node examples/share.mjs http://127.0.0.1:8078  # then, in another terminal, go through it
 import '../src/gear/room.js';
 
 const { create, host, guest, gate, sign } = globalThis.WaveglassRoom;
