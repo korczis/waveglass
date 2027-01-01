@@ -196,16 +196,14 @@ impl Rooms {
             if caller.is_some() && all.open.values().filter(|r| r.by == caller).count() >= ROOMS_CALLER {
                 return refused(429, "too many rooms are open from one place");
             }
-            all.open.insert(id.into(), Room { sides: Default::default(), seen: Instant::now(), held: [0; 2], joined: false, by: caller });
         }
         let end = Instant::now() + if ask["hold"] == true { self.hold } else { Duration::ZERO };
         let spoke = !say.is_empty();
         let mut from = ask["after"].as_u64();
-        if let Some(room) = all.open.get_mut(id) {
-            room.joined |= side == 1;
-            for item in say {
-                room.sides[side].say(item);
-            }
+        let room = all.open.entry(id.into()).or_insert_with(|| Room { sides: Default::default(), seen: Instant::now(), held: [0; 2], joined: false, by: caller });
+        room.joined |= side == 1;
+        for item in say {
+            room.sides[side].say(item);
         }
         if spoke {
             self.turn.notify_all();

@@ -139,3 +139,30 @@ model too (`test/flipper.test.mjs`).
 found nothing; without `--test-reporter=spec` Node prints another form, and it could have found nothing in any case.
 Counted properly, 1 in 168 failed, and that was a press that got lost without a word. In a test that forges what the
 other side says, wait for a mark of that very message: "something was heard" is also true of one still on its way.
+
+**A cancelled part may be a full one.** The part "Unit, gates, browser" of #180 was ended at 30 minutes with every
+suite green: on main it took 27, and the sharing suite had added 6 to it. Before a suite gets its line, read how long
+the parts take (`gh run view <id> --json jobs`), and put it where there is room; the limit stays, it is for a check
+that hangs. The sharing suite stands with the bridges now, which took 8.
+
+**The last gate's answer can be had before it runs.** "Changed lines ran under tests" is skipped when any part is red,
+so a line no test runs shows only a round later. The parts leave their readings all the same: `gh run download <run>`
+of `readings-*` and `rust-coverage`, the runner's path replaced by the worktree's, then `scripts/coverage.mjs` with
+each `cov-*.json` as `--browser`, each lcov as `--rust` and the `nodecov` folders as `--node`. #183 was 17 lines short
+that way, with three parts red for other reasons.
+
+**A line that "never ran" between two that did.** `scripts/answers.mjs:134` was refused in #184 though two runs had gone
+through the whole function. V8 gave the untaken body of a `for (…) await wait(100);` without braces a count of 0, and
+drew that range on to the end of the statement after the loop. Look at the raw ranges (`nodecov/*.json` of the readings)
+before a test is added or a line is exempted. With the body in braces and the way out as a `break`, the count is right.
+
+**What the program answers is recorded from this tree's program.** The first record of `server/answers.json` came from a
+binary two days old and lacked eleven fields; a local build had failed (Rust 1.90 where `.rust-version` asks for another)
+under a wrapper that ended with 0. Read the build's own last line and the binary's time. Without a build here, take the
+artifact `built` of the branch's own CI run and give it with `--program`.
+
+**A step that holds an address waits until something is held.** Verify production of #183 and #184 went red on a step of
+`test/radios.cjs` that passed before the deploy. Its route stood on `<origin>/app/api/status`; the published page lies under
+`/waveglass/app/` and asks its server there, so the route matched nothing and the outcome was a race. An address of the
+page's own is made from the page's address (`APP`), never from its origin, and the step waits for the held request
+(`waitForRequest`) before it does what the request is held for. Counted afterwards, a late one would pass too.

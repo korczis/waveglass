@@ -16,8 +16,12 @@
 //   modes        profiles/**/manifest.rhai       what can be received (server/profiles.json)
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
+//   examples     examples, docs/examples        what to copy and run (scripts/examples.mjs); every entity an
+//                                              example touches says so, the inverse derived here
 //   tools        server/mcp.json tools         the MCP tools, stdio and WebMCP
 //   operations   server/openapi.json paths     the HTTP API's operations
+//   drivers      drivers/*.json                the radios and devices waveglass can drive
+// A stage, a protocol and a feature also say which modules hold them, from proofs/registry.json (scripts/held.mjs).
 // Left out, each with its reason: algoglyph's plates are algoglyph's entities with their own pages
 // on its site (a stage links to its plate); the API's schemas are the shapes of the operations'
 // bodies (shown on the operation's page); the tests, rules and figures are evidence about the
@@ -32,12 +36,17 @@
 import { modes } from './rust.mjs';
 import { esc } from './escape.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { KNOWLEDGE, loadKnowledge } from './knowledge.mjs';
+import { KNOWLEDGE, loadKnowledge, meets } from './knowledge.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
+import { loadExamples, touches } from './examples.mjs';
+import { heldBy, loadHeld, ofFeature, ofProtocol, ofStage } from './held.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
+import { beside } from './listed.mjs';
 import { prefix } from './i18n.mjs';
+import '../src/bands.js';
+import '../src/band-list.js';
 
 export { esc };
 
@@ -70,28 +79,32 @@ const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'A
 
 /** The data every kind reads, from the tree. */
 export function load(root = ROOT) {
-  const demo = read(root, 'src/demo.js');
   const mcp = JSON.parse(read(root, 'server/mcp.json'));
   const openapi = JSON.parse(read(root, 'server/openapi.json'));
   const all = registry(root);
   const m = matrix(root);
+  const held = loadHeld(root);
+  /** An entity with what tests and proves its modules and its article's labs, where there are any. */
+  const proven = (of) => (x) => heldBy(root, held, x, of(held, x));
   return {
     guides: loadGuides(root),
+    examples: loadExamples(root),
     knowledge: loadKnowledge(root),
     bandId: (b) => slug(b.label),
     query: appQuery,
     plan: JSON.parse(read(root, 'server/allocations/cz.json')), // whose uses a signal belongs to
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
     bands: JSON.parse(read(root, 'server/bands.json')).bands,
-    protocols: withArticles(root, 'protocol', JSON.parse(read(root, 'server/protocols.json')).protocols),
+    protocols: withArticles(root, 'protocol', JSON.parse(read(root, 'server/protocols.json')).protocols).map(proven(ofProtocol)),
     meanings: JSON.parse(read(root, 'server/kinds.json')).kinds, // what a field of a protocol means
     modes: withArticles(root, 'mode', modes(root)),
-    // the span the radio opens a band with: what a band shows of the stations around its centre
-    span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
-    stages: withArticles(root, 'stage', JSON.parse(read(root, 'server/algoglyph-plates.json')).stages),
+    stages: withArticles(root, 'stage', JSON.parse(read(root, 'server/algoglyph-plates.json')).stages).map(proven(ofStage)),
     features: all.filter((f) => f.meta.status === 'stable')
-      .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })),
+      .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })).map(proven(ofFeature)),
     tools: mcp.tools,
+    drivers: beside(root, 'drivers').filter((n) => n.endsWith('.json')).sort().map((n) => ({ id: n.slice(0, -5), ...JSON.parse(read(root, `drivers/${n}`)) })),
+    openapi,
+    answers: JSON.parse(read(root, 'server/answers.json')), // what the program answered (scripts/answers.mjs)
     operations: Object.entries(openapi.paths).flatMap(([path, ops]) => Object.entries(ops)
       .map(([method, op]) => ({ method, path, ...op }))),
   };
@@ -122,6 +135,20 @@ const bandsOf = (p, d) => d.bands.filter((b) => {
   const at = [...b.parts.flatMap((x) => [x.from, x.to]), ...b.plan.map((c) => c.mhz)];
   return at.length && p.radio.mhz >= Math.min(...at) && p.radio.mhz <= Math.max(...at);
 });
+/** Whether a station is a band's: within its limits, or in the view the radio opens it with. */
+export const inBand = (b, s) => {
+  const { from, to } = globalThis.WaveglassBandList.edges(b);
+  return (s.mhz * 1e6 >= from && s.mhz * 1e6 <= to) || Math.abs(b.mhz - s.mhz) * 1e6 < b.rate / 2;
+};
+// How each kind of station is modulated, as the knowledge base calls it; one of symbols carries its own name.
+const STATION_MODULATION = { fm: 'fm', nfm: 'fm', am: 'am-dsb', cw: 'cw', ook: 'ook', 'mode-s': 'ppm' };
+/** The modulation of the knowledge base a receiver of symbols is for: its own name, turned round (dqpsk-pi4), or its family's. */
+export const modulationOf = (id, d) => [id, id.split('-').reverse().join('-'), id.split('-')[0]].find((x) => d.knowledge.records.some((r) => r.kind === 'modulation' && r.id === x));
+/** Whether a feature's title or summary names a radio or a device. */
+export const speaksOf = (f, x) => `${f.meta.title} ${f.meta.summary}`.toLowerCase().includes(x.label.split(' ')[0].toLowerCase());
+/** Whether a radio tunes the middle of a band. */
+export const reaches = (x, b) => b.mhz * 1e6 >= x.freq.min && b.mhz * 1e6 <= x.freq.max;
+const some = (id) => (id ? [id] : []);
 // The centre the radio opens a station with: half a megahertz below it, clear of the DC spike the
 // radio moves a channel away from (src/app.js RECENTRE).
 const centreFor = (s) => (s.mhz - 0.5).toFixed(3);
@@ -166,7 +193,8 @@ export const KINDS = [
     relations: (s, d) => ({
       mode: stationMode(s) ? [stationMode(s)] : [],
       protocol: s.protocol ? [s.protocol] : [],
-      band: d.bands.filter((b) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((b) => slug(b.label)),
+      band: d.bands.filter((b) => inBand(b, s)).map((b) => slug(b.label)),
+      modulation: some(modulationOf(STATION_MODULATION[s.kind] || s.kind, d)),
     }),
     app: (s) => (stationMode(s)
       ? appQuery({ f: centreFor(s), m: stationMode(s), listen: s.mhz })
@@ -182,7 +210,8 @@ export const KINDS = [
     row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step, span_mhz: b.rate / 1e6, channels: b.plan.length, panels: b.panels.join(', ') }),
     relations: (b, d) => ({
       mode: [modeOf(b, d).id],
-      station: d.stations.filter((s) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((s) => mhzSlug(s.mhz)),
+      station: d.stations.filter((s) => inBand(b, s)).map((s) => mhzSlug(s.mhz)),
+      signal: d.knowledge.records.filter((r) => r.kind === 'signal' && r.depth > 0 && meets(r, b)).map((r) => r.id),
       protocol: d.protocols.filter((p) => bandsOf(p, d).includes(b)).map((p) => p.id),
     }),
     app: (b) => appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }),
@@ -211,7 +240,7 @@ export const KINDS = [
     summary: (m) => `${m.label}: ${m.width ? `a channel filter of ${khz(m.width.min)} to ${khz(m.width.max)} in steps of ${khz(m.width.step)}, ${khz(m.width.default)} by default.` : m.about}`,
     row: (m) => ({ profile: m.id_full, version: m.version, gives: m.gives.join(', '), default_hz: m.width && m.width.default, min_hz: m.width && m.width.min, max_hz: m.width && m.width.max, step_hz: m.width && m.width.step }),
     // what its article links; its stages, stations and bands are those that use it, whatever the text names
-    relations: (m, d) => ({ ...linked(m),
+    relations: (m, d) => ({ ...linked(m), ...(m.table && { modulation: some(modulationOf(m.id, d)) }),
       stage: d.stages.filter((s) => runs(s, m)).map((s) => s.id),
       station: d.stations.filter((s) => stationMode(s) === m.id).map((s) => mhzSlug(s.mhz)),
       band: d.bands.filter((b) => b.mode === m.name).map((b) => slug(b.label)),
@@ -235,6 +264,18 @@ export const KINDS = [
     app: () => null,
   },
   {
+    kind: 'driver', plural: 'drivers', name: 'Drivers', source: 'drivers',
+    about: 'The hardware waveglass knows, each as a record: how it is connected, what it tunes, its gains and its switches. Another radio is another record.',
+    items: (d) => d.drivers,
+    id: (x) => x.id,
+    title: (x) => x.label,
+    summary: (x) => (x.freq ? `${x.label}: ${x.freq.min / 1e6} to ${x.freq.max / 1e6} MHz, up to ${Math.max(...x.rates) / 1e6} MHz of it at once.` : `${x.label}: ${x.about}.`),
+    row: (x) => ({ kind: x.kind || 'radio', ...(x.freq && { from_mhz: x.freq.min / 1e6, to_mhz: x.freq.max / 1e6, span_mhz: Math.max(...x.rates) / 1e6 }), tested: x.tested }),
+    relations: (x, d) => ({ band: x.freq ? d.bands.filter((b) => reaches(x, b)).map((b) => slug(b.label)) : [],
+      feature: d.features.filter((f) => speaksOf(f, x)).map((f) => f.meta.id) }),
+    app: (x) => appQuery({ pane: 'radios', type: x.id }),
+  },
+  {
     kind: 'feature', plural: 'features', name: 'Features', source: '.ai/repo/features',
     about: 'The capabilities of the feature registry, each with its evidence in the existence matrix.',
     items: (d) => d.features,
@@ -255,6 +296,17 @@ export const KINDS = [
       const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
       return opens && !opens[1].startsWith('#') ? `app/${opens[1]}` : null;
     },
+  },
+  {
+    kind: 'example', plural: 'examples', name: 'Examples', names: true, kept: ['file'], source: 'examples',
+    about: 'What you can copy and run: programs that ask the radio server, and a band, a panel, a card, a driver, a job, a receiver and a device protocol of your own. Each is a file of the repository that a test reads or runs.',
+    items: (d) => d.examples,
+    id: (x) => x.id,
+    title: (x) => x.name,
+    summary: (x) => firstSentence(x.about[0]),
+    row: (x) => ({ sort: x.sort, file: x.path }),
+    relations: touches,
+    app: () => null,
   },
   {
     kind: 'tool', plural: 'tools', name: 'MCP tools', names: true, source: 'server/mcp.json',
@@ -326,12 +378,13 @@ export function routes(root = ROOT, data = load(root)) {
       }
     }
   }
-  // the inverse of a guide's links: every entity a guide explains names that guide
-  for (const g of entities.filter((e) => e.kind === 'guide')) {
+  // the inverse of what an example touches and of a guide's links: every entity names the examples it is in and the guides that
+  // explain it. The examples first, so that what a guide adds to an example is not turned round
+  for (const g of ['example', 'guide'].flatMap((kind) => entities.filter((e) => e.kind === kind))) {
     for (const [kind, ids] of Object.entries(g.relations)) {
       for (const id of ids) {
         const t = byKey.get(`${kind}:${id}`);
-        t.relations.guide = [...new Set([...(t.relations.guide || []), g.id])];
+        t.relations[g.kind] = [...new Set([...(t.relations[g.kind] || []), g.id])];
       }
     }
   }

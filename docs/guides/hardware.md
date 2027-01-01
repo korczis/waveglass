@@ -258,7 +258,7 @@ For a strong one it is the other way round, because the first stage is also the 
 Every radio makes its frequencies from one crystal, and a cheap one is off by tens of parts per million: all stations
 stand beside their place by the same share. Find a carrier whose frequency you know, a beacon for one, and write into
 **Correction of its crystal (ppm)** by how much it is shown too high: 2 kHz at 100 MHz is 20 ppm, and a carrier shown too
-low gives a number below zero. [examples/crystal.mjs](file:examples/crystal.mjs) reckons it for you. A crystal
+low gives a number below zero. [examples/crystal.mjs](example:crystal) reckons it for you. A crystal
 drifts as it warms up, so let the radio run for some minutes first.
 
 The number stays with the device, by its serial number, and every frequency you read is then the true one. Leave the

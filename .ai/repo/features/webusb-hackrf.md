@@ -31,6 +31,7 @@ It sends no request that transmits, and it does not drive an SDR of another prot
 - explained: this browser has no WebUSB
 - ui: add-connect
 - opens: ?f=99.000&m=wfm
+- module: src/usb.js
 
 ## Existence
 

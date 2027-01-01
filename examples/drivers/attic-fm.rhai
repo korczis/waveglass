@@ -1,5 +1,6 @@
 // An RTL-SDR that only ever receives broadcast FM: the shipped record with what is different.
-// Its controls end where the band ends, and it starts with the gain that suits this antenna.
+// Its controls end where the band ends. It names no gain, so it starts with that of the shipped record;
+// a gain that suits your antenna is stated under `gains`.
 compose([
   base("rtlsdr"),
   #{

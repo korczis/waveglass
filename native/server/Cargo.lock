@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "waveglass"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "algoglyph-kernels",
  "async-trait",
@@ -2285,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "waveglass-dsp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "algoglyph-kernels",
  "serde_json",
@@ -2304,7 +2304,7 @@ dependencies = [
 
 [[package]]
 name = "waveglass-radio"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libloading",
  "serde",
@@ -2316,7 +2316,7 @@ dependencies = [
 
 [[package]]
 name = "waveglass-rhai"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "json-abi",
  "regex-lite",

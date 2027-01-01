@@ -141,7 +141,7 @@
   "spreading_factor": {"key":"spreading_factor","label":{"en":"Spreading factor","cs":"Činitel rozprostření"},"unit":"","inherits":false},
   "hop_rate": {"key":"hop_rate","label":{"en":"Hops in a second","cs":"Skoků za sekundu"},"unit":"1/s","inherits":false},
   "channel_spacing": {"key":"channel_spacing","label":{"en":"Channel spacing","cs":"Odstup kanálů"},"unit":"Hz","inherits":false},
-  "range_channels": {"key":"range_channels","label":{"en":"Channels","cs":"Počet kanálů"},"unit":"","inherits":false},
+  "range_channels": {"key":"range_channels","label":{"en":"Number of channels","cs":"Počet kanálů"},"unit":"","inherits":false},
   "bandwidth": {"key":"bandwidth","label":{"en":"Bandwidth","cs":"Šířka pásma"},"unit":"Hz","inherits":false},
   "carson_bandwidth": {"key":"carson_bandwidth","label":{"en":"Bandwidth by Carson's rule","cs":"Šířka pásma podle Carsonova pravidla"},"unit":"Hz","inherits":false},
   "deviation": {"key":"deviation","label":{"en":"Peak deviation","cs":"Největší kmitočtový zdvih"},"unit":"Hz","inherits":false},

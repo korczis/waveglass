@@ -61,7 +61,8 @@ export function quantity(value, unit) {
 
 const of = (d, kind) => d.knowledge.records.filter((r) => r.kind === kind && r.depth > 0);
 const kin = (r, d) => [...(r.parent && of(d, r.kind).some((x) => x.id === r.parent) ? [r.parent] : []), ...of(d, r.kind).filter((x) => x.parent === r.id && x.depth > r.depth).map((x) => x.id)];
-const meets = (r, b) => {
+/** Whether a signal of the knowledge base is on the air within a band's limits. */
+export const meets = (r, b) => {
   const at = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)].map((m) => m * 1e6);
   return at.length > 0 && (r.frequencies || []).some((f) => f.from <= Math.max(...at) && f.to >= Math.min(...at));
 };
@@ -129,7 +130,7 @@ const USES = { keyed: ['states', 'index'], position: [], phase: ['states', 'roll
 const POINTS = { keyed: [2, 4, 8], phase: [2, 4, 8, 16], quadrature: [4, 16, 64, 256], frequency: [2, 4, 8], rings: [16, 32, 64, 128, 256], pam: [2, 4, 8], subcarrier: [2, 4, 12] };
 const CONTROL = {
   states: (kind, v) => (kind === 'chirp' ? { type: 'select', label: 'Spreading factor', value: v.states, options: [6, 7, 8, 9, 10, 11, 12].map((n) => [2 ** n, String(n)]) }
-    : { type: 'select', label: { carriers: 'Carriers', precoded: 'Carriers', hopping: 'Channels', subcarrier: 'Half periods of the subcarrier in a chip' }[kind] || 'States of a symbol', value: v.states, options: (POINTS[kind] || [v.states]).map((n) => [n, String(n)]) }),
+    : { type: 'select', label: { carriers: 'Carriers', precoded: 'Carriers', hopping: 'Number of channels', subcarrier: 'Half periods of the subcarrier in a chip' }[kind] || 'States of a symbol', value: v.states, options: (POINTS[kind] || [v.states]).map((n) => [n, String(n)]) }),
   index: (kind, v) => (/^(?:keyed|am)$/.test(kind) ? { type: 'range', label: 'Depth', min: 0, max: 1, step: 0.05, value: v.index, unit: '' }
     : { type: 'range', label: 'Modulation index', min: 0.05, max: 10, step: 0.01, value: Number(v.index.toFixed(2)), unit: '' }),
   bt: (_, v) => ({ type: 'range', label: 'Gaussian filter, BT (0 is none)', min: 0, max: 1, step: 0.05, value: v.bt, unit: '' }),

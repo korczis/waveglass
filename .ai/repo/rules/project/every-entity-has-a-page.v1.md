@@ -4,7 +4,7 @@ version: 1
 kind: rule
 title: Every entity the radio's data holds has one derived page, linked, indexed and served for programs
 description: scripts/routes.mjs derives one route per entity of the data and is the only list of pages; scripts/build.mjs renders each from data-driven component specs with canonical, OpenGraph and JSON-LD, and derives the sitemap, robots.txt, llms.txt, the search index and the static JSON API from the same routes; the MCP tool entity and GET /api/entities answer from server/entities.json; a unit gate and a browser gate hold it.
-statement: Yield every entity of the data (every kind of its KINDS: the guides, stations, bands, device protocols, the knowledge base's modulations, signals, laws and sources, modes, DSP stages, features, MCP tools and API operations) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
+statement: Yield every entity of the data (every kind of its KINDS: the guides, stations, bands, device protocols, the knowledge base's modulations, signals, laws and sources, modes, DSP stages, drivers, features, examples, MCP tools and API operations) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
 status: active
 class: blocking
 depends_on: [fleet.every-entity-has-a-page@1, project.new-code-tested@1, project.landing-is-derived@1]
@@ -31,7 +31,9 @@ searched for or found by a search engine. This rule says how waveglass meets the
   (`sim/stations.json`), bands (`bands/*.rhai`,
   evaluated into `server/bands.json`), device protocols (`protocols/*.rhai`), the knowledge base's modulations,
   signals, laws and sources (`knowledge/`), modes (the shipped receive profiles, `profiles/receive/`), DSP stages (`server/dsp-chain.json` with
-  `server/algoglyph-plates.json`), features (`.ai/repo/features/*.md`, stable), MCP tools
+  `server/algoglyph-plates.json`), drivers (`drivers/*.json`), features (`.ai/repo/features/*.md`, stable),
+  examples (`examples/`, `docs/examples/`, by `scripts/examples.mjs`: every entity an example touches lists it under
+  "Examples"), MCP tools
   (`server/mcp.json`) and HTTP API operations (`server/openapi.json`). Declared out: algoglyph's
   plates (algoglyph's own entities with their own pages; a stage links to its plate), the API's
   schemas (shown on the operations that use them), and the tests, rules and figures (evidence

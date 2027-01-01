@@ -3610,6 +3610,12 @@
     const unlessLeft = (work) => Promise.race([work, left]);
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     openShared(); // nor keep back a device that comes from its owner's page
+    // the same link pasted into this tab differs after the # only, and the browser loads nothing; what is waited for below may never come
+    window.addEventListener('hashchange', () => {
+      const given = new URLSearchParams(location.hash.slice(1)); // each takes its own out of the address
+      if (given.has('shared')) openShared();
+      if (given.has('key')) openRemote(readUrl().remote, takeKey());
+    });
     const url = readUrl();
     const soon = after(SOON_MS); // one clock for all that a start may wait for
     if (localStorage.getItem('waveglass.bands')) { early = partOf('rhai.wasm'); early.catch(() => {}); } // who uses it hears what went wrong
@@ -3704,12 +3710,6 @@
       offer.end(); // another radio was chosen meanwhile
       if (state.home.simulated) askWaiting();
     }
-    // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => {
-      const given = new URLSearchParams(location.hash.slice(1)); // each takes its own out of the address
-      if (given.has('shared')) openShared();
-      if (given.has('key')) openRemote(readUrl().remote, takeKey());
-    });
     paintRadios();
     askServer();
     opens();

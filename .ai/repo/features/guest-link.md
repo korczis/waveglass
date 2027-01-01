@@ -15,7 +15,7 @@ tags: [remote, security, ui]
 
 ## What it does
 
-You choose what the link opens, device by device, and the friend has all of it in one list, on a phone too. They see each screen as it changes. A button they press goes to the device at once: a list over your page says who pressed which button of which device and when, with a sign the friend sees too, and stays when they have left. One control there stops all of it; another one, where the link is, lets them press again. A press that comes too late, too fast, after a lost one, or was meant for what you have changed since is not made, and the friend is told which one and why. With Confirm each press on, a press is a wish instead: it stands beside the live picture, and you press it once or drop it. You turn that on in the pane, or the program that serves the page is set so. The link has no end until you revoke it, and it goes on after either page is loaded again or the gate was away. The radio's main key never gets into it: the radio itself says whose key it is given.
+You choose what the link opens, device by device, and the friend has all of it in one list, on a phone too. They see each screen as it changes. A button they press goes to the device at once: a list over your page says who pressed which button of which device and when, with a sign the friend sees too, and stays when they have left. One control there stops all of it; another one, where the link is, lets them press again. Each Stop and each revoke holds in every tab of yours it reaches from that moment until it is stored; where your browser does not store it, it holds for as long as the page that answers your guests is open. Letting them press again lifts the Stops that this tab knew of, also where another tab hears of one of them only later, and no other: a Stop made since holds. A revoke that your browser did not store is lifted in the same way, in the tab where it stands and in no other. A press that comes too late, too fast, after a lost one, or was meant for what you have changed since is not made, and the friend is told which one and why. With Confirm each press on, a press is a wish instead: it stands beside the live picture, and you press it once or drop it. You turn that on in the pane, or the program that serves the page is set so. The link has no end until you revoke it, and it goes on after either page is loaded again or the gate was away. The radio's main key never gets into it: the radio itself says whose key it is given.
 
 ## What it does not do
 
@@ -23,7 +23,7 @@ A device is shown only while your page is open. The link opens the very device y
 
 ## Next step
 
-Before anything new is added here: one record for each link, in which each thing held against the guests (a Stop, a revoke, that each press waits, a device taken out) is marked as being stored or not stored, and every word on the page is derived from it in `paint`. Today four variables of `src/gear/share.js` hold them (`halted`, `strict`, `out`, `stoppedAt`), and the words are written where each change happens, so each of them had to be told apart by hand when a page stops answering, another tab clicks or a write fails.
+Before anything new is added here: one record for each link, in which each thing held against the guests (a Stop, a revoke, that each press waits, a device taken out) is marked as being stored or not stored, and every word on the page is derived from it in `paint`. Today four variables of `src/gear/share.js` hold them (`halts`, `strict`, `out`, `stoppedAt`), and the words are written where each change happens, so each of them had to be told apart by hand when a page stops answering, another tab clicks or a write fails.
 
 ## Evidence
 
@@ -32,6 +32,8 @@ Before anything new is added here: one record for each link, in which each thing
 - test: the owner stops the presses with one control, and lets them go on
 - test: presses too fast or kept back are not made, and the friend reads why
 - test: a guest who is lost in the middle of a press leaves no button down
+- test: a press is made and the friend loses the gate before they hear of it: they read it when they are back
+- test: a Stop or a revoke that the browser does not store holds in the page, until it is lifted there
 - test: whether a press is confirmed changes while a friend is here, and a wish that waits is not pressed by that
 - test: the program that serves the page says what a press does until its owner chooses
 - test: a button of the friend is a wish: the owner sees it in whatever pane they are, and may drop it
@@ -49,10 +51,15 @@ Before anything new is added here: one record for each link, in which each thing
 - test: a link for a friend is made for the Flipper, and revoked
 - test: test/room.test.mjs
 - test: test/share.test.mjs
+- example: examples/share.mjs
 - doc: ### One link for a friend
 - explained: Anyone with your link sees your devices live
 - ui: btn-share
 - opens: ?f=433.920&m=nfm
+- module: native/server/guests.rs
+- module: native/server/rooms.rs
+- module: src/gear/room.js
+- module: src/gear/share.js
 
 ## Existence
 

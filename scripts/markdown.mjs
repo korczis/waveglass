@@ -35,6 +35,7 @@ import { headline } from './guides.mjs';
 import { listed } from './listed.mjs';
 import { atBase, baseCommit, judge, lost, readBaseline, report } from './surface-baseline.mjs';
 import { glob } from './surface-hook.mjs';
+import { address, quick, shortcuts } from './ways.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = 'scripts/markdown-baseline.json';
@@ -278,6 +279,8 @@ export function facts(paths, read) {
     routes: Object.entries(json('server/openapi.json', { paths: {} }).paths).flatMap(([path, ways]) => Object.entries(ways).map(([method, o]) => ({ method: method.toUpperCase(), path, about: o.summary || '' }))),
     tools: tools.map((t) => ({ name: t.name, about: sentence(t.description) })),
     drivers: paths.filter((f) => /^drivers\/[\w-]+\.json$/.test(f)).sort().map((f) => ({ id: f.slice(8, -5), file: f, ...json(f) })),
+    address: has(paths, 'server/address.json') ? address(read('server/address.json')) : [],
+    keys: /const SHORTCUTS = /.test(text('src/app.js')) ? shortcuts(text('src/app.js'), quick(json('server/profiles.json', { profiles: {} }).profiles)) : [],
     receivers: Object.values(json('server/profiles.json', { profiles: {} }).profiles),
     scripts: paths.filter((f) => /^scripts\/[\w-]+\.(?:mjs|cjs|sh)$/.test(f)).sort().map((f) => ({ ...said(f), run: command(f) })),
     suites: paths.filter((f) => /^test\/[\w-]+\.test\.mjs$|^native\/(?:\w+\/)?tests\/\w+\.rs$/.test(f) || (/^test\/[\w-]+\.cjs$/.test(f) && (runs(f).length || read(f).includes(`node ${f}`)))).sort().map(suite),
@@ -319,6 +322,10 @@ export function regions(paths, read) {
     '## Radios and devices',
     table(['Record', 'Device', 'Tried on the real one', 'Gains', 'Switches'], f.drivers.map((d) => [`[\`${d.file}\`](../${d.file})`, d.label, (d.match || {}).driver === 'sim' ? '—' : d.tested ? 'yes' : 'no', (d.gains || []).map((g) => g.label).join(', '),
       (d.switches || []).map((s) => s.label + (s.powers_antenna ? ', which puts a voltage on the antenna' : '')).join(', ')])),
+    '## The address of the radio', 'What stands behind `?` in the address of the radio\'s page, or behind `#`. The page writes most of them itself, so an address that is copied opens the same radio.',
+    table(['Part', 'For example', 'What it does'], f.address.map((a) => [tick(a.key), tick(a.example.includes('=') ? a.example : `${a.key}=${a.example}`), a.about])),
+    '## Keys', 'They work while the page has the focus and no field is being written in.',
+    table(['Key', 'What it does'], f.keys.map((s) => [ticks(s.keys), s.what])),
     '## Receivers', 'Where a mode is asked for, in a link, over HTTP or by a tool, the short name and the id both work.',
     table(['Short name', 'Id', 'Receiver', 'What it receives'], f.receivers.map((p) => [ticks(p.aliases || []), tick(p.id), p.label, p.about])),
     '## Scripts', 'Those with a command are run by a person or CI; the others are parts of them.',

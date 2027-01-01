@@ -37,6 +37,9 @@ It announces nothing on the network unless it is told to. It brings no driver: S
 - api: /api/spectrum
 - mcp: spectrum
 - opens: ?setup=1
+- module: native/radio/engine.rs
+- module: native/radio/tuning.rs
+- module: native/radio/fan.rs
 
 ## Existence
 

@@ -1,5 +1,8 @@
-// Compare the HTTP catalogue and the stdio MCP server. Neither opens a serial port.
-// Run with a local waveglass server and its matching binary, after scripts/native.sh.
+// The same two records from the HTTP catalogue and from the MCP server over stdio: the selector of radios and the
+// Flipper Zero, compared field by field. Neither way opens a serial port. The server and the binary have to be of one
+// build, which scripts/native.sh makes.
+//
+//   node examples/flipper.mjs [http://127.0.0.1:8073]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

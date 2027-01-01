@@ -1,0 +1,6551 @@
+{
+ "about": "What the program answers with the simulated radio, by node scripts/answers.mjs; do not edit.",
+ "operations": {
+  "get /healthz": {
+   "asked": {},
+   "url": "/healthz",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "ok": true
+   }
+  },
+  "get /readyz": {
+   "asked": {},
+   "url": "/readyz",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "ok": true,
+    "device": {
+     "driver": "sim",
+     "label": "Simulated radio"
+    },
+    "streaming": true
+   }
+  },
+  "get /api/bridges": {
+   "asked": {},
+   "url": "/api/bridges",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-bridges/1",
+    "speaks": [
+     "websocket",
+     "mcp"
+    ],
+    "now": 1798728655.018,
+    "bridges": [
+     {
+      "id": "attic",
+      "name": "Attic",
+      "driver": "sim",
+      "device": "Simulated radio",
+      "simulated": true,
+      "frame": "frame/1",
+      "tune_needs_token": false,
+      "source": "config",
+      "online": true,
+      "last_seen_s": 0,
+      "default": true,
+      "chosen": true
+     },
+     {
+      "id": "sensors",
+      "name": "Sensors",
+      "driver": "sim",
+      "device": "Simulated radio",
+      "simulated": true,
+      "frame": "frame/1",
+      "tune_needs_token": false,
+      "source": "config",
+      "online": true,
+      "last_seen_s": 0,
+      "default": false,
+      "chosen": false,
+      "job": {
+       "kind": "decode",
+       "tuning": {
+        "freq": 434500000,
+        "rate": 2000000
+       },
+       "keep": {
+        "age_s": 3600
+       },
+       "state": "running",
+       "since": 1798728607.153,
+       "last": {
+        "at": 1798728654.7540252,
+        "devices": 2,
+        "readings": 2,
+        "newest": {
+         "at": 1798728615.2,
+         "device": 2,
+         "values": {
+          "humidity": 63,
+          "battery_ok": true,
+          "channel": 2,
+          "temperature": -1.2
+         },
+         "protocol": "nexus-th"
+        }
+       }
+      }
+     },
+     {
+      "id": "mast",
+      "name": "Mast",
+      "driver": "sim",
+      "device": "Simulated radio",
+      "simulated": true,
+      "frame": "frame/1",
+      "tune_needs_token": false,
+      "source": "config",
+      "online": true,
+      "last_seen_s": 0,
+      "default": false,
+      "chosen": false,
+      "job": {
+       "kind": "scan",
+       "tuning": {
+        "rate": 8000000
+       },
+       "from": 87500000,
+       "to": 108000000,
+       "look_ms": 300,
+       "state": "running",
+       "since": 1798728607.058,
+       "last": {
+        "at": 1798728653.6680548,
+        "hz": [
+         87500000,
+         108000000
+        ],
+        "passes": 3,
+        "window": 3,
+        "windows": 9,
+        "pass_s": 6,
+        "on_mhz": 103.5,
+        "seen": 1,
+        "found": 6,
+        "strongest": [
+         {
+          "id": 1,
+          "mhz": 99.081836,
+          "name": null,
+          "state": "active",
+          "db": -29.3,
+          "best_snr_db": 49.4,
+          "heard": 7,
+          "looks": 7,
+          "first_ago_s": 44.6,
+          "last_ago_s": 1.3,
+          "band": "FM broadcast"
+         },
+         {
+          "id": 2,
+          "mhz": 97.680682,
+          "name": null,
+          "state": "active",
+          "db": -31.6,
+          "best_snr_db": 48.3,
+          "heard": 7,
+          "looks": 7,
+          "first_ago_s": 44.6,
+          "last_ago_s": 1.3,
+          "band": "FM broadcast"
+         },
+         {
+          "id": 5,
+          "mhz": 103.881934,
+          "name": null,
+          "state": "active",
+          "db": -37.2,
+          "best_snr_db": 41.9,
+          "heard": 6,
+          "looks": 6,
+          "first_ago_s": 42.3,
+          "last_ago_s": 5.5,
+          "band": "FM broadcast"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  "get /api/drivers": {
+   "asked": {},
+   "url": "/api/drivers",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-drivers/1",
+    "drivers": {
+     "flipper": {
+      "kind": "device",
+      "label": "Flipper Zero",
+      "about": "screen, buttons, card, remotes nearby",
+      "tested": true,
+      "browser": [
+       {
+        "api": "serial",
+        "code": "flipper",
+        "ids": [
+         {
+          "vendor": 1155,
+          "product": 22336
+         }
+        ]
+       }
+      ]
+     },
+     "hackrf": {
+      "label": "HackRF",
+      "tested": true,
+      "browser": [
+       {
+        "api": "usb",
+        "code": "hackrf",
+        "ids": [
+         {
+          "vendor": 7504,
+          "product": 24713
+         }
+        ],
+        "rates": [
+         2000000,
+         4000000,
+         8000000,
+         10000000
+        ]
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "hackrf"
+      }
+     },
+     "rtlsdr": {
+      "label": "RTL-SDR",
+      "tested": true,
+      "note": "Run on an RTL2832U dongle with the R820T tuner: every rate of this record, tuner gains from 0 to 49 dB, and broadcast FM with stereo and RDS at 2.4 MS/s. The bias tee has not been switched on. A blog V3 receives below 24 MHz only by direct sampling, which this record does not switch on.",
+      "rates": [
+       1200000,
+       1600000,
+       2000000,
+       2400000
+      ],
+      "default_rate": 2400000,
+      "freq": {
+       "min": 24000000,
+       "max": 1766000000
+      },
+      "gains": [
+       {
+        "id": "tuner",
+        "element": "TUNER",
+        "label": "Tuner gain",
+        "min": 0,
+        "max": 49,
+        "step": 1,
+        "default": 30
+       }
+      ],
+      "switches": [
+       {
+        "id": "biastee",
+        "label": "Bias tee (4.5 V on the antenna)",
+        "powers_antenna": true,
+        "default": false,
+        "setting": {
+         "key": "biastee",
+         "on": "true",
+         "off": "false"
+        }
+       }
+      ],
+      "dc_spike": false,
+      "match": {
+       "driver": "rtlsdr"
+      }
+     },
+     "sim": {
+      "label": "Simulated radio",
+      "tested": true,
+      "browser": [
+       {
+        "api": "page"
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "sim"
+      }
+     }
+    }
+   },
+   "cut": {
+    "drivers.hackrf.rates": 6,
+    "drivers.sim.rates": 6
+   }
+  },
+  "get /api/radios": {
+   "asked": {
+    "admin": true
+   },
+   "url": "/api/radios",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-radios/1",
+    "revision": 1,
+    "radios": [
+     {
+      "id": "attic",
+      "name": "Attic",
+      "driver": "sim",
+      "enabled": true,
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1
+      }
+     },
+     {
+      "id": "sensors",
+      "name": "Sensors",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "decode",
+       "tuning": {
+        "freq": 434500000,
+        "rate": 2000000
+       },
+       "keep": {
+        "age_s": 3600
+       }
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.153,
+        "last": {
+         "at": 1798728655.014451,
+         "devices": 2,
+         "readings": 2,
+         "newest": {
+          "at": 1798728615.2,
+          "device": 2,
+          "values": {
+           "humidity": 63,
+           "battery_ok": true,
+           "channel": 2,
+           "temperature": -1.2
+          },
+          "protocol": "nexus-th"
+         }
+        }
+       }
+      }
+     },
+     {
+      "id": "mast",
+      "name": "Mast",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "scan",
+       "tuning": {
+        "rate": 8000000
+       },
+       "from": 87500000,
+       "to": 108000000,
+       "look_ms": 300
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.058,
+        "last": {
+         "at": 1798728653.6680548,
+         "hz": [
+          87500000,
+          108000000
+         ],
+         "passes": 3,
+         "window": 3,
+         "windows": 9,
+         "pass_s": 6,
+         "on_mhz": 103.5,
+         "seen": 1,
+         "found": 6,
+         "strongest": [
+          {
+           "id": 1,
+           "mhz": 99.081836,
+           "name": null,
+           "state": "active",
+           "db": -29.3,
+           "best_snr_db": 49.4,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 44.7,
+           "last_ago_s": 1.4,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 2,
+           "mhz": 97.680682,
+           "name": null,
+           "state": "active",
+           "db": -31.6,
+           "best_snr_db": 48.3,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 44.7,
+           "last_ago_s": 1.4,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 5,
+           "mhz": 103.881934,
+           "name": null,
+           "state": "active",
+           "db": -37.2,
+           "best_snr_db": 41.9,
+           "heard": 6,
+           "looks": 6,
+           "first_ago_s": 42.4,
+           "last_ago_s": 5.6,
+           "band": "FM broadcast"
+          }
+         ]
+        }
+       }
+      }
+     }
+    ],
+    "drivers": {
+     "hackrf": {
+      "label": "HackRF",
+      "tested": true,
+      "browser": [
+       {
+        "api": "usb",
+        "code": "hackrf",
+        "ids": [
+         {
+          "vendor": 7504,
+          "product": 24713
+         }
+        ],
+        "rates": [
+         2000000,
+         4000000,
+         8000000,
+         10000000
+        ]
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "hackrf"
+      }
+     },
+     "rtlsdr": {
+      "label": "RTL-SDR",
+      "tested": true,
+      "note": "Run on an RTL2832U dongle with the R820T tuner: every rate of this record, tuner gains from 0 to 49 dB, and broadcast FM with stereo and RDS at 2.4 MS/s. The bias tee has not been switched on. A blog V3 receives below 24 MHz only by direct sampling, which this record does not switch on.",
+      "rates": [
+       1200000,
+       1600000,
+       2000000,
+       2400000
+      ],
+      "default_rate": 2400000,
+      "freq": {
+       "min": 24000000,
+       "max": 1766000000
+      },
+      "gains": [
+       {
+        "id": "tuner",
+        "element": "TUNER",
+        "label": "Tuner gain",
+        "min": 0,
+        "max": 49,
+        "step": 1,
+        "default": 30
+       }
+      ],
+      "switches": [
+       {
+        "id": "biastee",
+        "label": "Bias tee (4.5 V on the antenna)",
+        "powers_antenna": true,
+        "default": false,
+        "setting": {
+         "key": "biastee",
+         "on": "true",
+         "off": "false"
+        }
+       }
+      ],
+      "dc_spike": false,
+      "match": {
+       "driver": "rtlsdr"
+      }
+     },
+     "sim": {
+      "label": "Simulated radio",
+      "tested": true,
+      "browser": [
+       {
+        "api": "page"
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "sim"
+      }
+     }
+    },
+    "broken": {}
+   },
+   "cut": {
+    "drivers.hackrf.rates": 6,
+    "drivers.sim.rates": 6
+   }
+  },
+  "post /api/radios": {
+   "asked": {
+    "body": {
+     "id": "garden",
+     "name": "Garden",
+     "driver": "sim",
+     "enabled": false
+    },
+    "admin": true
+   },
+   "url": "/api/radios",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-radios/1",
+    "revision": 2,
+    "radios": [
+     {
+      "id": "attic",
+      "name": "Attic",
+      "driver": "sim",
+      "enabled": true,
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1
+      }
+     },
+     {
+      "id": "sensors",
+      "name": "Sensors",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "decode",
+       "tuning": {
+        "freq": 434500000,
+        "rate": 2000000
+       },
+       "keep": {
+        "age_s": 3600
+       }
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.153,
+        "last": {
+         "at": 1798728655.151471,
+         "devices": 2,
+         "readings": 2,
+         "newest": {
+          "at": 1798728615.2,
+          "device": 2,
+          "values": {
+           "humidity": 63,
+           "battery_ok": true,
+           "channel": 2,
+           "temperature": -1.2
+          },
+          "protocol": "nexus-th"
+         }
+        }
+       }
+      }
+     },
+     {
+      "id": "mast",
+      "name": "Mast",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "scan",
+       "tuning": {
+        "rate": 8000000
+       },
+       "from": 87500000,
+       "to": 108000000,
+       "look_ms": 300
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.058,
+        "last": {
+         "at": 1798728653.6680548,
+         "hz": [
+          87500000,
+          108000000
+         ],
+         "passes": 3,
+         "window": 3,
+         "windows": 9,
+         "pass_s": 6,
+         "on_mhz": 103.5,
+         "seen": 1,
+         "found": 6,
+         "strongest": [
+          {
+           "id": 1,
+           "mhz": 99.081836,
+           "name": null,
+           "state": "active",
+           "db": -29.3,
+           "best_snr_db": 49.4,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 44.9,
+           "last_ago_s": 1.7,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 2,
+           "mhz": 97.680682,
+           "name": null,
+           "state": "active",
+           "db": -31.6,
+           "best_snr_db": 48.3,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 44.9,
+           "last_ago_s": 1.7,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 5,
+           "mhz": 103.881934,
+           "name": null,
+           "state": "active",
+           "db": -37.2,
+           "best_snr_db": 41.9,
+           "heard": 6,
+           "looks": 6,
+           "first_ago_s": 42.7,
+           "last_ago_s": 5.9,
+           "band": "FM broadcast"
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "id": "garden",
+      "name": "Garden",
+      "driver": "sim",
+      "enabled": false,
+      "revision": 2,
+      "state": {
+       "process": "off",
+       "device": "unknown",
+       "error": null,
+       "starts": 0
+      }
+     }
+    ],
+    "drivers": {
+     "hackrf": {
+      "label": "HackRF",
+      "tested": true,
+      "browser": [
+       {
+        "api": "usb",
+        "code": "hackrf",
+        "ids": [
+         {
+          "vendor": 7504,
+          "product": 24713
+         }
+        ],
+        "rates": [
+         2000000,
+         4000000,
+         8000000,
+         10000000
+        ]
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "hackrf"
+      }
+     },
+     "rtlsdr": {
+      "label": "RTL-SDR",
+      "tested": true,
+      "note": "Run on an RTL2832U dongle with the R820T tuner: every rate of this record, tuner gains from 0 to 49 dB, and broadcast FM with stereo and RDS at 2.4 MS/s. The bias tee has not been switched on. A blog V3 receives below 24 MHz only by direct sampling, which this record does not switch on.",
+      "rates": [
+       1200000,
+       1600000,
+       2000000,
+       2400000
+      ],
+      "default_rate": 2400000,
+      "freq": {
+       "min": 24000000,
+       "max": 1766000000
+      },
+      "gains": [
+       {
+        "id": "tuner",
+        "element": "TUNER",
+        "label": "Tuner gain",
+        "min": 0,
+        "max": 49,
+        "step": 1,
+        "default": 30
+       }
+      ],
+      "switches": [
+       {
+        "id": "biastee",
+        "label": "Bias tee (4.5 V on the antenna)",
+        "powers_antenna": true,
+        "default": false,
+        "setting": {
+         "key": "biastee",
+         "on": "true",
+         "off": "false"
+        }
+       }
+      ],
+      "dc_spike": false,
+      "match": {
+       "driver": "rtlsdr"
+      }
+     },
+     "sim": {
+      "label": "Simulated radio",
+      "tested": true,
+      "browser": [
+       {
+        "api": "page"
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "sim"
+      }
+     }
+    },
+    "broken": {}
+   },
+   "cut": {
+    "drivers.hackrf.rates": 6,
+    "drivers.sim.rates": 6
+   }
+  },
+  "put /api/radios": {
+   "none": "It replaces every radio of a server, so it is not run for a page: what it takes is what `GET /api/radios` gives."
+  },
+  "get /api/radios/found": {
+   "none": "It looks for the devices plugged into the computer it runs on, and the simulated radio is none."
+  },
+  "patch /api/radios/{id}": {
+   "asked": {
+    "path": {
+     "id": "garden"
+    },
+    "body": {
+     "revision": 2,
+     "name": "Garden shed"
+    },
+    "admin": true
+   },
+   "url": "/api/radios/garden",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-radios/1",
+    "revision": 3,
+    "radios": [
+     {
+      "id": "attic",
+      "name": "Attic",
+      "driver": "sim",
+      "enabled": true,
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1
+      }
+     },
+     {
+      "id": "sensors",
+      "name": "Sensors",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "decode",
+       "tuning": {
+        "freq": 434500000,
+        "rate": 2000000
+       },
+       "keep": {
+        "age_s": 3600
+       }
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.153,
+        "last": {
+         "at": 1798728659.257275,
+         "devices": 2,
+         "readings": 3,
+         "newest": {
+          "at": 1798728656.2,
+          "device": 2,
+          "values": {
+           "humidity": 63,
+           "battery_ok": true,
+           "channel": 2,
+           "temperature": -1.2
+          },
+          "protocol": "nexus-th"
+         }
+        }
+       }
+      }
+     },
+     {
+      "id": "mast",
+      "name": "Mast",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "scan",
+       "tuning": {
+        "rate": 8000000
+       },
+       "from": 87500000,
+       "to": 108000000,
+       "look_ms": 300
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.058,
+        "last": {
+         "at": 1798728658.0206118,
+         "hz": [
+          87500000,
+          108000000
+         ],
+         "passes": 3,
+         "window": 6,
+         "windows": 9,
+         "pass_s": 6,
+         "on_mhz": 93.9,
+         "seen": 1,
+         "found": 6,
+         "strongest": [
+          {
+           "id": 1,
+           "mhz": 99.081836,
+           "name": null,
+           "state": "active",
+           "db": -29.3,
+           "best_snr_db": 49.4,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 49,
+           "last_ago_s": 5.8,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 2,
+           "mhz": 97.680682,
+           "name": null,
+           "state": "active",
+           "db": -31.6,
+           "best_snr_db": 48.3,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 49,
+           "last_ago_s": 5.8,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 5,
+           "mhz": 103.881934,
+           "name": null,
+           "state": "active",
+           "db": -37.4,
+           "best_snr_db": 41.9,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 46.8,
+           "last_ago_s": 3.6,
+           "band": "FM broadcast"
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "id": "garden",
+      "name": "Garden shed",
+      "driver": "sim",
+      "enabled": false,
+      "revision": 3,
+      "state": {
+       "process": "off",
+       "device": "unknown",
+       "error": null,
+       "starts": 0
+      }
+     }
+    ],
+    "drivers": {
+     "hackrf": {
+      "label": "HackRF",
+      "tested": true,
+      "browser": [
+       {
+        "api": "usb",
+        "code": "hackrf",
+        "ids": [
+         {
+          "vendor": 7504,
+          "product": 24713
+         }
+        ],
+        "rates": [
+         2000000,
+         4000000,
+         8000000,
+         10000000
+        ]
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "hackrf"
+      }
+     },
+     "rtlsdr": {
+      "label": "RTL-SDR",
+      "tested": true,
+      "note": "Run on an RTL2832U dongle with the R820T tuner: every rate of this record, tuner gains from 0 to 49 dB, and broadcast FM with stereo and RDS at 2.4 MS/s. The bias tee has not been switched on. A blog V3 receives below 24 MHz only by direct sampling, which this record does not switch on.",
+      "rates": [
+       1200000,
+       1600000,
+       2000000,
+       2400000
+      ],
+      "default_rate": 2400000,
+      "freq": {
+       "min": 24000000,
+       "max": 1766000000
+      },
+      "gains": [
+       {
+        "id": "tuner",
+        "element": "TUNER",
+        "label": "Tuner gain",
+        "min": 0,
+        "max": 49,
+        "step": 1,
+        "default": 30
+       }
+      ],
+      "switches": [
+       {
+        "id": "biastee",
+        "label": "Bias tee (4.5 V on the antenna)",
+        "powers_antenna": true,
+        "default": false,
+        "setting": {
+         "key": "biastee",
+         "on": "true",
+         "off": "false"
+        }
+       }
+      ],
+      "dc_spike": false,
+      "match": {
+       "driver": "rtlsdr"
+      }
+     },
+     "sim": {
+      "label": "Simulated radio",
+      "tested": true,
+      "browser": [
+       {
+        "api": "page"
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "sim"
+      }
+     }
+    },
+    "broken": {}
+   },
+   "cut": {
+    "drivers.hackrf.rates": 6,
+    "drivers.sim.rates": 6
+   }
+  },
+  "delete /api/radios/{id}": {
+   "asked": {
+    "path": {
+     "id": "garden"
+    },
+    "query": {
+     "revision": 3
+    },
+    "admin": true
+   },
+   "url": "/api/radios/garden?revision=3",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-radios/1",
+    "revision": 4,
+    "radios": [
+     {
+      "id": "attic",
+      "name": "Attic",
+      "driver": "sim",
+      "enabled": true,
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1
+      }
+     },
+     {
+      "id": "sensors",
+      "name": "Sensors",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "decode",
+       "tuning": {
+        "freq": 434500000,
+        "rate": 2000000
+       },
+       "keep": {
+        "age_s": 3600
+       }
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.153,
+        "last": {
+         "at": 1798728659.6195414,
+         "devices": 2,
+         "readings": 3,
+         "newest": {
+          "at": 1798728656.2,
+          "device": 2,
+          "values": {
+           "humidity": 63,
+           "battery_ok": true,
+           "channel": 2,
+           "temperature": -1.2
+          },
+          "protocol": "nexus-th"
+         }
+        }
+       }
+      }
+     },
+     {
+      "id": "mast",
+      "name": "Mast",
+      "driver": "sim",
+      "enabled": true,
+      "job": {
+       "kind": "scan",
+       "tuning": {
+        "rate": 8000000
+       },
+       "from": 87500000,
+       "to": 108000000,
+       "look_ms": 300
+      },
+      "revision": 0,
+      "state": {
+       "process": "up",
+       "device": "streaming",
+       "error": null,
+       "starts": 1,
+       "job": {
+        "state": "running",
+        "since": 1798728607.058,
+        "last": {
+         "at": 1798728658.0206118,
+         "hz": [
+          87500000,
+          108000000
+         ],
+         "passes": 3,
+         "window": 6,
+         "windows": 9,
+         "pass_s": 6,
+         "on_mhz": 93.9,
+         "seen": 1,
+         "found": 6,
+         "strongest": [
+          {
+           "id": 1,
+           "mhz": 99.081836,
+           "name": null,
+           "state": "active",
+           "db": -29.3,
+           "best_snr_db": 49.4,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 49.4,
+           "last_ago_s": 6.2,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 2,
+           "mhz": 97.680682,
+           "name": null,
+           "state": "active",
+           "db": -31.6,
+           "best_snr_db": 48.3,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 49.4,
+           "last_ago_s": 6.2,
+           "band": "FM broadcast"
+          },
+          {
+           "id": 5,
+           "mhz": 103.881934,
+           "name": null,
+           "state": "active",
+           "db": -37.4,
+           "best_snr_db": 41.9,
+           "heard": 7,
+           "looks": 7,
+           "first_ago_s": 47.1,
+           "last_ago_s": 3.9,
+           "band": "FM broadcast"
+          }
+         ]
+        }
+       }
+      }
+     }
+    ],
+    "drivers": {
+     "hackrf": {
+      "label": "HackRF",
+      "tested": true,
+      "browser": [
+       {
+        "api": "usb",
+        "code": "hackrf",
+        "ids": [
+         {
+          "vendor": 7504,
+          "product": 24713
+         }
+        ],
+        "rates": [
+         2000000,
+         4000000,
+         8000000,
+         10000000
+        ]
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "hackrf"
+      }
+     },
+     "rtlsdr": {
+      "label": "RTL-SDR",
+      "tested": true,
+      "note": "Run on an RTL2832U dongle with the R820T tuner: every rate of this record, tuner gains from 0 to 49 dB, and broadcast FM with stereo and RDS at 2.4 MS/s. The bias tee has not been switched on. A blog V3 receives below 24 MHz only by direct sampling, which this record does not switch on.",
+      "rates": [
+       1200000,
+       1600000,
+       2000000,
+       2400000
+      ],
+      "default_rate": 2400000,
+      "freq": {
+       "min": 24000000,
+       "max": 1766000000
+      },
+      "gains": [
+       {
+        "id": "tuner",
+        "element": "TUNER",
+        "label": "Tuner gain",
+        "min": 0,
+        "max": 49,
+        "step": 1,
+        "default": 30
+       }
+      ],
+      "switches": [
+       {
+        "id": "biastee",
+        "label": "Bias tee (4.5 V on the antenna)",
+        "powers_antenna": true,
+        "default": false,
+        "setting": {
+         "key": "biastee",
+         "on": "true",
+         "off": "false"
+        }
+       }
+      ],
+      "dc_spike": false,
+      "match": {
+       "driver": "rtlsdr"
+      }
+     },
+     "sim": {
+      "label": "Simulated radio",
+      "tested": true,
+      "browser": [
+       {
+        "api": "page"
+       }
+      ],
+      "rates": [
+       2000000,
+       4000000
+      ],
+      "default_rate": 8000000,
+      "freq": {
+       "min": 1000000,
+       "max": 6000000000
+      },
+      "gains": [
+       {
+        "id": "lna",
+        "element": "LNA",
+        "label": "LNA gain",
+        "min": 0,
+        "max": 40,
+        "step": 8,
+        "default": 24
+       },
+       {
+        "id": "vga",
+        "element": "VGA",
+        "label": "VGA gain",
+        "min": 0,
+        "max": 62,
+        "step": 2,
+        "default": 20
+       }
+      ],
+      "switches": [
+       {
+        "id": "amp",
+        "label": "RF amplifier (about +11 dB)",
+        "default": false,
+        "gain": {
+         "element": "AMP",
+         "on": 14,
+         "off": 0
+        }
+       }
+      ],
+      "dc_spike": true,
+      "match": {
+       "driver": "sim"
+      }
+     }
+    },
+    "broken": {}
+   },
+   "cut": {
+    "drivers.hackrf.rates": 6,
+    "drivers.sim.rates": 6
+   }
+  },
+  "get /api/status": {
+   "asked": {},
+   "url": "/api/status",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "simulated": true,
+    "devices": [
+     {
+      "driver": "sim",
+      "label": "Simulated radio"
+     }
+    ],
+    "driver": {
+     "id": "sim",
+     "label": "Simulated radio",
+     "tested": true
+    },
+    "radio": {
+     "crystal": {
+      "kept": true,
+      "error": null
+     },
+     "streaming": true,
+     "frames": 197,
+     "overflows": 0,
+     "error": null,
+     "since": 1798728609.3423023,
+     "retries": 0,
+     "audio_seconds": 0.8110208333333345,
+     "iq_seconds": 0.8000000000000004,
+     "viewers": 1,
+     "listeners": 1,
+     "iq_listeners": 0,
+     "job_viewers": 0
+    },
+    "params": {
+     "freq": 98600000,
+     "fft": 4096,
+     "listen": 99100000,
+     "rate": 8000000,
+     "ppm": 0,
+     "mode": "wfm",
+     "profile": "waveglass.profile.analog.fm.broadcast",
+     "width": 220000,
+     "deemph": 50,
+     "blend": true,
+     "stereo": true,
+     "parameters": {
+      "blend": true,
+      "deemph": 50,
+      "stereo": true,
+      "width": 220000
+     },
+     "lna": 24,
+     "vga": 20,
+     "amp": false,
+     "gains": {
+      "lna": 24,
+      "vga": 20
+     },
+     "switches": {
+      "amp": false
+     }
+    },
+    "limits": {
+     "rates": [
+      2000000,
+      4000000
+     ],
+     "freq": [
+      1000000,
+      6000000000
+     ],
+     "dc_spike": true,
+     "gains": [
+      {
+       "id": "lna",
+       "label": "LNA gain",
+       "min": 0,
+       "max": 40,
+       "step": 8,
+       "default": 24
+      },
+      {
+       "id": "vga",
+       "label": "VGA gain",
+       "min": 0,
+       "max": 62,
+       "step": 2,
+       "default": 20
+      }
+     ],
+     "ffts": [
+      1024,
+      2048
+     ],
+     "audio_rate": 48000,
+     "audio_channels": 2,
+     "iq_rate": 400000,
+     "tunes_per_second": 20,
+     "ppm": {
+      "min": -200,
+      "max": 200,
+      "step": 0.001,
+      "by": "waveglass"
+     },
+     "modes": {
+      "wfm": {
+       "bandwidth": 220000,
+       "min": 100000,
+       "max": 260000,
+       "step": 10000,
+       "label": "Wideband FM (broadcast)"
+      },
+      "nfm": {
+       "bandwidth": 12000,
+       "min": 4000,
+       "max": 16000,
+       "step": 500,
+       "label": "Narrowband FM (PMR, 2 m, marine)"
+      },
+      "am": {
+       "bandwidth": 10000,
+       "min": 2000,
+       "max": 16000,
+       "step": 500,
+       "label": "AM (airband, shortwave)"
+      },
+      "usb": {
+       "bandwidth": 2800,
+       "min": 1200,
+       "max": 4000,
+       "step": 100,
+       "label": "Upper sideband"
+      },
+      "lsb": {
+       "bandwidth": 2800,
+       "min": 1200,
+       "max": 4000,
+       "step": 100,
+       "label": "Lower sideband"
+      }
+     },
+     "registry": {
+      "authority": "server-815694816876",
+      "revision": "db731466eaabe19b"
+     },
+     "profiles": [
+      {
+       "id": "waveglass.profile.analog.fm.broadcast",
+       "version": "1.0.0",
+       "origin": "shipped",
+       "label": "Wideband FM (broadcast)",
+       "short": "WFM",
+       "about": "Broadcast stations between 87.5 and 108 MHz: stereo where there is a pilot, the station's name and text from RDS.",
+       "group": [
+        "analog",
+        "fm"
+       ],
+       "aliases": [
+        "wfm"
+       ],
+       "compose": {
+        "listener": {
+         "block": "waveglass.block.sink.audio",
+         "from": "receiver.audio"
+        },
+        "receiver": {
+         "block": "waveglass.block.receiver.fm-broadcast",
+         "from": "source"
+        }
+       },
+       "order": [
+        "receiver",
+        "listener"
+       ],
+       "parameters": {
+        "blend": {
+         "label": "High blend",
+         "help": "A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.",
+         "default": true
+        },
+        "deemph": {
+         "label": "De-emphasis",
+         "help": "50 in Europe and most of the world, 75 in the Americas and Korea.",
+         "unit": "µs",
+         "values": [
+          50,
+          75
+         ],
+         "default": 50
+        },
+        "stereo": {
+         "label": "Stereo",
+         "help": "L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.",
+         "default": true
+        },
+        "width": {
+         "label": "Channel width",
+         "help": "The whole channel the filter passes; it stops 60 kHz further on each side.",
+         "unit": "Hz",
+         "min": 100000,
+         "max": 260000,
+         "step": 10000,
+         "default": 220000
+        }
+       },
+       "gives": [
+        "audio",
+        "level",
+        "station"
+       ],
+       "presentation": {
+        "step": 100000,
+        "stay": 8,
+        "occupied": 220000,
+        "dc_guard": 150000,
+        "quick": 1
+       }
+      },
+      {
+       "id": "waveglass.profile.analog.fm.voice",
+       "version": "1.0.0",
+       "origin": "shipped",
+       "label": "Narrowband FM (PMR, 2 m, marine)",
+       "short": "NFM",
+       "about": "Voice on handheld radios, amateur repeaters and the marine band.",
+       "group": [
+        "analog",
+        "fm"
+       ],
+       "aliases": [
+        "nfm"
+       ],
+       "compose": {
+        "listener": {
+         "block": "waveglass.block.sink.audio",
+         "from": "receiver.audio"
+        },
+        "receiver": {
+         "block": "waveglass.block.receiver.fm-voice",
+         "from": "source"
+        }
+       },
+       "order": [
+        "receiver",
+        "listener"
+       ],
+       "parameters": {
+        "afc": {
+         "label": "Follow the carrier up to",
+         "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.",
+         "unit": "Hz",
+         "min": 0,
+         "max": 4000,
+         "step": 100,
+         "default": 2500
+        },
+        "audio_cut": {
+         "label": "Audio up to",
+         "help": "Where the audio filter stops passing.",
+         "unit": "Hz",
+         "min": 300,
+         "max": 15000,
+         "step": 100,
+         "default": 3500
+        },
+        "ctcss": {
+         "label": "Name the tone under a voice",
+         "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.",
+         "default": true
+        },
+        "deviation": {
+         "label": "Full deviation",
+         "help": "The deviation that gives full loudness.",
+         "unit": "Hz",
+         "min": 500,
+         "max": 10000,
+         "step": 100,
+         "default": 5000
+        },
+        "hang": {
+         "label": "Squelch stays open",
+         "help": "How long after the signal has gone, so a short fade does not cut a word.",
+         "unit": "ms",
+         "min": 0,
+         "max": 3000,
+         "step": 50,
+         "default": 250
+        },
+        "squelch": {
+         "label": "Squelch",
+         "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.",
+         "unit": "dB",
+         "min": 0,
+         "max": 30,
+         "step": 1,
+         "default": 4
+        },
+        "width": {
+         "label": "Channel width",
+         "help": "The whole channel the filter passes; it stops 2 kHz further on each side.",
+         "unit": "Hz",
+         "min": 4000,
+         "max": 16000,
+         "step": 500,
+         "default": 12000
+        }
+       },
+       "gives": [
+        "audio",
+        "level"
+       ],
+       "presentation": {
+        "step": 12500,
+        "stay": 30,
+        "occupied": 12500,
+        "dc_guard": 30000,
+        "quick": 2
+       }
+      }
+     ],
+     "switches": [
+      {
+       "id": "amp",
+       "label": "RF amplifier (about +11 dB)",
+       "default": false,
+       "powers_antenna": false
+      }
+     ]
+    },
+    "tune_needs_token": false,
+    "name": "waveglass",
+    "revision": "dev",
+    "station": "Attic",
+    "kernel": "6.8.0-117-generic",
+    "services": {},
+    "versions": {},
+    "now": 1798728655.525
+   },
+   "cut": {
+    "limits.rates": 6,
+    "limits.ffts": 5,
+    "limits.profiles": 22
+   }
+  },
+  "get /api/readings": {
+   "asked": {
+    "query": {
+     "limit": 3,
+     "bridge": "sensors"
+    }
+   },
+   "url": "/api/readings?limit=3&bridge=sensors",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-readings/1",
+    "keep": {
+     "readings": 1000,
+     "age_s": 3600
+    },
+    "devices": [
+     {
+      "device": 2,
+      "protocol": "nexus-th",
+      "values": {
+       "humidity": 63,
+       "battery_ok": true,
+       "channel": 2,
+       "temperature": -1.2
+      },
+      "hz": 433920000,
+      "level_db": -35.2,
+      "snr_db": 26.2,
+      "first": 1798728615.2,
+      "last": 1798728615.2,
+      "readings": 1
+     },
+     {
+      "device": 1,
+      "protocol": "ev1527",
+      "values": {
+       "button": 8
+      },
+      "hz": 433820000,
+      "level_db": -30.1,
+      "snr_db": 34.2,
+      "first": 1798728608.8,
+      "last": 1798728608.8,
+      "readings": 1
+     }
+    ],
+    "readings": [
+     {
+      "at": 1798728615.2,
+      "device": 2,
+      "values": {
+       "humidity": 63,
+       "battery_ok": true,
+       "channel": 2,
+       "temperature": -1.2
+      }
+     },
+     {
+      "at": 1798728608.8,
+      "device": 1,
+      "values": {
+       "button": 8
+      }
+     }
+    ],
+    "more": 0
+   }
+  },
+  "get /api/survey": {
+   "asked": {
+    "query": {
+     "bridge": "mast",
+     "from_mhz": 95,
+     "to_mhz": 102,
+     "points": 8
+    }
+   },
+   "url": "/api/survey?bridge=mast&from_mhz=95&to_mhz=102&points=8",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-survey/1",
+    "from_mhz": 95,
+    "to_mhz": 102,
+    "step_mhz": 0.88,
+    "seen": 1,
+    "stretches": [
+     {
+      "from_mhz": 95,
+      "seen": 1,
+      "looks": 7,
+      "heard": 0,
+      "top_db": -75.2,
+      "ago_s": 1.9
+     },
+     {
+      "from_mhz": 95.88,
+      "seen": 1,
+      "looks": 7,
+      "heard": 7,
+      "top_db": -38.5,
+      "ago_s": 1.9
+     }
+    ],
+    "unseen_stretches": 0
+   },
+   "cut": {
+    "stretches": 8
+   }
+  },
+  "get /api/emissions": {
+   "asked": {
+    "query": {
+     "bridge": "mast",
+     "from_mhz": 95,
+     "to_mhz": 102,
+     "limit": 2
+    }
+   },
+   "url": "/api/emissions?bridge=mast&from_mhz=95&to_mhz=102&limit=2",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-emissions/1",
+    "emissions": [
+     {
+      "id": 1,
+      "mhz": 99.081836,
+      "name": null,
+      "state": "active",
+      "db": -29.3,
+      "best_snr_db": 49.4,
+      "heard": 7,
+      "looks": 7,
+      "first_ago_s": 45.2,
+      "last_ago_s": 1.9,
+      "band": "FM broadcast"
+     },
+     {
+      "id": 2,
+      "mhz": 97.680682,
+      "name": null,
+      "state": "active",
+      "db": -31.6,
+      "best_snr_db": 48.3,
+      "heard": 7,
+      "looks": 7,
+      "first_ago_s": 45.2,
+      "last_ago_s": 1.9,
+      "band": "FM broadcast"
+     }
+    ],
+    "more": 3
+   }
+  },
+  "get /api/changes": {
+   "asked": {
+    "query": {
+     "bridge": "mast",
+     "minutes": 10,
+     "limit": 3
+    }
+   },
+   "url": "/api/changes?bridge=mast&minutes=10&limit=3",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-changes/1",
+    "minutes": 10,
+    "looked_at_mhz": 26.88,
+    "new": [
+     {
+      "id": 1,
+      "mhz": 99.081836,
+      "name": null,
+      "state": "active",
+      "db": -29.3,
+      "best_snr_db": 49.4,
+      "heard": 7,
+      "looks": 7,
+      "first_ago_s": 45.2,
+      "last_ago_s": 2,
+      "band": "FM broadcast"
+     },
+     {
+      "id": 2,
+      "mhz": 97.680682,
+      "name": null,
+      "state": "active",
+      "db": -31.6,
+      "best_snr_db": 48.3,
+      "heard": 7,
+      "looks": 7,
+      "first_ago_s": 45.2,
+      "last_ago_s": 2,
+      "band": "FM broadcast"
+     },
+     {
+      "id": 5,
+      "mhz": 103.881934,
+      "name": null,
+      "state": "active",
+      "db": -37.2,
+      "best_snr_db": 41.9,
+      "heard": 6,
+      "looks": 6,
+      "first_ago_s": 42.9,
+      "last_ago_s": 6.1,
+      "band": "FM broadcast"
+     }
+    ],
+    "more_new": 3,
+    "gone": [],
+    "more_gone": 0
+   }
+  },
+  "get /api/explain": {
+   "asked": {
+    "query": {
+     "bridge": "mast",
+     "mhz": 99.1
+    }
+   },
+   "url": "/api/explain?bridge=mast&mhz=99.1",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-emission/1",
+    "mhz": 99.1,
+    "emission": {
+     "id": 1,
+     "mhz": 99.081836,
+     "name": null,
+     "state": "active",
+     "db": -29.3,
+     "best_snr_db": 49.4,
+     "heard": 7,
+     "looks": 7,
+     "first_ago_s": 45.3,
+     "last_ago_s": 2,
+     "band": "FM broadcast"
+    },
+    "why": [
+     {
+      "ground": "measured",
+      "says": "it stood 49.4 dB over the noise at most; 10 dB opens a signal and 7 dB keeps it"
+     },
+     {
+      "ground": "measured",
+      "says": "something was heard here in 6 of 7 looks"
+     },
+     {
+      "ground": "allocated",
+      "says": "the band plan gives this frequency to FM broadcast, FM broadcast"
+     }
+    ]
+   }
+  },
+  "get /api/params": {
+   "asked": {},
+   "url": "/api/params",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "freq": 98600000,
+    "fft": 4096,
+    "listen": 99100000,
+    "rate": 8000000,
+    "ppm": 0,
+    "mode": "wfm",
+    "profile": "waveglass.profile.analog.fm.broadcast",
+    "width": 220000,
+    "deemph": 50,
+    "blend": true,
+    "stereo": true,
+    "parameters": {
+     "blend": true,
+     "deemph": 50,
+     "stereo": true,
+     "width": 220000
+    },
+    "lna": 24,
+    "vga": 20,
+    "amp": false,
+    "gains": {
+     "lna": 24,
+     "vga": 20
+    },
+    "switches": {
+     "amp": false
+    }
+   }
+  },
+  "get /api/profiles": {
+   "asked": {},
+   "url": "/api/profiles",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "authority": "server-815694816876",
+    "revision": "db731466eaabe19b",
+    "schema": 1,
+    "host": 1,
+    "source": {
+     "domain": "iq",
+     "format": "complex",
+     "channels": [
+      1
+     ],
+     "multiple_of": 400000
+    },
+    "blocks": [
+     {
+      "id": "waveglass.block.algoglyph.apsk-16",
+      "version": "1.0.0",
+      "label": "16-APSK, rate 2/3",
+      "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+      "opaque": true,
+      "targets": [
+       "native",
+       "wasm"
+      ],
+      "input": {
+       "domain": "iq",
+       "format": "complex",
+       "channels": [
+        1
+       ],
+       "multiple_of": 400000
+      },
+      "outputs": {
+       "level": {
+        "domain": "level",
+        "format": "f32",
+        "channels": [
+         1
+        ]
+       },
+       "symbols": {
+        "domain": "symbols",
+        "format": "f32",
+        "channels": [
+         2
+        ]
+       }
+      },
+      "guard": {
+       "beyond": 70000
+      },
+      "table": [
+       [
+        803,
+        803
+       ],
+       [
+        803,
+        -803
+       ]
+      ],
+      "parameters": {
+       "carrier-loop": {
+        "label": "Carrier loop",
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "unit": "‰",
+        "min": 2,
+        "max": 50,
+        "step": 1,
+        "per": 10,
+        "default": 10
+       },
+       "rolloff": {
+        "label": "Roll-off",
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "unit": "%",
+        "min": 10,
+        "max": 50,
+        "step": 1,
+        "per": 100,
+        "default": 35
+       },
+       "symbol-rate": {
+        "label": "Symbol rate",
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "unit": "Bd",
+        "min": 1000,
+        "max": 40000,
+        "step": 1,
+        "default": 4800
+       }
+      }
+     },
+     {
+      "id": "waveglass.block.algoglyph.apsk-32",
+      "version": "1.0.0",
+      "label": "32-APSK, rate 3/4",
+      "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+      "opaque": true,
+      "targets": [
+       "native",
+       "wasm"
+      ],
+      "input": {
+       "domain": "iq",
+       "format": "complex",
+       "channels": [
+        1
+       ],
+       "multiple_of": 400000
+      },
+      "outputs": {
+       "level": {
+        "domain": "level",
+        "format": "f32",
+        "channels": [
+         1
+        ]
+       },
+       "symbols": {
+        "domain": "symbols",
+        "format": "f32",
+        "channels": [
+         2
+        ]
+       }
+      },
+      "guard": {
+       "beyond": 70000
+      },
+      "table": [
+       [
+        487,
+        487
+       ],
+       [
+        178,
+        665
+       ]
+      ],
+      "parameters": {
+       "carrier-loop": {
+        "label": "Carrier loop",
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "unit": "‰",
+        "min": 2,
+        "max": 50,
+        "step": 1,
+        "per": 10,
+        "default": 10
+       },
+       "rolloff": {
+        "label": "Roll-off",
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "unit": "%",
+        "min": 10,
+        "max": 50,
+        "step": 1,
+        "per": 100,
+        "default": 35
+       },
+       "symbol-rate": {
+        "label": "Symbol rate",
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "unit": "Bd",
+        "min": 1000,
+        "max": 40000,
+        "step": 1,
+        "default": 4800
+       }
+      }
+     }
+    ],
+    "profiles": [
+     {
+      "id": "waveglass.profile.analog.fm.broadcast",
+      "version": "1.0.0",
+      "origin": "shipped",
+      "label": "Wideband FM (broadcast)",
+      "short": "WFM",
+      "about": "Broadcast stations between 87.5 and 108 MHz: stereo where there is a pilot, the station's name and text from RDS.",
+      "group": [
+       "analog",
+       "fm"
+      ],
+      "aliases": [
+       "wfm"
+      ],
+      "compose": {
+       "listener": {
+        "block": "waveglass.block.sink.audio",
+        "from": "receiver.audio"
+       },
+       "receiver": {
+        "block": "waveglass.block.receiver.fm-broadcast",
+        "from": "source"
+       }
+      },
+      "order": [
+       "receiver",
+       "listener"
+      ],
+      "parameters": {
+       "blend": {
+        "label": "High blend",
+        "help": "A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.",
+        "default": true
+       },
+       "deemph": {
+        "label": "De-emphasis",
+        "help": "50 in Europe and most of the world, 75 in the Americas and Korea.",
+        "unit": "µs",
+        "values": [
+         50,
+         75
+        ],
+        "default": 50
+       },
+       "stereo": {
+        "label": "Stereo",
+        "help": "L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.",
+        "default": true
+       },
+       "width": {
+        "label": "Channel width",
+        "help": "The whole channel the filter passes; it stops 60 kHz further on each side.",
+        "unit": "Hz",
+        "min": 100000,
+        "max": 260000,
+        "step": 10000,
+        "default": 220000
+       }
+      },
+      "gives": [
+       "audio",
+       "level",
+       "station"
+      ],
+      "presentation": {
+       "step": 100000,
+       "stay": 8,
+       "occupied": 220000,
+       "dc_guard": 150000,
+       "quick": 1
+      }
+     },
+     {
+      "id": "waveglass.profile.analog.fm.voice",
+      "version": "1.0.0",
+      "origin": "shipped",
+      "label": "Narrowband FM (PMR, 2 m, marine)",
+      "short": "NFM",
+      "about": "Voice on handheld radios, amateur repeaters and the marine band.",
+      "group": [
+       "analog",
+       "fm"
+      ],
+      "aliases": [
+       "nfm"
+      ],
+      "compose": {
+       "listener": {
+        "block": "waveglass.block.sink.audio",
+        "from": "receiver.audio"
+       },
+       "receiver": {
+        "block": "waveglass.block.receiver.fm-voice",
+        "from": "source"
+       }
+      },
+      "order": [
+       "receiver",
+       "listener"
+      ],
+      "parameters": {
+       "afc": {
+        "label": "Follow the carrier up to",
+        "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.",
+        "unit": "Hz",
+        "min": 0,
+        "max": 4000,
+        "step": 100,
+        "default": 2500
+       },
+       "audio_cut": {
+        "label": "Audio up to",
+        "help": "Where the audio filter stops passing.",
+        "unit": "Hz",
+        "min": 300,
+        "max": 15000,
+        "step": 100,
+        "default": 3500
+       },
+       "ctcss": {
+        "label": "Name the tone under a voice",
+        "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.",
+        "default": true
+       },
+       "deviation": {
+        "label": "Full deviation",
+        "help": "The deviation that gives full loudness.",
+        "unit": "Hz",
+        "min": 500,
+        "max": 10000,
+        "step": 100,
+        "default": 5000
+       },
+       "hang": {
+        "label": "Squelch stays open",
+        "help": "How long after the signal has gone, so a short fade does not cut a word.",
+        "unit": "ms",
+        "min": 0,
+        "max": 3000,
+        "step": 50,
+        "default": 250
+       },
+       "squelch": {
+        "label": "Squelch",
+        "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.",
+        "unit": "dB",
+        "min": 0,
+        "max": 30,
+        "step": 1,
+        "default": 4
+       },
+       "width": {
+        "label": "Channel width",
+        "help": "The whole channel the filter passes; it stops 2 kHz further on each side.",
+        "unit": "Hz",
+        "min": 4000,
+        "max": 16000,
+        "step": 500,
+        "default": 12000
+       }
+      },
+      "gives": [
+       "audio",
+       "level"
+      ],
+      "presentation": {
+       "step": 12500,
+       "stay": 30,
+       "occupied": 12500,
+       "dc_guard": 30000,
+       "quick": 2
+      }
+     }
+    ],
+    "aliases": {
+     "am": "waveglass.profile.analog.am.voice",
+     "apsk-16": "waveglass.profile.symbols.apsk-16",
+     "apsk-32": "waveglass.profile.symbols.apsk-32",
+     "bpsk": "waveglass.profile.symbols.bpsk",
+     "bpsk-pi2": "waveglass.profile.symbols.bpsk-pi2",
+     "d8psk": "waveglass.profile.symbols.d8psk",
+     "dbpsk": "waveglass.profile.symbols.dbpsk",
+     "dqpsk": "waveglass.profile.symbols.dqpsk",
+     "dqpsk-pi4": "waveglass.profile.symbols.dqpsk-pi4",
+     "lsb": "waveglass.profile.analog.ssb.lower",
+     "nfm": "waveglass.profile.analog.fm.voice",
+     "psk-8": "waveglass.profile.symbols.psk-8",
+     "psk-8-3pi8": "waveglass.profile.symbols.psk-8-3pi8",
+     "qam-16": "waveglass.profile.symbols.qam-16",
+     "qam-32": "waveglass.profile.symbols.qam-32",
+     "qam-4": "waveglass.profile.symbols.qam-4",
+     "qam-64": "waveglass.profile.symbols.qam-64",
+     "qpsk": "waveglass.profile.symbols.qpsk",
+     "usb": "waveglass.profile.analog.ssb.upper",
+     "wfm": "waveglass.profile.analog.fm.broadcast"
+    }
+   },
+   "cut": {
+    "blocks": 22,
+    "blocks[].table": 32,
+    "profiles": 22
+   }
+  },
+  "post /api/profiles": {
+   "asked": {
+    "file": "docs/examples/profiles/voice-narrow.rhai",
+    "admin": true
+   },
+   "url": "/api/profiles",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "authority": "server-815694816876",
+    "revision": "0fd6b687bbdaa739",
+    "schema": 1,
+    "host": 1,
+    "source": {
+     "domain": "iq",
+     "format": "complex",
+     "channels": [
+      1
+     ],
+     "multiple_of": 400000
+    },
+    "blocks": [
+     {
+      "id": "waveglass.block.algoglyph.apsk-16",
+      "version": "1.0.0",
+      "label": "16-APSK, rate 2/3",
+      "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+      "opaque": true,
+      "targets": [
+       "native",
+       "wasm"
+      ],
+      "input": {
+       "domain": "iq",
+       "format": "complex",
+       "channels": [
+        1
+       ],
+       "multiple_of": 400000
+      },
+      "outputs": {
+       "level": {
+        "domain": "level",
+        "format": "f32",
+        "channels": [
+         1
+        ]
+       },
+       "symbols": {
+        "domain": "symbols",
+        "format": "f32",
+        "channels": [
+         2
+        ]
+       }
+      },
+      "guard": {
+       "beyond": 70000
+      },
+      "table": [
+       [
+        803,
+        803
+       ],
+       [
+        803,
+        -803
+       ]
+      ],
+      "parameters": {
+       "carrier-loop": {
+        "label": "Carrier loop",
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "unit": "‰",
+        "min": 2,
+        "max": 50,
+        "step": 1,
+        "per": 10,
+        "default": 10
+       },
+       "rolloff": {
+        "label": "Roll-off",
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "unit": "%",
+        "min": 10,
+        "max": 50,
+        "step": 1,
+        "per": 100,
+        "default": 35
+       },
+       "symbol-rate": {
+        "label": "Symbol rate",
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "unit": "Bd",
+        "min": 1000,
+        "max": 40000,
+        "step": 1,
+        "default": 4800
+       }
+      }
+     },
+     {
+      "id": "waveglass.block.algoglyph.apsk-32",
+      "version": "1.0.0",
+      "label": "32-APSK, rate 3/4",
+      "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+      "opaque": true,
+      "targets": [
+       "native",
+       "wasm"
+      ],
+      "input": {
+       "domain": "iq",
+       "format": "complex",
+       "channels": [
+        1
+       ],
+       "multiple_of": 400000
+      },
+      "outputs": {
+       "level": {
+        "domain": "level",
+        "format": "f32",
+        "channels": [
+         1
+        ]
+       },
+       "symbols": {
+        "domain": "symbols",
+        "format": "f32",
+        "channels": [
+         2
+        ]
+       }
+      },
+      "guard": {
+       "beyond": 70000
+      },
+      "table": [
+       [
+        487,
+        487
+       ],
+       [
+        178,
+        665
+       ]
+      ],
+      "parameters": {
+       "carrier-loop": {
+        "label": "Carrier loop",
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "unit": "‰",
+        "min": 2,
+        "max": 50,
+        "step": 1,
+        "per": 10,
+        "default": 10
+       },
+       "rolloff": {
+        "label": "Roll-off",
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "unit": "%",
+        "min": 10,
+        "max": 50,
+        "step": 1,
+        "per": 100,
+        "default": 35
+       },
+       "symbol-rate": {
+        "label": "Symbol rate",
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "unit": "Bd",
+        "min": 1000,
+        "max": 40000,
+        "step": 1,
+        "default": 4800
+       }
+      }
+     }
+    ],
+    "profiles": [
+     {
+      "id": "waveglass.profile.analog.fm.broadcast",
+      "version": "1.0.0",
+      "origin": "shipped",
+      "label": "Wideband FM (broadcast)",
+      "short": "WFM",
+      "about": "Broadcast stations between 87.5 and 108 MHz: stereo where there is a pilot, the station's name and text from RDS.",
+      "group": [
+       "analog",
+       "fm"
+      ],
+      "aliases": [
+       "wfm"
+      ],
+      "compose": {
+       "listener": {
+        "block": "waveglass.block.sink.audio",
+        "from": "receiver.audio"
+       },
+       "receiver": {
+        "block": "waveglass.block.receiver.fm-broadcast",
+        "from": "source"
+       }
+      },
+      "order": [
+       "receiver",
+       "listener"
+      ],
+      "parameters": {
+       "blend": {
+        "label": "High blend",
+        "help": "A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.",
+        "default": true
+       },
+       "deemph": {
+        "label": "De-emphasis",
+        "help": "50 in Europe and most of the world, 75 in the Americas and Korea.",
+        "unit": "µs",
+        "values": [
+         50,
+         75
+        ],
+        "default": 50
+       },
+       "stereo": {
+        "label": "Stereo",
+        "help": "L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.",
+        "default": true
+       },
+       "width": {
+        "label": "Channel width",
+        "help": "The whole channel the filter passes; it stops 60 kHz further on each side.",
+        "unit": "Hz",
+        "min": 100000,
+        "max": 260000,
+        "step": 10000,
+        "default": 220000
+       }
+      },
+      "gives": [
+       "audio",
+       "level",
+       "station"
+      ],
+      "presentation": {
+       "step": 100000,
+       "stay": 8,
+       "occupied": 220000,
+       "dc_guard": 150000,
+       "quick": 1
+      }
+     },
+     {
+      "id": "waveglass.profile.analog.fm.voice",
+      "version": "1.0.0",
+      "origin": "shipped",
+      "label": "Narrowband FM (PMR, 2 m, marine)",
+      "short": "NFM",
+      "about": "Voice on handheld radios, amateur repeaters and the marine band.",
+      "group": [
+       "analog",
+       "fm"
+      ],
+      "aliases": [
+       "nfm"
+      ],
+      "compose": {
+       "listener": {
+        "block": "waveglass.block.sink.audio",
+        "from": "receiver.audio"
+       },
+       "receiver": {
+        "block": "waveglass.block.receiver.fm-voice",
+        "from": "source"
+       }
+      },
+      "order": [
+       "receiver",
+       "listener"
+      ],
+      "parameters": {
+       "afc": {
+        "label": "Follow the carrier up to",
+        "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.",
+        "unit": "Hz",
+        "min": 0,
+        "max": 4000,
+        "step": 100,
+        "default": 2500
+       },
+       "audio_cut": {
+        "label": "Audio up to",
+        "help": "Where the audio filter stops passing.",
+        "unit": "Hz",
+        "min": 300,
+        "max": 15000,
+        "step": 100,
+        "default": 3500
+       },
+       "ctcss": {
+        "label": "Name the tone under a voice",
+        "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.",
+        "default": true
+       },
+       "deviation": {
+        "label": "Full deviation",
+        "help": "The deviation that gives full loudness.",
+        "unit": "Hz",
+        "min": 500,
+        "max": 10000,
+        "step": 100,
+        "default": 5000
+       },
+       "hang": {
+        "label": "Squelch stays open",
+        "help": "How long after the signal has gone, so a short fade does not cut a word.",
+        "unit": "ms",
+        "min": 0,
+        "max": 3000,
+        "step": 50,
+        "default": 250
+       },
+       "squelch": {
+        "label": "Squelch",
+        "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.",
+        "unit": "dB",
+        "min": 0,
+        "max": 30,
+        "step": 1,
+        "default": 4
+       },
+       "width": {
+        "label": "Channel width",
+        "help": "The whole channel the filter passes; it stops 2 kHz further on each side.",
+        "unit": "Hz",
+        "min": 4000,
+        "max": 16000,
+        "step": 500,
+        "default": 12000
+       }
+      },
+      "gives": [
+       "audio",
+       "level"
+      ],
+      "presentation": {
+       "step": 12500,
+       "stay": 30,
+       "occupied": 12500,
+       "dc_guard": 30000,
+       "quick": 2
+      }
+     }
+    ],
+    "aliases": {
+     "am": "waveglass.profile.analog.am.voice",
+     "apsk-16": "waveglass.profile.symbols.apsk-16",
+     "apsk-32": "waveglass.profile.symbols.apsk-32",
+     "bpsk": "waveglass.profile.symbols.bpsk",
+     "bpsk-pi2": "waveglass.profile.symbols.bpsk-pi2",
+     "d8psk": "waveglass.profile.symbols.d8psk",
+     "dbpsk": "waveglass.profile.symbols.dbpsk",
+     "dqpsk": "waveglass.profile.symbols.dqpsk",
+     "dqpsk-pi4": "waveglass.profile.symbols.dqpsk-pi4",
+     "lsb": "waveglass.profile.analog.ssb.lower",
+     "nfm": "waveglass.profile.analog.fm.voice",
+     "psk-8": "waveglass.profile.symbols.psk-8",
+     "psk-8-3pi8": "waveglass.profile.symbols.psk-8-3pi8",
+     "qam-16": "waveglass.profile.symbols.qam-16",
+     "qam-32": "waveglass.profile.symbols.qam-32",
+     "qam-4": "waveglass.profile.symbols.qam-4",
+     "qam-64": "waveglass.profile.symbols.qam-64",
+     "qpsk": "waveglass.profile.symbols.qpsk",
+     "usb": "waveglass.profile.analog.ssb.upper",
+     "wfm": "waveglass.profile.analog.fm.broadcast"
+    },
+    "behind": []
+   },
+   "cut": {
+    "blocks": 22,
+    "blocks[].table": 32,
+    "profiles": 23
+   }
+  },
+  "delete /api/profiles/{id}": {
+   "asked": {
+    "path": {
+     "id": "local.profile.analog.fm.voice-narrow"
+    },
+    "admin": true
+   },
+   "url": "/api/profiles/local.profile.analog.fm.voice-narrow",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "authority": "server-815694816876",
+    "revision": "db731466eaabe19b",
+    "schema": 1,
+    "host": 1,
+    "source": {
+     "domain": "iq",
+     "format": "complex",
+     "channels": [
+      1
+     ],
+     "multiple_of": 400000
+    },
+    "blocks": [
+     {
+      "id": "waveglass.block.algoglyph.apsk-16",
+      "version": "1.0.0",
+      "label": "16-APSK, rate 2/3",
+      "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+      "opaque": true,
+      "targets": [
+       "native",
+       "wasm"
+      ],
+      "input": {
+       "domain": "iq",
+       "format": "complex",
+       "channels": [
+        1
+       ],
+       "multiple_of": 400000
+      },
+      "outputs": {
+       "level": {
+        "domain": "level",
+        "format": "f32",
+        "channels": [
+         1
+        ]
+       },
+       "symbols": {
+        "domain": "symbols",
+        "format": "f32",
+        "channels": [
+         2
+        ]
+       }
+      },
+      "guard": {
+       "beyond": 70000
+      },
+      "table": [
+       [
+        803,
+        803
+       ],
+       [
+        803,
+        -803
+       ]
+      ],
+      "parameters": {
+       "carrier-loop": {
+        "label": "Carrier loop",
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "unit": "‰",
+        "min": 2,
+        "max": 50,
+        "step": 1,
+        "per": 10,
+        "default": 10
+       },
+       "rolloff": {
+        "label": "Roll-off",
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "unit": "%",
+        "min": 10,
+        "max": 50,
+        "step": 1,
+        "per": 100,
+        "default": 35
+       },
+       "symbol-rate": {
+        "label": "Symbol rate",
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "unit": "Bd",
+        "min": 1000,
+        "max": 40000,
+        "step": 1,
+        "default": 4800
+       }
+      }
+     },
+     {
+      "id": "waveglass.block.algoglyph.apsk-32",
+      "version": "1.0.0",
+      "label": "32-APSK, rate 3/4",
+      "about": "Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+      "opaque": true,
+      "targets": [
+       "native",
+       "wasm"
+      ],
+      "input": {
+       "domain": "iq",
+       "format": "complex",
+       "channels": [
+        1
+       ],
+       "multiple_of": 400000
+      },
+      "outputs": {
+       "level": {
+        "domain": "level",
+        "format": "f32",
+        "channels": [
+         1
+        ]
+       },
+       "symbols": {
+        "domain": "symbols",
+        "format": "f32",
+        "channels": [
+         2
+        ]
+       }
+      },
+      "guard": {
+       "beyond": 70000
+      },
+      "table": [
+       [
+        487,
+        487
+       ],
+       [
+        178,
+        665
+       ]
+      ],
+      "parameters": {
+       "carrier-loop": {
+        "label": "Carrier loop",
+        "help": "How fast the carrier is followed: wide finds it sooner, narrow lets less noise through.",
+        "unit": "‰",
+        "min": 2,
+        "max": 50,
+        "step": 1,
+        "per": 10,
+        "default": 10
+       },
+       "rolloff": {
+        "label": "Roll-off",
+        "help": "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.",
+        "unit": "%",
+        "min": 10,
+        "max": 50,
+        "step": 1,
+        "per": 100,
+        "default": 35
+       },
+       "symbol-rate": {
+        "label": "Symbol rate",
+        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "unit": "Bd",
+        "min": 1000,
+        "max": 40000,
+        "step": 1,
+        "default": 4800
+       }
+      }
+     }
+    ],
+    "profiles": [
+     {
+      "id": "waveglass.profile.analog.fm.broadcast",
+      "version": "1.0.0",
+      "origin": "shipped",
+      "label": "Wideband FM (broadcast)",
+      "short": "WFM",
+      "about": "Broadcast stations between 87.5 and 108 MHz: stereo where there is a pilot, the station's name and text from RDS.",
+      "group": [
+       "analog",
+       "fm"
+      ],
+      "aliases": [
+       "wfm"
+      ],
+      "compose": {
+       "listener": {
+        "block": "waveglass.block.sink.audio",
+        "from": "receiver.audio"
+       },
+       "receiver": {
+        "block": "waveglass.block.receiver.fm-broadcast",
+        "from": "source"
+       }
+      },
+      "order": [
+       "receiver",
+       "listener"
+      ],
+      "parameters": {
+       "blend": {
+        "label": "High blend",
+        "help": "A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.",
+        "default": true
+       },
+       "deemph": {
+        "label": "De-emphasis",
+        "help": "50 in Europe and most of the world, 75 in the Americas and Korea.",
+        "unit": "µs",
+        "values": [
+         50,
+         75
+        ],
+        "default": 50
+       },
+       "stereo": {
+        "label": "Stereo",
+        "help": "L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.",
+        "default": true
+       },
+       "width": {
+        "label": "Channel width",
+        "help": "The whole channel the filter passes; it stops 60 kHz further on each side.",
+        "unit": "Hz",
+        "min": 100000,
+        "max": 260000,
+        "step": 10000,
+        "default": 220000
+       }
+      },
+      "gives": [
+       "audio",
+       "level",
+       "station"
+      ],
+      "presentation": {
+       "step": 100000,
+       "stay": 8,
+       "occupied": 220000,
+       "dc_guard": 150000,
+       "quick": 1
+      }
+     },
+     {
+      "id": "waveglass.profile.analog.fm.voice",
+      "version": "1.0.0",
+      "origin": "shipped",
+      "label": "Narrowband FM (PMR, 2 m, marine)",
+      "short": "NFM",
+      "about": "Voice on handheld radios, amateur repeaters and the marine band.",
+      "group": [
+       "analog",
+       "fm"
+      ],
+      "aliases": [
+       "nfm"
+      ],
+      "compose": {
+       "listener": {
+        "block": "waveglass.block.sink.audio",
+        "from": "receiver.audio"
+       },
+       "receiver": {
+        "block": "waveglass.block.receiver.fm-voice",
+        "from": "source"
+       }
+      },
+      "order": [
+       "receiver",
+       "listener"
+      ],
+      "parameters": {
+       "afc": {
+        "label": "Follow the carrier up to",
+        "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.",
+        "unit": "Hz",
+        "min": 0,
+        "max": 4000,
+        "step": 100,
+        "default": 2500
+       },
+       "audio_cut": {
+        "label": "Audio up to",
+        "help": "Where the audio filter stops passing.",
+        "unit": "Hz",
+        "min": 300,
+        "max": 15000,
+        "step": 100,
+        "default": 3500
+       },
+       "ctcss": {
+        "label": "Name the tone under a voice",
+        "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.",
+        "default": true
+       },
+       "deviation": {
+        "label": "Full deviation",
+        "help": "The deviation that gives full loudness.",
+        "unit": "Hz",
+        "min": 500,
+        "max": 10000,
+        "step": 100,
+        "default": 5000
+       },
+       "hang": {
+        "label": "Squelch stays open",
+        "help": "How long after the signal has gone, so a short fade does not cut a word.",
+        "unit": "ms",
+        "min": 0,
+        "max": 3000,
+        "step": 50,
+        "default": 250
+       },
+       "squelch": {
+        "label": "Squelch",
+        "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.",
+        "unit": "dB",
+        "min": 0,
+        "max": 30,
+        "step": 1,
+        "default": 4
+       },
+       "width": {
+        "label": "Channel width",
+        "help": "The whole channel the filter passes; it stops 2 kHz further on each side.",
+        "unit": "Hz",
+        "min": 4000,
+        "max": 16000,
+        "step": 500,
+        "default": 12000
+       }
+      },
+      "gives": [
+       "audio",
+       "level"
+      ],
+      "presentation": {
+       "step": 12500,
+       "stay": 30,
+       "occupied": 12500,
+       "dc_guard": 30000,
+       "quick": 2
+      }
+     }
+    ],
+    "aliases": {
+     "am": "waveglass.profile.analog.am.voice",
+     "apsk-16": "waveglass.profile.symbols.apsk-16",
+     "apsk-32": "waveglass.profile.symbols.apsk-32",
+     "bpsk": "waveglass.profile.symbols.bpsk",
+     "bpsk-pi2": "waveglass.profile.symbols.bpsk-pi2",
+     "d8psk": "waveglass.profile.symbols.d8psk",
+     "dbpsk": "waveglass.profile.symbols.dbpsk",
+     "dqpsk": "waveglass.profile.symbols.dqpsk",
+     "dqpsk-pi4": "waveglass.profile.symbols.dqpsk-pi4",
+     "lsb": "waveglass.profile.analog.ssb.lower",
+     "nfm": "waveglass.profile.analog.fm.voice",
+     "psk-8": "waveglass.profile.symbols.psk-8",
+     "psk-8-3pi8": "waveglass.profile.symbols.psk-8-3pi8",
+     "qam-16": "waveglass.profile.symbols.qam-16",
+     "qam-32": "waveglass.profile.symbols.qam-32",
+     "qam-4": "waveglass.profile.symbols.qam-4",
+     "qam-64": "waveglass.profile.symbols.qam-64",
+     "qpsk": "waveglass.profile.symbols.qpsk",
+     "usb": "waveglass.profile.analog.ssb.upper",
+     "wfm": "waveglass.profile.analog.fm.broadcast"
+    },
+    "behind": []
+   },
+   "cut": {
+    "blocks": 22,
+    "blocks[].table": 32,
+    "profiles": 22
+   }
+  },
+  "get /api/plan": {
+   "asked": {},
+   "url": "/api/plan",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "configuration": 1,
+    "plan": {
+     "authority": "server-815694816876",
+     "registry": "db731466eaabe19b",
+     "profile": "waveglass.profile.analog.fm.broadcast",
+     "version": "1.0.0",
+     "target": "native",
+     "rate": 8000000,
+     "offset": 500000,
+     "guard": 170000,
+     "gives": [
+      "audio",
+      "level",
+      "station"
+     ],
+     "parameters": {
+      "blend": {
+       "requested": true,
+       "value": true,
+       "origin": "profile"
+      },
+      "deemph": {
+       "requested": 50,
+       "value": 50,
+       "unit": "µs",
+       "origin": "profile"
+      },
+      "stereo": {
+       "requested": true,
+       "value": true,
+       "origin": "profile"
+      },
+      "width": {
+       "requested": 220000,
+       "value": 220000,
+       "unit": "Hz",
+       "origin": "profile"
+      }
+     },
+     "nodes": [
+      {
+       "node": "receiver",
+       "block": "waveglass.block.receiver.fm-broadcast",
+       "version": "1.0.0",
+       "from": "source"
+      },
+      {
+       "node": "listener",
+       "block": "waveglass.block.sink.audio",
+       "version": "1.0.0",
+       "from": "receiver.audio"
+      }
+     ]
+    },
+    "wishes": {}
+   }
+  },
+  "post /api/plan": {
+   "asked": {
+    "body": {
+     "mode": "nfm",
+     "width": 12500
+    }
+   },
+   "url": "/api/plan",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "configuration": 1,
+    "plan": {
+     "authority": "server-815694816876",
+     "registry": "0fd6b687bbdaa739",
+     "profile": "waveglass.profile.analog.fm.voice",
+     "version": "1.0.0",
+     "target": "native",
+     "rate": 8000000,
+     "offset": 500000,
+     "guard": 40000,
+     "gives": [
+      "audio",
+      "level"
+     ],
+     "parameters": {
+      "afc": {
+       "requested": 2500,
+       "value": 2500,
+       "unit": "Hz",
+       "origin": "profile"
+      },
+      "audio_cut": {
+       "requested": 3500,
+       "value": 3500,
+       "unit": "Hz",
+       "origin": "profile"
+      },
+      "ctcss": {
+       "requested": true,
+       "value": true,
+       "origin": "profile"
+      },
+      "deviation": {
+       "requested": 5000,
+       "value": 5000,
+       "unit": "Hz",
+       "origin": "profile"
+      },
+      "hang": {
+       "requested": 250,
+       "value": 250,
+       "unit": "ms",
+       "origin": "profile"
+      },
+      "squelch": {
+       "requested": 4,
+       "value": 4,
+       "unit": "dB",
+       "origin": "profile"
+      },
+      "width": {
+       "requested": 12500,
+       "value": 12500,
+       "unit": "Hz",
+       "origin": "request"
+      }
+     },
+     "nodes": [
+      {
+       "node": "receiver",
+       "block": "waveglass.block.receiver.fm-voice",
+       "version": "1.1.0",
+       "from": "source"
+      },
+      {
+       "node": "listener",
+       "block": "waveglass.block.sink.audio",
+       "version": "1.0.0",
+       "from": "receiver.audio"
+      }
+     ]
+    },
+    "wishes": {
+     "width": 12500
+    },
+    "restarts": true
+   }
+  },
+  "get /api/algoglyph-modulations": {
+   "asked": {},
+   "url": "/api/algoglyph-modulations",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "about": "Every modulation algoglyph has or plans, by node scripts/modulations.mjs; do not edit.",
+    "source": "https://raw.githubusercontent.com/korczis/algoglyph/a0a3f78dbc0e1baf497573af2ac07a544503eba7/crates/algoglyph-kernels/fixtures/dsp-modulations/reference.result.json",
+    "revision": "a0a3f78dbc0e1baf497573af2ac07a544503eba7",
+    "modulations": [
+     {
+      "id": "am",
+      "name": "AM (DSB-FC)",
+      "family": "analogue-amplitude",
+      "family_name": "Analogue amplitude",
+      "aliases": [
+       "dsb-fc",
+       "a3e",
+       "dsb"
+      ],
+      "live": true,
+      "planned": false,
+      "source": "ITU Radio Regulations, Appendix 1 (classification of emissions)"
+     },
+     {
+      "id": "dsb-rc",
+      "name": "DSB-RC",
+      "family": "analogue-amplitude",
+      "family_name": "Analogue amplitude",
+      "aliases": [],
+      "live": false,
+      "planned": false,
+      "source": "ITU Radio Regulations, Appendix 1 (classification of emissions)"
+     }
+    ]
+   },
+   "cut": {
+    "modulations": 85
+   }
+  },
+  "get /api/dsp-chain": {
+   "asked": {},
+   "url": "/api/dsp-chain",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass.algoglyph-plates/v1",
+    "source": "https://korczis.github.io/algoglyph/catalogue.json",
+    "base": "https://korczis.github.io/algoglyph/",
+    "revision": "0f8c0c7ccb290fc04ab0a5f75e9d9b04c8311715",
+    "last_modified": "2026-12-25T22:14:54.000Z",
+    "fetched": "2026-12-26",
+    "catalogue": {
+     "entries": 2224,
+     "live": 459
+    },
+    "entries": {
+     "window-leakage": {
+      "status": "live",
+      "title": "Windows and spectral leakage"
+     },
+     "fft-butterfly": {
+      "status": "live",
+      "title": "Fast Fourier transform"
+     },
+     "stft-spectrogram": {
+      "status": "live",
+      "title": "Spectrogram"
+     },
+     "direct-digital-synthesis": {
+      "status": "planned",
+      "title": "Direct digital synthesis"
+     },
+     "polyphase-resampler": {
+      "status": "planned",
+      "title": "Polyphase rational resampling"
+     },
+     "window-method-fir": {
+      "status": "live",
+      "title": "Window-method FIR design"
+     },
+     "fm-quadrature-demodulation": {
+      "status": "live",
+      "title": "FM quadrature demodulation"
+     },
+     "am-envelope-detector": {
+      "status": "planned",
+      "title": "AM envelope detection"
+     },
+     "digital-pll": {
+      "status": "planned",
+      "title": "Digital phase-locked loop"
+     },
+     "biquad-filters": {
+      "status": "live",
+      "title": "Biquad filters, poles and zeros"
+     }
+    },
+    "stages": [
+     {
+      "id": "window",
+      "name": "Blackman-Harris window",
+      "part": "spectrum",
+      "modes": null,
+      "does": "Tapers each block before the FFT, so a strong carrier leaks no sidelobe above -92 dB into its neighbours.",
+      "plate": {
+       "id": "window-leakage",
+       "title": "Windows and spectral leakage",
+       "status": "live",
+       "url": "https://korczis.github.io/algoglyph/#/p/window-leakage"
+      }
+     },
+     {
+      "id": "fft",
+      "name": "FFT",
+      "part": "spectrum",
+      "modes": null,
+      "does": "Turns each windowed block into power per frequency bin: the spectrum.",
+      "plate": {
+       "id": "fft-butterfly",
+       "title": "Fast Fourier transform",
+       "status": "live",
+       "url": "https://korczis.github.io/algoglyph/#/p/fft-butterfly"
+      }
+     }
+    ]
+   },
+   "cut": {
+    "stages": 15
+   }
+  },
+  "get /api/bands": {
+   "asked": {},
+   "url": "/api/bands",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "about": "The bands, evaluated from bands/*.rhai by node scripts/bands.mjs; do not edit.",
+    "bands": [
+     {
+      "id": "cb-radio",
+      "label": "CB radio",
+      "about": "Citizens' band: 80 channels anybody may use without a licence. Speech is in FM on all of them; channels 1 to 40 may also carry AM and SSB.",
+      "mhz": 26.985,
+      "mode": "waveglass.profile.analog.fm.citizens-band",
+      "step": 10000,
+      "rate": 2000000,
+      "width": 10000,
+      "plan": [
+       {
+        "about": "Calling, then both move to a free channel",
+        "mhz": 26.965,
+        "name": "1"
+       },
+       {
+        "mhz": 26.975,
+        "name": "2"
+       }
+      ],
+      "parts": [
+       {
+        "from": 26.56,
+        "name": "FM only",
+        "to": 26.96
+       },
+       {
+        "from": 26.96,
+        "name": "FM, AM and SSB",
+        "to": 27.41
+       }
+      ],
+      "panels": [
+       "channels",
+       "activity",
+       "log",
+       "found"
+      ],
+      "audible": true,
+      "card": "channel",
+      "stay": 30,
+      "start": 26.965
+     },
+     {
+      "id": "fm-broadcast",
+      "label": "FM broadcast",
+      "kind": "broadcast",
+      "about": "Music and speech from 87.5 to 108 MHz. Stations send their name and text as RDS, so the view is a board of stations.",
+      "mhz": 98,
+      "mode": "wfm",
+      "step": 100000,
+      "rate": 8000000,
+      "width": 220000,
+      "plan": [],
+      "parts": [
+       {
+        "from": 87.5,
+        "name": "FM broadcast",
+        "to": 108
+       }
+      ],
+      "panels": [
+       "stations",
+       "activity",
+       "found"
+      ],
+      "audible": true,
+      "card": "station",
+      "stay": 8
+     }
+    ]
+   },
+   "cut": {
+    "bands": 10,
+    "bands[].plan": 80
+   }
+  },
+  "get /api/module": {
+   "asked": {
+    "query": {
+     "mhz": 446.1
+    }
+   },
+   "url": "/api/module?mhz=446.1",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-module/1",
+    "mhz": 446.1,
+    "by": "part",
+    "name": "PMR446",
+    "module": {
+     "id": "pmr446",
+     "label": "PMR446",
+     "about": "Handheld radios anybody may use without a licence, on 16 channels 12.5 kHz apart. The view is a board: a channel lights up while somebody speaks.",
+     "mode": "nfm",
+     "step": 6250,
+     "width": 12500,
+     "card": "channel",
+     "panels": [
+      "channels",
+      "activity",
+      "log",
+      "found"
+     ]
+    },
+    "decoders": []
+   }
+  },
+  "get /api/modules": {
+   "asked": {},
+   "url": "/api/modules",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "about": "Every module a frequency can lead to: the bands of bands/*.rhai, then those of the frequency plan (use), each with its decoders; by node scripts/bands.mjs; do not edit.",
+    "modules": [
+     {
+      "id": "cb-radio",
+      "label": "CB radio",
+      "about": "Citizens' band: 80 channels anybody may use without a licence. Speech is in FM on all of them; channels 1 to 40 may also carry AM and SSB.",
+      "mhz": 26.985,
+      "mode": "waveglass.profile.analog.fm.citizens-band",
+      "step": 10000,
+      "rate": 2000000,
+      "width": 10000,
+      "plan": [
+       {
+        "about": "Calling, then both move to a free channel",
+        "mhz": 26.965,
+        "name": "1"
+       },
+       {
+        "mhz": 26.975,
+        "name": "2"
+       }
+      ],
+      "parts": [
+       {
+        "from": 26.56,
+        "name": "FM only",
+        "to": 26.96
+       },
+       {
+        "from": 26.96,
+        "name": "FM, AM and SSB",
+        "to": 27.41
+       }
+      ],
+      "panels": [
+       "channels",
+       "activity",
+       "log",
+       "found"
+      ],
+      "audible": true,
+      "card": "channel",
+      "stay": 30,
+      "start": 26.965,
+      "decoders": []
+     },
+     {
+      "id": "fm-broadcast",
+      "label": "FM broadcast",
+      "kind": "broadcast",
+      "about": "Music and speech from 87.5 to 108 MHz. Stations send their name and text as RDS, so the view is a board of stations.",
+      "mhz": 98,
+      "mode": "wfm",
+      "step": 100000,
+      "rate": 8000000,
+      "width": 220000,
+      "plan": [],
+      "parts": [
+       {
+        "from": 87.5,
+        "name": "FM broadcast",
+        "to": 108
+       }
+      ],
+      "panels": [
+       "stations",
+       "activity",
+       "found"
+      ],
+      "audible": true,
+      "card": "station",
+      "stay": 8,
+      "decoders": []
+     }
+    ]
+   },
+   "cut": {
+    "modules": 123,
+    "modules[].plan": 80
+   }
+  },
+  "get /api/jobs": {
+   "asked": {},
+   "url": "/api/jobs",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "waveglass-jobs/1",
+    "about": "What a radio's job takes, for each kind (ADR 0028): the page draws its form from this, the server refuses a name that is not here (native/server/jobs.rs), and src/job-model.js puts it together with the driver's record. A field stands at a place in the job, `at`; `of` says which list of the radio, or of the server, gives its bounds or its options. A value is written in its own unit, `scale` of the …",
+    "tuning": {
+     "listen": {
+      "name": "Station",
+      "kind": "number",
+      "of": "freq",
+      "scale": 1000000,
+      "unit": "MHz"
+     },
+     "profile": {
+      "name": "Receiver",
+      "kind": "choice",
+      "of": "profiles"
+     },
+     "parameters": {
+      "of": "parameters"
+     },
+     "freq": {
+      "name": "Middle of the band",
+      "kind": "number",
+      "of": "freq",
+      "scale": 1000000,
+      "unit": "MHz"
+     },
+     "rate": {
+      "name": "Bandwidth",
+      "kind": "choice",
+      "of": "rates"
+     },
+     "gains": {
+      "of": "gains"
+     },
+     "switches": {
+      "of": "switches"
+     },
+     "fft": {
+      "name": "Points of the spectrum",
+      "kind": "choice",
+      "options": [
+       1024,
+       2048
+      ],
+      "default": 4096,
+      "advanced": true
+     }
+    },
+    "kinds": [
+     {
+      "id": "listen",
+      "label": "Listen to a station",
+      "about": "The radio stays on one station with its receiver, and whoever opens it hears it at once.",
+      "tuning": [
+       "listen",
+       "profile"
+      ],
+      "needed": [
+       "listen"
+      ],
+      "advanced": [
+       "freq"
+      ],
+      "hints": {
+       "freq": "Left out, it is beside the station, clear of the radio's own spike."
+      },
+      "fields": []
+     },
+     {
+      "id": "watch",
+      "label": "Watch a band",
+      "about": "The radio stands on a band and says how it is there: the noise, and the strongest signal.",
+      "tuning": [
+       "freq",
+       "rate"
+      ],
+      "needed": [
+       "freq"
+      ],
+      "fields": []
+     },
+     {
+      "id": "decode",
+      "label": "Decode devices",
+      "about": "The radio stands on a band and keeps what its devices said: thermometers, contacts, remotes, aircraft.",
+      "tuning": [
+       "freq",
+       "rate"
+      ],
+      "needed": [
+       "freq",
+       "rate"
+      ],
+      "within": {
+       "rate": [
+        300000,
+        10000000
+       ]
+      },
+      "hints": {
+       "freq": "Beside the frequency of the devices, not on it: 434 for those near 433.92."
+      },
+      "fields": [
+       {
+        "at": "protocols",
+        "name": "Devices",
+        "kind": "many",
+        "of": "protocols",
+        "hint": "None chosen: every one that sends in the band."
+       },
+       {
+        "at": "keep.readings",
+        "name": "Readings kept, at most",
+        "kind": "number",
+        "min": 1,
+        "max": 4000,
+        "default": 1000
+       },
+       {
+        "at": "keep.age_s",
+        "name": "Each kept for, at most",
+        "kind": "number",
+        "min": 1,
+        "max": 604800,
+        "default": 86400,
+        "scale": 3600,
+        "unit": "h"
+       }
+      ]
+     },
+     {
+      "id": "scan",
+      "label": "Scan a range",
+      "about": "The radio goes through a range wider than it sees at once, and remembers what it found there.",
+      "tuning": [
+       "rate",
+       "gains",
+       "switches",
+       "fft"
+      ],
+      "needed": [
+       "rate"
+      ],
+      "within": {
+       "rate": [
+        250000,
+        20000000
+       ]
+      },
+      "fields": [
+       {
+        "at": "from",
+        "name": "From",
+        "kind": "number",
+        "of": "freq",
+        "scale": 1000000,
+        "unit": "MHz",
+        "needed": true,
+        "first": true
+       },
+       {
+        "at": "to",
+        "name": "To",
+        "kind": "number",
+        "of": "freq",
+        "scale": 1000000,
+        "unit": "MHz",
+        "needed": true,
+        "first": true
+       },
+       {
+        "at": "look_ms",
+        "name": "Look at one window for",
+        "kind": "number",
+        "min": 200,
+        "max": 60000,
+        "default": 500,
+        "unit": "ms"
+       }
+      ]
+     }
+    ]
+   },
+   "cut": {
+    "about": 568,
+    "tuning.fft.options": 5,
+    "kinds[].tuning": 5
+   }
+  },
+  "get /api/protocols": {
+   "asked": {},
+   "url": "/api/protocols",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "about": "The device protocols this server reads: the shipped ones, and one's own with the origin \"own\".",
+    "protocols": [
+     {
+      "id": "acurite-609txc",
+      "about": "An outdoor thermometer and hygrometer of AcuRite. It sends each reading six times, with a sum of its bytes.",
+      "category": "weather",
+      "checks": [
+       {
+        "kind": "sum",
+        "over": [
+         0,
+         32
+        ],
+        "unit": 8,
+        "width": 8
+       },
+       {
+        "kind": "agree",
+        "times": 3
+       }
+      ],
+      "example": {
+       "raw": "5a2f9d2c52",
+       "values": {
+        "battery_ok": true,
+        "humidity": 44,
+        "id": 90,
+        "temperature": -9.9
+       },
+       "runs": [
+        480,
+        8966
+       ]
+      },
+      "fields": [
+       {
+        "bits": 8,
+        "name": "id"
+       },
+       {
+        "bits": 1,
+        "flip": true,
+        "name": "battery_ok"
+       }
+      ],
+      "frame": {
+       "bits": 40,
+       "repeats": 6
+      },
+      "label": "Acurite 609TXC",
+      "line": {
+       "mark": [
+        480,
+        8966
+       ],
+       "one": [
+        480,
+        2014
+       ],
+       "tolerance": 0.25,
+       "zero": [
+        480,
+        1018
+       ]
+      },
+      "models": [
+       "AcuRite 609TXC"
+      ],
+      "radio": {
+       "kind": "ook",
+       "mhz": 433.92,
+       "within": 0.15
+      },
+      "sources": [
+       "https://github.com/merbanan/rtl_433_tests/tree/b10ed32dc7453d1e5b433d57ddda144a541901d5/tests/acurite/Acurite_609A1TX"
+      ],
+      "panel": [
+       {
+        "of": "temperature",
+        "show": "gauge"
+       },
+       {
+        "of": "humidity",
+        "show": "gauge"
+       },
+       {
+        "of": "temperature",
+        "show": "trend"
+       },
+       {
+        "of": "battery_ok",
+        "show": "lamp"
+       }
+      ]
+     },
+     {
+      "id": "alecto-v1-gust",
+      "about": "The second message of an older wind sensor: how fast its gusts are and where the wind comes from.",
+      "category": "weather",
+      "checks": [
+       {
+        "add": 1,
+        "kind": "sum",
+        "lsb": true,
+        "minus": true,
+        "over": [
+         0,
+         32
+        ],
+        "unit": 4,
+        "width": 4
+       },
+       {
+        "kind": "agree",
+        "times": 3
+       }
+      ],
+      "device": "alecto-v1-wind",
+      "example": {
+       "raw": "386f0e288",
+       "values": {
+        "battery_ok": true,
+        "gust": 14.4,
+        "id": 28,
+        "wind_from": 225
+       },
+       "runs": [
+        477,
+        8900
+       ]
+      },
+      "fields": [
+       {
+        "bits": 8,
+        "lsb": true,
+        "name": "id"
+       },
+       {
+        "bits": 1,
+        "flip": true,
+        "name": "battery_ok"
+       }
+      ],
+      "frame": {
+       "bits": 36,
+       "repeats": 3
+      },
+      "label": "Alecto V1 gust",
+      "line": {
+       "mark": [
+        477,
+        8900
+       ],
+       "one": [
+        477,
+        3991
+       ],
+       "tolerance": 0.25,
+       "zero": [
+        477,
+        2007
+       ]
+      },
+      "radio": {
+       "kind": "ook",
+       "mhz": 433.92,
+       "within": 0.15
+      },
+      "rivals": [
+       "prologue"
+      ],
+      "sources": [
+       "https://github.com/merbanan/rtl_433_tests/tree/b10ed32dc7453d1e5b433d57ddda144a541901d5/tests/alectov1",
+       "https://github.com/merbanan/rtl_433_tests/tree/b10ed32dc7453d1e5b433d57ddda144a541901d5/tests/auriol/Auriol_H13726A"
+      ],
+      "panel": [
+       {
+        "of": "wind_from",
+        "show": "compass"
+       },
+       {
+        "of": "gust",
+        "show": "value"
+       },
+       {
+        "of": "battery_ok",
+        "show": "lamp"
+       }
+      ]
+     }
+    ],
+    "kinds": {
+     "id": {
+      "label": "Device number",
+      "type": "integer",
+      "personal": true,
+      "order": 10
+     },
+     "channel": {
+      "label": "Channel",
+      "type": "integer",
+      "order": 20
+     }
+    },
+    "left_out": []
+   },
+   "cut": {
+    "protocols": 47,
+    "protocols[].example.runs": 223,
+    "protocols[].fields": 6,
+    "kinds": 26
+   }
+  },
+  "get /api/entities": {
+   "asked": {},
+   "url": "/api/entities",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "about": "Every entity waveglass's data holds, each with its page and its file of the static API; derived by node scripts/routes.mjs, do not edit.",
+    "site": "https://korczis.github.io/waveglass/",
+    "kinds": [
+     {
+      "kind": "guide",
+      "plural": "guides",
+      "title": "Guides",
+      "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware, the bands and a radio's job.",
+      "source": "docs/guides",
+      "count": 6,
+      "page": "https://korczis.github.io/waveglass/guides/",
+      "api": "https://korczis.github.io/waveglass/api/guides.json"
+     },
+     {
+      "kind": "station",
+      "plural": "stations",
+      "title": "Stations",
+      "about": "The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.",
+      "source": "sim/stations.json",
+      "count": 17,
+      "page": "https://korczis.github.io/waveglass/stations/",
+      "api": "https://korczis.github.io/waveglass/api/stations.json"
+     }
+    ],
+    "entities": [
+     {
+      "kind": "guide",
+      "id": "principle",
+      "title": "The principle: from radio waves to sound",
+      "summary": "What a software-defined radio samples and what waveglass does with the samples, with the equations, the measurements and labs you drive: IQ, the spectrum, the channel, FM and its noise, stereo, de-emphasis, AM, SSB and RDS.",
+      "page": "https://korczis.github.io/waveglass/guides/principle/",
+      "api": "https://korczis.github.io/waveglass/api/guides/principle.json",
+      "app": "https://korczis.github.io/waveglass/app/?f=98.600&m=wfm&listen=99.1",
+      "facts": {
+       "audience": "listen, learn",
+       "sections": 15,
+       "cites": 34
+      },
+      "relations": {
+       "guide": [
+        "hardware",
+        "topology",
+        "architecture"
+       ],
+       "stage": [
+        "window",
+        "fft"
+       ],
+       "operation": [
+        "get-api-stream",
+        "get-api-audio"
+       ],
+       "mode": [
+        "wfm",
+        "nfm"
+       ],
+       "station": [
+        "99-1-mhz"
+       ],
+       "feature": [
+        "stereo-rds",
+        "high-blend",
+        "voice-squelch",
+        "constellation"
+       ],
+       "band": [
+        "pmr446",
+        "2-m-amateur",
+        "airband"
+       ]
+      }
+     },
+     {
+      "kind": "guide",
+      "id": "topology",
+      "title": "The topology: who connects to what",
+      "summary": "The seven ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, your radio from the public page, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
+      "page": "https://korczis.github.io/waveglass/guides/topology/",
+      "api": "https://korczis.github.io/waveglass/api/guides/topology.json",
+      "app": null,
+      "facts": {
+       "audience": "connect, integrate",
+       "sections": 22,
+       "cites": 18
+      },
+      "relations": {
+       "guide": [
+        "hardware",
+        "architecture",
+        "principle"
+       ],
+       "feature": [
+        "shared-server",
+        "browser-receiver"
+       ],
+       "operation": [
+        "get-api-stream",
+        "get-api-audio"
+       ],
+       "tool": [
+        "status",
+        "listen",
+        "bridges",
+        "entity"
+       ]
+      }
+     }
+    ]
+   },
+   "cut": {
+    "kinds": 15,
+    "entities": 479,
+    "entities[].relations.stage": 15,
+    "entities[].relations.mode": 6,
+    "entities[].relations.feature": 7,
+    "entities[].relations.operation": 5
+   }
+  },
+  "post /api/tune": {
+   "asked": {
+    "body": {
+     "freq": 98600000,
+     "rate": 8000000,
+     "listen": 99100000,
+     "mode": "wfm"
+    }
+   },
+   "url": "/api/tune",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "freq": 98600000,
+    "fft": 4096,
+    "listen": 99100000,
+    "rate": 8000000,
+    "ppm": 0,
+    "mode": "wfm",
+    "profile": "waveglass.profile.analog.fm.broadcast",
+    "width": 220000,
+    "deemph": 50,
+    "blend": true,
+    "stereo": true,
+    "parameters": {
+     "blend": true,
+     "deemph": 50,
+     "stereo": true,
+     "width": 220000
+    },
+    "lna": 24,
+    "vga": 20,
+    "amp": false,
+    "gains": {
+     "lna": 24,
+     "vga": 20
+    },
+    "switches": {
+     "amp": false
+    }
+   }
+  },
+  "get /api/spectrum": {
+   "asked": {},
+   "url": "/api/spectrum",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "schema": "frame/1",
+    "t": 1798728658.790458,
+    "seq": 209,
+    "freq": 98600000,
+    "rate": 8000000,
+    "bins": 1024,
+    "listen": 99100000,
+    "mode": "wfm",
+    "profile": "waveglass.profile.analog.fm.broadcast",
+    "configuration": 1,
+    "simulated": true,
+    "floor": -78.7,
+    "floors": [
+     -78.8,
+     -78.8
+    ],
+    "noise": [
+     -116,
+     -116
+    ],
+    "peaks": [
+     {
+      "hz": 99117670.73520641,
+      "db": -30.5,
+      "bin": 578,
+      "above": 48,
+      "name": "SIM FM 3",
+      "interference": false
+     },
+     {
+      "hz": 97680775.0405994,
+      "db": -31,
+      "bin": 394,
+      "above": 47.6,
+      "name": null,
+      "interference": false
+     }
+    ],
+    "interference": [],
+    "fft": 4096,
+    "rbw": 1953.125,
+    "averages": 8,
+    "gain": {
+     "lna": 24,
+     "vga": 20,
+     "amp": false
+    },
+    "channel": {
+     "db": -22,
+     "bandwidth": 220000,
+     "snr": 60.1,
+     "cutoff": 15000,
+     "pilot": 0.089,
+     "separation": 0.78,
+     "rds": {
+      "synced": true,
+      "pi": "C0DE",
+      "ps": "SIM FM 3",
+      "rt": null,
+      "pty": 10,
+      "tp": false,
+      "ta": false,
+      "music": true,
+      "clock": null,
+      "groups": 8,
+      "blocks": 36,
+      "block_errors": 0,
+      "corrected": 0
+     }
+    },
+    "stations": [
+     {
+      "hz": 99100000,
+      "pi": "C0DE",
+      "name": "SIM FM 3",
+      "pty": 10,
+      "rt": "",
+      "at": 1798728658.8
+     }
+    ],
+    "devices": null,
+    "devices_need": null,
+    "db": [
+     -77.9,
+     -80.3
+    ]
+   },
+   "cut": {
+    "floors": 33,
+    "noise": 33,
+    "peaks": 6,
+    "db": 1024
+   }
+  },
+  "get /api/stream": {
+   "none": "It does not end: each event is a frame, as `GET /api/spectrum` answers one."
+  },
+  "get /api/iq": {
+   "none": "It goes on for as long as the radio delivers, and holds samples, not text: signed 16-bit numbers, little-endian, I and Q in turn."
+  },
+  "get /api/recording": {
+   "none": "It is an archive of samples, not text: a SigMF recording."
+  },
+  "get /api/audio": {
+   "none": "It does not end and holds sound, not text: 48 kHz, 16 bits, two channels."
+  },
+  "get /api/ws": {
+   "none": "It becomes a WebSocket, which `curl` does not show."
+  },
+  "post /mcp": {
+   "asked": {
+    "body": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "tools/call",
+     "params": {
+      "name": "peaks",
+      "arguments": {}
+     }
+    }
+   },
+   "url": "/mcp",
+   "status": 200,
+   "type": "application/json",
+   "answer": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"centre_mhz\":98.6,\"floor_dbfs\":-78.7,\"peaks\":[{\"mhz\":99.0817,\"dbfs\":-29.7,\"above_floor_db\":48.6,\"station\":\"SIM FM 3\",\"interference\":false},{\"mhz\":97.6808,\"dbfs\":-31.1,\"above_floor_db\":47.5,\"station\":null,\"interference\":false},{\"mhz\":96.3184,\"dbfs\":-39.7,\"above_floor_db\":39.2,\"station\":null,\"interference\":false},{\"mhz\":99.1566,\"dbfs\":-42.6,\"above_floor_db\":35.7,\"station\":null,\"interference\":false}…"
+      }
+     ],
+     "structuredContent": {
+      "centre_mhz": 98.6,
+      "floor_dbfs": -78.7,
+      "peaks": [
+       {
+        "mhz": 99.0817,
+        "dbfs": -29.7,
+        "above_floor_db": 48.6,
+        "station": "SIM FM 3",
+        "interference": false
+       },
+       {
+        "mhz": 97.6808,
+        "dbfs": -31.1,
+        "above_floor_db": 47.5,
+        "station": null,
+        "interference": false
+       }
+      ],
+      "interference": [],
+      "simulated": true
+     },
+     "isError": false
+    }
+   },
+   "cut": {
+    "result.content[].text": 612,
+    "result.structuredContent.peaks": 6
+   }
+  }
+ },
+ "tools": {
+  "status": {
+   "asked": {},
+   "answer": {
+    "simulated": true,
+    "devices": [
+     {
+      "driver": "sim",
+      "label": "Simulated radio"
+     }
+    ],
+    "driver": {
+     "id": "sim",
+     "label": "Simulated radio",
+     "tested": true
+    },
+    "radio": {
+     "crystal": {
+      "kept": true,
+      "error": null
+     },
+     "streaming": true,
+     "frames": 213,
+     "overflows": 0,
+     "error": null,
+     "since": 1798728609.3423023,
+     "retries": 0,
+     "audio_seconds": 0.8724583333333347,
+     "iq_seconds": 0.8600000000000004,
+     "viewers": 1,
+     "listeners": 1,
+     "iq_listeners": 0,
+     "job_viewers": 0
+    },
+    "params": {
+     "freq": 98600000,
+     "fft": 4096,
+     "listen": 99100000,
+     "rate": 8000000,
+     "ppm": 0,
+     "mode": "wfm",
+     "profile": "waveglass.profile.analog.fm.broadcast",
+     "width": 220000,
+     "deemph": 50,
+     "blend": true,
+     "stereo": true,
+     "parameters": {
+      "blend": true,
+      "deemph": 50,
+      "stereo": true,
+      "width": 220000
+     },
+     "lna": 24,
+     "vga": 20,
+     "amp": false,
+     "gains": {
+      "lna": 24,
+      "vga": 20
+     },
+     "switches": {
+      "amp": false
+     }
+    },
+    "limits": {
+     "rates": [
+      2000000,
+      4000000
+     ],
+     "freq": [
+      1000000,
+      6000000000
+     ],
+     "dc_spike": true,
+     "gains": [
+      {
+       "id": "lna",
+       "label": "LNA gain",
+       "min": 0,
+       "max": 40,
+       "step": 8,
+       "default": 24
+      },
+      {
+       "id": "vga",
+       "label": "VGA gain",
+       "min": 0,
+       "max": 62,
+       "step": 2,
+       "default": 20
+      }
+     ],
+     "ffts": [
+      1024,
+      2048
+     ],
+     "audio_rate": 48000,
+     "audio_channels": 2,
+     "iq_rate": 400000,
+     "tunes_per_second": 20,
+     "ppm": {
+      "min": -200,
+      "max": 200,
+      "step": 0.001,
+      "by": "waveglass"
+     },
+     "modes": {
+      "wfm": {
+       "bandwidth": 220000,
+       "min": 100000,
+       "max": 260000,
+       "step": 10000,
+       "label": "Wideband FM (broadcast)"
+      },
+      "nfm": {
+       "bandwidth": 12000,
+       "min": 4000,
+       "max": 16000,
+       "step": 500,
+       "label": "Narrowband FM (PMR, 2 m, marine)"
+      },
+      "am": {
+       "bandwidth": 10000,
+       "min": 2000,
+       "max": 16000,
+       "step": 500,
+       "label": "AM (airband, shortwave)"
+      },
+      "usb": {
+       "bandwidth": 2800,
+       "min": 1200,
+       "max": 4000,
+       "step": 100,
+       "label": "Upper sideband"
+      },
+      "lsb": {
+       "bandwidth": 2800,
+       "min": 1200,
+       "max": 4000,
+       "step": 100,
+       "label": "Lower sideband"
+      }
+     },
+     "registry": {
+      "authority": "server-815694816876",
+      "revision": "db731466eaabe19b"
+     },
+     "profiles": [
+      {
+       "id": "waveglass.profile.analog.fm.broadcast",
+       "version": "1.0.0",
+       "origin": "shipped",
+       "label": "Wideband FM (broadcast)",
+       "short": "WFM",
+       "about": "Broadcast stations between 87.5 and 108 MHz: stereo where there is a pilot, the station's name and text from RDS.",
+       "group": [
+        "analog",
+        "fm"
+       ],
+       "aliases": [
+        "wfm"
+       ],
+       "compose": {
+        "listener": {
+         "block": "waveglass.block.sink.audio",
+         "from": "receiver.audio"
+        },
+        "receiver": {
+         "block": "waveglass.block.receiver.fm-broadcast",
+         "from": "source"
+        }
+       },
+       "order": [
+        "receiver",
+        "listener"
+       ],
+       "parameters": {
+        "blend": {
+         "label": "High blend",
+         "help": "A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.",
+         "default": true
+        },
+        "deemph": {
+         "label": "De-emphasis",
+         "help": "50 in Europe and most of the world, 75 in the Americas and Korea.",
+         "unit": "µs",
+         "values": [
+          50,
+          75
+         ],
+         "default": 50
+        },
+        "stereo": {
+         "label": "Stereo",
+         "help": "L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.",
+         "default": true
+        },
+        "width": {
+         "label": "Channel width",
+         "help": "The whole channel the filter passes; it stops 60 kHz further on each side.",
+         "unit": "Hz",
+         "min": 100000,
+         "max": 260000,
+         "step": 10000,
+         "default": 220000
+        }
+       },
+       "gives": [
+        "audio",
+        "level",
+        "station"
+       ],
+       "presentation": {
+        "step": 100000,
+        "stay": 8,
+        "occupied": 220000,
+        "dc_guard": 150000,
+        "quick": 1
+       }
+      },
+      {
+       "id": "waveglass.profile.analog.fm.voice",
+       "version": "1.0.0",
+       "origin": "shipped",
+       "label": "Narrowband FM (PMR, 2 m, marine)",
+       "short": "NFM",
+       "about": "Voice on handheld radios, amateur repeaters and the marine band.",
+       "group": [
+        "analog",
+        "fm"
+       ],
+       "aliases": [
+        "nfm"
+       ],
+       "compose": {
+        "listener": {
+         "block": "waveglass.block.sink.audio",
+         "from": "receiver.audio"
+        },
+        "receiver": {
+         "block": "waveglass.block.receiver.fm-voice",
+         "from": "source"
+        }
+       },
+       "order": [
+        "receiver",
+        "listener"
+       ],
+       "parameters": {
+        "afc": {
+         "label": "Follow the carrier up to",
+         "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.",
+         "unit": "Hz",
+         "min": 0,
+         "max": 4000,
+         "step": 100,
+         "default": 2500
+        },
+        "audio_cut": {
+         "label": "Audio up to",
+         "help": "Where the audio filter stops passing.",
+         "unit": "Hz",
+         "min": 300,
+         "max": 15000,
+         "step": 100,
+         "default": 3500
+        },
+        "ctcss": {
+         "label": "Name the tone under a voice",
+         "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.",
+         "default": true
+        },
+        "deviation": {
+         "label": "Full deviation",
+         "help": "The deviation that gives full loudness.",
+         "unit": "Hz",
+         "min": 500,
+         "max": 10000,
+         "step": 100,
+         "default": 5000
+        },
+        "hang": {
+         "label": "Squelch stays open",
+         "help": "How long after the signal has gone, so a short fade does not cut a word.",
+         "unit": "ms",
+         "min": 0,
+         "max": 3000,
+         "step": 50,
+         "default": 250
+        },
+        "squelch": {
+         "label": "Squelch",
+         "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.",
+         "unit": "dB",
+         "min": 0,
+         "max": 30,
+         "step": 1,
+         "default": 4
+        },
+        "width": {
+         "label": "Channel width",
+         "help": "The whole channel the filter passes; it stops 2 kHz further on each side.",
+         "unit": "Hz",
+         "min": 4000,
+         "max": 16000,
+         "step": 500,
+         "default": 12000
+        }
+       },
+       "gives": [
+        "audio",
+        "level"
+       ],
+       "presentation": {
+        "step": 12500,
+        "stay": 30,
+        "occupied": 12500,
+        "dc_guard": 30000,
+        "quick": 2
+       }
+      }
+     ],
+     "switches": [
+      {
+       "id": "amp",
+       "label": "RF amplifier (about +11 dB)",
+       "default": false,
+       "powers_antenna": false
+      }
+     ]
+    },
+    "tune_needs_token": false,
+    "name": "waveglass",
+    "revision": "dev",
+    "station": "Attic",
+    "kernel": "6.8.0-117-generic",
+    "services": {},
+    "versions": {},
+    "now": 1798728660.236
+   },
+   "cut": {
+    "limits.rates": 6,
+    "limits.ffts": 5,
+    "limits.profiles": 22
+   }
+  },
+  "bridges": {
+   "asked": {},
+   "answer": {
+    "schema": "waveglass-bridges/1",
+    "speaks": [
+     "websocket",
+     "mcp"
+    ],
+    "now": 1798728660.621,
+    "bridges": [
+     {
+      "id": "attic",
+      "name": "Attic",
+      "driver": "sim",
+      "device": "Simulated radio",
+      "simulated": true,
+      "frame": "frame/1",
+      "tune_needs_token": false,
+      "source": "config",
+      "online": true,
+      "last_seen_s": 0,
+      "default": true,
+      "chosen": true
+     },
+     {
+      "id": "sensors",
+      "name": "Sensors",
+      "driver": "sim",
+      "device": "Simulated radio",
+      "simulated": true,
+      "frame": "frame/1",
+      "tune_needs_token": false,
+      "source": "config",
+      "online": true,
+      "last_seen_s": 0,
+      "default": false,
+      "chosen": false,
+      "job": {
+       "kind": "decode",
+       "tuning": {
+        "freq": 434500000,
+        "rate": 2000000
+       },
+       "keep": {
+        "age_s": 3600
+       },
+       "state": "running",
+       "since": 1798728607.153,
+       "last": {
+        "at": 1798728660.445855,
+        "devices": 2,
+        "readings": 3,
+        "newest": {
+         "at": 1798728656.2,
+         "device": 2,
+         "values": {
+          "humidity": 63,
+          "battery_ok": true,
+          "channel": 2,
+          "temperature": -1.2
+         },
+         "protocol": "nexus-th"
+        }
+       }
+      }
+     },
+     {
+      "id": "mast",
+      "name": "Mast",
+      "driver": "sim",
+      "device": "Simulated radio",
+      "simulated": true,
+      "frame": "frame/1",
+      "tune_needs_token": false,
+      "source": "config",
+      "online": true,
+      "last_seen_s": 0,
+      "default": false,
+      "chosen": false,
+      "job": {
+       "kind": "scan",
+       "tuning": {
+        "rate": 8000000
+       },
+       "from": 87500000,
+       "to": 108000000,
+       "look_ms": 300,
+       "state": "running",
+       "since": 1798728607.058,
+       "last": {
+        "at": 1798728660.2907894,
+        "hz": [
+         87500000,
+         108000000
+        ],
+        "passes": 3,
+        "window": 7,
+        "windows": 9,
+        "pass_s": 6,
+        "on_mhz": 100.3,
+        "seen": 1,
+        "found": 6,
+        "strongest": [
+         {
+          "id": 1,
+          "mhz": 99.081836,
+          "name": null,
+          "state": "active",
+          "db": -29.3,
+          "best_snr_db": 49.4,
+          "heard": 7,
+          "looks": 7,
+          "first_ago_s": 50.2,
+          "last_ago_s": 7,
+          "band": "FM broadcast"
+         },
+         {
+          "id": 2,
+          "mhz": 97.680682,
+          "name": null,
+          "state": "active",
+          "db": -31.6,
+          "best_snr_db": 48.3,
+          "heard": 7,
+          "looks": 7,
+          "first_ago_s": 50.2,
+          "last_ago_s": 7,
+          "band": "FM broadcast"
+         },
+         {
+          "id": 5,
+          "mhz": 103.881934,
+          "name": null,
+          "state": "active",
+          "db": -37.4,
+          "best_snr_db": 41.9,
+          "heard": 7,
+          "looks": 7,
+          "first_ago_s": 47.9,
+          "last_ago_s": 4.7,
+          "band": "FM broadcast"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  "tune": {
+   "asked": {
+    "freq_mhz": 98.6,
+    "listen_mhz": 99.1,
+    "mode": "wfm"
+   },
+   "answer": {
+    "freq": 98600000,
+    "fft": 4096,
+    "listen": 99100000,
+    "rate": 8000000,
+    "ppm": 0,
+    "mode": "wfm",
+    "profile": "waveglass.profile.analog.fm.broadcast",
+    "width": 220000,
+    "deemph": 50,
+    "blend": true,
+    "stereo": true,
+    "parameters": {
+     "blend": true,
+     "deemph": 50,
+     "stereo": true,
+     "width": 220000
+    },
+    "lna": 24,
+    "vga": 20,
+    "amp": false,
+    "gains": {
+     "lna": 24,
+     "vga": 20
+    },
+    "switches": {
+     "amp": false
+    }
+   }
+  },
+  "spectrum": {
+   "asked": {
+    "points": 16
+   },
+   "answer": {
+    "centre_mhz": 98.6,
+    "span_mhz": 8,
+    "rbw_hz": 1953.125,
+    "averages": 8,
+    "floor_dbfs": -78.7,
+    "simulated": true,
+    "peaks": [
+     {
+      "mhz": 99.0819,
+      "dbfs": -29.3,
+      "above_floor_db": 49.2,
+      "station": "SIM FM 3",
+      "interference": false
+     },
+     {
+      "mhz": 97.6832,
+      "dbfs": -32.9,
+      "above_floor_db": 45.7,
+      "station": null,
+      "interference": false
+     }
+    ],
+    "interference": [],
+    "db": [
+     -76.8,
+     -76.6
+    ]
+   },
+   "cut": {
+    "peaks": 6,
+    "db": 16
+   }
+  },
+  "peaks": {
+   "asked": {},
+   "answer": {
+    "centre_mhz": 98.6,
+    "floor_dbfs": -78.7,
+    "peaks": [
+     {
+      "mhz": 99.0824,
+      "dbfs": -30.5,
+      "above_floor_db": 47.8,
+      "station": "SIM FM 3",
+      "interference": false
+     },
+     {
+      "mhz": 97.7104,
+      "dbfs": -32.1,
+      "above_floor_db": 46.6,
+      "station": null,
+      "interference": false
+     }
+    ],
+    "interference": [],
+    "simulated": true
+   },
+   "cut": {
+    "peaks": 6
+   }
+  },
+  "devices": {
+   "on": "sensors",
+   "asked": {
+    "seconds": 2
+   },
+   "answer": {
+    "centre_mhz": 434.5,
+    "simulated": true,
+    "schema": "waveglass-devices/1",
+    "bursts": 3,
+    "read": 3,
+    "partial": 0,
+    "ambiguous": 0,
+    "unsure": [],
+    "unread": [],
+    "gaps": 0,
+    "missing_s": 0,
+    "devices": [
+     {
+      "device": 2,
+      "protocol": "nexus-th",
+      "integrity": "absent",
+      "numbered": true,
+      "values": {
+       "humidity": 63,
+       "battery_ok": true,
+       "channel": 2,
+       "temperature": -1.2
+      },
+      "hz": 433920000,
+      "level_db": -35.2,
+      "snr_db": 26.4,
+      "first": 1798728615.2,
+      "last": 1798728656.2,
+      "readings": 2,
+      "trend": [
+       {
+        "at": 1798728615.2,
+        "values": {
+         "humidity": 63,
+         "battery_ok": true,
+         "channel": 2,
+         "temperature": -1.2
+        }
+       },
+       {
+        "at": 1798728656.2,
+        "values": {
+         "humidity": 63,
+         "battery_ok": true,
+         "channel": 2,
+         "temperature": -1.2
+        }
+       }
+      ]
+     },
+     {
+      "device": 1,
+      "protocol": "ev1527",
+      "integrity": "absent",
+      "numbered": true,
+      "values": {
+       "button": 8
+      },
+      "hz": 433820000,
+      "level_db": -30.1,
+      "snr_db": 34.2,
+      "first": 1798728608.8,
+      "last": 1798728608.8,
+      "readings": 1,
+      "trend": [
+       {
+        "at": 1798728608.8,
+        "values": {
+         "button": 8
+        }
+       }
+      ]
+     }
+    ],
+    "lost": 0
+   }
+  },
+  "jobs": {
+   "asked": {},
+   "answer": {
+    "now": 1798728664.051,
+    "radios": [
+     {
+      "bridge": "sensors",
+      "name": "Sensors",
+      "job": {
+       "kind": "decode",
+       "tuning": {
+        "freq": 434500000,
+        "rate": 2000000
+       },
+       "keep": {
+        "age_s": 3600
+       },
+       "state": "running",
+       "since": 1798728607.153,
+       "last": {
+        "at": 1798728664.0214496,
+        "devices": 2,
+        "readings": 3,
+        "newest": {
+         "at": 1798728656.2,
+         "device": 2,
+         "values": {
+          "humidity": 63,
+          "battery_ok": true,
+          "channel": 2,
+          "temperature": -1.2
+         },
+         "protocol": "nexus-th"
+        }
+       }
+      }
+     },
+     {
+      "bridge": "mast",
+      "name": "Mast",
+      "job": {
+       "kind": "scan",
+       "tuning": {
+        "rate": 8000000
+       },
+       "from": 87500000,
+       "to": 108000000,
+       "look_ms": 300,
+       "state": "running",
+       "since": 1798728607.058,
+       "last": {
+        "at": 1798728663.8912182,
+        "hz": [
+         87500000,
+         108000000
+        ],
+        "passes": 3,
+        "window": 8,
+        "windows": 9,
+        "pass_s": 6,
+        "on_mhz": 106.7,
+        "seen": 1,
+        "found": 6,
+        "strongest": [
+         {
+          "id": 1,
+          "mhz": 99.081836,
+          "name": null,
+          "state": "active",
+          "db": -29.2,
+          "best_snr_db": 49.4,
+          "heard": 8,
+          "looks": 8,
+          "first_ago_s": 53.6,
+          "last_ago_s": 0.2,
+          "band": "FM broadcast"
+         },
+         {
+          "id": 2,
+          "mhz": 97.680682,
+          "name": null,
+          "state": "active",
+          "db": -30.7,
+          "best_snr_db": 48.3,
+          "heard": 8,
+          "looks": 8,
+          "first_ago_s": 53.6,
+          "last_ago_s": 0.2,
+          "band": "FM broadcast"
+         },
+         {
+          "id": 5,
+          "mhz": 103.881934,
+          "name": null,
+          "state": "active",
+          "db": -37.4,
+          "best_snr_db": 41.9,
+          "heard": 7,
+          "looks": 7,
+          "first_ago_s": 51.4,
+          "last_ago_s": 8.2,
+          "band": "FM broadcast"
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "kinds": [
+     {
+      "id": "listen",
+      "label": "Listen to a station",
+      "about": "The radio stays on one station with its receiver, and whoever opens it hears it at once.",
+      "tuning": [
+       "listen",
+       "profile"
+      ],
+      "needed": [
+       "listen"
+      ],
+      "advanced": [
+       "freq"
+      ],
+      "hints": {
+       "freq": "Left out, it is beside the station, clear of the radio's own spike."
+      },
+      "fields": []
+     },
+     {
+      "id": "watch",
+      "label": "Watch a band",
+      "about": "The radio stands on a band and says how it is there: the noise, and the strongest signal.",
+      "tuning": [
+       "freq",
+       "rate"
+      ],
+      "needed": [
+       "freq"
+      ],
+      "fields": []
+     },
+     {
+      "id": "decode",
+      "label": "Decode devices",
+      "about": "The radio stands on a band and keeps what its devices said: thermometers, contacts, remotes, aircraft.",
+      "tuning": [
+       "freq",
+       "rate"
+      ],
+      "needed": [
+       "freq",
+       "rate"
+      ],
+      "within": {
+       "rate": [
+        300000,
+        10000000
+       ]
+      },
+      "hints": {
+       "freq": "Beside the frequency of the devices, not on it: 434 for those near 433.92."
+      },
+      "fields": [
+       {
+        "at": "protocols",
+        "name": "Devices",
+        "kind": "many",
+        "of": "protocols",
+        "hint": "None chosen: every one that sends in the band."
+       },
+       {
+        "at": "keep.readings",
+        "name": "Readings kept, at most",
+        "kind": "number",
+        "min": 1,
+        "max": 4000,
+        "default": 1000
+       },
+       {
+        "at": "keep.age_s",
+        "name": "Each kept for, at most",
+        "kind": "number",
+        "min": 1,
+        "max": 604800,
+        "default": 86400,
+        "scale": 3600,
+        "unit": "h"
+       }
+      ]
+     },
+     {
+      "id": "scan",
+      "label": "Scan a range",
+      "about": "The radio goes through a range wider than it sees at once, and remembers what it found there.",
+      "tuning": [
+       "rate",
+       "gains",
+       "switches",
+       "fft"
+      ],
+      "needed": [
+       "rate"
+      ],
+      "within": {
+       "rate": [
+        250000,
+        20000000
+       ]
+      },
+      "fields": [
+       {
+        "at": "from",
+        "name": "From",
+        "kind": "number",
+        "of": "freq",
+        "scale": 1000000,
+        "unit": "MHz",
+        "needed": true,
+        "first": true
+       },
+       {
+        "at": "to",
+        "name": "To",
+        "kind": "number",
+        "of": "freq",
+        "scale": 1000000,
+        "unit": "MHz",
+        "needed": true,
+        "first": true
+       },
+       {
+        "at": "look_ms",
+        "name": "Look at one window for",
+        "kind": "number",
+        "min": 200,
+        "max": 60000,
+        "default": 500,
+        "unit": "ms"
+       }
+      ]
+     }
+    ],
+    "tuning": {
+     "listen": {
+      "name": "Station",
+      "kind": "number",
+      "of": "freq",
+      "scale": 1000000,
+      "unit": "MHz"
+     },
+     "profile": {
+      "name": "Receiver",
+      "kind": "choice",
+      "of": "profiles"
+     },
+     "parameters": {
+      "of": "parameters"
+     },
+     "freq": {
+      "name": "Middle of the band",
+      "kind": "number",
+      "of": "freq",
+      "scale": 1000000,
+      "unit": "MHz"
+     },
+     "rate": {
+      "name": "Bandwidth",
+      "kind": "choice",
+      "of": "rates"
+     },
+     "gains": {
+      "of": "gains"
+     },
+     "switches": {
+      "of": "switches"
+     },
+     "fft": {
+      "name": "Points of the spectrum",
+      "kind": "choice",
+      "options": [
+       1024,
+       2048
+      ],
+      "default": 4096,
+      "advanced": true
+     }
+    }
+   },
+   "cut": {
+    "kinds[].tuning": 5,
+    "tuning.fft.options": 5
+   }
+  },
+  "readings": {
+   "on": "sensors",
+   "asked": {
+    "limit": 3
+   },
+   "answer": {
+    "schema": "waveglass-readings/1",
+    "keep": {
+     "readings": 1000,
+     "age_s": 3600
+    },
+    "devices": [
+     {
+      "device": 2,
+      "protocol": "nexus-th",
+      "values": {
+       "humidity": 63,
+       "battery_ok": true,
+       "channel": 2,
+       "temperature": -1.2
+      },
+      "hz": 433920000,
+      "level_db": -35.2,
+      "snr_db": 26.4,
+      "first": 1798728615.2,
+      "last": 1798728656.2,
+      "readings": 2
+     },
+     {
+      "device": 1,
+      "protocol": "ev1527",
+      "values": {
+       "button": 8
+      },
+      "hz": 433820000,
+      "level_db": -30.1,
+      "snr_db": 34.2,
+      "first": 1798728608.8,
+      "last": 1798728608.8,
+      "readings": 1
+     }
+    ],
+    "readings": [
+     {
+      "at": 1798728656.2,
+      "device": 2,
+      "values": {
+       "humidity": 63,
+       "battery_ok": true,
+       "channel": 2,
+       "temperature": -1.2
+      }
+     },
+     {
+      "at": 1798728615.2,
+      "device": 2,
+      "values": {
+       "humidity": 63,
+       "battery_ok": true,
+       "channel": 2,
+       "temperature": -1.2
+      }
+     },
+     {
+      "at": 1798728608.8,
+      "device": 1,
+      "values": {
+       "button": 8
+      }
+     }
+    ],
+    "more": 0
+   }
+  },
+  "watch": {
+   "asked": {
+    "seconds": 2
+   },
+   "answer": {
+    "centre_mhz": 98.6,
+    "span_mhz": 8,
+    "simulated": true,
+    "frames": 11,
+    "retuned": false,
+    "floor_dbfs": {
+     "lowest": -78.8,
+     "highest": -78.6
+    },
+    "signals": [
+     {
+      "mhz": 99.0819,
+      "dbfs": -29.3,
+      "above_floor_db": 49.2,
+      "present_percent": 100,
+      "station": "SIM FM 3"
+     },
+     {
+      "mhz": 97.7194,
+      "dbfs": -30.5,
+      "above_floor_db": 48.2,
+      "present_percent": 73,
+      "station": null
+     }
+    ],
+    "more": 0,
+    "interference": [],
+    "streams": {
+     "frames": "/api/stream",
+     "audio": "/api/audio",
+     "websocket": "/api/ws"
+    }
+   },
+   "cut": {
+    "signals": 12
+   }
+  },
+  "presets": {
+   "asked": {},
+   "answer": [
+    {
+     "label": "CB radio",
+     "mhz": 26.985,
+     "mode": "waveglass.profile.analog.fm.citizens-band",
+     "step": 10000
+    },
+    {
+     "label": "FM broadcast",
+     "mhz": 98,
+     "mode": "wfm",
+     "step": 100000
+    }
+   ],
+   "cut": {
+    ".": 10
+   }
+  },
+  "module": {
+   "asked": {
+    "mhz": 446.1
+   },
+   "answer": {
+    "schema": "waveglass-module/1",
+    "mhz": 446.1,
+    "by": "part",
+    "name": "PMR446",
+    "module": {
+     "id": "pmr446",
+     "label": "PMR446",
+     "about": "Handheld radios anybody may use without a licence, on 16 channels 12.5 kHz apart. The view is a board: a channel lights up while somebody speaks.",
+     "mode": "nfm",
+     "step": 6250,
+     "width": 12500,
+     "card": "channel",
+     "panels": [
+      "channels",
+      "activity",
+      "log",
+      "found"
+     ]
+    },
+    "decoders": []
+   }
+  },
+  "receiver": {
+   "asked": {},
+   "answer": {
+    "listen_mhz": 99.1,
+    "mode": "wfm",
+    "simulated": true,
+    "demodulated_in": "server",
+    "db": -22,
+    "bandwidth": 220000,
+    "snr": 61.5,
+    "cutoff": 15000,
+    "pilot": 0.089,
+    "separation": 0.86,
+    "rds": {
+     "synced": true,
+     "pi": "C0DE",
+     "ps": "SIM FM 3",
+     "rt": "RDS by algoglyph",
+     "pty": 10,
+     "tp": false,
+     "ta": false,
+     "music": true,
+     "clock": null,
+     "groups": 10,
+     "blocks": 42,
+     "block_errors": 0,
+     "corrected": 0
+    }
+   }
+  },
+  "receiver_profiles": {
+   "asked": {},
+   "answer": {
+    "authority": "server-815694816876",
+    "revision": "db731466eaabe19b",
+    "profiles": [
+     {
+      "id": "waveglass.profile.analog.fm.broadcast",
+      "short": "WFM",
+      "label": "Wideband FM (broadcast)",
+      "about": "Broadcast stations between 87.5 and 108 MHz: stereo where there is a pilot, the station's name and text from RDS.",
+      "aliases": [
+       "wfm"
+      ],
+      "gives": [
+       "audio",
+       "level",
+       "station"
+      ],
+      "origin": "shipped",
+      "version": "1.0.0"
+     },
+     {
+      "id": "waveglass.profile.analog.fm.voice",
+      "short": "NFM",
+      "label": "Narrowband FM (PMR, 2 m, marine)",
+      "about": "Voice on handheld radios, amateur repeaters and the marine band.",
+      "aliases": [
+       "nfm"
+      ],
+      "gives": [
+       "audio",
+       "level"
+      ],
+      "origin": "shipped",
+      "version": "1.0.0"
+     }
+    ]
+   },
+   "cut": {
+    "profiles": 22
+   }
+  },
+  "receiver_profile": {
+   "asked": {
+    "profile": "nfm"
+   },
+   "answer": {
+    "id": "waveglass.profile.analog.fm.voice",
+    "version": "1.0.0",
+    "origin": "shipped",
+    "label": "Narrowband FM (PMR, 2 m, marine)",
+    "short": "NFM",
+    "about": "Voice on handheld radios, amateur repeaters and the marine band.",
+    "group": [
+     "analog",
+     "fm"
+    ],
+    "aliases": [
+     "nfm"
+    ],
+    "compose": {
+     "listener": {
+      "block": "waveglass.block.sink.audio",
+      "from": "receiver.audio"
+     },
+     "receiver": {
+      "block": "waveglass.block.receiver.fm-voice",
+      "from": "source"
+     }
+    },
+    "order": [
+     "receiver",
+     "listener"
+    ],
+    "parameters": {
+     "afc": {
+      "label": "Follow the carrier up to",
+      "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.",
+      "unit": "Hz",
+      "min": 0,
+      "max": 4000,
+      "step": 100,
+      "default": 2500
+     },
+     "audio_cut": {
+      "label": "Audio up to",
+      "help": "Where the audio filter stops passing.",
+      "unit": "Hz",
+      "min": 300,
+      "max": 15000,
+      "step": 100,
+      "default": 3500
+     },
+     "ctcss": {
+      "label": "Name the tone under a voice",
+      "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.",
+      "default": true
+     },
+     "deviation": {
+      "label": "Full deviation",
+      "help": "The deviation that gives full loudness.",
+      "unit": "Hz",
+      "min": 500,
+      "max": 10000,
+      "step": 100,
+      "default": 5000
+     },
+     "hang": {
+      "label": "Squelch stays open",
+      "help": "How long after the signal has gone, so a short fade does not cut a word.",
+      "unit": "ms",
+      "min": 0,
+      "max": 3000,
+      "step": 50,
+      "default": 250
+     },
+     "squelch": {
+      "label": "Squelch",
+      "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.",
+      "unit": "dB",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 4
+     },
+     "width": {
+      "label": "Channel width",
+      "help": "The whole channel the filter passes; it stops 2 kHz further on each side.",
+      "unit": "Hz",
+      "min": 4000,
+      "max": 16000,
+      "step": 500,
+      "default": 12000
+     }
+    },
+    "gives": [
+     "audio",
+     "level"
+    ],
+    "presentation": {
+     "step": 12500,
+     "stay": 30,
+     "occupied": 12500,
+     "dc_guard": 30000,
+     "quick": 2
+    }
+   }
+  },
+  "receiver_plan": {
+   "asked": {
+    "profile": "nfm",
+    "parameters": {
+     "width": 12500
+    }
+   },
+   "answer": {
+    "configuration": 3,
+    "plan": {
+     "authority": "server-815694816876",
+     "registry": "db731466eaabe19b",
+     "profile": "waveglass.profile.analog.fm.voice",
+     "version": "1.0.0",
+     "target": "native",
+     "rate": 8000000,
+     "offset": 500000,
+     "guard": 40000,
+     "gives": [
+      "audio",
+      "level"
+     ],
+     "parameters": {
+      "afc": {
+       "requested": 2500,
+       "value": 2500,
+       "unit": "Hz",
+       "origin": "profile"
+      },
+      "audio_cut": {
+       "requested": 3500,
+       "value": 3500,
+       "unit": "Hz",
+       "origin": "profile"
+      },
+      "ctcss": {
+       "requested": true,
+       "value": true,
+       "origin": "profile"
+      },
+      "deviation": {
+       "requested": 5000,
+       "value": 5000,
+       "unit": "Hz",
+       "origin": "profile"
+      },
+      "hang": {
+       "requested": 250,
+       "value": 250,
+       "unit": "ms",
+       "origin": "profile"
+      },
+      "squelch": {
+       "requested": 4,
+       "value": 4,
+       "unit": "dB",
+       "origin": "profile"
+      },
+      "width": {
+       "requested": 12500,
+       "value": 12500,
+       "unit": "Hz",
+       "origin": "request"
+      }
+     },
+     "nodes": [
+      {
+       "node": "receiver",
+       "block": "waveglass.block.receiver.fm-voice",
+       "version": "1.1.0",
+       "from": "source"
+      },
+      {
+       "node": "listener",
+       "block": "waveglass.block.sink.audio",
+       "version": "1.0.0",
+       "from": "receiver.audio"
+      }
+     ]
+    },
+    "wishes": {
+     "width": 12500
+    },
+    "restarts": true
+   }
+  },
+  "receiver_apply": {
+   "asked": {
+    "profile": "wfm"
+   },
+   "answer": {
+    "freq": 98600000,
+    "fft": 4096,
+    "listen": 99100000,
+    "rate": 8000000,
+    "ppm": 0,
+    "mode": "wfm",
+    "profile": "waveglass.profile.analog.fm.broadcast",
+    "width": 220000,
+    "deemph": 50,
+    "blend": true,
+    "stereo": true,
+    "parameters": {
+     "blend": true,
+     "deemph": 50,
+     "stereo": true,
+     "width": 220000
+    },
+    "lna": 24,
+    "vga": 20,
+    "amp": false,
+    "gains": {
+     "lna": 24,
+     "vga": 20
+    },
+    "switches": {
+     "amp": false
+    }
+   }
+  },
+  "listen": {
+   "asked": {
+    "listen_mhz": 99.1,
+    "seconds": 2
+   },
+   "answer": {
+    "seconds": 0.2,
+    "rms": 0.1816,
+    "peak": 0.2572,
+    "dominant_hz": 878.9,
+    "energy_percent": {
+     "30-300 Hz": 0,
+     "300-3000 Hz": 100,
+     "3-8 kHz": 0,
+     "8-15 kHz": 0
+    },
+    "stereo": {
+     "left_rms": 0.3421,
+     "right_rms": 0.0213,
+     "difference_rms": 0.321
+    },
+    "listen_mhz": 99.1
+   }
+  },
+  "modulations": {
+   "asked": {},
+   "answer": {
+    "about": "Every modulation algoglyph has or plans, by node scripts/modulations.mjs; do not edit.",
+    "source": "https://raw.githubusercontent.com/korczis/algoglyph/a0a3f78dbc0e1baf497573af2ac07a544503eba7/crates/algoglyph-kernels/fixtures/dsp-modulations/reference.result.json",
+    "revision": "a0a3f78dbc0e1baf497573af2ac07a544503eba7",
+    "modulations": [
+     {
+      "id": "am",
+      "name": "AM (DSB-FC)",
+      "family": "analogue-amplitude",
+      "family_name": "Analogue amplitude",
+      "aliases": [
+       "dsb-fc",
+       "a3e",
+       "dsb"
+      ],
+      "live": true,
+      "planned": false,
+      "source": "ITU Radio Regulations, Appendix 1 (classification of emissions)"
+     },
+     {
+      "id": "dsb-rc",
+      "name": "DSB-RC",
+      "family": "analogue-amplitude",
+      "family_name": "Analogue amplitude",
+      "aliases": [],
+      "live": false,
+      "planned": false,
+      "source": "ITU Radio Regulations, Appendix 1 (classification of emissions)"
+     }
+    ]
+   },
+   "cut": {
+    "modulations": 85
+   }
+  },
+  "dsp_chain": {
+   "asked": {},
+   "answer": {
+    "schema": "waveglass.algoglyph-plates/v1",
+    "source": "https://korczis.github.io/algoglyph/catalogue.json",
+    "base": "https://korczis.github.io/algoglyph/",
+    "revision": "0f8c0c7ccb290fc04ab0a5f75e9d9b04c8311715",
+    "last_modified": "2026-12-25T22:14:54.000Z",
+    "fetched": "2026-12-26",
+    "catalogue": {
+     "entries": 2224,
+     "live": 459
+    },
+    "entries": {
+     "window-leakage": {
+      "status": "live",
+      "title": "Windows and spectral leakage"
+     },
+     "fft-butterfly": {
+      "status": "live",
+      "title": "Fast Fourier transform"
+     },
+     "stft-spectrogram": {
+      "status": "live",
+      "title": "Spectrogram"
+     },
+     "direct-digital-synthesis": {
+      "status": "planned",
+      "title": "Direct digital synthesis"
+     },
+     "polyphase-resampler": {
+      "status": "planned",
+      "title": "Polyphase rational resampling"
+     },
+     "window-method-fir": {
+      "status": "live",
+      "title": "Window-method FIR design"
+     },
+     "fm-quadrature-demodulation": {
+      "status": "live",
+      "title": "FM quadrature demodulation"
+     },
+     "am-envelope-detector": {
+      "status": "planned",
+      "title": "AM envelope detection"
+     },
+     "digital-pll": {
+      "status": "planned",
+      "title": "Digital phase-locked loop"
+     },
+     "biquad-filters": {
+      "status": "live",
+      "title": "Biquad filters, poles and zeros"
+     }
+    },
+    "stages": [
+     {
+      "id": "window",
+      "name": "Blackman-Harris window",
+      "part": "spectrum",
+      "modes": null,
+      "does": "Tapers each block before the FFT, so a strong carrier leaks no sidelobe above -92 dB into its neighbours.",
+      "plate": {
+       "id": "window-leakage",
+       "title": "Windows and spectral leakage",
+       "status": "live",
+       "url": "https://korczis.github.io/algoglyph/#/p/window-leakage"
+      }
+     },
+     {
+      "id": "fft",
+      "name": "FFT",
+      "part": "spectrum",
+      "modes": null,
+      "does": "Turns each windowed block into power per frequency bin: the spectrum.",
+      "plate": {
+       "id": "fft-butterfly",
+       "title": "Fast Fourier transform",
+       "status": "live",
+       "url": "https://korczis.github.io/algoglyph/#/p/fft-butterfly"
+      }
+     }
+    ]
+   },
+   "cut": {
+    "stages": 15
+   }
+  },
+  "entity": {
+   "asked": {
+    "kind": "band",
+    "id": "pmr446"
+   },
+   "answer": {
+    "kind": "band",
+    "id": "pmr446",
+    "title": "PMR446",
+    "summary": "PMR446: centred on 446.1 MHz, demodulated as NFM, tuned in steps of 6.25 kHz.",
+    "page": "https://korczis.github.io/waveglass/bands/pmr446/",
+    "api": "https://korczis.github.io/waveglass/api/bands/pmr446.json",
+    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
+    "facts": {
+     "centre_mhz": 446.1,
+     "mode": "nfm",
+     "step_hz": 6250,
+     "span_mhz": 2,
+     "channels": 16,
+     "panels": "channels, activity, log, found"
+    },
+    "relations": {
+     "mode": [
+      "nfm"
+     ],
+     "station": [
+      "446-05625-mhz"
+     ],
+     "signal": [
+      "dmr",
+      "pmr446"
+     ],
+     "protocol": [],
+     "example": [
+      "channels"
+     ],
+     "guide": [
+      "principle",
+      "bands"
+     ]
+    }
+   }
+  },
+  "survey": {
+   "asked": {
+    "from_mhz": 95,
+    "to_mhz": 102,
+    "points": 8
+   },
+   "answer": {
+    "schema": "waveglass-survey/1",
+    "from_mhz": 95,
+    "to_mhz": 102,
+    "step_mhz": 0.88,
+    "seen": 0.909,
+    "stretches": [
+     {
+      "from_mhz": 95,
+      "seen": 0.545,
+      "looks": 5,
+      "heard": 0,
+      "top_db": -75.5,
+      "ago_s": 0
+     },
+     {
+      "from_mhz": 95.88,
+      "seen": 1,
+      "looks": 5,
+      "heard": 4,
+      "top_db": -38.5,
+      "ago_s": 0
+     }
+    ],
+    "unseen_stretches": 0
+   },
+   "cut": {
+    "stretches": 8
+   }
+  },
+  "emissions": {
+   "asked": {
+    "from_mhz": 95,
+    "to_mhz": 102,
+    "limit": 2
+   },
+   "answer": {
+    "schema": "waveglass-emissions/1",
+    "emissions": [
+     {
+      "id": 1,
+      "mhz": 99.118059,
+      "name": "SIM FM 3",
+      "state": "active",
+      "db": -30.6,
+      "best_snr_db": 49.2,
+      "heard": 5,
+      "looks": 5,
+      "first_ago_s": 4.2,
+      "last_ago_s": 0,
+      "band": "FM broadcast"
+     },
+     {
+      "id": 2,
+      "mhz": 97.680716,
+      "name": null,
+      "state": "active",
+      "db": -32.6,
+      "best_snr_db": 47.9,
+      "heard": 5,
+      "looks": 5,
+      "first_ago_s": 4.2,
+      "last_ago_s": 0,
+      "band": "FM broadcast"
+     }
+    ],
+    "more": 3
+   }
+  },
+  "changes": {
+   "asked": {
+    "minutes": 10,
+    "limit": 3
+   },
+   "answer": {
+    "schema": "waveglass-changes/1",
+    "minutes": 10,
+    "looked_at_mhz": 6.36,
+    "new": [
+     {
+      "id": 1,
+      "mhz": 99.118104,
+      "name": "SIM FM 3",
+      "state": "active",
+      "db": -29.3,
+      "best_snr_db": 49.3,
+      "heard": 5,
+      "looks": 5,
+      "first_ago_s": 4,
+      "last_ago_s": 0,
+      "band": "FM broadcast"
+     },
+     {
+      "id": 2,
+      "mhz": 97.719355,
+      "name": null,
+      "state": "active",
+      "db": -30.9,
+      "best_snr_db": 48.2,
+      "heard": 5,
+      "looks": 5,
+      "first_ago_s": 4,
+      "last_ago_s": 0,
+      "band": "FM broadcast"
+     },
+     {
+      "id": 3,
+      "mhz": 96.281202,
+      "name": null,
+      "state": "active",
+      "db": -38.7,
+      "best_snr_db": 40.3,
+      "heard": 5,
+      "looks": 5,
+      "first_ago_s": 4,
+      "last_ago_s": 0,
+      "band": "FM broadcast"
+     }
+    ],
+    "more_new": 2,
+    "gone": [],
+    "more_gone": 0
+   }
+  },
+  "explain": {
+   "asked": {
+    "mhz": 99.1
+   },
+   "answer": {
+    "schema": "waveglass-emission/1",
+    "mhz": 99.1,
+    "emission": {
+     "id": 1,
+     "mhz": 99.118161,
+     "name": "SIM FM 3",
+     "state": "active",
+     "db": -29.3,
+     "best_snr_db": 49.3,
+     "heard": 5,
+     "looks": 5,
+     "first_ago_s": 4.1,
+     "last_ago_s": 0,
+     "band": "FM broadcast"
+    },
+    "why": [
+     {
+      "ground": "measured",
+      "says": "it stood 49.3 dB over the noise at most; 10 dB opens a signal and 7 dB keeps it"
+     },
+     {
+      "ground": "measured",
+      "says": "something was heard here in 5 of 5 looks"
+     },
+     {
+      "ground": "allocated",
+      "says": "the band plan gives this frequency to FM broadcast, FM broadcast"
+     },
+     {
+      "ground": "decoded",
+      "says": "its own transmission calls it \"SIM FM 3\""
+     }
+    ]
+   }
+  }
+ }
+}

@@ -14,14 +14,15 @@ import { cited, knowledgeSpecs, operationAt, radioTag } from './knowledge.mjs';
 import { prefix } from './i18n.mjs';
 import { beside } from './listed.mjs';
 import { esc, href, inLanguage, link, modeOf, slug, stationMode } from './routes.mjs';
+import { mhz, referenceSpecs } from './reference.mjs';
 import { API_PATH, alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
+import { address, quick, shortcuts } from './ways.mjs';
 import { keyed, proves } from './protocol-air.mjs';
 import { span } from './protocol-contract.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
-const mhz = (v) => `${v} MHz`;
 const khz = (hz) => `${hz / 1000} kHz`;
 const code = (s) => `<code>${esc(s)}</code>`;
 const ext = (url, text, cls = LINK) => `<a class="${cls}" href="${esc(url)}">${esc(text)}</a>`;
@@ -39,7 +40,43 @@ function related(ctx, e, titles) {
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
 const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
-  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations' };
+  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations', driver: 'Drivers', example: 'Examples' };
+
+/** What a document of the repository, or a section of it, tells a reader. */
+export const READ = {
+  'docs/reference.md#commands': 'The reference: every command', 'docs/reference.md#http': 'The reference: HTTP', 'docs/reference.md#tools-for-agents': 'The reference: tools for agents',
+  'docs/reference.md#radios-and-devices': 'The reference: radios and devices', 'docs/reference.md#receivers': 'The reference: receivers', 'docs/reference.md#scripts': 'The reference: scripts',
+  'bands/README.md': 'What a band can say', 'profiles/README.md': 'How a receiver is written', 'protocols/README.md': 'How a device protocol is written', '.ai/repo/features/README.md': 'How a feature is recorded',
+};
+/** Where a reader of each kind learns more than its pages say; an example names its own. */
+export const MORE = { tool: ['docs/reference.md#tools-for-agents'], operation: ['docs/reference.md#http'], driver: ['docs/reference.md#radios-and-devices'],
+  mode: ['docs/reference.md#receivers', 'profiles/README.md'], protocol: ['protocols/README.md'], band: ['bands/README.md'], feature: ['.ai/repo/features/README.md'], example: ['docs/reference.md#scripts'] };
+const reads = (ctx, files) => files.map((f) => { const [file, at] = f.split('#'); return ext(`${repoUrl(ctx, file)}${at ? `#${at}` : ''}`, READ[f], CELL_LINK); }).join(' ');
+/** A page's specs with where to read more, in the first of its lists of facts. */
+function withMore(e, ctx, specs) {
+  const files = e.data.more ? [e.data.more] : MORE[e.kind];
+  const first = specs.findIndex((s) => s.type === 'facts');
+  return files ? specs.map((s, i) => (i === first ? { ...s, items: [...s.items, ['Read more', `<span class="flex flex-wrap gap-x-6">${reads(ctx, files)}</span>`]] } : s)) : specs;
+}
+
+/** What a repository says of itself in its own words, which no translation touches: a path, a test's name. */
+const own = (html) => `<span translate="no" lang="en">${html}</span>`;
+const place = (ctx, file, line) => own(ext(repoUrl(ctx, file, line), `${file}${line ? `:${line}` : ''}`, CELL_LINK));
+const block = (text, label) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${esc(label)}"><code>${esc(text)}</code></pre>`;
+
+/** What the code of an entity is tested with and what of it is proven (scripts/held.mjs), and apart from it the same of the labs its article
+ *  holds. Each test and proof says what it is about in its own file's words. */
+function provenBy(e, ctx) {
+  const said = (file, about) => cell(`${place(ctx, file)}<p class="text-sm">${own(prose(about))}</p>`, file);
+  const modules = (id, title, held) => (held ? [{ type: 'table', id, wide: true, title, source: 'proofs/registry.json', columns: ['Module', 'Test, and what it is about', 'Benchmark', 'Lean proof, and what it is about'],
+    rows: held.map((h) => [cell(place(ctx, h.module), h.module), said(h.test, h.testAbout), cell(place(ctx, h.bench), h.bench), h.proof ? said(h.proof, h.proofAbout) : cell(prose(h.none))]) }] : []);
+  const list = (p) => `<details><summary class="${CELL_LINK} cursor-pointer">${p.theorems.length === p.all ? `Theorems, all of the file: ${p.all}` : `Theorems about these modules: ${p.theorems.length} of the ${p.all} of the file`}</summary><ul>${p.theorems.map((x) => `<li>${own(ext(repoUrl(ctx, p.file, x.line), x.name, `${CELL_LINK} break-all`))}</li>`).join('')}</ul></details>`;
+  const proofs = (id, title, all) => (all ? [{ type: 'table', id, wide: true, title, source: 'proofs', columns: ['Lean file, in its own words and with its limits', 'Theorems'],
+    rows: all.map((p) => [cell(`${place(ctx, p.file)}<div class="space-y-2 font-normal text-body wrap-anywhere">${p.says.map((x) => `<p>${own(prose(x))}</p>`).join('')}</div>`, p.file), cell(list(p), String(p.theorems.length).padStart(4, '0'))]) }] : []);
+  const x = e.data;
+  return [...modules('proven', 'How its code is tested and proven', x.proven), ...proofs('theorems', 'What is proven, and what is not', x.proofs),
+    ...modules('labs-proven', 'The labs of the article: models beside the receiver, not its code', x.labs), ...proofs('labs-theorems', 'What is proven of the labs', x.labProofs)];
+}
 
 /** Whether a protocol ever met a real device: how it read the recordings other people made of one, or that there was
  *  none (protocols/captures.json, counts alone). */
@@ -69,7 +106,7 @@ function bandChart(ctx, from, focus) {
   const bands = ctx.r.kinds.find((k) => k.kind === 'band').entities;
   return { type: 'chart', id: 'band-centres', wide: true, title: 'Where each band sits',
     label: `Bar chart on a logarithmic axis: the centre frequency of each of the ${bands.length} bands`,
-    caption: 'Centre frequency of each band on a logarithmic axis; a bar opens its page.', source: 'server/mcp.json',
+    caption: 'Centre frequency of each band on a logarithmic axis; a bar opens its page.', source: 'server/bands.json',
     props: { categories: bands.map((e) => e.title), yName: 'MHz', log: true, hrefs: bands.map((e) => href(ctx.r, e.path, from)),
       highlight: focus ? bands.indexOf(focus) : null, series: [{ name: 'Centre', values: bands.map((e) => e.data.mhz) }] } };
 }
@@ -105,8 +142,10 @@ function withArticle(e, ctx, [facts, ...rest]) {
   return all;
 }
 
+const { symbols, ...REFERENCE } = referenceSpecs({ alone, cell, code, esc, href, related, link, prose, PRE, CELL_LINK, TITLES, stationChart, bandChart, stationMode, modeOf, khz });
 // What each kind's page says, as component specs.
 const SPECS = {
+  ...REFERENCE,
   ...knowledgeSpecs({ alone, cell, code, contents, esc, ext, href, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }),
   guide(e, ctx) {
     const g = e.data;
@@ -119,35 +158,13 @@ const SPECS = {
       ['It explains', `${Object.values(e.relations).flat().length} pages of this site, each linked where the text names it and listed below`]] },
     ...specs, ...related(ctx, e, { ...TITLES, guide: 'The other guides' }).map((s) => ({ ...s, wide: true }))];
   },
-  station(e, ctx) {
-    const s = e.data;
-    const mode = stationMode(s);
-    const items = [['Name', `<span translate="no">${esc(s.name)}</span>`], ['Frequency', mhz(s.mhz)],
-      ['Demodulated as', mode ? alone(ctx, `mode:${mode}`, e.path) : 'nothing: an unmodulated carrier'],
-      ['Level', `${s.dbfs} dBFS`]];
-    if (s.symbol_rate) items.push(['Symbol rate', `${s.symbol_rate} Bd`], ['Roll-off', `${Math.round(s.rolloff * 100)} %`]);
-    if (s.tone_hz) items.push(['Tone', `${s.tone_hz} Hz${s.right_tone_hz === 0 ? ' on the left only (the stereo test)' : ''}`]);
-    if (s.deviation_hz) items.push(['Deviation', khz(s.deviation_hz)]);
-    if (s.depth) items.push(['Modulation depth', `${Math.round(s.depth * 100)} %`]);
-    items.push(['Stereo pilot', s.pilot ? 'yes, 19 kHz' : 'no']);
-    if (s.rds) items.push(['RDS', `name ${code(s.rds.ps)}, RadioText ${code(s.rds.rt)}, PI ${code(s.rds.pi)}, programme type ${s.rds.pty}`]);
-    return [{ type: 'facts', id: 'facts', title: 'The station', items, source: 'sim/stations.json' },
-      ...related(ctx, e, TITLES), stationChart(ctx, e.path, e)];
-  },
-  band(e, ctx) {
-    const b = e.data;
-    return [{ type: 'facts', id: 'facts', title: 'The band', source: 'server/mcp.json', items: [
-      ['Centre', mhz(b.mhz)], [b.audible ? 'Demodulated as' : 'Received as', alone(ctx, `mode:${modeOf(b, ctx.data).id}`, e.path)], ['Tuning step', khz(b.step)],
-      ['What the radio opens', `${ctx.data.span / 1e6} MHz around the centre`]] },
-    ...related(ctx, e, { ...TITLES, station: 'Stations in view' }), bandChart(ctx, e.path, e)];
-  },
   protocol(e, ctx) {
     const p = e.data;
     const told = (f) => ctx.data.meanings[f.name];
     const whole = [tried(ctx, p), { type: 'prose', id: 'script', wide: true, title: 'The record, whole', source: `protocols/${p.id}.rhai`,
       html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="protocols/${p.id}.rhai"><code>${esc(readFileSync(join(ctx.root, `protocols/${p.id}.rhai`), 'utf8').trim())}</code></pre>` },
     { type: 'prose', id: 'sources', title: 'Where the facts come from', html: `<ul class="space-y-1">${p.sources.map((u) => `<li><a class="${CELL_LINK}" href="${esc(u)}" translate="no">${esc(new URL(u).hostname)}</a></li>`).join('')}</ul>` },
-    ...related(ctx, e, TITLES)];
+    ...provenBy(e, ctx), ...related(ctx, e, TITLES)];
     if (p.radio.kind === 'mode-s') {
       // the standard's own keying: algoglyph's receiver reads it, so the page tells what it reads
       const senders = [...new Set(p.example.frames.map((x) => x.slice(2, 8)))];
@@ -185,6 +202,9 @@ const SPECS = {
       ...keyed(p),
       ['A frame', p.frame.repeats === 1 ? `${p.frame.bits} bits, sent once` : `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
       ['What proves a reading', proves(p.checks)],
+      ...(p.rivals ? [['Can be taken for', `<div class="flex flex-wrap gap-x-4">${p.rivals.map((id) => alone(ctx, `protocol:${id}`, e.path)).join('')}</div>`],
+        ['When both read it', 'the one whose checks hold over eight bits or more is taken; where nothing decides, the burst is counted as ambiguous and changes no device']] : []),
+      ...(p.device ? [['The same device also sends', `<div class="flex flex-wrap gap-x-4">${ctx.data.protocols.filter((x) => x.device === p.device && x.id !== p.id).map((x) => alone(ctx, `protocol:${x.id}`, e.path)).join('')}</div>`]] : []),
       ...(p.models ? [['Sold as', p.models.map((m) => `<span translate="no">${esc(m)}</span>`).join(', ')]] : [])] },
     { type: 'table', id: 'fields', title: 'What the bits hold', source: 'server/kinds.json', columns: ['Bits', 'Width', 'Field', 'Range', 'Privacy'], rows },
     { type: 'figure', id: 'frame', kind: 'frame', wide: true, height: 'h-72', title: 'Send a frame and read it back',
@@ -217,6 +237,7 @@ const SPECS = {
       source: `native/profile/${Object.values(m.compose).some((n) => n.block.startsWith('waveglass.block.algoglyph.')) ? 'live' : 'blocks'}.json`, // algoglyph's own list, or the blocks declared here
       columns: ['Parameter', 'Takes', 'Starts at', 'What it does'],
       rows: Object.entries(m.parameters).map(([k, p]) => [cell(`${esc(p.label)} ${code(k)}`), cell(esc(takes(p))), cell(esc(unit(p.default, p))), cell(esc(p.help))]) }] : []),
+    ...symbols(m),
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
@@ -233,7 +254,7 @@ const SPECS = {
       ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
       ['Modes', s.modes ? s.modes.map((m) => link(ctx.r, `mode:${m}`, e.path)).join(', ') : 'every mode'],
       ['What it does', prose(s.does)], ['algoglyph plate', plate]] },
-    ...related(ctx, e, TITLES)]);
+    ...provenBy(e, ctx), ...related(ctx, e, TITLES)]);
   },
   feature(e, ctx) {
     const f = e.data;
@@ -250,31 +271,18 @@ const SPECS = {
         cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : `<ul class="space-y-1">${x.evidence.map((v) => `<li>${v.file === 'index.html'
           ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text, CELL_LINK)
           : `<span translate="no" lang="en">${ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</span>`}</li>`).join('')}</ul>`)]) },
-    ...related(ctx, e, TITLES)];
+    ...provenBy(e, ctx), ...related(ctx, e, TITLES)];
   },
-  tool(e, ctx) {
-    const t = e.data;
-    const props = Object.entries(t.inputSchema.properties || {});
-    const range = (p) => [p.enum ? `one of ${p.enum.join(', ')}` : '', p.minimum !== undefined ? `from ${p.minimum}` : '',
-      p.maximum !== undefined ? `to ${p.maximum}` : '', p.default !== undefined ? `default ${p.default}` : ''].filter(Boolean).join(', ');
-    return [{ type: 'facts', id: 'facts', title: 'The tool', source: 'server/mcp.json', items: [
-      ['Name', code(t.name)], ['What it does', prose(t.description)],
-      ['Where', `the stdio MCP server (${code('waveglass mcp')}) and, in the radio's page, WebMCP`]] },
-    { type: 'table', id: 'tool-arguments', wide: true, title: props.length ? 'Its arguments' : 'Its arguments: none',
-      source: 'server/mcp.json', columns: ['Argument', 'Type', 'Range'],
-      rows: props.map(([n, p]) => [cell(code(n), n), cell(esc(p.type || '')), cell(esc(range(p)))]) },
-    ...related(ctx, e, TITLES)];
-  },
-  operation(e, ctx) {
-    const o = e.data;
-    const body = o.requestBody ? Object.keys(o.requestBody.content || {}).join(', ') : 'none';
-    return [{ type: 'facts', id: 'facts', title: 'The operation', source: 'server/openapi.json', items: [
-      ['Method', code(o.method.toUpperCase())], ['Path', code(o.path)], ['What it does', prose(o.summary)],
-      ['Request body', esc(body)], ['Needs a token', o.security && o.security.length ? 'when the server sets WAVEGLASS_TOKEN' : 'no']] },
-    { type: 'table', id: 'operation-responses', wide: true, title: 'Its responses', source: 'server/openapi.json',
-      columns: ['Status', 'Description', 'Content'],
-      rows: Object.entries(o.responses || {}).map(([s, r]) => [cell(esc(s)), cell(prose(r.description || '')),
-        cell(esc(Object.keys(r.content || {}).join(', ')))]) },
+  example(e, ctx) {
+    const x = e.data;
+    return [{ type: 'facts', id: 'facts', title: 'The example', wide: true, source: x.path, items: [
+      ['What it shows', x.about.map((p) => `<p>${prose(p)}</p>`).join('')], ['What it is', x.sort],
+      ...(x.label ? [['Its name', `<span translate="no">${esc(x.label)}</span>`]] : []), ['File', place(ctx, x.path)]] },
+    ...(x.values ? [{ type: 'table', id: 'values', wide: true, title: 'What it says', source: 'server/jobs.json', columns: ['Value', 'Name in the file', 'Here'],
+      rows: x.values.map((v) => [cell(esc(v.name)), cell(code(v.at)), cell(v.word ? esc(v.value) : own(esc(v.value)))]) }] : []),
+    { type: 'prose', id: 'run', wide: true, title: 'How to use it', html: `<ol>${x.run.map((s) => `<li><p>${prose(s.does)}</p>${s.names ? `<p>${own(s.names.map(code).join(', '))}</p>` : ''}${s.command ? block(s.command, 'A command') : ''}</li>`).join('')}</ol>` },
+    { type: 'prose', id: 'source', wide: true, title: 'The source, whole', html: x.files.map((f) => `<p>${place(ctx, f.file)}</p>${block(f.text.trim(), f.file)}`).join('') },
+    { type: 'table', id: 'tests', wide: true, title: 'What tests it', columns: ['Where', 'Name'], rows: x.tests.map((t) => [cell(place(ctx, t.file, t.line), t.file), cell(own(esc(t.name)))]) },
     ...related(ctx, e, TITLES)];
   },
 };
@@ -299,7 +307,7 @@ function catalogueSpecs(k, ctx) {
     ...(k.entities.some((e) => e.app) ? [{ value: k.entities.filter((e) => e.app).length, label: 'open in the radio' }] : [])] },
   { type: 'prose', id: 'about', title: 'Where they come from', html: `<p>${esc(k.about)}</p><p>Derived at build time from `
     + `${ext(repoUrl(ctx, k.source), k.source)}; each has its own page, and the same data is served as `
-    + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>` },
+    + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>${MORE[k.kind] ? `<p>${reads(ctx, MORE[k.kind])}</p>` : ''}` },
   { type: 'table', id: `${k.plural}-table`, wide: true, title: `Every one of the ${k.title.toLowerCase()}`, source: k.source,
     columns: ['Name', ...cols.map((c) => c.replace(/_/g, ' '))],
     rows: k.entities.map((e) => [cell(INDENT[e.data.depth || 0] ? `<div class="${INDENT[e.data.depth]}">${alone(ctx, e.key, k.path)}</div>` : alone(ctx, e.key, k.path), e.title),
@@ -317,7 +325,7 @@ function record(e, r, ctx) {
   const a = articleOf(e);
   const read = a && { sections: a.sections, labs: parts(a.body).labs.map((id) => labSpec(id, a.path)), markdown: guideMarkdown(a, ctx) };
   const data = e.kind === 'feature'
-    ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])) }
+    ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])), proven: e.data.proven || [], proofs: e.data.proofs || [] }
     : e.kind === 'guide' ? { meta: e.data.meta, ...read } : { ...e.data, ...(a && { article: undefined, ...read }) };
   return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
     app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,
@@ -380,6 +388,11 @@ function apiModel(ctx) {
     specs: [{ type: 'prose', id: 'about', wide: true, title: 'Two APIs', html: '<p>The entities are files of this site, so a request sent from here is answered at once. The radio server runs beside your own radio: '
       + 'its operations can be read here and sent from the Swagger page of that server.</p>' },
     { type: 'explorer', id: 'explorer', wide: true, title: 'Read and try', source: 'server/openapi.json', items: specs.map(([p, title, id], i) => ({ id, href: at(p), title, on: i === 0 })) },
+    { type: 'table', id: 'address', wide: true, title: 'What the address of the radio takes', source: 'server/address.json', columns: ['Part', 'For example', 'What it does'],
+      rows: address(readFileSync(join(ctx.root, 'server/address.json'), 'utf8')).map((a) => [cell(code(a.key), a.key), cell(code(a.example.includes('=') ? a.example : `${a.key}=${a.example}`)), cell(esc(a.about))]) },
+    { type: 'table', id: 'keys', title: 'What its keys do', source: 'src/app.js', columns: ['Key', 'What it does'],
+      rows: shortcuts(readFileSync(join(ctx.root, 'src/app.js'), 'utf8'), quick(JSON.parse(readFileSync(join(ctx.root, 'server/profiles.json'), 'utf8')).profiles))
+        .map((s) => [cell(`<span translate="no">${s.keys.map((k) => `<kbd>${esc(k)}</kbd>`).join(' ')}</span>`), cell(s.names ? `<span translate="no">${esc(s.what)}</span>` : esc(s.what))]) },
     { type: 'table', id: 'files', wide: true, title: 'Every list', source: 'scripts/pages.mjs', columns: ['What', 'How many', 'File'],
       rows: r.kinds.map((k) => [cell(`<a class="${CELL_LINK}" href="${esc(at(k.path))}">${esc(k.title)}</a>`, k.title), cell(String(k.count), k.count), cell(`<a class="${CELL_LINK}" translate="no" href="${esc(at(`api/${k.plural}.json`))}">api/${esc(k.plural)}.json</a>`)]) }] }, ctx);
 }
@@ -392,7 +405,7 @@ export function siteModels(ctx) {
       badge: `${k.count} ${k.title.toLowerCase()}`, summary: k.about, specs: catalogueSpecs(k, ctx),
       actions: [{ href: href(r, `api/${k.plural}.json`, k.path), label: 'As JSON' }] }, ctx) },
     ...k.entities.map((e) => ({ path: e.path, model: pageModel({ ...e, ...ld(e, ctx), kindTitle: k.title, badge: k.title,
-      specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx) }))]),
+      specs: withMore(e, ctx, SPECS[e.kind](e, ctx)), actions: actions(e, ctx) }, ctx) }))]),
   { path: API.path, model: apiModel(ctx) },
   // GitHub Pages serves one 404 page for every address: it speaks to both readers
   ...(r.lang === 'en' ? [{ path: '404.html', model: notFoundModel(ctx) }] : [])];

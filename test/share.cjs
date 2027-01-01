@@ -247,6 +247,74 @@ function panel() {
     await friend.tap('[data-unit-key="right"]');
     await pressed(n + 1);
   });
+  /** What passes between the friend's page and the gate goes through here until `end()`. `wish` has the request that carries a
+   *  press or a wish, and no other: what is sealed looks alike, so the page says which it is, and it sends one after another.
+   *  From `shut()` to `open()` the page hears nothing of what the gate answers, and while it is `broken` it does not reach it. */
+  const between = async () => {
+    const all = `${door.url}/rooms/**`;
+    await friend.evaluate(() => {
+      const was = JSON.stringify;
+      JSON.stringify = (x, ...more) => { if (x && typeof x.do === 'string') window.__says = x.do; return was(x, ...more); };
+      window.__plain = () => { JSON.stringify = was; };
+    });
+    let is;
+    const heard = new Promise((r) => { is = r; });
+    const at = { wish: null, ears: null, broken: false, open() {},
+      shut() { at.ears = new Promise((r) => { at.open = r; }); },
+      async end() { at.open(); await friend.unroute(all); await friend.evaluate(() => window.__plain()); } };
+    await friend.route(all, async (r) => {
+      const { hold, say } = JSON.parse(r.request().postData());
+      try {
+        if (hold) {
+          is();
+          if (at.broken) throw new Error('broken');
+          const response = await r.fetch({ timeout: 40000 });
+          await at.ears;
+          if (at.broken) throw new Error('broken');
+          await r.fulfill({ response });
+        } else if (say.length && at.wish && await friend.evaluate(() => window.__says) === 'wish') await at.wish(r); else await r.continue();
+      } catch (_) { await r.abort().catch(() => {}); } // the page gave that one up
+    });
+    await heard; // from here on nothing is heard past this
+    return at;
+  };
+  await step('a press the gate did not take is said not to have been made, and is said to be made once that is known after all', async () => {
+    const n = (await keys()).length;
+    const way = await between();
+    // the gate has it, and only its answer is lost; what the owner's page says of it is heard later
+    way.wish = async (r) => { way.shut(); await r.fetch(); await r.abort(); };
+    await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    await friend.tap('[data-unit-key="right"]');
+    await says(friend, 'unit-word', /^Tlačítko Vpravo nedošlo na místo setkání, takže se nestisklo\./);
+    await pressed(n + 1);
+    way.open();
+    await says(friend, 'unit-word', /^Tlačítko Vpravo bylo stisknuto\.$/); // and no word more: what was said before is taken back
+    // this one goes nowhere, and the next one is not taken for one after a lost one
+    way.wish = (r) => r.abort();
+    await friend.tap('[data-unit-key="right"]');
+    await says(friend, 'unit-word', /^Tlačítko Vpravo nedošlo na místo setkání, takže se nestisklo\./);
+    way.wish = null;
+    await friend.tap('[data-unit-key="left"]');
+    await pressed(n + 2);
+    assert.deepEqual((await keys()).slice(n), ['key 2 2', 'key 3 2']);
+    await way.end();
+  });
+  await step('a press is made and the friend loses the gate before they hear of it: they read it when they are back', async () => {
+    const n = (await keys()).length;
+    const way = await between();
+    await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    way.wish = async (r) => { way.shut(); await r.continue(); }; // not before: the page may ask for a new word first
+    await friend.tap('[data-unit-key="right"]');
+    await pressed(n + 1);
+    way.wish = null;
+    way.broken = true;
+    way.open();
+    await away(friend);
+    way.broken = false;
+    await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 40000 });
+    await says(friend, 'unit-word', /^Tlačítko Vpravo bylo stisknuto\.$/);
+    await way.end();
+  });
   await step('a guest who is lost in the middle of a press leaves no button down', async () => {
     const n = (await keys()).length;
     const lost = await open('lost', phone);
@@ -288,6 +356,50 @@ function panel() {
     program.child.kill();
     children.delete(program.child);
   });
+  /** The page of the owner stores nothing of the sharing, nor takes it out, until the function given back is called. */
+  const full = async (p = owner) => {
+    await p.evaluate(() => {
+      const { setItem, removeItem } = Storage.prototype;
+      const but = (was) => function changes(key, ...more) { if (/^waveglass\.(share|presses)$/.test(key)) throw new DOMException('full', 'QuotaExceededError'); return was.call(this, key, ...more); };
+      Object.assign(Storage.prototype, { setItem: but(setItem), removeItem: but(removeItem) });
+      window.__room = () => { Object.assign(Storage.prototype, { setItem, removeItem }); };
+    });
+    return () => p.evaluate(() => window.__room());
+  };
+  await step('that each press waits holds in the page also when the browser cannot store it; that none does holds once it is stored', async () => {
+    await pane(owner, 'radio');
+    const room = await full();
+    await owner.click('#share-confirm');
+    await says(owner, 'share-copied', /^Each press waits for you for as long as this page is open\. This browser did not store it, so after that it is as it was before\.$/);
+    await says(owner, 'share-from', /^Each press waits for you\. It is so for as long as this page is open\.$/);
+    assert.equal(await owner.isChecked('#share-confirm'), true);
+    await says(friend, 'unit-may', /je přání/);
+    await owner.click('#share-confirm');
+    await says(owner, 'share-copied', /^This browser did not store the change, so nothing has changed\.$/);
+    assert.deepEqual([await owner.isChecked('#share-confirm'), await owner.evaluate(() => localStorage.getItem('waveglass.presses'))], [true, null], 'the box shows what holds');
+    await room();
+    await owner.click('#share-confirm');
+    await says(owner, 'share-from', /^A press goes to the device at once\. You chose that in this browser\.$/);
+    assert.equal(await owner.isChecked('#share-confirm'), false);
+    await says(friend, 'unit-may', /^Tlačítko, které tu stisknete, se na zařízení stiskne hned\.$/);
+  });
+  await step('a Stop or a revoke that the browser does not store holds in the page, until it is lifted there', async () => {
+    const n = (await keys()).length;
+    const stopped = () => saw(friend, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
+    for (const [button, where, said] of [['#btn-share-stop', 'share-live-said', /^Guests cannot press anything for as long as this page is open\. This browser did not store it/], ['#btn-share-revoke', 'share-revoked', /^Nobody can press anything here for as long as this page is open\. The link itself is still good/]]) {
+      const room = await full();
+      await owner.click(button);
+      await says(owner, where, said);
+      await stopped();
+      await room();
+      await owner.click('#btn-share-resume:enabled');
+      await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    }
+    assert.equal(await linkOf(owner), link, 'the link is still good');
+    await friend.waitForTimeout(2500); // the last word of the owner's page is old by now: the friend's asks for a new one, and the press goes with it
+    await friend.tap('[data-unit-key="right"]');
+    await pressed(n + 1);
+  });
   await step('Confirm each press is turned on while the friend is here, and the page keeps it', async () => {
     await confirms(true);
     await says(owner, 'share-from', /^Each press waits for you\. You chose that in this browser\.$/);
@@ -321,6 +433,23 @@ function panel() {
     await gone();
     await says(friend, 'unit-word', /^Majitel nestiskl/);
     assert.deepEqual(await keys(), []);
+  });
+  await step('a wish the gate did not take is over at once: the friend reads so, and the next one reaches the owner', async () => {
+    const way = await between();
+    way.wish = (r) => r.abort();
+    await friend.waitForSelector('[data-unit-key="right"]:enabled');
+    await friend.tap('[data-unit-key="right"]');
+    await says(friend, 'unit-word', /^Tlačítko Vpravo nedošlo na místo setkání, takže se nestisklo\.$/);
+    way.wish = null;
+    await friend.waitForSelector('[data-unit-key="left"]:enabled');
+    await friend.tap('[data-unit-key="left"]');
+    await wished(/ wishes the button Left on Flipper Zero$/); // the first and only one that waits
+    assert.equal(await owner.textContent('#share-more'), '');
+    await owner.click('#btn-share-drop');
+    await gone();
+    await says(friend, 'unit-word', /^Majitel nestiskl/);
+    assert.deepEqual(await keys(), []);
+    await way.end();
   });
   await step('confirmed, a wish is pressed once, and both see what it did', async () => {
     const was = await dark(friend);
@@ -397,6 +526,27 @@ function panel() {
     await owner.click('#btn-unit-listen');
     await says(friend, 'unit-word', /^(?!Majitel ho teď)./);
   });
+  await step('a wish made as the owner began to listen with the device is dropped, and its friend reads that', async () => {
+    const n = (await keys()).length;
+    const way = await between();
+    await friend.waitForSelector('[data-unit-key="ok"]:enabled');
+    way.shut(); // the friend does not know yet
+    await owner.click('#btn-unit-listen');
+    await owner.waitForSelector('#unit-device', { state: 'hidden' });
+    // what they say from here on comes with another name: the owner's page has the wish when it shows it
+    await friend.evaluate(() => { const name = document.getElementById('in-unit-name'); name.value = 'Eva'; name.dispatchEvent(new Event('change')); document.querySelector('[data-unit-key="ok"]').click(); });
+    await says(friend, 'unit-word', /^Přejete si OK\. Majitel to vidí a rozhodne/);
+    await says(owner, 'share-who', /^At least these watch now: Eva \(\S{4}-\S{4}\)$/);
+    assert.equal(await owner.isVisible('#share-bar'), false, 'the owner is not asked about a device that takes none');
+    way.open();
+    await says(friend, 'unit-word', /^Majitel ho teď používá k něčemu jinému/);
+    await owner.click('#btn-unit-listen');
+    await says(friend, 'unit-word', /^Majitel nestiskl OK\.$/);
+    assert.equal((await keys()).length, n);
+    await friend.fill('#in-unit-name', 'Petr');
+    await friend.press('#in-unit-name', 'Tab');
+    await way.end();
+  });
   await step('a second tab of the owner waits for the first, says so, and takes over', async () => {
     const tab = await owner.context().newPage();
     tab.on('pageerror', (e) => errors.push(`second tab: ${e.message}`));
@@ -406,6 +556,15 @@ function panel() {
     await ready(tab);
     await add(tab, 'flipper');
     await says(tab, 'share-who', /^Another tab of this browser answers for this link now/);
+    // a Stop that this one cannot store holds nothing here: the one that answers has heard of it, and stores it
+    const room = await full(tab);
+    await tab.click('#btn-share-stop');
+    await says(tab, 'share-copied', /^This browser did not store the change\. The tab that answers your guests may hold to it/);
+    await saw(owner, 'the other tab stores it', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === true);
+    await room();
+    await pane(owner, 'radio');
+    await owner.click('#btn-share-resume:enabled');
+    await saw(tab, 'it is lifted here too', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === false && document.getElementById('btn-share-resume').classList.contains('hidden'));
     await owner.goto(at.url);
     await says(tab, 'share-who', /^At least these watch now: Petr \(\S{4}-\S{4}\)$/, 40000);
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 40000 });
@@ -526,6 +685,43 @@ function panel() {
     assert.equal(await other.isVisible('#unit-screen'), false);
     await other.context().close();
   });
+  /** A page whose simulated radio does not come before `comes()`; `before` runs ahead of its scripts. */
+  const waiting = async (who, before = () => {}) => {
+    const page = await open(who, phone);
+    let comes;
+    const held = new Promise((done) => { comes = done; });
+    await page.addInitScript(before);
+    await page.route('**/profile.wasm', async (r) => { await held; await r.continue().catch(() => {}); });
+    return { page, comes };
+  };
+  const simulates = (p) => saw(p, 'the simulated radio plays', () => window.__sdr.src?.simulated && !window.__sdr.src.unloaded && window.__sdr.last?.simulated);
+  const rows = (p) => p.$$eval('[data-room] [data-word]', (all) => all.map((e) => e.textContent));
+  await step('a friend whose own radio is away has the simulated one as it comes, though the device of the link is still waited for', async () => {
+    const { page, comes } = await waiting('early', () => {
+      localStorage.setItem('waveglass.state', JSON.stringify({ v: 1, data: { radio: 'at:http://127.0.0.1:9', radios: [{ url: 'http://127.0.0.1:9', name: 'Cellar' }] } }));
+      // a guest's page gives the owner up by a clock of its own (HERE_MS of src/gear/room.js): here it goes on waiting
+      const every = window.setInterval;
+      window.setInterval = (f, ms, ...more) => (ms === 15000 ? 0 : every(f, ms, ...more));
+    });
+    await page.goto(`${at.url}app/#shared=${'B'.repeat(43)}`); // whose owner is not there
+    await saw(page, 'no radio is there, and the device is waited for', () => window.__sdr?.src?.unloaded && document.querySelector('[data-address] [data-word]')?.textContent === 'stopped' && document.querySelector('[data-room] [data-word]')?.textContent === 'reconnecting');
+    comes();
+    await simulates(page);
+    assert.deepEqual(await rows(page), ['reconnecting']);
+    await page.context().close();
+  });
+  await step('a friend\'s link pasted into a page that still waits for its radio opens the device, and once', async () => {
+    const { page, comes } = await waiting('paste');
+    await page.goto(`${at.url}app/`);
+    await says(page, 'tune-error', /^The simulated radio of this page is still loading\.$/);
+    await page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
+    await page.waitForSelector('#unit-screen', { state: 'visible', timeout: 25000 });
+    assert.deepEqual([await page.evaluate(() => [!!window.__sdr.src, location.hash]), await rows(page)], [[false, ''], ['connected']]);
+    comes();
+    await simulates(page);
+    assert.deepEqual([await page.isVisible('#unit-screen'), await rows(page)], [true, ['connected']]);
+    await page.context().close();
+  });
   await step('who changes the page that opened the link still presses nothing: all it can send is a wish', async () => {
     const n = (await keys()).length;
     const cheat = await open('cheat', phone);
@@ -557,6 +753,11 @@ function panel() {
     await cheat.context().close();
   });
   await step('the radio is taken out of the link, and put back', async () => {
+    const room = await full();
+    await owner.click('#btn-share-radio-out');
+    await says(owner, 'share-radio-state', /^This browser did not store the change, so nothing has changed\.$/);
+    assert.equal(await linkOf(owner), whole, 'it is still in it');
+    await room();
     await owner.click('#btn-share-radio-out');
     await says(owner, 'share-radio-state', /^The link you copy now opens no radio/);
     assert.equal(await owner.inputValue('#share-link'), link);
@@ -656,6 +857,7 @@ function panel() {
   const presses = async (key) => {
     const went = await guest.evaluate((k) => { const b = document.querySelector(`[data-unit-key="${k}"]`); const can = !b.disabled; b.click(); return can; }, key);
     console.log(`     the friend ${went ? 'pressed before they knew' : 'could not press any more'}`);
+    return went;
   };
   await step('Stop in a tab that waits: the one that answers makes no press from then on, before it is stored', async () => {
     await comes(answers);
@@ -670,10 +872,12 @@ function panel() {
     const hears = await deaf();
     await waits.click('#btn-share-stop');
     await says(answers, 'share-live-said', /^Guests cannot press anything now\./);
-    await presses('ok');
+    const went = await presses('ok');
     assert.ok(!(await keeps(waits)).stopped, 'it is not stored yet');
     await hears();
     await saw(guest, 'the friend can press nothing', () => document.querySelector('[data-unit-key="ok"]').disabled);
+    // a press made before its friend has read that this one was refused is not made either, and their page says so (test/share.test.mjs)
+    if (went) await says(guest, 'unit-word', /^OK was not pressed: /, 30000);
     console.log(`     and reads: ${await guest.textContent('#unit-word')}`);
     await store();
     await saw(waits, 'it is stored', () => JSON.parse(localStorage.getItem('waveglass.share')).stopped === true);
@@ -681,7 +885,8 @@ function panel() {
     await waits.click('#btn-share-resume:enabled');
     await guest.waitForSelector('[data-unit-key="left"]:enabled');
     await guest.tap('[data-unit-key="left"]');
-    await saw(answers, 'the next press is made', () => window.__flipper.log.includes('key 3 2'));
+    await saw(answers, 'the next press is made', () => window.__flipper.log.includes('key 3 2'))
+      .catch(async (e) => { throw new Error(`${e.message}; the friend reads "${await guest.textContent('#unit-word')}", and the device was sent ${(await answers.evaluate(() => window.__flipper.log.filter((l) => l.startsWith('key ')))).join(', ')}`); });
     assert.deepEqual([await took(answers), await took(waits)], [['key 2 2', 'key 3 2'], []]);
   });
   await step('the tab that answers closes, and the one that waited goes on with the Stop that is stored', async () => {

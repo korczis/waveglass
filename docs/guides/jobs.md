@@ -40,10 +40,10 @@ begins at once, **Stop** lets the radio go, and **Nothing of its own** takes the
 value, it says why under that field. No switch that puts a voltage on the antenna is in the form.
 
 A job is a few lines of data in the radio's record: its kind, its tuning and what its kind takes beside them. The
-one below is [a file of the repository](file:examples/jobs/decode-433-mhz.json), and there is
-[one that only watches](file:examples/jobs/watch-433-mhz.json),
-[one that listens](file:examples/jobs/listen-fm.json), and
-[one that scans the FM band](file:examples/jobs/scan-fm.json):
+one below is [a file of the repository](example:jobs-decode-433-mhz), and there is
+[one that only watches](example:jobs-watch-433-mhz),
+[one that listens](example:jobs-listen-fm), and
+[one that scans the FM band](example:jobs-scan-fm):
 
 ```sh
 export WAVEGLASS_ADMIN_KEY=...          # the key the server manages its radios with

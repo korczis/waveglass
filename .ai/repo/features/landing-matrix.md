@@ -30,6 +30,7 @@ It types no number and no cell by hand: what it cannot derive, it does not say.
 - explained: Each cell links to its evidence
 - ui: matrix-filter
 - opens: #matrix
+- module: src/landing.js
 
 ## Existence
 

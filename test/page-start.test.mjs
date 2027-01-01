@@ -31,7 +31,7 @@ function furnish(w) {
   w.performance.getEntriesByType = () => [];
   Object.defineProperty(w, 'isSecureContext', { value: true });
   w.CSS = { escape: String, supports: () => false };
-  Object.assign(w, { TextDecoder, TextEncoder, structuredClone, WebAssembly, AbortSignal, AbortController });
+  Object.assign(w, { Blob, TextDecoder, TextEncoder, structuredClone, WebAssembly, AbortSignal, AbortController });
   w.fetch = async (url) => {
     const { pathname } = new URL(url, w.location.href);
     const type = { wasm: 'application/wasm', json: 'application/json' }[pathname.split('.').pop()] || 'text/plain';
