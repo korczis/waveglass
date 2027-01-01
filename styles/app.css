@@ -160,11 +160,14 @@
      column (data-label), so nothing is cut at the side. A long list stays a table that scrolls. */
   @media (width < 48rem) {
     .stacks, .stacks tbody, .stacks tr, .stacks td, .stacks tbody th { display: block; }
-    .stacks thead { display: none; }
+    /* its head: the buttons that sort in a row above it; without buttons it is for who hears the page */
+    .stacks thead, .stacks thead th { display: block; }
+    .stacks thead tr { display: flex; flex-wrap: wrap; padding-block: 0; }
+    .stacks thead:not(:has(button)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .stacks tbody th, .stacks td { padding-block: calc(var(--spacing) * 1); overflow-wrap: anywhere; }
     .stacks tr { padding-block: calc(var(--spacing) * 2); }
     .stacks td:empty { display: none; }
-    .stacks td::before { content: attr(data-label) ': '; color: var(--color-heading); }
+    .stacks [data-label]:not([data-label=''])::before { content: attr(data-label) ': '; font-weight: var(--font-weight-normal); color: var(--color-heading); }
   }
   /* A range is a target a finger hits (its box: h-11, or h-6 in the radio's strip from lg up), with
      a thin track drawn inside it and a brand thumb large enough to grab. */

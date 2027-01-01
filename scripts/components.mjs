@@ -46,13 +46,16 @@ function graphText(s, t = (x) => x) {
 }
 const options = (c) => (c.options ? { ...c, options: c.options.map(([value, label]) => ({ value: String(value), label, on: String(value) === String(c.value) })) } : c);
 
+/** Whether the rows of a table stand below each other on a phone (styles/app.css, .stacks): one of more than two columns,
+ *  unless it is a long list, which stays a table that scrolls. */
+export const stacksOnPhone = (columns, rows) => columns.length > 2 && rows.length <= 24;
+
 // What a component's template needs beside its spec.
 const PREPARE = {
   facts: () => ({}),
   stats: (s) => ({ cols: COLS[Math.min(4, s.items.length)] }),
-  // a few rows are read, not searched; on a phone the rows of a table of more than two columns stand below each other,
-  // unless it is a long list: that one stays a table which scrolls (styles/app.css, .stacks)
-  table: (s) => ({ count: String(s.rows.length), few: s.rows.length < 8, stacks: s.columns.length > 2 && s.rows.length <= 24 }),
+  // a few rows are read, not searched
+  table: (s) => ({ count: String(s.rows.length), few: s.rows.length < 8, stacks: stacksOnPhone(s.columns, s.rows) }),
   chart: (s) => ({ json: json(s.props) }),
   related: () => ({}),
   prose: () => ({}),

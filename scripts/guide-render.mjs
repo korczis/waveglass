@@ -7,7 +7,7 @@
 // and commands. scripts/pages.mjs calls guideSpecs() for each guide.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CELL_LINK, LINK, prose } from './components.mjs';
+import { CELL_LINK, LINK, prose, stacksOnPhone } from './components.mjs';
 import { partsFigure, pathFigure } from './module-pages.mjs';
 import { labSpec } from './labs.mjs';
 import { REFERENCES, equation, math, parts, read, referencesSpec, within, works } from './papers.mjs';
@@ -47,19 +47,21 @@ export function inline(md, res, where = 'docs/guides') {
   }).join('');
 }
 
-/** A head cell as the words that stand before a value on a phone: no marks of Markdown, no address of a link. */
-const plainCell = (c) => esc(c.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, ''));
+/** What a drawn head cell says, as an attribute: the words that stand before each value of its column on a phone. */
+const labelOf = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>/g, '').replace(/<[^>]*>/g, '').replace(/"/g, '&quot;').trim();
 /** The cells of a line of a Markdown table. */
 const cellsOf = (line) => line.slice(1, -1).split('|').map((c) => c.trim());
 /** The rows of each table of an article's Markdown, heads left out, a cell as its page draws it; `res` resolves a link. A table in a block of code is none. */
 export const tablesOf = (body, res) => read(body).split(/\n(?!\|)/).flatMap((b) => { const rows = b.split('\n').filter((l) => l.startsWith('|')); return rows.length ? [rows.slice(2).map((l) => cellsOf(l).map((c) => inline(c, res)))] : []; });
 /** A Markdown table (its head and rows of cells) as a scrollable region; `put` draws a cell, `n`: which of its article it is, 0 where the text is no article. */
 function mdTable(head, rows, put, n) {
+  const heads = head.map(put);
+  const stacks = stacksOnPhone(head, rows);
   return `<div class="not-prose my-5 relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`
-    + `<table${n ? ` id="article-table-${n}"` : ''} class="w-full text-sm text-left text-body${head.length > 2 ? ' stacks' : ''}"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>`
-    + head.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${put(c)}</th>`).join('') + '</tr></thead><tbody>'
+    + `<table${n ? ` id="article-table-${n}"` : ''} class="w-full text-sm text-left text-body${stacks ? ' stacks' : ''}"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>`
+    + heads.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${c}</th>`).join('') + '</tr></thead><tbody>'
     + rows.map((row) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
-      + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}"${i && head.length > 2 ? ` data-label="${plainCell(head[i] || '')}"` : ''}>${put(c)}</${i ? 'td' : 'th'}>`).join('')
+      + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}"${stacks ? ` data-label="${labelOf(heads[i] || '')}"` : ''}>${put(c)}</${i ? 'td' : 'th'}>`).join('')
       + '</tr>').join('')
     + '</tbody></table></div>';
 }
