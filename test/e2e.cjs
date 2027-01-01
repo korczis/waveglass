@@ -58,16 +58,23 @@ async function allControls(p) {
   if (await p.evaluate(() => document.documentElement.classList.contains('fm-desk'))) await p.click('#fm-layout');
 }
 
+// releases the mouse and lets the picture run, and says what was not so (shared() in test/own-page.cjs), once there is a page
+let rest = async () => [];
 async function step(name, fn) {
-  try { await fn(); say(`ok   ${name}`); }
-  catch (e) {
-    failures += 1;
-    // an assertion's first line says only that values differ: keep the values too
-    const lines = e.message.split('\n').filter((l) => l.trim());
-    const over = lines.slice(4).find((l) => l.includes('intercepts pointer events')); // what lay over the control, far down in the log
-    const msg = [...lines.slice(0, 4), ...(over ? [over.trim()] : [])].join(' ');
-    say(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}`);
-  }
+  let fault = null;
+  let after = '';
+  try { await fn(); } catch (e) { fault = e; }
+  try {
+    const left = await rest();
+    if (left.length) fault ??= new Error(`it passed and left ${left.join(' and ')}`);
+  } catch (e) { after = e.message.split('\n')[0]; }
+  if (!fault && !after) { say(`ok   ${name}`); return; }
+  failures += 1;
+  // an assertion's first line says only that values differ: keep the values too
+  const lines = (fault ? fault.message : 'it passed, and the page was not put to rest').split('\n').filter((l) => l.trim());
+  const over = lines.slice(4).find((l) => l.includes('intercepts pointer events')); // what lay over the control, far down in the log
+  const msg = [...lines.slice(0, 4), ...(over ? [over.trim()] : [])].join(' ');
+  say(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}${after && `\n     after it: ${after}`}`);
 }
 
 // Why the list of aircraft is not whole: what each lacks, and the samples that were lost on the way. The
@@ -130,6 +137,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     });
   };
   let page = await suite.open();
+  rest = suite.rest;
   /** Between two steps, where the one before leaves the page as a load of its address does. */
   const afresh = (where) => step(`a new page goes on ${where}`, async () => {
     const next = await suite.afresh();
@@ -1210,40 +1218,36 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  // The chart itself gives a click only where one shape lies under both ends of it. The live line is noise, and the
+  // pointer changes what it hits (the shape under it is lifted over the others): so the picture is paused, the press
+  // comes down on the line, and then the line is drawn lower, as the next frame could have it.
   if (simulated) await step('a press counts though the line moves away under it before the release', async () => {
+    await pictureThere();
+    await page.click('#btn-pause');
     await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
-    const at = await page.evaluate(() => new Promise((done, fail) => { // between two stations, at the height where two shapes take turns
+    const at = await page.evaluate(() => { // between two stations
       const el = document.getElementById('chart-spectrum');
       const s = echarts.getInstanceByDom(el);
       const mhz = 98.4;
-      const [x] = s.convertToPixel({ gridIndex: 0 }, [mhz, -60]);
-      const seen = new Map(); // height -> how many frames each shape was there
-      const until = performance.now() + 20000;
-      (function look() {
-        for (let y = 20; y < el.clientHeight; y += 2) {
-          if (!s.containPixel({ gridIndex: 0 }, [x, y])) continue;
-          const at = seen.get(y) || seen.set(y, new Map()).get(y);
-          const shape = s.getZr().handler.findHover(x, y).target;
-          at.set(shape, (at.get(shape) || 0) + 1);
-          const r = el.getBoundingClientRect();
-          if ([...at.values()].filter((n) => n >= 4).length > 1) { done({ mhz, x: r.x + x, y: r.y + y }); return; }
-        }
-        if (performance.now() > until) fail(new Error('the line stands still')); else requestAnimationFrame(look);
-      })();
-    }));
+      const { data } = s.getOption().series.find((l) => l.id === 'live');
+      const [x, y] = s.convertToPixel({ gridIndex: 0 }, data.reduce((best, p) => (Math.abs(p[0] - mhz) < Math.abs(best[0] - mhz) ? p : best)));
+      const r = el.getBoundingClientRect();
+      return { mhz, x: r.x + x, y: r.y + y };
+    });
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
-    // the picture stands still in the first frame that has another shape there than the press had
-    await page.evaluate(() => new Promise((done, fail) => {
+    await page.evaluate(() => {
+      const s = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+      const lower = s.getOption().series.filter((l) => l.id === 'live' || l.id === 'hold');
+      s.setOption({ series: lower.map(({ id, data }) => ({ id, data: data.map(([x, y]) => [x, y - 20]) })) });
+    });
+    const ends = () => page.evaluate(() => {
       const h = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getZr().handler;
-      const until = performance.now() + 20000;
-      (function look() {
-        if (h.findHover(...h._downPoint).target !== h._downEl) { document.getElementById('btn-pause').click(); done(); }
-        else if (performance.now() > until) fail(new Error('the line never moved under the pointer'));
-        else requestAnimationFrame(look);
-      })();
-    }));
+      return { pressed: !!h._downEl, moved: h.findHover(...h._downPoint).target !== h._downEl, released: h._upEl !== h._downEl };
+    });
+    assert.deepEqual(await ends(), { pressed: true, moved: true, released: false }, 'the press came down on a shape, and another stands there now');
     await page.mouse.up();
+    assert.equal((await ends()).released, true, 'the release met another shape, so the chart gave no click');
     await page.waitForFunction((mhz) => Math.abs(window.__sdr.params.listen / 1e6 - mhz) < 0.06, at.mhz)
       .catch(async () => { throw new Error(`${at.mhz} MHz was pressed, ${await page.evaluate(() => window.__sdr.params.listen / 1e6)} plays`); });
     await page.click('#btn-pause');
