@@ -15,9 +15,9 @@ provenance:
 
 # ADR 0005: the radio, the web and the bridges between them are separate layers
 
-- Inputs: the owner's order of 2026-12-24 and 2026-12-25 ("rozdel klient a server - sdr od web od ui
-  od ...", "udp broadcast discovery tech sdr bridges - ted hackrf, do budoucna rtl-sdr, etc, takze
-  modularni plugable").
+- Inputs: the requirements of 2026-12-24 and 2026-12-25: the client, the server, the radio, the web and the interface are
+  kept apart; radios behind bridges are found by UDP broadcast; HackRF first, RTL-SDR and others later, so the whole is
+  modular and takes plug-ins.
 
 ## Context
 
@@ -80,3 +80,5 @@ knew one radio, and the HackRF's rates, gains and range were constants in the co
   `native/server/discovery.rs`; `native/server/tests/layers.rs` refuses a layer that reaches further.
 - The roles are commands: `waveglass serve`, `waveglass bridge` and `waveglass web` (ADR 0012).
 - A page may also reach a radio by its address, without a web server between (ADR 0008).
+- A server may keep several radios, and a driver of one's own is a Rhai script in a folder of the server, beside the
+  shipped records (ADR 0015).

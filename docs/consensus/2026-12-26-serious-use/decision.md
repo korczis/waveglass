@@ -1,7 +1,7 @@
 # Decision: waveglass for people who have a real problem
 
 2026-12-27. From the brief, three separate reviews (incident commander, claims auditor, editor), the session that
-writes the articles, a local model whose answer is kept as a warning, and the owner's answers (`owner.md`).
+writes the articles, a local model whose answer is kept as a warning, and the owner's decisions (`owner.md`).
 
 ## Where all three reviews agree
 
@@ -36,15 +36,15 @@ and neither rests on a gap below.
 ## The landing
 
 The editor's text, in both languages (`review-editor.md`, 3). The main button leads to the choice of a situation,
-the simulated signals stand beside it. The link to the owner's radio at home stays on the page for now, by the
-owner's later word (`owner.md`), below those two, and says what it is: a real receiver at one place, shared by
+the simulated signals stand beside it. The link to a real radio of the owner stays on the page for now, by the
+owner's later decision (`owner.md`), below those two, and says what it is: a real receiver at one place, shared by
 everybody who opens it, where a direct connection shows each side the other's public address. No use case rests on it.
 
-## What the product lacks, in the owner's order
+## What the product lacks, in the order the owner set
 
 | | Gap | Owner |
 |---|---|---|
-| 1 | **Private operation:** the token guards tuning only; whoever reaches the server sees and hears. Listening with a key, no third party contacted unless chosen, who is connected in sight. A mode one turns on: the radio at home keeps answering through the rendezvous | waveglass |
+| 1 | **Private operation:** the token guards tuning only; whoever reaches the server sees and hears. Listening with a key, no third party contacted unless chosen, who is connected in sight. A mode one turns on: that radio keeps answering through the rendezvous | waveglass |
 | 2 | **A memory between visits**, with antenna, gain and place, and a comparison that refuses unlike settings (begun in feature/server-memory) | waveglass |
 | 3 | **A recording that can be handed over:** SHA-256, operator, settings, state of the clock, one button | waveglass, the record's form with majordomus |
 | 4 | **"In use less than X % of the time" claims too much:** a hit needs 10 dB over the floor and a place among 16 peaks, and looks are no independent trials. State the threshold and the time sampled beside it, or drop the number | waveglass, detection over every sample in algoglyph |

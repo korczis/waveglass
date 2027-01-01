@@ -9,7 +9,7 @@ Public, open-source page "waveglass": spectrum, waterfall and receiver in the br
 - A band row is 36 px high: the name, the mode (WFM, NFM, AM) and an information icon. Nothing else. The frequency range, whether the chosen radio receives the band, and what the band is for cost a click on the icon.
 - Nine bands today, about forty to come. They stand in the order a number in each file gives.
 - The same stations stand in three places: Signals in view, the peaks in the spectrum, and the Stations tab on the right.
-- The owner says: it looks dated; the ergonomics and the information architecture are weak; it should be denser, more modern and more usable.
+- Found wanting by the owner: it looks dated; the ergonomics and the information architecture are weak; it should be denser, more modern and more usable.
 
 ## Fixed
 1. A band is one file of data: id, label, one-sentence description, centre, mode, tuning step, span to open, channel plan, named parts with their limits in MHz, whether there is anything to hear. The list is drawn from it; nothing about a band is typed into the page.

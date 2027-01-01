@@ -86,7 +86,7 @@ A web server finds bridges in two ways, and reaches no other address:
   answers with the same id, and forgets it {{beacon_expire_s}} s after the last one. A web server on the
   bridge's own machine finds it too, even with no network, and a bridge that only its own machine
   reaches is announced to nobody else. The contract is
-  [server/bridge-beacon.schema.json](file:server/bridge-beacon.schema.json).
+  `server/bridge-beacon.schema.json`.
 - **By configuration** (`--bridges http://radio.example:8073`), for a network that carries no
   broadcast, such as a VPN or another subnet.
 
@@ -174,12 +174,12 @@ A connection is not yet a radio, so the page asks the radio's own status before 
 A call that comes to nothing names one of two reasons: no direct way was found between the two networks, or a
 connection stood and the radio did not answer on it.
 When the radio's program starts again, the stream is opened anew over the same connection. The time limits
-of a call are [proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Budget.lean) to fit into each other: the radio's side answers before the rendezvous gives
+of a call are [proven](file:proofs/Waveglass/Budget.lean) to fit into each other: the radio's side answers before the rendezvous gives
 the caller up, and keeps no place for a page that has given up.
 
 The page does not give up. A radio that is away, restarting or full is called again after 1, 2, 5 and
 10 seconds and then every 12 to 15, and at once when the browser says the network is back; the pauses are
-[proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Patience.lean) to keep one page under six calls a minute, of the 30 a rendezvous
+[proven](file:proofs/Waveglass/Patience.lean) to keep one page under six calls a minute, of the 30 a rendezvous
 lets one radio have. Only a refusal that a new call cannot change ends it: a wrong key, or a radio that
 wants one. A page that is left says so, and its place is free for the next listener. The link keeps the
 radio all the while: share `app/?remote=<radio>`, and it opens the radio whenever the radio is there.
@@ -371,7 +371,7 @@ a key that stands behind the `#` of the link, so the gate passes on what it cann
 The friend sees each screen as it changes, and a button they press is pressed on the device at once. Your page makes the
 press, lists who made which, and stops all of them when you say so. Whoever has the link can press everything on the device;
 on a Flipper that includes sending on the air and typing into the computer it hangs on.
-[Proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Share.lean): presses are made in their order, none
+[Proven](file:proofs/Waveglass/Share.lean): presses are made in their order, none
 twice, none after one that is missing, none more than 5 seconds old, and none that was sent before you stopped them or changed
 what a press does. The age is told by your clock alone, from a word your page gave that guest.
 

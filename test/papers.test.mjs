@@ -85,6 +85,16 @@ test('the floor of the page is the round number under the shortest article there
   for (const said of [`${comma(PAPER.drawn)} words read on the page`, `${comma(PAPER.words)} words, the owner's number`, `the shortest has ${comma(least)}`, `All ${read.length} papers`]) assert.ok(rule.includes(said), `the rule does not say "${said}"`);
   assert.ok(least >= PAPER.drawn && least - PAPER.drawn < 100, `${least}`);
 });
+test('an article keeps its reader on this site: a link to GitHub is refused wherever it stands, a paper by its DOI is not', () => {
+  const whole = guides.find((g) => g.meta.id === 'principle');
+  const sent = (body) => judge([{ ...whole, body: `${whole.body}\n${body}\n` }], { 'docs/guides': [] }, null, () => drawn(whole));
+  for (const body of ['[the code](https://github.com/korczis/waveglass/blob/main/src/app.js)', '<https://www.github.com/x>', 'see https://gist.github.com/x', '[raw](https://raw.githubusercontent.com/a/b/c)']) {
+    const [wrong, ...more] = sent(body);
+    assert.match(wrong, /^docs\/guides\/principle\.md: it sends its reader to https:\/\/[^ ]*github[^ ]*; link the page of this site/, body);
+    assert.deepEqual(more, []);
+  }
+  assert.deepEqual(sent('[a paper](https://doi.org/10.1109/5.771073) and [pages](https://korczis.github.io/algoglyph/)'), []);
+});
 test('a folder newly judged brings what it lacks once; from then on its list only shrinks and never goes away', () => {
   const [one, two] = ['one', 'two'].map((id) => ({ path: `docs/a/${id}.md`, body: '', sections: [] }));
   const paper = guides.find((g) => g.meta.id === 'principle');

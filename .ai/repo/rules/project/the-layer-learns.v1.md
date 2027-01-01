@@ -13,7 +13,7 @@ tags: [governance, knowledge, quality]
 
 # Rationale
 
-The owner, 2026-12-29: "prubezne zlepsuj s kazdym commitem .ai/ v tomto proj". What one session finds out is lost
+On 2026-12-29 the owner required that `.ai/` of this project is improved continuously, with every commit. What one session finds out is lost
 with it unless it stands in the repository; a note written weeks later is written from memory.
 
 # Required behaviour

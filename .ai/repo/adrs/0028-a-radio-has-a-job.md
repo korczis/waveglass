@@ -16,15 +16,14 @@ provenance:
 
 # ADR 0028: a radio has a job, so several radios work at once
 
-- Input, the owner's order of 2026-12-26, verbatim: "potrebuji lepsi device management, muzu mit vice radios,
-  a chci je pouzivat zaroven a kazde k necemu jinemu, tudiz se musi zmenit logika flow".
-- The owner's answers the same evening (session 43177c4e-07b0-486d-a0b6-0d2a3b1f8bc5), each the first of the
-  choices offered:
-  - Where does a radio's job run? "Na serveru, trvale (Recommended)".
-  - How are several running radios shown? "Přehled + detail (Recommended)".
-  - What about the sound? "Hraje jedno (Recommended)".
-  - What happens when somebody tunes a radio that has a job? "Nejdřív převzít (Recommended)". It narrows the
-    owner's earlier word that tuning is open: it stays open, after one more step, on a radio with a job.
+- Input: the requirement of 2026-12-26: several radios are used at the same time, each for something else, so the way
+  through the page has to change.
+- The owner decided the same evening:
+  - A radio's job runs on the server, for good.
+  - Several running radios are shown as an overview with a detail.
+  - One radio is heard.
+  - Who tunes a radio that has a job takes it over first. It narrows an earlier decision that tuning is open: it stays
+    open, after one more step, on a radio with a job.
 - What the owner decided is those four points. The rest was drafted from them and from the review of the two
   sessions that build it, and may change with what they find.
 - Builds on ADR 0015 (one server, many radios), ADR 0021 (devices are data) and ADR 0026 (receivers are profiles).
@@ -105,13 +104,21 @@ Each step is a pull request of its own, with its tests in a real browser and its
 
 ## Consequences
 
-- The host at home has to run the Rust server for both radios. That replacement is the owner's to approve and is
-  asked separately.
+- A host with several radios has to run the Rust server for all of them. Replacing what ran before is the
+  owner's to approve, and is asked separately.
 - A radio whose job runs holds its device and its USB bandwidth, not only while somebody listens. A job that is
   off, elsewhere or refused lets the device go.
 - Links that name a tuning keep working; on a radio with a job they offer the take-over instead of tuning.
 
 ## Since
+
+Two things are no longer as they were decided:
+
+- **The bound is one for all jobs.** Point 4 let each job name how long the one who took the radio may be gone. That
+  time is now the server's, 60 s for every job, and a job names none.
+- **Inside the band is not always free.** Point 4 said that listening inside the band the radio already receives takes
+  nothing over. That holds no more for a radio whose job is `listen` or `scan`: another channel needs the take-over
+  there, because the channel is the job, or because the scan leaves the band within a second.
 
 What building `watch` showed (2026-12-26, `feature/radio-jobs-watch`):
 
@@ -123,10 +130,8 @@ What building `watch` showed (2026-12-26, `feature/radio-jobs-watch`):
   status says how many of them are jobs.
 - Results are kept in memory until step 4. A job that comes with an import comes stopped.
 
-The take-over (2026-12-27, `feature/radio-jobs-finish`). The owner had chosen "Nejdřív převzít", take over first, and
-on 2026-12-27, asked whether this session should finish the jobs of a session that did not answer, said: "ano, vse
-oprav, pokryj testy, zdokumentuj, napoj, .ai majordomus, commit, push, deploy, land". What follows are choices made
-while building it, each of them a value or a word that can be changed:
+The take-over (2026-12-27, `feature/radio-jobs-finish`). That a radio with a job is taken over first the owner had decided.
+What follows are choices made while building it, each of them a value or a word that can be changed:
 
 - **What needs a take-over.** Only `freq` and `rate` move a band, so a tuning is refused when it names another value of
   either than the job's. A channel inside the band, a gain and the FFT's size take nothing over. A band's own gain is
@@ -153,8 +158,8 @@ while building it, each of them a value or a word that can be changed:
   not: after it nobody holds a radio.
 - **A job the server does not know** costs its radio the job and nothing else, and stays in the file word for word.
 
-The scan (2026-12-27, `feature/radio-jobs-scan`). The owner asked for the exploratory scanner live, and that it be no
-"izolovanej primitiv" but part of the whole, to be clicked through and investigated. Choices made while building it:
+The scan (2026-12-27, `feature/radio-jobs-scan`). The exploratory scanner is to work live and to be part of the whole,
+so that what it finds can be opened and looked into. Choices made while building it:
 
 - **What it remembers is what an agent already asks.** The windows and the memory are `native/core`'s and
   `native/survey`'s, the same that answer `survey`, `emissions`, `changes` and `explain` about one band.
@@ -169,7 +174,7 @@ The scan (2026-12-27, `feature/radio-jobs-scan`). The owner asked for the explor
   a driver's file that is being written is tried again.
 - **Its time is counted between frames**, not read off the clock, so a clock set back does not stop it.
 
-The job in the page, and `listen` (2026-12-28, `feature/jobs-in-the-page`). The owner asked for several radios used at
+The job in the page, and `listen` (2026-12-28, `feature/jobs-in-the-page`). Several radios are to be used at
 once, each for something else. Choices made while building it:
 
 - **What a kind takes is data.** `server/jobs.json` names the fields of each kind; the page puts them together with the

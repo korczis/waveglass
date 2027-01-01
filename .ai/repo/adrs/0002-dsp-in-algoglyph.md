@@ -14,7 +14,7 @@ provenance:
 
 # ADR 0002: the receiver's DSP lives in algoglyph and runs in the browser
 
-- Inputs: `docs/consensus/2026-12-14-dsp/` (brief, codex, deepseek), the owner's orders quoted in
+- Inputs: `docs/consensus/2026-12-14-dsp/` (brief, codex, deepseek), the requirements in
   the brief, and these measurements.
 
 ## Context

@@ -1,14 +1,12 @@
 Reading additional input from stdin...
 OpenAI Codex v0.177.4
 --------
-workdir: /Users/korczis/dev/waveglass
 model: gpt-6-luna
 provider: openai
 approval: never
 sandbox: read-only
 reasoning effort: high
 reasoning summaries: none
-session id: 01a27559-f1b8-7f11-b92d-991f12f33a99
 --------
 user
 You review a design. Do NOT read files or run commands. # Brief: a HackRF attached to the browser over WebUSB

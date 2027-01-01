@@ -173,7 +173,7 @@ The example of the record is an invented device: number 90, battery good, channe
 
 ## Where this lives in waveglass
 
-The record [`protocols/nexus-th.rhai`](file:protocols/nexus-th.rhai) has the three shapes, the number of words and the seven fields. The ranges of temperature and humidity are in [`server/kinds.json`](file:server/kinds.json), so that they hold for every thermometer that will ever be added. The burst receiver is described with [the EV1527](protocol:ev1527), and the page of [device protocols](feature:device-protocols) tells what else is read.
+The record [`protocols/nexus-th.rhai`](file:protocols/nexus-th.rhai) has the three shapes, the number of words and the seven fields. The ranges of temperature and humidity are in `server/kinds.json`, so that they hold for every thermometer that will ever be added. The burst receiver is described with [the EV1527](protocol:ev1527), and the page of [device protocols](feature:device-protocols) tells what else is read.
 
 A device appears in the list with a number of its own, 1 for the first one heard, and with its trend. The number it sends itself is not shown. A neighbour's thermometer is heard as well as yours, and it is nobody's business to name it.
 

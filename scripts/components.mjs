@@ -28,7 +28,14 @@ export const badgeClass = UI.badge;
 const COLS = { 1: 'sm:grid-cols-1', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' };
 const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 
-/** A file (or a directory) of the repository at the commit the page was built from. */
+/** Where the site explains a file, from the page at `from`: { href, key, hash }; null where it does not, or that page is it. */
+export function placeOf(ctx, file, from) {
+  const at = ctx.r.place(file);
+  if (!at) return null;
+  const { path } = ctx.r.byKey.get(at.key);
+  return path === from ? null : { href: href(ctx.r, path, from) + at.hash, ...at };
+}
+/** A file (or a directory) of the repository at the commit the page was built from, on GitHub: for the foot of a page. */
 export const repoUrl = (ctx, file, line) => `${ctx.repo}/${/\.\w+$/.test(file) ? 'blob' : 'tree'}/${ctx.revision}/${file}${line ? `#L${line}` : ''}`;
 
 /** A node graph as text, from the props it is drawn from: every node a link, every connection a line. */
@@ -57,7 +64,7 @@ export function prepare(spec, ctx) {
   const fn = PREPARE[spec.type];
   if (!fn) throw new Error(`components: no component ${spec.type}`);
   const { props, ...rest } = spec;
-  return { ...rest, ...fn(spec, ctx), source: spec.source ? { file: spec.source, href: repoUrl(ctx, spec.source) } : null };
+  return { ...rest, ...fn(spec, ctx), source: spec.source ? { file: spec.source, href: ctx.place ? ctx.place(spec.source) : null } : null };
 }
 
 /** The tab title: the page, its kind, the product, each once (a catalogue's kind is the product). */
@@ -92,5 +99,5 @@ export function pageModel(p, ctx) {
     description: about, ld, ext: ctx.ext } }),
   search: true, trail: p.breadcrumbs.map((b) => ({ title: b.title, href: href(r, b.path, from) })),
   badge: p.badge, quoted: !!p.quoted, name: p.name === true, title: p.title, summary: prose(p.summary), actions: p.actions, prev: near(p.prev), next: near(p.next),
-  charts: p.specs.some((s) => s.type === 'chart'), specs: p.specs.map((s) => prepare(s, ctx)) };
+  charts: p.specs.some((s) => s.type === 'chart'), specs: p.specs.map((s) => prepare(s, { ...ctx, place: (file) => (placeOf(ctx, file, from) || {}).href || null })) };
 }

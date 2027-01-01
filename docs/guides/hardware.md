@@ -29,17 +29,17 @@ largest number it can give. $B$ is a bandwidth, $G$ a gain, $F$ a noise figure a
 
 A HackRF One or an RTL-SDR dongle, on a machine that will be the radio host. These two have run on the
 hardware. Another device SoapySDR has a module for needs a record or a short script of its own
-([how](file:README.md)) and is only expected to work. The server is one program; it needs SoapySDR and the
+([how](feature:many-radios)) and is only expected to work. The server is one program; it needs SoapySDR and the
 device's module (on Debian or Ubuntu: `libsoapysdr0.8` and `soapysdr-module-hackrf` or
 `soapysdr-module-rtlsdr`). The build needs Rust with the `wasm32-unknown-unknown` target, and Node 22 or later
-with Yarn and Zola (the version in [.zola-version](file:.zola-version)), for the page. Where the host sits
+with Yarn and Zola (the version in `.zola-version`), for the page. Where the host sits
 among the browsers, scripts and agents is [the topology guide](guide:topology).
 
 <!-- spec:run -->
 
 ## As a service: the unit and its settings
 
-[deploy/waveglass.service](file:deploy/waveglass.service) runs `waveglass bridge`, one radio with its page,
+`deploy/waveglass.service` runs `waveglass bridge`, one radio with its page,
 under systemd as the unprivileged user `{{service_user}}` in the group `{{service_group}}`, the group that may
 open the radio's USB device, with the system's files read-only to it (`ProtectSystem=strict`) and no new
 privileges. Settings that belong to one station (the addresses to listen on, a token, the station's name) live
@@ -302,9 +302,8 @@ click, the permission belongs to the site, and Forget makes the browser ask agai
 - **One owner.** If the radio host's server, an SDR program or another tab holds the radio, the
   page cannot claim it: stop the other one first.
 
-The decision and its reviews are [ADR 0003](file:.ai/repo/adrs/0003-webusb-radio.md); what the code
-does not say is in
-[the WebUSB lesson](file:.ai/repo/knowledge/curated/webusb-hackrf.md).
+The decision and its reviews are [ADR 0003](file:.ai/repo/adrs/0003-webusb-radio.md); how the page speaks
+with the radio is told on the page of [src/usb.js](file:src/usb.js).
 
 ## What transmits
 

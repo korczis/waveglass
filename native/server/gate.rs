@@ -1,4 +1,4 @@
-//! The public door of a rendezvous that runs at home (ADR 0013), in two halves.
+//! The public door of a rendezvous that runs beside the radio (ADR 0013), in two halves.
 //!
 //! `waveglass gate` runs on a public host. A page asks it what it would ask the rendezvous
 //! (rendezvous.rs), and it knows nothing itself: it hands the question to whoever holds the

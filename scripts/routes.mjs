@@ -23,6 +23,9 @@
 //   tools        server/mcp.json tools         the MCP tools, stdio and WebMCP
 //   operations   server/openapi.json paths     the HTTP API's operations
 //   drivers      drivers/*.json                the radios and devices waveglass can drive
+//   modules      native/, src/, scripts/       each file of the program: what it does, what it uses and what
+//                                              holds it (scripts/modules.mjs)
+//   decisions    .ai/repo/adrs/*.md            why it is built so, each with its text
 // A stage, a protocol and a feature also say which modules hold them, from proofs/registry.json (scripts/held.mjs).
 // Left out, each with its reason: algoglyph's plates are algoglyph's entities with their own pages
 // on its site (a stage links to its plate); the API's schemas are the shapes of the operations'
@@ -46,7 +49,8 @@ import { loadExamples, touches } from './examples.mjs';
 import { heldBy, loadHeld, ofFeature, ofProtocol, ofStage } from './held.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
 import { PAPER_KIND, backlink, loadPapers } from './families.mjs';
-import { beside } from './listed.mjs';
+import { beside, listed } from './listed.mjs';
+import { PARTS, decisions, modules, places } from './modules.mjs';
 import { prefix } from './i18n.mjs';
 import '../src/bands.js';
 import '../src/band-list.js';
@@ -70,7 +74,7 @@ const read = (root, p) => readFileSync(join(root, p), 'utf8');
  */
 export function description(summary, about) {
   const plain = String(summary).replace(/`/g, '').replace(/\s+/g, ' ').trim();
-  const full = plain.length >= 50 ? plain : `${plain.replace(/[.:]?$/, '.')} ${about}`;
+  const full = plain.length >= 50 ? plain : `${/[?!]$/.test(plain) ? plain : plain.replace(/[.:]?$/, '.')} ${about}`;
   if (full.length <= 170) return full;
   const cut = full.slice(0, 169);
   return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,.;:]+$/, '')}…`;
@@ -111,6 +115,9 @@ export function load(root = ROOT) {
     answers: JSON.parse(read(root, 'server/answers.json')), // what the program answered (scripts/answers.mjs)
     operations: Object.entries(openapi.paths).flatMap(([path, ops]) => Object.entries(ops)
       .map(([method, op]) => ({ method, path, ...op }))),
+    jobs: listed(root, 'examples/jobs').map((n) => `examples/jobs/${n}`),
+    modules: modules(root),
+    decisions: decisions(root),
   };
 }
 
@@ -337,18 +344,56 @@ export const KINDS = [
       .some(([k, v]) => k === 'api' && v === o.path)).map((f) => f.meta.id) }),
     app: () => null,
   },
+  {
+    kind: 'module', plural: 'modules', name: 'Modules', names: true, says: 'What it does', source: 'scripts/modules.mjs',
+    about: 'The program, file by file: what each does, what it uses, what uses it, and what it is held to. For whoever wants to know how it is built.',
+    items: (d) => d.modules,
+    id: (m) => m.id,
+    title: (m) => m.file,
+    summary: (m) => m.says,
+    row: (m) => ({ part: PARTS.find((p) => p.id === m.part).label, uses: m.uses.length, used_by: m.usedBy.length, proven: m.proofs.reduce((n, p) => n + p.theorems.length, 0) }),
+    relations: (m, d) => ({
+      module: [...new Set([...m.uses, ...m.usedBy])].map((f) => d.modules.find((x) => x.file === f).id),
+      decision: d.decisions.filter((x) => m.decisions.includes(x.number) || x.files.includes(m.file)).map((x) => x.id),
+      operation: d.operations.filter((o) => m.asks.includes(o.path.replace(/\{.*$/, ''))).map((o) => slug(`${o.method} ${o.path}`)),
+      band: d.bands.filter((b) => m.file === `src/cards/${b.card}.js` || b.panels.some((p) => m.file === `src/panels/${p}.js`)).map((b) => slug(b.label)),
+      driver: d.drivers.filter((x) => (x.browser || []).some((w) => w.code === m.file)).map((x) => x.id),
+      protocol: d.protocols.filter((p) => (p.checks || []).some((c) => m.file === `native/rhai/protocol/check/${c.kind}.rs`)).map((p) => p.id),
+      feature: d.features.filter((f) => (f.sections.Evidence || []).some(([k, v]) => k === 'module' && v === m.file) || Object.values(f.row.cells).some((c) => (c.evidence || []).some((v) => v.file === m.file))).map((f) => f.meta.id), // whose record names the module, or whose row of the matrix names the file itself: a test it shares with others says nothing of it
+    }),
+    app: () => null,
+  },
+  {
+    kind: 'decision', plural: 'decisions', name: 'Decisions', says: 'In plain words', source: '.ai/repo/adrs',
+    about: 'Why waveglass is built the way it is: each decision in a plain sentence, with what was decided, what was rejected and what follows.',
+    items: (d) => d.decisions,
+    id: (x) => x.id,
+    title: (x) => x.name,
+    summary: (x) => x.says,
+    row: (x) => ({ decided: x.date, state: x.status }),
+    relations: (x, d) => ({
+      module: d.modules.filter((m) => m.decisions.includes(x.number) || x.files.includes(m.file)).map((m) => m.id),
+      decision: d.decisions.filter((y) => x.names.includes(y.number) || y.names.includes(x.number)).map((y) => y.id),
+    }),
+    app: () => null,
+  },
 ];
 
 /** Every route: the catalogue of each kind and every entity, or an error naming a clash. */
 export function routes(root = ROOT, data = load(root)) {
+  const place = places(data, KINDS);
   const kinds = [];
   const entities = [];
+  // a file an article links is the page about it: what is explained there names the article back
+  for (const a of [data.guides, data.papers, data.stages, data.modes, data.protocols].flat().map((x) => (x.meta ? x : x.article)).filter(Boolean)) {
+    a.mentions = [...new Set([...a.mentions, ...[...a.body.matchAll(a.meta ? /\]\(file:([^)]+)\)/g : /\]\(file:([^)]+)\)|`((?:native|src|scripts)\/[\w/.-]+)`/g)].map((m) => (place(m[1] || m[2]) || {}).key).filter((k) => k && k.includes(':') && k !== `guide:${(a.meta || {}).id}`)])];
+  }
   const byKey = new Map();
   const byPath = new Map();
   const home = { title: 'waveglass', path: '' };
   for (const kind of KINDS) {
     const k = { ...kind, about: typeof kind.about === 'function' ? kind.about(data) : kind.about };
-    const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source, kept: k.kept || [], // the columns that hold names
+    const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source, says: k.says, kept: k.kept || [], // the column that holds each summary, and those that hold names
       path: `${k.plural}/`, key: k.plural, entities: [], description: description(k.about, `Every one of the ${inSentence(k.name)} of waveglass.`) };
     const items = k.items(data);
     items.forEach((item) => {
@@ -383,10 +428,10 @@ export function routes(root = ROOT, data = load(root)) {
       }
     }
   }
-  // the inverse of what an example touches and of a guide's links: every entity names the examples it is in and the guides that
-  // explain it. The examples first, so that what a guide adds to an example is not turned round
-  for (const g of ['example', 'guide'].flatMap((kind) => entities.filter((e) => e.kind === kind))) {
-    for (const [kind, ids] of Object.entries(g.relations)) {
+  // the inverse of what an example touches and of an article's links: every entity names the examples it is in and the guides that
+  // explain it, a module or a decision every article that does. The examples first, so that what a guide adds to an example is not turned round
+  for (const g of ['example', 'guide', 'paper', 'stage', 'mode', 'protocol'].flatMap((kind) => entities.filter((e) => e.kind === kind))) {
+    for (const [kind, ids] of Object.entries(g.relations).filter(([k]) => ['example', 'guide'].includes(g.kind) || k === 'module' || k === 'decision')) {
       for (const id of ids) {
         const t = byKey.get(`${kind}:${id}`);
         t.relations[g.kind] = [...new Set([...(t.relations[g.kind] || []), g.id])];
@@ -394,7 +439,11 @@ export function routes(root = ROOT, data = load(root)) {
     }
   }
   backlink(entities, byKey);
-  return { lang: 'en', kinds, entities, byKey, site: JSON.parse(read(root, 'package.json')).homepage };
+  // and that of a module's: an operation, a device and a device protocol name the code that serves them
+  for (const m of entities.filter((e) => e.kind === 'module')) {
+    for (const kind of ['operation', 'driver', 'protocol']) for (const id of m.relations[kind]) { const t = byKey.get(`${kind}:${id}`); t.relations.module = [...(t.relations.module || []), m.id]; }
+  }
+  return { lang: 'en', kinds, entities, byKey, place, site: JSON.parse(read(root, 'package.json')).homepage };
 }
 
 /**

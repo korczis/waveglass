@@ -14,8 +14,7 @@ tags: [landing, existence, derived, pages, documentation]
 # Rationale
 
 The owner's order of 2026-12-14: a luxurious README and a project page on GitHub Pages as the
-landing, "derived / inferred / dynamic / generic / from now on .ai enforce and always up to
-date". A landing typed by hand goes stale the first time a step is renamed or a tool added, and
+landing, both derived, inferred, dynamic and generic, always up to date, and enforced from then on in `.ai`. A landing typed by hand goes stale the first time a step is renamed or a tool added, and
 nobody notices: every pull request stays green. The fleet rule
 `fleet.capability-exists-on-every-surface` asks for a derived existence matrix with a ratchet;
 this rule names how waveglass meets it.

@@ -1,9 +1,8 @@
 # Round 2: the owner added a constraint, and you now read each other
 
-The owner, verbatim: "melo byt dry, composable, nebranim se klidne i radikalnimu prepis, ale at je to dry a resuable"
-(it should be DRY and composable; I do not object even to a radical rewrite, but it must be DRY and reusable)
+The owner requires a design without duplication, composable and reusable. A radical rewrite is allowed for it.
 
-The owner then decided, verbatim: "get completely rid off, part everything to rust/rhai" (get rid of it completely, port everything to Rust and Rhai).
+The owner then decided that Python goes completely and everything is ported to Rust and Rhai.
 So this is settled, do not argue it: no Python at all, tests and helpers included; logic in Rust, native and wasm from the same source; what a user may
 want to change (bands, detection rules, classification, watch rules, sweep plans) in Rhai. JavaScript stays only where the browser gives no other
 way (DOM, ECharts, AudioWorklet, WebUSB glue); say how thin, and which of today's page modules become Rust.

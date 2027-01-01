@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Puts the gate (native/server/gate.rs, ADR 0013) on Gigalixir and waits until it answers from this commit.
+# Puts the gate (native/server/gate.rs, ADR 0013) where it is hosted and waits until it answers from this commit.
 #
 #   scripts/gate-deploy.sh <program>    <program>: `waveglass` for Linux x86_64, built with
 #                                       WAVEGLASS_REVISION=<commit>
 #   GATE_APP     the application (waveglass)
 #   GATE_REMOTE  its git remote; the tests push to a folder
 #   GATE_URL     where it answers; read from server/remote.json, so the page and this never differ
-#   GIGALIXIR_EMAIL, GIGALIXIR_API_KEY   the credential in CI; without them git asks ~/.netrc
+#   GIGALIXIR_EMAIL, GIGALIXIR_API_KEY   the credential in CI; without them git asks where it keeps its own
 #
 # The free tier stops an application without a deploy for 30 days, so CI runs this every week too.
 # Which commit it is, and when: scripts/gate-due.sh.

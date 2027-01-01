@@ -1,28 +1,22 @@
-# What the owner asked and decided, 2026-12-25
+# What the owner required and decided, 2026-12-25
 
-Verbatim, in the order it came:
+## Required
 
-> jedna app musi podporovat vice radios, kazde vlastni worker / thread, navic musi byt mozne v ui
-> dynamicky pridavat / odebirat / konfigurovat / zapinat / vypinat radia a jejich nastaveni by melo byt
-> mozne persist
+- One app supports several radios, each with a worker of its own. In the page radios are added, removed, configured and
+  switched on and off while it runs, and their settings can be kept.
+- The design is reviewed by several AIs: clean, in Rhai where that fits, extensible, configurable, pluggable and open to
+  change, with tests, benchmarks, examples, documentation and care for the interface.
+- algoglyph gets the algorithms that this needs.
+- Added the same day: a radio can be handed on as a stream (MCP, server-sent events, WebSocket), from the page, the API
+  and MCP, so that several consumers use it at once. The page has a configuration page of production grade, and a
+  configuration can be saved.
 
-> porad se s vice ai, jak to nejlepe ciste rhai, extensible, configurable, pluble, hackable friendly udelat,
-> nezapomen na testy, benchmarky, examply, docs, ui/ux/dx promo ..
+## Decided
 
-> rozsir algoglyph o potrebne algoritmy, walk an extra mile, zlepsuj
-
-Two decisions, asked and answered in the session (AskUserQuestion):
-
-| Question | Answer |
+| On | The owner chose |
 | --- | --- |
-| Jak to postavit? (server je v Pythonu a nové moduly v Pythonu pravidlo zakazuje) | Rust správce, proces na rádio |
-| Kdo smí v UI rádia přidávat, odebírat, zapínat, vypínat a měnit jejich uložené nastavení? | Jen s klíčem správce |
+| How it is built, since the server is in Python and a rule forbids new modules in it | A supervisor in Rust, and a process for each radio |
+| Who may add, remove, switch on and off radios in the page and change their kept settings | Only who has the admin key |
 
-Rejected by those answers: threads inside today's Python server, porting the whole server to Rust
+Rejected with it: threads inside today's Python server, porting the whole server to Rust
 first, and management open to everybody on the network.
-
-Added later the same day, verbatim:
-
-> radios by melo byt mozne chytre v ui/api/mcp/... bridgenout na mcp stream, server sent events, websocket,
-> takze to muze konzumovat vice lidi
-> user interface by melo mit production grade page pro konfiguraci, konfigurace by se mela dat ulozit

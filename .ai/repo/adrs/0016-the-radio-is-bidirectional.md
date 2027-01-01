@@ -16,18 +16,17 @@ provenance:
 
 # ADR 0016: the radio is bidirectional
 
-- Inputs: the owner's orders of 2026-12-26 (session ee9e6975-04c5-4563-944b-8c97ca74e1d1): "blby je, ze
-  ma rozbity display a i tak bych ho rad wrapnul", then "zmen adrs, vse musi byt bidirectional ne jen
-  receive only".
-- Asked through the dialog the same day. "Kde má wrapper žít?": "Ve waveglass přes WebUSB/Web Serial".
-  "Co všechno smí wrapper na Flipperu dělat?": "Všechno včetně vysílání".
+- Inputs: the requirements of 2026-12-26: a Flipper Zero is to be used from the page, and the
+  radio is to work in both directions, not to receive only.
+- The owner decided the same day: it is part of waveglass, over WebUSB and Web Serial, and it may do all the device can,
+  transmitting included.
 - Amends: ADR 0001 (receive only), ADR 0003 (receive only over WebUSB), ADR 0009 (the encoder reaches no
   radio).
 
 ## Context
 
 Since v1 no code path transmitted. That kept every tool harmless: tuning a shared receiver can be
-undone. A Flipper Zero is a transceiver, and so is a HackRF. The owner wants both directions.
+undone. A Flipper Zero is a transceiver, and so is a HackRF. Both directions are wanted.
 
 A Flipper answers over its USB serial port with its own protocol (flipperzero-protobuf): the screen as a
 stream, the buttons, the card, and its apps, which take a file and a key press from a computer. So one
@@ -46,10 +45,10 @@ with a broken display is a whole device again.
 - **The device's own limits stand.** A frequency the firmware refuses stays refused; the page does not
   change its region or its settings.
 - **No rolling codes from here.** This line of ADR 0009 stays: a protocol the firmware marks dynamic is
-  shown and not sent. A copy opens nothing, and it can put the owner's own remote out of step.
+  shown and not sent. A copy opens nothing, and it can put the remote of the reader out of step.
 - **No agent transmits by itself.** A tool for agents that transmits needs the same word of a person in
   the page. A shared radio transmits for its owner only, never for a visitor.
-- **One exception: the owner's own device, shared by the owner** (ADR 0019, the owner's decision of 2026-12-29). Who has
+- **One exception: the owner's own device, shared by the owner** (ADR 0019, as of 2026-12-29). Who has
   the link presses the buttons of a device the owner put into it, and its own menus can transmit. The page says that where
   the link is made, shows who pressed what, and stops it by one control; **Confirm each press** makes the owner press each
   one instead. It holds for buttons alone: the page's own sending of a file asks for its word as before, and no agent
@@ -63,3 +62,8 @@ with a broken display is a whole device again.
 - The device's own menus can transmit, and the page gives its buttons. The pane says so.
 - The page cannot know what the law allows where the reader stands. It says that the choice is theirs.
 - Web Serial is in Chrome and Edge on a computer; another browser is told so.
+
+## Since
+
+- Since 2026-12-29 a guest's button on a shared device goes to the device at once, unless the one who shares it chose to
+  confirm each press (ADR 0019). It is the one exception above, for buttons alone.

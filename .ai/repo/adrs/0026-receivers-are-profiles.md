@@ -16,8 +16,8 @@ provenance:
 
 # ADR 0026: receivers are profiles
 
-- Input: a brief the owner brought on 2026-12-26 (session 55040cef-9306-4c3b-bdce-76538fe2c8d4), "dynamic
-  receiver profiles, contracts and shared capabilities".
+- Input: a brief of 2026-12-26 on receiver profiles that are installed while it runs, their contracts and shared
+  capabilities.
 - Builds on ADR 0002 (the signal processing is algoglyph's), ADR 0006 (bands in Rhai), ADR 0017 (the radio in Rust).
 
 ## Context
@@ -80,7 +80,7 @@ The server, HTTP, MCP and the page ask this one crate; the page has it as `profi
 
 ## Amendment, 2026-12-27: an expression in the place of a decision
 
-The owner asked for software in which everything can be overridden, hooked, intercepted and injected with Rhai.
+The software is to be one in which everything can be overridden, hooked, intercepted and injected with Rhai.
 The settings of a block do not reach what it decides while it runs: where the noise floor lies, when a channel
 is heard, how far a carrier is followed. So a package may carry `rules`: for each of these decisions one
 expression, which answers instead of the code.
@@ -112,3 +112,8 @@ expression, which answers instead of the code.
 
 Not a rule: a filter, a detector or anything else per sample. The memory of a floor over time is signal
 processing and belongs to algoglyph.
+
+## Since
+
+- Until somebody picks a receiver, a tune into another band takes the receiver of that band (ADR 0029).
+- The receivers of speech take a squelch and follow their carrier, as parameters of their blocks (ADR 0031).

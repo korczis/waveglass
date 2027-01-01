@@ -522,7 +522,7 @@ await check('what is published is made from the files git has: a private one in 
 await check('no script that writes reads a folder of the repository past git', () => {
   // what each other reader of folders reads: the built site, a report, another repository, or it only judges
   const other = { 'build.mjs': 'dist', 'pages.mjs': 'dist', 'og.mjs': 'drawn cards', 'coverage.mjs': 'reports', 'devices.mjs': 'judges', 'captures.mjs': "rtl_433's recordings",
-    'ranking.mjs': "rtl_433's recordings", 'readings.mjs': 'reports', 'release.mjs': 'the record it has just written', 'listed.mjs': 'a tree without git' };
+    'ranking.mjs': "rtl_433's recordings", 'readings.mjs': 'reports', 'release.mjs': 'the record it has just written', 'listed.mjs': 'a tree without git', 'told.mjs': 'dist' };
   const reads = readdirSync(join(ROOT, 'scripts')).filter((f) => f.endsWith('.mjs') && /\breaddirSync\(/.test(readFileSync(join(ROOT, 'scripts', f), 'utf8')));
   assert.deepEqual(reads.sort(), Object.keys(other).sort());
 });

@@ -15,9 +15,9 @@ provenance:
 
 # ADR 0032: a demodulator says what it gives, and the menu and the panes follow from it
 
-- Input, the owner on 2026-12-27, about CB radio at the home receiver: why CB cannot be decoded, why the menu
-  of demodulations is empty while algoglyph has them, and that the demodulators and their panes are to be
-  discussed with several AIs and settled "systemove a spravne".
+- Input: questions of 2026-12-27 about CB radio on a real receiver: why CB cannot be decoded, and why the menu
+  of demodulations is empty while algoglyph has them. The demodulators and their panes are to be settled
+  as one system, after a discussion with several AIs.
 - Discussed the same day with the sessions that write the receivers, the 433 MHz decoders, the recognition of
   modulations and algoglyph's DSP, and with one independent local model (gpt-oss 20b).
 - Builds on ADR 0026 (receivers are profiles) and ADR 0029 (a frequency leads to a module).

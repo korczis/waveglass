@@ -17,16 +17,14 @@ provenance:
 
 ## Context
 
-The owner's order of 2026-12-26, verbatim: "potrebuji funkcni public link, ktery muzu poslat kamaradovi a on bude schopen
-interagovat s mym flipper, hackrf, whatever, klic v params, etc, vymysli to nejak chhytea robustne, otestuj, pokryj testy,
-otesteuj v playwright".
+A link is needed that can be sent to a friend, so that they can use a shared device or radio, with the key in the link
+and with tests in a real browser (2026-12-26).
 
 A link with the radio's key (`?remote=<id>#key=<key>`) gives away the one key there is: it never ends, it can only be
-taken back by changing it for everybody, and who holds it learns the addresses inside the owner's network.
+taken back by changing it for everybody, and who holds it learns the addresses inside the radio's network.
 
-Asked through the dialog the same day (session afdcbfa9-116a-42b5-84d5-2ccdc1abcbe4), "Jak dlouho má odkaz pro kamaráda
-platit, když neřekneš jinak? Zrušit ho půjde kdykoli a hlavní klíč se v něm nikdy neobjeví.", the owner answered:
-**"Bez konce, dokud ho nezruším"**.
+The owner decided the same day how long a link for a friend holds when nothing else is said: without an end, until it
+is revoked. It can be revoked at any time, and the main key never stands in it.
 
 ## Decision
 
@@ -44,7 +42,7 @@ platit, když neřekneš jinak? Zrušit ho půjde kdykoli a hlavní klíč se v 
 
 - **A key that carries its own rights and end, signed with the main key:** it needs no list, but it cannot be revoked
   without one.
-- **An end by default:** the owner chose none.
+- **An end by default:** the owner chose none; the link can be revoked at any time.
 
 ## Consequences
 
