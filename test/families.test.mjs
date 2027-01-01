@@ -1,6 +1,7 @@
 // The papers of families (scripts/families.mjs) and the check against copies (scripts/copies.mjs), rule
 // project.articles-are-papers: who is treated where, what is refused, and how close two articles may come.
 // Run: node --test test/families.test.mjs
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -143,4 +144,9 @@ test('no two articles of the site are copies, and the limits stand clear of what
   assert.match(said[0], /^copies: \d+ pairs of articles, \d+ of sections$/);
   const twin = loadArticles(ROOT).find((a) => a.body);
   assert.equal(main([twin, { ...twin, path: 'docs/x/twin.md' }], () => {}), 1);
+});
+test('the check runs as the command its rule names, and its exit code is the answer', () => {
+  const said = spawnSync(process.execPath, [new URL('../scripts/copies.mjs', import.meta.url).pathname], { encoding: 'utf8' });
+  assert.equal(said.status, 0, said.stdout + said.stderr);
+  assert.match(said.stdout, /^copies: \d+ pairs of articles/);
 });
