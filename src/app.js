@@ -2934,15 +2934,16 @@
     const from = state.player || state.src.audioSource();
     const again = state.player || typeof from === 'function' ? from.again || null : window.WaveglassAudio.againAt(from);
     const fresh = (after) => window.WaveglassWhole({ rate, channels, again, after, write(f32) { blocks.push(f32.slice()); got += f32.length; } });
-    let whole = fresh(state.player && state.player.newest());
-    let last = null; const began = performance.now();
+    let last = state.player && state.player.newest();
+    let whole = fresh(last);
+    const began = performance.now();
     const abort = new AbortController();
     await new Promise((resolve, reject) => {
       let ends = false;
       // in either case the caller waits so much longer at the most: what is not there by then is told as missing
       const end = () => { if (!ends) { ends = true; whole.finish(15000).then(resolve); } };
       const take = (f32, head) => {
-        // what still came of the station before is not a part of this one
+        // what still came of the station before is not a part of this one, and neither is the time between the two
         if (last && head && !ends && (head.run !== last.run || head.stream !== last.stream) && performance.now() - began < 3000) { blocks = []; got = 0; whole = fresh(null); }
         last = head;
         whole.take(f32, head); if (whole.told().frames * channels >= need) end();
