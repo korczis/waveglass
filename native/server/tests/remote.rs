@@ -345,7 +345,7 @@ fn an_answer_the_page_does_not_take_holds_nothing_up() {
             page.ends(&*again);
             continue;
         }
-        let all = page.hears(&*again, 6 * 201);
+        let all = page.hears(&*again, 6 * (48_000 * 4 / BLOCK + 1));
         assert_eq!(all.iter().filter(|(text, _)| *text).count(), 6, "each answer is whole, and its end says whose it is");
         assert_eq!(all.iter().filter_map(|(text, b)| (!text).then(|| split(b).unwrap().0.count)).sum::<u32>(), 6 * 48_000);
     }

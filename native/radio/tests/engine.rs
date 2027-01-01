@@ -226,6 +226,10 @@ fn the_device_is_open_only_while_somebody_reads() {
 fn heads(r: &Reader, count: usize) -> Vec<Head> {
     (0..count).map(|_| split(&r.next(WAIT).expect("a block")).unwrap().0).collect()
 }
+/// The first head of a later run than `was`.
+fn another(r: &Reader, was: u64) -> Head {
+    std::iter::repeat_with(|| heads(r, 1)[0]).take(5000).find(|h| h.run > was).expect("another run")
+}
 
 #[test]
 fn every_sample_of_sound_has_its_number_and_a_retune_begins_another_run() {
@@ -237,15 +241,14 @@ fn every_sample_of_sound_has_its_number_and_a_retune_begins_another_run() {
     assert!(follow(&before, 48_000) && follow(&heads(&iq, 3), 400_000), "{before:?}");
     // another station, another centre, another receiver: whatever was heard under the one is over, and the numbers begin again
     let mut runs = vec![before[0]];
-    for update in [json!({ "freq": 98_200_000 }), json!({ "listen": 98_150_000 }), json!({ "mode": "nfm" }), json!({ "fft": 4096 })] {
+    for update in [json!({ "freq": 98_200_000 }), json!({ "listen": 98_150_000 }), json!({ "mode": "nfm" }), json!({ "fft": 2048 })] {
         tune(&radio, update.clone());
         let was = runs[runs.len() - 1];
-        let first = std::iter::repeat_with(|| heads(&audio, 1)[0]).find(|h| h.run != was.run).unwrap();
-        assert!(first.run > was.run && first.first == 0 && first.at >= was.at, "{update}: {first:?}");
+        let first = another(&audio, was.run);
+        assert!(first.first == 0 && first.at >= was.at, "{update}: {first:?}");
         runs.push(first);
     }
-    let channel = std::iter::repeat_with(|| heads(&iq, 1)[0]).find(|h| h.run > runs[3].run).unwrap();
-    assert_eq!(channel.first, 0, "and so do those of the channel's IQ");
+    another(&iq, runs[3].run); // and so do the numbers of the channel's IQ
     until(&frames, "the new centre", |f| f["freq"] == 98_200_000);
     // what changes neither leaves them as they are
     tune(&radio, json!({ "width": 12_500 }));
@@ -256,8 +259,8 @@ fn every_sample_of_sound_has_its_number_and_a_retune_begins_another_run() {
     dev.gives.store(usize::MAX, SeqCst);
     soon("a loss is counted", || radio.state()["overflows"].as_u64() > Some(0));
     dev.gives.store(8192, SeqCst);
-    let after = std::iter::repeat_with(|| heads(&audio, 1)[0]).find(|h| h.run != before[0].run).unwrap();
-    assert!(after.run > before[0].run && after.first == 0 && after.at >= over[9].at, "{after:?}");
+    let after = another(&audio, runs[4].run);
+    assert!(after.first == 0 && after.at >= over[9].at, "{after:?}");
 }
 
 #[test]

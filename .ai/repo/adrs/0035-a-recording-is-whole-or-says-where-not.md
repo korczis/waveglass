@@ -43,7 +43,8 @@ stood in the file or on the page.
   since no sound is made while the radio settles; then a block put together over it had one time and two stations, and
   a file with two stations was called exact. When the device itself lost samples it does not say how many: a new run
   begins too. How long the radio was away is reckoned from when the samples came by the radio's clock and called
-  "about". Another run always leaves its mark: where the clock says nothing, the time that passed for the listener
+  "about". The last block of a run that the line brings behind the first ones of the next goes to its place and begins
+  no part. Another run always leaves its mark: where the clock says nothing, the time that passed for the listener
   does, and where that says nothing either, the length is told as not known.
 - **A run is never the one before it.** It is the microsecond it began in, and one more where two begin together. In
   seconds, as it was first, a radio started again at once gave the same number twice, and its new sound was taken for

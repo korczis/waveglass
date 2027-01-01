@@ -682,6 +682,22 @@ test('the end of a part that was lost comes again, and the next part begins behi
   assert.deepEqual([gaps, parts, exact], [[{ at: 5 * N, frames: 0, about: true, part: true }], 2, false]);
   assert.deepEqual(file(), floats(0, 65 * N), 'bit for bit over both');
 });
+test('the last block of a station that is overtaken by the first one of the next goes to its place', async () => {
+  const next = (k) => [floats((3 + k) * N, N), { ...head(k * N, N, RUN + 1), at: head((3 + k) * N).at }];
+  for (const again of [async () => [], null]) {
+    written = []; clock = 1000;
+    const w = make({ again });
+    await onTime(w, [0, 1]);
+    clock += 40;
+    w.take(...next(0));
+    w.take(floats(2 * N, N), head(2 * N)); // it is late
+    w.take(...next(1));
+    const { gaps, parts } = w.told();
+    assert.deepEqual([parts, gaps.length, gaps[0].part, file()], [2, 1, true, again ? floats(0, 5 * N) : Float32Array.from([...floats(0, 2 * N), ...new Float32Array(2 * N), ...floats(3 * N, 2 * N)])]);
+  }
+  // but a radio whose clock was set back is another one, and not an old block for ever
+  assert.equal(Whole.joint(head(0, N, 9), { ...head(0, N, 8), at: head(0).at - 3e6 }, RATE).part, true);
+});
 test('another connection that begins a little earlier gives nothing twice', async () => {
   const w = make({ again: async (p) => gives(p) });
   await onTime(w, [0, 1]);

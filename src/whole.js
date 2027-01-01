@@ -102,10 +102,11 @@ function wholeOf(g) {
   /** How block `b` follows block `a` in one file. `old`: it came twice, or late, and holds nothing newer. `part`: another
    *  part begins with it, and where `about` is true nobody counted what is between. Numbers that go back, overlap, or
    *  stand still for two seconds while the radio's clock goes on are another run under the same name: a radio that was
-   *  started again. What came twice is as old as it was. */
+   *  started again. What came twice is as old as it was, and so is a block of the run before that was overtaken by the
+   *  first ones of this: runs only go up, and it was made earlier, though not by more than a line delays it. */
   function joint(a, b, rate) {
     const anew = () => ({ ...step({ ...a, run: -1 }, b, rate), part: true });
-    if (!same(a, b)) return anew();
+    if (!same(a, b)) return a.stream === b.stream && b.run && b.run < a.run && b.at <= a.at && a.at - b.at < SPARE_MS * 1000 ? { old: true, gap: 0 } : anew();
     if (endOf(b) <= endOf(a)) return b.at > a.at ? anew() : { old: true, gap: 0 };
     const other = a.stream !== b.stream;
     const s = step(a, b, rate);
