@@ -72,7 +72,7 @@ With two places the turn does what it promises. With eight it does nothing of th
 
 ## The turn and the carrier are one
 
-A carrier that lies $\Delta f$ beside the dial also turns each symbol by a fixed angle more than the last. The receiver cannot tell the two apart. What it has to work with is the sum of both, less the turn it takes back itself:
+A carrier that lies $\Delta f$ beside the dial also turns each symbol by a fixed angle more than the last. From the points at its symbols the receiver cannot tell the two apart. What it has to work with is the sum of both, less the turn it takes back itself:
 
 $$
 \rho = \theta + 2\pi\,\Delta f\,T - \theta', \qquad z_k = c_k\, e^{\,j\left(k\rho + \psi\right)}
@@ -101,7 +101,9 @@ $$
 
 with an unknown $n$ that stays the same. Both turns come to whole numbers of places, by bad luck, and both modes lock in the mirror. This was tried for all fifteen modes of symbols with the receiver of waveglass, and each of them said locked. A lock therefore says nothing about the side of the spectrum.
 
-What remains is a pattern that can be recognised. If the message is known in one place, say at the start of a frame, compare. An error that grows by the same number of places with each symbol does not come from noise. It is a turn or a carrier, and the number tells which. If no such number is found, count the known places backwards and compare again. If it is found then, the spectrum is mirrored.
+What remains is a pattern that can be recognised. If the message is known in one place, say at the start of a frame, compare. An error that grows by the same number of places with each symbol does not come from noise. It is a turn or a carrier, and the number does not tell which: a carrier 600 Hz off at 4800 Bd and a turn that is wrong by 45 degrees give the very same points in the lab above. The spectrum tells. A turn leaves the middle of the signal where it is, since it only changes the symbols the pulses carry. A carrier moves it. In the receiver the points say something too, for with a carrier that far off the filter stands beside the signal: at 30 dB the error was 7 % and not 3.
+
+If no such number is found, count the known places backwards and compare again. If it is found then, the spectrum is mirrored.
 
 ## BPSK-PI2: two places, one always at a right angle
 
@@ -135,7 +137,7 @@ A word of caution. EDGE gives its symbols a pulse of its own, by [the same speci
 
 Taking back the wrong turn is easier here than with two places, since one place is only 45 degrees. A receiver of 8-PSK does not lock to this signal on its own frequency, for what is left is half a place more than a whole number. Move the carrier by 300 Hz at 4800 Bd, either way, and it locks. At −900 Hz the turn is taken back entirely, and the message is right. But so little of the signal is left in the filter that the receiver said locked for only a fifth of the time. At −300 Hz it held the lock, and each symbol stood one place further than the last. Apart from that there was no error.
 
-It works the other way as well. Plain 8-PSK, read with this mode, locks at ±300 Hz. And the true mode, with its carrier 600 Hz off, locks with an offset of 0 Hz on the page, one place more at each symbol. So with these two modes there is a chain of false carriers every 300 Hz, each of them belonging to one or the other. Compare the middle of the signal in the spectrum with the dial. Nothing else here decides it.
+It works the other way as well. Plain 8-PSK, read with this mode, locks at ±300 Hz. And the true mode, with its carrier 600 Hz off, locks with an offset of 0 Hz on the page, one place more at each symbol. So with these two modes there is a chain of false carriers every 300 Hz, each of them belonging to one or the other. Compare the middle of the signal in the spectrum with the dial. That decides it.
 
 The mirror does two things at once, as [(7)](#eq-backwards) says. It counts the places backwards, and it adds five at each symbol. Compared with the message as it was sent, more than two symbols in three are wrong whatever you add. Compared with the message counted backwards, all 4,000 were right once five were taken off at each. Noise makes none of these patterns.
 
@@ -178,7 +180,7 @@ The turn belongs to the mode and is not among its settings. Those are the symbol
 
 ## Conclusion
 
-A turn that is the same at each symbol carries no message and costs nothing, and the receiver needs only to know it. For two places it is worth having: a quarter turn keeps the signal away from zero, and an amplifier can be driven harder for the same peace next door. In the limit it leads to MSK, which this receiver can in fact read, with every bit inverted. For eight places the gain in evenness was not there, and the turn serves as a mark. The price is a new way of being wrong. A turn and a carrier are the same thing to a receiver, so it locks to a false sum of the two as readily as to the right one. It is the pattern of the errors that tells them apart, and the spectrum.
+A turn that is the same at each symbol carries no message and costs nothing, and the receiver needs only to know it. For two places it is worth having: a quarter turn keeps the signal away from zero, and an amplifier can be driven harder for the same peace next door. In the limit it leads to MSK, which this receiver can in fact read, with every bit inverted. For eight places the gain in evenness was not there, and the turn serves as a mark. The price is a new way of being wrong. A turn and a carrier are the same thing to a receiver, so it locks to a false sum of the two as readily as to the right one. The pattern of the errors shows that something turns. Whether it is the table or the carrier, only the spectrum shows.
 
 ## References
 

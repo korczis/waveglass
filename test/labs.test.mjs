@@ -897,9 +897,11 @@ test('a task takes every answer that fits its question, and not only the one it 
     ['stumble', 1, [{ m: '2', kind: 'point', at: 5 }, { m: '8', kind: 'point', at: 9, by: 2 }], [{ m: '2', kind: 'point', at: 24 }]],
     ['steps', 2, [9, 12, 22].map((slip) => ({ m: '8', ebn0: 16, slip })), [{ m: '8', ebn0: 16, slip: 8 }, { m: '8', ebn0: 16, slip: 0 }, { m: '4', ebn0: 16, slip: 22 }]],
     ['untwist', 0, [{ off: -300 }, { off: 900 }, { off: 300, side: 'mirror' }], [{ off: 0 }, { off: 600 }]],
-    ['untwist', 1, [{ taken: 67.5, side: 'mirror' }, { taken: 67.5, side: 'mirror', off: 600 }], [{ taken: 67.5 }, { taken: 67.5, side: 'mirror', off: 300 }]],
+    ['untwist', 1, [{ taken: 67.5, side: 'mirror' }], [{ taken: 67.5 }, { taken: 67.5, side: 'mirror', off: 600 }]], // 600 Hz leave two places and not three
+    ['untwist', 2, [{ mode: 'bpsk', off: -1200 }], [{ mode: 'bpsk', off: 1200 }, { mode: 'bpsk', off: 1200, side: 'mirror' }]],
+    ['rings', 0, [{ second: 2.5 }, { second: 2.4 }], [{ second: 3.15 }]],
     ['lattice', 0, [{ turn: 8, esn0: 18 }, { turn: -8, esn0: 18 }], [{ turn: 8, esn0: 18, level: 5 }, { turn: 0, esn0: 18 }]],
-    ['rings', 2, [22, 24].map((esn0) => ({ n: '32', second: 2.84, third: 1.86, esn0 })), [{ n: '32', second: 2.85, third: 1.86, esn0: 22 }]]]) {
+    ['rings', 2, [18, 22, 24].map((esn0) => ({ n: '32', second: 2.84, third: 1.86, esn0 })), [{ n: '32', second: 2.85, third: 1.86, esn0: 22 }, { n: '32', second: 2.84, third: 1.86, esn0: 17.5 }]]]) {
     for (const s of yes) assert.equal(answered(id, task, s), true, `${id} ${task}: ${JSON.stringify(s)}`);
     for (const s of no) assert.equal(answered(id, task, s), false, `${id} ${task}: ${JSON.stringify(s)}`);
   }
@@ -909,6 +911,7 @@ test('a task takes every answer that fits its question, and not only the one it 
   // the radii a task names are marks of its sliders
   const marks = Object.fromEntries(labs.rings.controls.map((c) => [c.name, c]));
   for (const [name, v] of [['second', 2.84], ['third', 1.86]]) { const steps = (v - marks[name].min) / marks[name].step; assert.ok(labs.rings.tasks[2].ask.includes(String(v))); assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9, `${name} ${v}`); }
+  for (const [esn0, times] of [[18, 12], [22, 260]]) { assert.ok(labs.rings.tasks[2].why.includes(`${times} times at`)); const { inner, outer } = run('rings', { n: '32', second: 2.84, third: 1.86, esn0 }).num; near(inner / outer, times, times / 30, `${esn0} dB`); }
   near(5.27 / 2.84, 1.86, 0.005, 'the third ring over the second');
 });
 test('a lab made for a page of many is told so, and the page gets what it is made of', () => {

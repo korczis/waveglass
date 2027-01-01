@@ -27,12 +27,18 @@ export const turned = (iq, deg, hz = 0) => {
   }
   return out;
 };
+const drawn = new Map();
+/** The first `count` numbers of the noise of a seed, drawn once for all who ask. */
+const noiseOf = (seed, count) => {
+  if (!(drawn.get(seed)?.length >= count)) { const g = gauss(seed); drawn.set(seed, Float64Array.from({ length: count }, () => g())); }
+  return drawn.get(seed);
+};
 /** The same with noise, a symbol of `baud` `db` over it. */
 export const noisy = (iq, db, seed = 5, baud = BAUD) => {
-  const g = gauss(seed);
+  const g = noiseOf(seed, iq.length);
   const power = iq.reduce((a, v) => a + v * v, 0) / (iq.length / 2);
   const sd = Math.sqrt((power * RATE) / baud / 10 ** (db / 10) / 2);
-  return iq.map((v) => v + sd * g());
+  return iq.map((v, n) => v + sd * g[n]);
 };
 const made = {};
 /** Two seconds of a mode at 4800 Bd, by the sender of the tests. */

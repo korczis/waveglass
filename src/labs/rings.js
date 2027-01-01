@@ -50,12 +50,12 @@
         ...(i === 0 && { markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: ui.muted }, data: [{ xAxis: Number(s.second) }] } }) })),
     }),
     tasks: [
-      { ask: 'Find the ratio of 16-APSK at which, at 18 dB, the fewest symbols are wrong: fewer than one in 1,000.', why: 'Near 2.5 the inner ring has room among its four places and the gap to the outer ring is still wide. The table of waveglass has 3.15 and is a little worse in plain noise, since it was chosen for a code and an amplifier.',
+      { ask: 'Find a ratio of 16-APSK at which, at 18 dB, fewer than one symbol in 1,000 is wrong.', why: 'Near 2.5 the inner ring has room among its four places and the gap to the outer ring is still wide. The table of waveglass has 3.15 and is a little worse in plain noise, since it was chosen for a code and an amplifier.',
         done: (n, s) => s.n === '16' && Number(s.esn0) === 18 && n.all < 1e-3, solution: { n: '16', second: 2.5, third: 1.86, esn0: 18 } },
       { ask: 'Find a ratio of 16-APSK at which both rings are read wrong about equally often at 18 dB, within a quarter.', why: 'A smaller ratio pushes the two rings together, and the outer places suffer. A larger one leaves the four inner places too little of the power.',
         done: (n, s) => s.n === '16' && Number(s.esn0) === 18 && Math.abs(Math.log(n.inner / n.outer)) < Math.log(1.25), solution: { n: '16', second: 2.7, third: 1.86, esn0: 18 } },
-      { ask: 'Set 32-APSK to the radii of waveglass, 2.84 and 1.86, and find a strength at which the inner ring is wrong ten times as often as the outer one.', why: 'The sixteen outer places stand apart as wide as the others, and nobody lies beyond them. The inner ring gives in first.',
-        done: (n, s) => s.n === '32' && Number(s.second) === 2.84 && Number(s.third) === 1.86 && n.inner > 10 * n.outer, solution: { n: '32', second: 2.84, third: 1.86, esn0: 22 } }],
+      { ask: 'Set 32-APSK to the radii of waveglass, 2.84 and 1.86, and find a strength at which the inner ring is wrong more than ten times as often as the outer one.', why: 'The sixteen outer places stand apart as wide as the others, and nobody lies beyond them. The inner ring gives in first, and the stronger the signal, the further the two lie apart: 12 times at 18 dB, and 260 times at 22.',
+        done: (n, s) => s.n === '32' && Number(s.second) === 2.84 && Number(s.third) === 1.86 && n.inner > 10 * n.outer, solution: { n: '32', second: 2.84, third: 1.86, esn0: 18 } }],
   };
   Object.assign(g.WaveglassLabs.rings, { wrong, measure, all });
 })(globalThis);

@@ -270,13 +270,31 @@ test('MSK and GMSK read as π/2-BPSK: the word, the error, and six thousand bits
   near(Math.sqrt(limitOf('bpsk-pi2')), 0.42, 0.003, 'the limit of the mode');
 });
 test('the turn that is left: equation (5) in the lab, over every setting of its controls', () => {
+  const message = Object.fromEntries([['bpsk', 'bpsk-pi2'], ['psk', 'psk-8-3pi8']].map(([mode, row]) => { let seed = 11; return [mode, Array.from({ length: 64 }, () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return numbers(row)[(seed >>> 16) % size(row)]; })]; })); // as native/symbols.rs draws it
   for (const [mode, m, turn] of [['bpsk', 2, 90], ['psk', 8, 67.5]]) for (const side of ['as', 'mirror']) for (let taken = -90; taken <= 90; taken += 22.5) for (let off = -1200; off <= 1200; off += 300) {
-    const { num } = labs.untwist.run({ mode, taken, off, side });
+    const { num, rows } = labs.untwist.run({ mode, taken, off, side });
     const whole = (side === 'mirror' ? -turn : turn) + (off / BAUD) * 360 - taken;
     near(mod(num.left - whole + 180, 360), 180, 1e-9, 'what is left');
     assert.equal(num.on === 64, Number.isInteger(whole / (360 / m)), `${mode} ${side} ${taken} ${off}`);
     if (side === 'as' && mod(whole, 360) === 0) assert.equal(num.wrong, 0);
+    // each point and each reading, by equation (5) from the message of the station: a mirror turns the angle of the message round too
+    const sector = 360 / m;
+    let wrong = 0;
+    rows.forEach(({ point }, k) => {
+      const angle = (side === 'mirror' ? -1 : 1) * message[mode][k] * sector + whole * k;
+      near(point[0], Math.cos((angle * Math.PI) / 180), 1e-6, 'I'); near(point[1], Math.sin((angle * Math.PI) / 180), 1e-6, 'Q');
+      if (num.on === 64) wrong += mod(Math.round(angle / sector), m) !== message[mode][k];
+    });
+    if (num.on === 64) assert.equal(num.wrong, wrong, `${mode} ${side} ${taken} ${off}: read wrong`);
   }
+  // a carrier and a wrong turn give the same points; the middle of the spectrum is moved by the one and not by the other
+  says(TURNS, 'a carrier 600 Hz off at 4800 Bd and a turn that is wrong by 45 degrees give the very same points in the lab above');
+  const points = (taken, off) => labs.untwist.run({ mode: 'psk', taken, off, side: 'as' }).rows.flatMap((r) => r.point);
+  const by = points(67.5, 600); points(22.5, 0).forEach((v, k) => near(v, by[k], 1e-9, 'the same points'));
+  says(TURNS, 'A turn leaves the middle of the signal where it is'); says(TURNS, 'Whether it is the table or the carrier, only the spectrum shows');
+  const middle = (iq) => { const N = 65536; const [re, im] = [0, 1].map((c) => Float64Array.from({ length: N }, (_, n) => iq[2 * (n + 20000) + c])); const lines = kit.ordered(kit.spectrum(re, im), RATE); return lines.reduce((a, [f, p]) => a + f * p, 0) / lines.reduce((a, [, p]) => a + p, 0); };
+  for (const row of ['psk-8', 'psk-8-3pi8']) { near(middle(air(row)), 0, 60, `${row}: on the dial`); near(middle(turned(air(row), 0, 600)), 600, 60, `${row}: 600 Hz off`); }
+  says(TURNS, 'at 30 dB the error was 7 % and not 3'); for (const [hz, error] of [[600, 0.07], [0, 0.03]]) near(read('psk-8-3pi8', 'psk-8-3pi8', hz).evm, error, 0.005, `${hz} Hz`);
   near(2 * Math.cos(Math.PI / 4) / 2, 0.71, 0.003, 'equation (3): a right angle'); near(Math.cos((157.5 / 2) * (Math.PI / 180)), 0.195, 0.001, 'a fifth');
   near(Math.cos((135 / 2) * (Math.PI / 180)), 0.38, 0.003, 'the paper on steps: 135 degrees'); says(STEPS, 'The nearest it comes is 38 % of the level');
 });

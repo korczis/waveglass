@@ -50,10 +50,10 @@
     tasks: [
       { ask: 'The receiver is set to plain 8-PSK, with no turn. Move the carrier until every point of 3π/8-8-PSK stands on a place.', why: 'A turn at each symbol is a carrier that lies off. 300 Hz either way, or 900, make up for what is missing to the next place, and a receiver of 8-PSK then says locked.',
         done: (n, s) => s.mode === 'psk' && Number(s.taken) === 0 && n.on === 64, solution: { mode: 'psk', taken: 0, off: 300, side: 'as' } },
-      { ask: 'Mirror the spectrum, give the receiver the turn of the standard, and see that every point of 3π/8-8-PSK stands on a place and the message is wrong.', why: 'The mirror turns the sender\'s table the other way, and counts the places themselves backwards. What is left of the turn is twice 67.5 degrees, three places exactly, so the lock cannot show it.',
-        done: (n, s) => s.mode === 'psk' && s.side === 'mirror' && Number(s.taken) === 67.5 && n.on === 64 && n.wrong > 0, solution: { mode: 'psk', taken: 67.5, off: 0, side: 'mirror' } },
-      { ask: 'Read π/2-BPSK without an error by a receiver that turns nothing back.', why: 'At 4,800 symbols a second a quarter of a turn is 1200 Hz. Put the carrier that much lower, and plain BPSK reads every symbol. With real pulses the filter then stands beside the signal, and the points are far less sharp.',
-        done: (n, s) => s.mode === 'bpsk' && Number(s.taken) === 0 && n.on === 64 && n.wrong === 0, solution: { mode: 'bpsk', taken: 0, off: -1200, side: 'as' } }],
+      { ask: 'Leave the carrier on the dial, mirror the spectrum, give the receiver the turn of the standard, and see that every point of 3π/8-8-PSK stands on a place and the message is wrong.', why: 'The mirror turns the sender\'s table the other way, and counts the places themselves backwards. What is left of the turn is twice 67.5 degrees, three places exactly, so the lock cannot show it.',
+        done: (n, s) => s.mode === 'psk' && s.side === 'mirror' && Number(s.taken) === 67.5 && Number(s.off) === 0 && n.on === 64 && n.wrong > 0, solution: { mode: 'psk', taken: 67.5, off: 0, side: 'mirror' } },
+      { ask: 'Read π/2-BPSK, its spectrum as it was sent, without an error by a receiver that turns nothing back.', why: 'At 4,800 symbols a second a quarter of a turn is 1200 Hz. Put the carrier that much lower, and plain BPSK reads every symbol. With real pulses the filter then stands beside the signal, and the points are far less sharp.',
+        done: (n, s) => s.mode === 'bpsk' && s.side === 'as' && Number(s.taken) === 0 && n.on === 64 && n.wrong === 0, solution: { mode: 'bpsk', taken: 0, off: -1200, side: 'as' } }],
   };
   g.WaveglassLabs.untwist.left = left;
 })(globalThis);

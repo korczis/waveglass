@@ -102,7 +102,7 @@ $$
 $$
 <a id="eq-balance"></a>
 
-which is at 22.63 degrees. A little before that angle the outer ring wins, a little beyond it the inner one. So the loop is driven back to it from either side and stays. By the detector of the receiver and without noise the error there is 15 % of the level. The limit for the lock is 12. So you see a picture that stands still, smeared, and no lock.
+which is at 22.63 degrees. A little before that angle the outer ring wins, a little beyond it the inner one. So the loop is driven back to it from either side and stays. By the detector of the receiver and without noise the error there is 14 % of the level. The limit for the lock is 12. So you see a picture that stands still, smeared, and no lock.
 
 In 32-APSK the same happens at 22.6 degrees too, and worse. The third ring has a place every 22.5 degrees and fits almost exactly. Half of all symbols now lie on a place, each on that of its neighbour. The error is only 6 %, and the limit is 9. The receiver says locked. Every symbol of the outer ring is then read from the wrong place.
 
@@ -124,7 +124,7 @@ The carrier was caught from 15 Hz in all of four runs at 10 ‰ in four seconds,
 
 Noise hits the inner ring. Its four places have radius 0.24, and the way to an edge is as short as 0.17. The outer ring was hit 4 times in 94,885 at 22 dB in the run above, a place of the inner ring over sixty times as often. An amplifier gives another picture. It presses the outer ring most and turns it furthest. But this ring carries most of the power, and the receiver sets its level and its phase by it. So you see the outer ring nearly in place, and the two others too far out and turned. By computation the middle ring is the first to be misread. So look at how the inner rings stand. If they stand right and are blurred, it is noise. If they are turned and too far from the middle, it is an amplifier. If they are turned and at the right distance, it is the trap of the last section.
 
-The limit of the lock is 21.2 dB, and there the word stood for only 14 % of the second half of four seconds. One decibel higher it was 90. The carrier is found from close by, and even that is not enough. At 4800 Bd, 30 dB and 10 ‰ four runs of four seconds each were made with the carrier 0, 5, 10, 15 and 25 Hz off. All twenty were called locked at the end and showed the right offset. But 13 of them stood beside the places: two, one, four, three and three. With 50 ‰ 100 Hz was caught in two seconds and 150 was not.
+The limit of the lock is 21.2 dB, and there the word stood for only 11 % of the second half of four seconds. One decibel higher it was 89. The carrier is found from close by, and even that is not enough. At 4800 Bd, 30 dB and 10 ‰ four runs of four seconds each were made with the carrier 0, 5, 10, 15 and 25 Hz off. All twenty were called locked at the end and showed the right offset. But 13 of them stood beside the places: two, one, four, three and three. With 50 ‰ 100 Hz was caught in two seconds and 150 was not.
 
 And then there is that trap. Two things tell you that you sit in it. The error is 8 to 9 % at 30 dB, where it should be 5. That is right at the limit, so the word comes and goes. And the inner four points and the twelve of the middle ring stand beside their circles while the sixteen outside are sharp. If so, do not wait. In the 24 runs at 30 dB some passed by that angle at the beginning and went on. But which still stood there after 3,000 symbols stood there to the end, after 8,000. Start the receiver again, or set the loop to 25 ‰.
 
