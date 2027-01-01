@@ -13221,8 +13221,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 448,
-    "gives": 21,
     "uses": 5,
     "used_by": 1,
     "proven": 0
@@ -13254,8 +13252,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 43,
-    "gives": 3,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -13282,8 +13278,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 269,
-    "gives": 8,
     "uses": 3,
     "used_by": 1,
     "proven": 9
@@ -13315,8 +13309,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 76,
-    "gives": 0,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -13343,8 +13335,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 48,
-    "gives": 2,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -13371,8 +13361,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 83,
-    "gives": 6,
     "uses": 0,
     "used_by": 2,
     "proven": 2
@@ -13406,8 +13394,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 97,
-    "gives": 9,
     "uses": 0,
     "used_by": 8,
     "proven": 4
@@ -13441,8 +13427,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 220,
-    "gives": 12,
     "uses": 0,
     "used_by": 2,
     "proven": 10
@@ -13472,8 +13456,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 126,
-    "gives": 9,
     "uses": 1,
     "used_by": 1,
     "proven": 5
@@ -13501,8 +13483,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 118,
-    "gives": 9,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -13533,8 +13513,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 166,
-    "gives": 15,
     "uses": 0,
     "used_by": 5,
     "proven": 6
@@ -13567,8 +13545,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 21,
-    "gives": 12,
     "uses": 12,
     "used_by": 0,
     "proven": 0
@@ -13606,8 +13582,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 26,
-    "gives": 3,
     "uses": 0,
     "used_by": 3,
     "proven": 3
@@ -13636,8 +13610,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 93,
-    "gives": 7,
     "uses": 1,
     "used_by": 3,
     "proven": 5
@@ -13667,8 +13639,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 85,
-    "gives": 9,
     "uses": 1,
     "used_by": 3,
     "proven": 5
@@ -13700,8 +13670,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 42,
-    "gives": 3,
     "uses": 1,
     "used_by": 2,
     "proven": 4
@@ -13730,8 +13698,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 138,
-    "gives": 14,
     "uses": 0,
     "used_by": 3,
     "proven": 3
@@ -13762,8 +13728,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 126,
-    "gives": 13,
     "uses": 2,
     "used_by": 2,
     "proven": 5
@@ -13793,8 +13757,6 @@
    "app": null,
    "facts": {
     "part": "The scanner",
-    "lines": 83,
-    "gives": 7,
     "uses": 2,
     "used_by": 3,
     "proven": 0
@@ -13825,8 +13787,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 898,
-    "gives": 10,
     "uses": 2,
     "used_by": 5,
     "proven": 0
@@ -13869,8 +13829,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 6,
-    "gives": 0,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -13897,8 +13855,6 @@
    "app": null,
    "facts": {
     "part": "The memory",
-    "lines": 56,
-    "gives": 5,
     "uses": 0,
     "used_by": 3,
     "proven": 0
@@ -13927,8 +13883,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 383,
-    "gives": 9,
     "uses": 2,
     "used_by": 1,
     "proven": 6
@@ -13959,8 +13913,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 60,
-    "gives": 0,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -13987,8 +13939,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 188,
-    "gives": 15,
     "uses": 0,
     "used_by": 2,
     "proven": 0
@@ -14018,8 +13968,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 63,
-    "gives": 1,
     "uses": 2,
     "used_by": 1,
     "proven": 4
@@ -14048,8 +13996,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 22,
-    "gives": 15,
     "uses": 14,
     "used_by": 4,
     "proven": 0
@@ -14093,8 +14039,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 108,
-    "gives": 9,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -14123,8 +14067,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 35,
-    "gives": 3,
     "uses": 0,
     "used_by": 3,
     "proven": 5
@@ -14153,8 +14095,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 173,
-    "gives": 11,
     "uses": 1,
     "used_by": 5,
     "proven": 14
@@ -14188,8 +14128,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 604,
-    "gives": 45,
     "uses": 2,
     "used_by": 8,
     "proven": 14
@@ -14229,8 +14167,6 @@
    "app": null,
    "facts": {
     "part": "The shared radio",
-    "lines": 84,
-    "gives": 7,
     "uses": 1,
     "used_by": 5,
     "proven": 6
@@ -14268,8 +14204,6 @@
    "app": null,
    "facts": {
     "part": "The shared radio",
-    "lines": 951,
-    "gives": 31,
     "uses": 17,
     "used_by": 3,
     "proven": 5
@@ -14325,8 +14259,6 @@
    "app": null,
    "facts": {
     "part": "The shared radio",
-    "lines": 93,
-    "gives": 10,
     "uses": 0,
     "used_by": 3,
     "proven": 4
@@ -14360,8 +14292,6 @@
    "app": null,
    "facts": {
     "part": "The shared radio",
-    "lines": 9,
-    "gives": 6,
     "uses": 6,
     "used_by": 0,
     "proven": 0
@@ -14393,8 +14323,6 @@
    "app": null,
    "facts": {
     "part": "The shared radio",
-    "lines": 204,
-    "gives": 6,
     "uses": 2,
     "used_by": 2,
     "proven": 0
@@ -14424,8 +14352,6 @@
    "app": null,
    "facts": {
     "part": "The shared radio",
-    "lines": 144,
-    "gives": 7,
     "uses": 4,
     "used_by": 4,
     "proven": 0
@@ -14461,8 +14387,6 @@
    "app": null,
    "facts": {
     "part": "The shared radio",
-    "lines": 362,
-    "gives": 24,
     "uses": 4,
     "used_by": 6,
     "proven": 5
@@ -14499,8 +14423,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 91,
-    "gives": 5,
     "uses": 0,
     "used_by": 2,
     "proven": 9
@@ -14530,8 +14452,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 520,
-    "gives": 36,
     "uses": 3,
     "used_by": 5,
     "proven": 4
@@ -14576,8 +14496,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 771,
-    "gives": 15,
     "uses": 2,
     "used_by": 3,
     "proven": 15
@@ -14610,8 +14528,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 41,
-    "gives": 1,
     "uses": 3,
     "used_by": 2,
     "proven": 0
@@ -14644,8 +14560,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 167,
-    "gives": 1,
     "uses": 0,
     "used_by": 6,
     "proven": 2
@@ -14683,8 +14597,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 235,
-    "gives": 5,
     "uses": 2,
     "used_by": 2,
     "proven": 30
@@ -14716,8 +14628,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 344,
-    "gives": 9,
     "uses": 9,
     "used_by": 4,
     "proven": 0
@@ -14758,8 +14668,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 124,
-    "gives": 4,
     "uses": 0,
     "used_by": 2,
     "proven": 5
@@ -14789,8 +14697,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 73,
-    "gives": 4,
     "uses": 2,
     "used_by": 3,
     "proven": 14
@@ -14823,8 +14729,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 49,
-    "gives": 4,
     "uses": 0,
     "used_by": 8,
     "proven": 19
@@ -14858,8 +14762,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 240,
-    "gives": 2,
     "uses": 7,
     "used_by": 1,
     "proven": 7
@@ -14894,8 +14796,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 21,
-    "gives": 1,
     "uses": 2,
     "used_by": 2,
     "proven": 0
@@ -14957,8 +14857,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 64,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 35
@@ -14997,8 +14895,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 49,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 35
@@ -15029,8 +14925,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 74,
-    "gives": 5,
     "uses": 9,
     "used_by": 4,
     "proven": 35
@@ -15067,8 +14961,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 26,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 35
@@ -15099,8 +14991,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 49,
-    "gives": 1,
     "uses": 2,
     "used_by": 1,
     "proven": 35
@@ -15145,8 +15035,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 29,
-    "gives": 1,
     "uses": 2,
     "used_by": 1,
     "proven": 35
@@ -15182,8 +15070,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 206,
-    "gives": 5,
     "uses": 2,
     "used_by": 3,
     "proven": 36
@@ -15213,8 +15099,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 70,
-    "gives": 2,
     "uses": 2,
     "used_by": 1,
     "proven": 3
@@ -15242,8 +15126,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 57,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 36
@@ -15271,8 +15153,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 76,
-    "gives": 5,
     "uses": 6,
     "used_by": 6,
     "proven": 0
@@ -15307,8 +15187,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 38,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 36
@@ -15336,8 +15214,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 416,
-    "gives": 4,
     "uses": 2,
     "used_by": 2,
     "proven": 32
@@ -15371,8 +15247,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 93,
-    "gives": 1,
     "uses": 6,
     "used_by": 1,
     "proven": 6
@@ -15404,8 +15278,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 252,
-    "gives": 6,
     "uses": 3,
     "used_by": 4,
     "proven": 19
@@ -15437,8 +15309,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 47,
-    "gives": 2,
     "uses": 2,
     "used_by": 5,
     "proven": 0
@@ -15470,8 +15340,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 55,
-    "gives": 8,
     "uses": 10,
     "used_by": 17,
     "proven": 0
@@ -15523,8 +15391,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 180,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -15551,8 +15417,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 150,
-    "gives": 3,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -15579,8 +15443,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 143,
-    "gives": 5,
     "uses": 0,
     "used_by": 2,
     "proven": 30
@@ -15608,8 +15470,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 12,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 4
@@ -15636,8 +15496,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 521,
-    "gives": 5,
     "uses": 2,
     "used_by": 1,
     "proven": 0
@@ -15669,8 +15527,6 @@
    "app": null,
    "facts": {
     "part": "Records and profiles",
-    "lines": 207,
-    "gives": 9,
     "uses": 0,
     "used_by": 3,
     "proven": 9
@@ -15701,8 +15557,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 55,
-    "gives": 6,
     "uses": 0,
     "used_by": 4,
     "proven": 0
@@ -15734,8 +15588,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 219,
-    "gives": 21,
     "uses": 1,
     "used_by": 4,
     "proven": 2
@@ -15773,8 +15625,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 343,
-    "gives": 27,
     "uses": 4,
     "used_by": 6,
     "proven": 30
@@ -15812,8 +15662,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 39,
-    "gives": 0,
     "uses": 2,
     "used_by": 0,
     "proven": 0
@@ -15845,8 +15693,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 1174,
-    "gives": 31,
     "uses": 15,
     "used_by": 4,
     "proven": 4
@@ -15933,8 +15779,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 383,
-    "gives": 12,
     "uses": 2,
     "used_by": 3,
     "proven": 3
@@ -15968,8 +15812,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 470,
-    "gives": 25,
     "uses": 2,
     "used_by": 4,
     "proven": 2
@@ -16019,8 +15861,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 194,
-    "gives": 12,
     "uses": 0,
     "used_by": 3,
     "proven": 4
@@ -16051,8 +15891,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 372,
-    "gives": 28,
     "uses": 0,
     "used_by": 11,
     "proven": 2
@@ -16092,8 +15930,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 222,
-    "gives": 14,
     "uses": 0,
     "used_by": 4,
     "proven": 4
@@ -16127,8 +15963,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 470,
-    "gives": 34,
     "uses": 8,
     "used_by": 10,
     "proven": 37
@@ -16173,8 +16007,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 298,
-    "gives": 10,
     "uses": 2,
     "used_by": 1,
     "proven": 10
@@ -16205,8 +16037,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 80,
-    "gives": 2,
     "uses": 2,
     "used_by": 1,
     "proven": 37
@@ -16234,8 +16064,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 193,
-    "gives": 8,
     "uses": 5,
     "used_by": 1,
     "proven": 3
@@ -16269,8 +16097,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 56,
-    "gives": 5,
     "uses": 1,
     "used_by": 2,
     "proven": 37
@@ -16298,8 +16124,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 29,
-    "gives": 26,
     "uses": 26,
     "used_by": 1,
     "proven": 0
@@ -16352,8 +16176,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 58,
-    "gives": 7,
     "uses": 0,
     "used_by": 2,
     "proven": 0
@@ -16381,8 +16203,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 575,
-    "gives": 0,
     "uses": 16,
     "used_by": 0,
     "proven": 0
@@ -16426,8 +16246,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 205,
-    "gives": 2,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -16464,8 +16282,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 475,
-    "gives": 17,
     "uses": 4,
     "used_by": 5,
     "proven": 1
@@ -16515,8 +16331,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 133,
-    "gives": 4,
     "uses": 0,
     "used_by": 4,
     "proven": 5
@@ -16550,8 +16364,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 119,
-    "gives": 15,
     "uses": 3,
     "used_by": 3,
     "proven": 14
@@ -16587,8 +16399,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 248,
-    "gives": 8,
     "uses": 3,
     "used_by": 5,
     "proven": 5
@@ -16626,8 +16436,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 278,
-    "gives": 15,
     "uses": 1,
     "used_by": 6,
     "proven": 5
@@ -16664,8 +16472,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 694,
-    "gives": 15,
     "uses": 5,
     "used_by": 2,
     "proven": 6
@@ -16707,8 +16513,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 266,
-    "gives": 6,
     "uses": 2,
     "used_by": 2,
     "proven": 3
@@ -16744,8 +16548,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 247,
-    "gives": 17,
     "uses": 2,
     "used_by": 2,
     "proven": 4
@@ -16778,8 +16580,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 655,
-    "gives": 19,
     "uses": 5,
     "used_by": 2,
     "proven": 37
@@ -16812,8 +16612,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 514,
-    "gives": 14,
     "uses": 1,
     "used_by": 8,
     "proven": 2
@@ -16853,8 +16651,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 83,
-    "gives": 3,
     "uses": 1,
     "used_by": 2,
     "proven": 4
@@ -16882,8 +16678,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 303,
-    "gives": 12,
     "uses": 10,
     "used_by": 2,
     "proven": 4
@@ -16944,8 +16738,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 404,
-    "gives": 19,
     "uses": 17,
     "used_by": 5,
     "proven": 0
@@ -17008,8 +16800,6 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "lines": 268,
-    "gives": 11,
     "uses": 1,
     "used_by": 2,
     "proven": 3
@@ -17042,8 +16832,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 122,
-    "gives": 8,
     "uses": 3,
     "used_by": 2,
     "proven": 2
@@ -17079,8 +16867,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 51,
-    "gives": 3,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -17107,8 +16893,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 311,
-    "gives": 8,
     "uses": 2,
     "used_by": 3,
     "proven": 4
@@ -17142,8 +16926,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 164,
-    "gives": 12,
     "uses": 0,
     "used_by": 4,
     "proven": 0
@@ -17176,8 +16958,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 228,
-    "gives": 14,
     "uses": 2,
     "used_by": 2,
     "proven": 3
@@ -17209,8 +16989,6 @@
    "app": null,
    "facts": {
     "part": "The memory",
-    "lines": 387,
-    "gives": 20,
     "uses": 4,
     "used_by": 3,
     "proven": 0
@@ -17246,8 +17024,6 @@
    "app": null,
    "facts": {
     "part": "The memory",
-    "lines": 34,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -17275,8 +17051,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 131,
-    "gives": 11,
     "uses": 1,
     "used_by": 4,
     "proven": 10
@@ -17308,8 +17082,6 @@
    "app": null,
    "facts": {
     "part": "The receiver",
-    "lines": 135,
-    "gives": 5,
     "uses": 0,
     "used_by": 2,
     "proven": 9
@@ -17341,8 +17113,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 53,
-    "gives": 2,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -17369,8 +17139,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 334,
-    "gives": 8,
     "uses": 2,
     "used_by": 2,
     "proven": 4
@@ -17404,8 +17172,6 @@
    "app": null,
    "facts": {
     "part": "Plans, knowledge, archives",
-    "lines": 31,
-    "gives": 3,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -17432,8 +17198,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 340,
-    "gives": 11,
     "uses": 1,
     "used_by": 4,
     "proven": 11
@@ -17469,8 +17233,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 119,
-    "gives": 2,
     "uses": 1,
     "used_by": 1,
     "proven": 4
@@ -17500,8 +17262,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 39,
-    "gives": 3,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -17529,8 +17289,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 133,
-    "gives": 10,
     "uses": 3,
     "used_by": 5,
     "proven": 9
@@ -17567,8 +17325,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 3718,
-    "gives": 7,
     "uses": 83,
     "used_by": 2,
     "proven": 0
@@ -17701,8 +17457,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 4,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -17727,8 +17481,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 318,
-    "gives": 6,
     "uses": 3,
     "used_by": 2,
     "proven": 5
@@ -17759,8 +17511,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 53,
-    "gives": 4,
     "uses": 0,
     "used_by": 2,
     "proven": 4
@@ -17791,8 +17541,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 31,
-    "gives": 6,
     "uses": 0,
     "used_by": 2,
     "proven": 7
@@ -17824,8 +17572,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 183,
-    "gives": 3,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -17856,8 +17602,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 41,
-    "gives": 5,
     "uses": 0,
     "used_by": 2,
     "proven": 5
@@ -17885,8 +17629,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 73,
-    "gives": 10,
     "uses": 0,
     "used_by": 11,
     "proven": 6
@@ -17923,8 +17665,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 72,
-    "gives": 3,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -17955,8 +17695,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 50,
-    "gives": 5,
     "uses": 1,
     "used_by": 1,
     "proven": 6
@@ -17986,8 +17724,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 85,
-    "gives": 1,
     "uses": 16,
     "used_by": 1,
     "proven": 4
@@ -18032,8 +17768,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 77,
-    "gives": 5,
     "uses": 0,
     "used_by": 19,
     "proven": 3
@@ -18082,8 +17816,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 6,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -18108,8 +17840,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 104,
-    "gives": 5,
     "uses": 1,
     "used_by": 1,
     "proven": 3
@@ -18141,8 +17871,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 79,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 3
@@ -18174,8 +17902,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 37,
-    "gives": 3,
     "uses": 1,
     "used_by": 1,
     "proven": 6
@@ -18209,8 +17935,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 52,
-    "gives": 2,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -18243,8 +17967,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 33,
-    "gives": 3,
     "uses": 1,
     "used_by": 1,
     "proven": 6
@@ -18277,8 +17999,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 67,
-    "gives": 7,
     "uses": 1,
     "used_by": 5,
     "proven": 5
@@ -18310,8 +18030,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 124,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -18339,8 +18057,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 54,
-    "gives": 7,
     "uses": 0,
     "used_by": 3,
     "proven": 6
@@ -18373,8 +18089,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 37,
-    "gives": 1,
     "uses": 0,
     "used_by": 2,
     "proven": 11
@@ -18407,8 +18121,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 247,
-    "gives": 9,
     "uses": 6,
     "used_by": 3,
     "proven": 4
@@ -18444,8 +18156,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 67,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -18475,8 +18185,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 194,
-    "gives": 6,
     "uses": 1,
     "used_by": 5,
     "proven": 0
@@ -18508,8 +18216,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 506,
-    "gives": 13,
     "uses": 3,
     "used_by": 3,
     "proven": 10
@@ -18548,8 +18254,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 470,
-    "gives": 12,
     "uses": 10,
     "used_by": 0,
     "proven": 9
@@ -18587,8 +18291,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 165,
-    "gives": 7,
     "uses": 1,
     "used_by": 2,
     "proven": 10
@@ -18619,8 +18321,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 41,
-    "gives": 3,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -18648,8 +18348,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 166,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 8
@@ -18678,8 +18376,6 @@
    "app": null,
    "facts": {
     "part": "The Flipper Zero",
-    "lines": 106,
-    "gives": 5,
     "uses": 1,
     "used_by": 2,
     "proven": 8
@@ -18712,8 +18408,6 @@
    "app": null,
    "facts": {
     "part": "The Flipper Zero",
-    "lines": 201,
-    "gives": 2,
     "uses": 1,
     "used_by": 2,
     "proven": 8
@@ -18744,8 +18438,6 @@
    "app": null,
    "facts": {
     "part": "The Flipper Zero",
-    "lines": 253,
-    "gives": 2,
     "uses": 4,
     "used_by": 1,
     "proven": 8
@@ -18778,8 +18470,6 @@
    "app": null,
    "facts": {
     "part": "The Flipper Zero",
-    "lines": 94,
-    "gives": 13,
     "uses": 0,
     "used_by": 4,
     "proven": 8
@@ -18811,8 +18501,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 36,
-    "gives": 7,
     "uses": 0,
     "used_by": 8,
     "proven": 5
@@ -18848,8 +18536,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 190,
-    "gives": 2,
     "uses": 1,
     "used_by": 3,
     "proven": 8
@@ -18879,8 +18565,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 236,
-    "gives": 1,
     "uses": 2,
     "used_by": 1,
     "proven": 0
@@ -18911,8 +18595,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 128,
-    "gives": 1,
     "uses": 0,
     "used_by": 2,
     "proven": 2
@@ -18942,8 +18624,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 206,
-    "gives": 2,
     "uses": 0,
     "used_by": 4,
     "proven": 0
@@ -18973,8 +18653,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 47,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -19001,8 +18679,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 86,
-    "gives": 3,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -19033,8 +18709,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 125,
-    "gives": 12,
     "uses": 0,
     "used_by": 6,
     "proven": 9
@@ -19066,8 +18740,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 652,
-    "gives": 21,
     "uses": 0,
     "used_by": 3,
     "proven": 29
@@ -19103,8 +18775,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 539,
-    "gives": 2,
     "uses": 4,
     "used_by": 1,
     "proven": 0
@@ -19139,8 +18809,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 113,
-    "gives": 11,
     "uses": 0,
     "used_by": 5,
     "proven": 10
@@ -19173,8 +18841,6 @@
    "app": null,
    "facts": {
     "part": "Radios and devices in the page",
-    "lines": 76,
-    "gives": 9,
     "uses": 1,
     "used_by": 2,
     "proven": 4
@@ -19208,8 +18874,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 103,
-    "gives": 6,
     "uses": 2,
     "used_by": 2,
     "proven": 4
@@ -19241,8 +18905,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 234,
-    "gives": 6,
     "uses": 0,
     "used_by": 1,
     "proven": 12
@@ -19271,8 +18933,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 60,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 4
@@ -19299,8 +18959,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 46,
-    "gives": 5,
     "uses": 0,
     "used_by": 6,
     "proven": 4
@@ -19334,8 +18992,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 102,
-    "gives": 5,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -19367,8 +19023,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 145,
-    "gives": 2,
     "uses": 3,
     "used_by": 2,
     "proven": 0
@@ -19401,8 +19055,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 101,
-    "gives": 8,
     "uses": 1,
     "used_by": 2,
     "proven": 4
@@ -19434,8 +19086,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 97,
-    "gives": 1,
     "uses": 2,
     "used_by": 1,
     "proven": 0
@@ -19468,8 +19118,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 58,
-    "gives": 1,
     "uses": 0,
     "used_by": 2,
     "proven": 8
@@ -19497,8 +19145,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 83,
-    "gives": 13,
     "uses": 0,
     "used_by": 3,
     "proven": 3
@@ -19527,8 +19173,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 210,
-    "gives": 10,
     "uses": 3,
     "used_by": 0,
     "proven": 7
@@ -19559,8 +19203,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 26,
-    "gives": 3,
     "uses": 0,
     "used_by": 2,
     "proven": 6
@@ -19588,8 +19230,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 71,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 12
@@ -19618,8 +19258,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 71,
-    "gives": 5,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -19648,8 +19286,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 86,
-    "gives": 6,
     "uses": 1,
     "used_by": 4,
     "proven": 5
@@ -19684,8 +19320,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 139,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -19714,8 +19348,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 40,
-    "gives": 6,
     "uses": 0,
     "used_by": 2,
     "proven": 4
@@ -19743,8 +19375,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 154,
-    "gives": 12,
     "uses": 0,
     "used_by": 4,
     "proven": 13
@@ -19776,8 +19406,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 53,
-    "gives": 4,
     "uses": 2,
     "used_by": 3,
     "proven": 24
@@ -19817,8 +19445,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 44,
-    "gives": 6,
     "uses": 1,
     "used_by": 3,
     "proven": 24
@@ -19856,8 +19482,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 89,
-    "gives": 5,
     "uses": 1,
     "used_by": 3,
     "proven": 10
@@ -19889,8 +19513,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 37,
-    "gives": 5,
     "uses": 3,
     "used_by": 3,
     "proven": 24
@@ -19927,8 +19549,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 96,
-    "gives": 3,
     "uses": 4,
     "used_by": 3,
     "proven": 0
@@ -19964,8 +19584,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 100,
-    "gives": 3,
     "uses": 1,
     "used_by": 3,
     "proven": 0
@@ -20008,8 +19626,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 111,
-    "gives": 15,
     "uses": 0,
     "used_by": 22,
     "proven": 9
@@ -20060,8 +19676,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 30,
-    "gives": 3,
     "uses": 1,
     "used_by": 3,
     "proven": 0
@@ -20098,8 +19712,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 227,
-    "gives": 3,
     "uses": 1,
     "used_by": 3,
     "proven": 0
@@ -20131,8 +19743,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 35,
-    "gives": 5,
     "uses": 1,
     "used_by": 3,
     "proven": 24
@@ -20165,8 +19775,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 51,
-    "gives": 5,
     "uses": 1,
     "used_by": 3,
     "proven": 7
@@ -20198,8 +19806,6 @@
    "app": null,
    "facts": {
     "part": "Panels and cards",
-    "lines": 120,
-    "gives": 3,
     "uses": 2,
     "used_by": 3,
     "proven": 24
@@ -20232,8 +19838,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 31,
-    "gives": 7,
     "uses": 0,
     "used_by": 3,
     "proven": 3
@@ -20267,8 +19871,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 95,
-    "gives": 2,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -20299,8 +19901,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 220,
-    "gives": 18,
     "uses": 1,
     "used_by": 7,
     "proven": 14
@@ -20336,8 +19936,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 24,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 5
@@ -20364,8 +19962,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 98,
-    "gives": 4,
     "uses": 2,
     "used_by": 5,
     "proven": 11
@@ -20400,8 +19996,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 14,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -20426,8 +20020,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 42,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 3
@@ -20454,8 +20046,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 31,
-    "gives": 6,
     "uses": 0,
     "used_by": 3,
     "proven": 0
@@ -20487,8 +20077,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 106,
-    "gives": 8,
     "uses": 1,
     "used_by": 1,
     "proven": 2
@@ -20518,8 +20106,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 194,
-    "gives": 3,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -20550,8 +20136,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 9,
-    "gives": 2,
     "uses": 0,
     "used_by": 2,
     "proven": 7
@@ -20579,8 +20163,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 444,
-    "gives": 1,
     "uses": 4,
     "used_by": 1,
     "proven": 8
@@ -20613,8 +20195,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 28,
-    "gives": 1,
     "uses": 0,
     "used_by": 2,
     "proven": 4
@@ -20644,8 +20224,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 63,
-    "gives": 6,
     "uses": 1,
     "used_by": 3,
     "proven": 9
@@ -20677,8 +20255,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 86,
-    "gives": 2,
     "uses": 12,
     "used_by": 1,
     "proven": 0
@@ -20717,8 +20293,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 87,
-    "gives": 5,
     "uses": 1,
     "used_by": 1,
     "proven": 5
@@ -20748,8 +20322,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 41,
-    "gives": 2,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -20776,8 +20348,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 37,
-    "gives": 7,
     "uses": 0,
     "used_by": 2,
     "proven": 3
@@ -20807,8 +20377,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 509,
-    "gives": 1,
     "uses": 2,
     "used_by": 1,
     "proven": 0
@@ -20848,8 +20416,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 90,
-    "gives": 3,
     "uses": 2,
     "used_by": 2,
     "proven": 7
@@ -20879,8 +20445,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 36,
-    "gives": 2,
     "uses": 0,
     "used_by": 4,
     "proven": 11
@@ -20912,8 +20476,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 127,
-    "gives": 9,
     "uses": 2,
     "used_by": 2,
     "proven": 14
@@ -20943,8 +20505,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 30,
-    "gives": 1,
     "uses": 0,
     "used_by": 2,
     "proven": 3
@@ -20975,8 +20535,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 26,
-    "gives": 1,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -21004,8 +20562,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 94,
-    "gives": 4,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21034,8 +20590,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 23,
-    "gives": 2,
     "uses": 0,
     "used_by": 2,
     "proven": 0
@@ -21063,8 +20617,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 72,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 3
@@ -21089,8 +20641,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 100,
-    "gives": 3,
     "uses": 0,
     "used_by": 1,
     "proven": 6
@@ -21119,8 +20669,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 57,
-    "gives": 1,
     "uses": 2,
     "used_by": 1,
     "proven": 4
@@ -21151,8 +20699,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 26,
-    "gives": 4,
     "uses": 0,
     "used_by": 1,
     "proven": 8
@@ -21181,8 +20727,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 27,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21209,8 +20753,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 403,
-    "gives": 11,
     "uses": 9,
     "used_by": 0,
     "proven": 11
@@ -21253,8 +20795,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 41,
-    "gives": 2,
     "uses": 1,
     "used_by": 1,
     "proven": 4
@@ -21282,8 +20822,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 130,
-    "gives": 1,
     "uses": 3,
     "used_by": 1,
     "proven": 17
@@ -21315,8 +20853,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 82,
-    "gives": 6,
     "uses": 0,
     "used_by": 2,
     "proven": 0
@@ -21344,8 +20880,6 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "lines": 41,
-    "gives": 4,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21372,8 +20906,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 204,
-    "gives": 11,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21411,8 +20943,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 87,
-    "gives": 1,
     "uses": 6,
     "used_by": 0,
     "proven": 0
@@ -21447,8 +20977,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 278,
-    "gives": 2,
     "uses": 18,
     "used_by": 0,
     "proven": 0
@@ -21499,8 +21027,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 134,
-    "gives": 10,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -21529,8 +21055,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 103,
-    "gives": 11,
     "uses": 2,
     "used_by": 5,
     "proven": 0
@@ -21565,8 +21089,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 98,
-    "gives": 4,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -21595,8 +21117,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 89,
-    "gives": 7,
     "uses": 2,
     "used_by": 0,
     "proven": 0
@@ -21624,8 +21144,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 334,
-    "gives": 8,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -21652,8 +21170,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 52,
-    "gives": 5,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -21680,8 +21196,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 105,
-    "gives": 5,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21713,8 +21227,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 42,
-    "gives": 4,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21741,8 +21253,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 5,
-    "gives": 2,
     "uses": 0,
     "used_by": 3,
     "proven": 0
@@ -21771,8 +21281,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 218,
-    "gives": 7,
     "uses": 2,
     "used_by": 2,
     "proven": 0
@@ -21802,8 +21310,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 394,
-    "gives": 17,
     "uses": 4,
     "used_by": 5,
     "proven": 0
@@ -21838,8 +21344,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 110,
-    "gives": 8,
     "uses": 3,
     "used_by": 3,
     "proven": 0
@@ -21870,8 +21374,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 579,
-    "gives": 0,
     "uses": 9,
     "used_by": 0,
     "proven": 0
@@ -21909,8 +21411,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 70,
-    "gives": 1,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21937,8 +21437,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 79,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -21965,8 +21463,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 57,
-    "gives": 0,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -21995,8 +21491,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 70,
-    "gives": 0,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -22025,8 +21519,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 413,
-    "gives": 10,
     "uses": 6,
     "used_by": 4,
     "proven": 0
@@ -22061,8 +21553,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 370,
-    "gives": 20,
     "uses": 4,
     "used_by": 12,
     "proven": 0
@@ -22103,8 +21593,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 114,
-    "gives": 12,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -22132,8 +21620,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 241,
-    "gives": 11,
     "uses": 1,
     "used_by": 6,
     "proven": 0
@@ -22168,8 +21654,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 298,
-    "gives": 12,
     "uses": 3,
     "used_by": 5,
     "proven": 0
@@ -22203,8 +21687,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 30,
-    "gives": 5,
     "uses": 2,
     "used_by": 4,
     "proven": 0
@@ -22236,8 +21718,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 206,
-    "gives": 8,
     "uses": 7,
     "used_by": 2,
     "proven": 0
@@ -22272,8 +21752,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 37,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -22300,8 +21778,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 40,
-    "gives": 2,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -22326,8 +21802,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 26,
-    "gives": 2,
     "uses": 0,
     "used_by": 16,
     "proven": 0
@@ -22369,8 +21843,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 614,
-    "gives": 27,
     "uses": 5,
     "used_by": 1,
     "proven": 0
@@ -22404,8 +21876,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 60,
-    "gives": 4,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -22432,8 +21902,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 203,
-    "gives": 8,
     "uses": 5,
     "used_by": 3,
     "proven": 0
@@ -22468,8 +21936,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 465,
-    "gives": 20,
     "uses": 2,
     "used_by": 4,
     "proven": 0
@@ -22506,8 +21972,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 53,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -22538,8 +22002,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 163,
-    "gives": 9,
     "uses": 2,
     "used_by": 1,
     "proven": 0
@@ -22568,8 +22030,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 26,
-    "gives": 2,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -22596,8 +22056,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 549,
-    "gives": 8,
     "uses": 19,
     "used_by": 2,
     "proven": 0
@@ -22644,8 +22102,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 187,
-    "gives": 21,
     "uses": 1,
     "used_by": 7,
     "proven": 0
@@ -22679,8 +22135,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 248,
-    "gives": 17,
     "uses": 0,
     "used_by": 2,
     "proven": 0
@@ -22708,8 +22162,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 68,
-    "gives": 3,
     "uses": 2,
     "used_by": 0,
     "proven": 0
@@ -22739,8 +22191,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 36,
-    "gives": 2,
     "uses": 0,
     "used_by": 2,
     "proven": 0
@@ -22770,8 +22220,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 91,
-    "gives": 7,
     "uses": 2,
     "used_by": 2,
     "proven": 0
@@ -22803,8 +22251,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 77,
-    "gives": 2,
     "uses": 3,
     "used_by": 0,
     "proven": 0
@@ -22835,8 +22281,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 405,
-    "gives": 11,
     "uses": 34,
     "used_by": 0,
     "proven": 0
@@ -22896,8 +22340,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 46,
-    "gives": 2,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -22924,8 +22366,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 99,
-    "gives": 8,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -22950,8 +22390,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 86,
-    "gives": 3,
     "uses": 2,
     "used_by": 0,
     "proven": 0
@@ -22979,8 +22417,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 84,
-    "gives": 4,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -23005,8 +22441,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 307,
-    "gives": 14,
     "uses": 8,
     "used_by": 2,
     "proven": 0
@@ -23044,8 +22478,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 43,
-    "gives": 3,
     "uses": 1,
     "used_by": 1,
     "proven": 0
@@ -23073,8 +22505,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 138,
-    "gives": 7,
     "uses": 3,
     "used_by": 1,
     "proven": 0
@@ -23104,8 +22534,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 522,
-    "gives": 24,
     "uses": 13,
     "used_by": 11,
     "proven": 0
@@ -23158,8 +22586,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 28,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -23186,8 +22612,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 34,
-    "gives": 3,
     "uses": 2,
     "used_by": 4,
     "proven": 0
@@ -23219,8 +22643,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 45,
-    "gives": 3,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -23249,8 +22671,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 22,
-    "gives": 0,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -23275,8 +22695,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 221,
-    "gives": 26,
     "uses": 2,
     "used_by": 5,
     "proven": 0
@@ -23311,8 +22729,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 145,
-    "gives": 5,
     "uses": 1,
     "used_by": 0,
     "proven": 0
@@ -23339,8 +22755,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 145,
-    "gives": 7,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -23365,8 +22779,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 162,
-    "gives": 8,
     "uses": 0,
     "used_by": 5,
     "proven": 0
@@ -23397,8 +22809,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 172,
-    "gives": 8,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -23425,8 +22835,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 517,
-    "gives": 16,
     "uses": 12,
     "used_by": 0,
     "proven": 0
@@ -23464,8 +22872,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 78,
-    "gives": 5,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -23492,8 +22898,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 58,
-    "gives": 2,
     "uses": 0,
     "used_by": 0,
     "proven": 0
@@ -23518,8 +22922,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 39,
-    "gives": 2,
     "uses": 0,
     "used_by": 1,
     "proven": 0
@@ -23548,8 +22950,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 34,
-    "gives": 4,
     "uses": 1,
     "used_by": 2,
     "proven": 0
@@ -23578,8 +22978,6 @@
    "app": null,
    "facts": {
     "part": "The build and its checks",
-    "lines": 40,
-    "gives": 2,
     "uses": 0,
     "used_by": 1,
     "proven": 0

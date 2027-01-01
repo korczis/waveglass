@@ -355,3 +355,11 @@ test('the way of one sample: every number is a fact of the code, both ways are w
   bad('"stage:fft"', '"stage:none"', /a card leads to stage:none, which is no entity/);
   bad('"from": "antenna"', '"from": "attic"', /an arrow from or to attic, which is no step/);
 });
+
+test('the index in the repository stands when a module only grows: two changes that are right alone are right together', () => {
+  const { row } = KINDS.find((k) => k.kind === 'module');
+  const m = all.get('scripts/landing.mjs');
+  const grown = { ...m, lines: m.lines + 4, gives: [...m.gives, { name: 'another', kind: 'value', takes: '', says: '' }] };
+  assert.deepEqual(row(grown), row(m), 'its size and its count of names are on its page, which every build writes anew');
+  assert.notDeepEqual(row({ ...m, uses: [...m.uses, 'src/app.js'] }), row(m), 'what it uses is in the index');
+});

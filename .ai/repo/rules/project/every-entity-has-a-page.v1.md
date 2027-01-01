@@ -64,6 +64,9 @@ searched for or found by a search engine. This rule says how waveglass meets the
 - **For agents.** `server/entities.json` is the index (written by `node scripts/routes.mjs`); the
   MCP tool `entity` (stdio, `native/server/mcp.rs`, and WebMCP in the page, `src/app.js`) and
   `GET /api/entities` answer from it.
+  It is committed, so it holds no number that moves with every edit, such as a file's count of
+  lines: two pull requests green alone would leave the trunk red together. Such a number stands on
+  the entity's page, which each build writes anew.
 
 # Failure behaviour
 

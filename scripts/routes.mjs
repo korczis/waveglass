@@ -351,7 +351,7 @@ export const KINDS = [
     id: (m) => m.id,
     title: (m) => m.file,
     summary: (m) => m.says,
-    row: (m) => ({ part: PARTS.find((p) => p.id === m.part).label, lines: m.lines, gives: m.gives.length, uses: m.uses.length, used_by: m.usedBy.length, proven: m.proofs.reduce((n, p) => n + p.theorems.length, 0) }),
+    row: (m) => ({ part: PARTS.find((p) => p.id === m.part).label, uses: m.uses.length, used_by: m.usedBy.length, proven: m.proofs.reduce((n, p) => n + p.theorems.length, 0) }),
     relations: (m, d) => ({
       module: [...new Set([...m.uses, ...m.usedBy])].map((f) => d.modules.find((x) => x.file === f).id),
       decision: d.decisions.filter((x) => m.decisions.includes(x.number) || x.files.includes(m.file)).map((x) => x.id),
