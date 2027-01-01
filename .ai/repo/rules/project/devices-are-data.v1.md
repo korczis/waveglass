@@ -13,8 +13,8 @@ tags: [architecture, ui]
 
 # Rationale
 
-The owner, 2026-12-26: "ja nechci mit pro kazdy jeden existujici sdr jeden button, muzou byt device
-wspecific params, ale to musi byt data driven, infered, derived, genric, dynamic". Each surface kept its
+On 2026-12-26 the owner required that no existing radio has a button of its own. A device may have settings of its own, but
+they have to be driven by data: inferred, derived, generic and dynamic. Each surface kept its
 own copy of a device's state, so the list called a radio connected while the top bar said it had stopped.
 
 # Required behaviour

@@ -13,8 +13,8 @@ tags: [testing, dsp, bands, quality]
 
 # Rationale
 
-The owner, 2026-12-29: "over to pro vsechny zvukove nesifrovana pasma, kde s da neco naladit, pokryj testy, tye
-nforce". A receiver was tested by itself, but no test said that the band a reader opens takes the right one: a
+On 2026-12-29 the owner required this to be verified for every band with sound that is not encrypted and has something to
+tune to, covered by tests and enforced. A receiver was tested by itself, but no test said that the band a reader opens takes the right one: a
 wrong mode in one line of a record would have been silence on that band and green in CI.
 
 # Required behaviour

@@ -13,16 +13,14 @@ tags: [guide, documentation, labs, quality]
 
 # Rationale
 
-The owner, 2026-12-26, verbatim: "vsechny articly rozvin na rozsah akademickeho paperu, idealne pridej labs a
-interkativne dema". Asked through the dialog the same day (session afdcbfa9-116a-42b5-84d5-2ccdc1abcbe4) which
-articles are meant, the owner chose, verbatim: **"Průvodci + DSP waveglass (Recommended)"**: the guides, and the pages of
+On 2026-12-26 the owner required that every article is developed to the extent of an academic paper, with labs and
+interactive demonstrations. The same day the owner decided which articles are meant: the guides, and the pages of
 the DSP stages, the modes and the protocols, in Czech and English, one part after another, the guide to the principle first
 as the model for the rest.
 
 On 2026-12-31 there were 58 left: 42 protocols, 15 modes of symbols and one stage. Fifteen modes share one receiver and 42
-devices one decoder, and three reviewers of different makers warned that 58 papers would mostly repeat each other. Asked
-through the dialog (session 17e7dcdc), in short: "Jak napsát 58 chybějících článků na webu waveglass", the owner
-chose, verbatim: **"Rodinné články (Recommended)"**: about ten full papers for groups, each device and mode with a page of
+devices one decoder, and three reviewers of different makers warned that 58 papers would mostly repeat each other. That
+day the owner decided on papers of families: about ten full papers for groups, each device and mode with a page of
 its own that analyses its own signal and has an exercise of its own, and a check against copies
 (`docs/consensus/2026-12-31-family-papers/decision.md`).
 
@@ -37,6 +35,10 @@ its own that analyses its own signal and has an exercise of its own, and a check
 - The gate finds a thin article, not a forged one.
 - An equation is `$$ … $$` with `<a id="eq-<id>"></a>` under it. Its number is counted, and a link to it must carry that number.
 - A work is cited by the label its entry gives; `node scripts/figures.mjs` writes the list under `## References`. Each entry was found by its DOI; none is written from memory.
+- An article keeps its reader on this site, who need not be a developer nor have an account at GitHub (required by
+  the owner on 2026-12-26). `(file:<path>)` leads to the page about that file, its module, its decision or its record; a file no page is
+  about cannot be linked. A link to github.com is refused in the Markdown and in the page that is built; a module's
+  and a decision's own page carries one, at its foot.
 - A lab is one file, `src/labs/<id>.js`: its controls, what it measures, its model, its drawing and its tasks. An
   article places it with `<!-- lab:<id> -->`; its settings stand in the address under its own name.
 - A figure somebody measured (how many presses of a hundred are read) says how it was measured, and the code it was

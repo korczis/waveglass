@@ -15,11 +15,10 @@ provenance:
 
 # ADR 0021: devices are data
 
-- Inputs: the owner's orders of 2026-12-26. "cely ui je nejaky dojebany a nema robustni global state a
-  events, rozhodne to nereflektuje spravne stav"; "proc ma flipper svoji sekci a ostani radia ne? nemelo by
-  to byt generic? data driven? derived? infered?"; "ja nechci mit pro kazdy jeden existujici sdr jeden
-  button, muzou byt device wspecific params, ale to musi byt data driven, infered, derived, genric, dynamic
-  - zamyslete se vice ai jak to udelat dle posledni hci standards, nezapomen na property tests and lean".
+- Inputs: the requirements of 2026-12-26: the interface has one robust global state with events and shows what is
+  true; a Flipper has no section of its own where other radios have none; there is no button for each radio on the
+  market, and what is specific to a device is data, from which the interface is derived. It follows current standards
+  of interaction, and has property tests and proofs in Lean.
 - Builds on ADR 0008 (one selector, one board) and ADR 0016 (the radio is bidirectional).
 
 ## Context
@@ -45,10 +44,8 @@ a rail item, a pane and two Connect buttons.
 
 ## Amendment of 2026-12-26: choose the type, then its settings
 
-- Input, the owner's order: "Ty buttony \"Connect HackRF\", \"Connect Flipper\" se mi nelibi, nechci mit button pro kazde
-  SDR na trhu, chci to mit data driven, derived, integrated, dynamic generic. Rozumej vyberu typ radia a tu chvili
-  se objevi radio specific settings, ktere nastavim. Toto by melo byt odvozene, data driven, trait, generic, mozne
-  rozsirit pres rhai ci config zvenku bez rekompilace."
+- Input: a button for each product was still there. The type of a radio is to be chosen, and then the settings of that
+  type appear, derived from data and open to extension from outside, by Rhai or configuration, without a build.
 
 What is decided:
 
@@ -66,7 +63,7 @@ What is decided:
 5. **Every radio type can be used somewhere** (`proofs/Waveglass/Types.lean`): what this browser cannot open, a waveglass
    server at an address can.
 
-What was not done: `src/setup.js` (the server owner's list of radios) keeps its own form. It edits what is stored,
+What was not done: `src/setup.js` (the list of radios a server keeps) keeps its own form. It edits what is stored,
 with a revision and a secret, and its fields are tested by their own names. It reads the same records.
 
 A type chosen for a device by hand is kept on the blackboard (ADR 0008) by the device's USB numbers, so two devices of
@@ -115,3 +112,8 @@ finds stand under its button, and come from the drivers.
   It should send the events itself.
 - A server takes the gains and switches of its records only; a setting of another kind reaches a radio once its
   server accepts `settings`.
+
+## Since
+
+- The radios that a server keeps run several at once: one is shown in detail and one is heard (ADR 0028). Among the
+  devices of the page itself one is in use at a time, as decided here (`current` in `src/gear/state.js`).

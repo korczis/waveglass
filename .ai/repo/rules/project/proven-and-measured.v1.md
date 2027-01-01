@@ -13,8 +13,8 @@ tags: [testing, coverage, benchmark, lean, quality]
 
 # Rationale
 
-The owner, 2026-12-25: "from now on, musi mit test 100 % test coverage, benchee benchamrsks + lean 4,
-this must be enforced, this is mission critical software". The same evening showed why: the player
+On 2026-12-25 the owner required, from then on, 100 % test coverage, benchmarks and Lean 4 proofs, and that this is
+enforced, because this is mission-critical software. The same evening showed why: the player
 started again with 150 ms in hand on a network that pauses for 500, so one pause was three gaps, and
 no test, figure or proof said how deep the audio must stand.
 

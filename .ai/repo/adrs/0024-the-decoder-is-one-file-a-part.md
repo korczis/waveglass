@@ -14,7 +14,7 @@ provenance:
 
 # ADR 0024: the decoder is one file for each part
 
-- Inputs: the owner's order of 2026-12-26 to bring over what rtl_433 and dump1090 read, with all features,
+- Inputs: the requirement of 2026-12-26 to bring over what rtl_433 and dump1090 read, with all features,
   as a hierarchy with one file a module in Rust and Rhai; ADR 0009, ADR 0020.
 
 ## Context

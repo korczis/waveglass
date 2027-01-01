@@ -127,14 +127,7 @@ A request without an Origin comes from a program, not a page: browsers name the 
 
 ## Decided by the owner
 
-Asked by the session that coordinates the work, and passed on by it, 2026-12-29:
-
-> Souhlasíš, aby se program s --antenna-power bez hesla nespustil a aby napětí směl vypnout každý, kdo smí ladit?
-
-> ano, souhlasím s obojím
-
-In English: "Do you agree that the program with --antenna-power does not start without a password, and that whoever
-may tune may turn the voltage off?" "Yes, I agree with both."
+The owner agreed to both on 2026-12-29:
 
 1. **`--antenna-power` does not start without a token**, on this machine alone either: without one, whoever reaches the
    program could turn the voltage on. A token that is empty or of blanks is none. `Own::open` in `native/server/web.rs`

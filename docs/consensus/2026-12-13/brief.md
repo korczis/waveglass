@@ -21,7 +21,7 @@ numbered sections matching the questions.
 - Problem found: waterfall as an ECharts heatmap (80 rows x 512 cols, redrawn 5 fps) starves the
   main thread (page.screenshot timed out).
 
-## What the owner wants next
+## What is required next
 1. Publish as a public GitHub repo with a beautiful README (figures generated at build time from
    repository data, checked in CI for staleness), GitHub Pages demo, CI.
 2. Listen to FM broadcast in the browser (wideband FM demodulation, stereo optional, RDS optional).

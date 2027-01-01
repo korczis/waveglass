@@ -4,17 +4,12 @@ Round 2 of waveglass (round 1: `docs/consensus/2026-12-13/`). Reviewers: indepen
 mesh peers. Answer each numbered question with a recommendation, its reason, and what you would
 measure to prove it. Disagree with the premises where they are wrong.
 
-## The owner's verdict on what exists (verbatim, Czech, with a translation)
+## What the owner found and required
 
-> "ten zvuk je bordel" (the sound is a mess) · "ted se to neda poslouchat" (it cannot be listened to)
-> · "ui je otresne" (the UI is awful) · "funkcionalita omezena" (functionality is limited)
-> · "napoj poradne algoglyph" (connect algoglyph properly) · "doprogramuj do algoglyph potrebne
-> algoritmy a ty pak pouzij - decoding, smoothing, dsp" (implement the needed algorithms in
-> algoglyph, then use them) · "vzdyt algoglyph ma webmcp, tohle by mohlo cele frcet pres to a
-> byt hezke tech demo vzajemne" (algoglyph has WebMCP; this could all run through it and be a
-> mutual tech demo) · "doimplementuj veskere filtry, syntezy, smoothingy, analyzy, IQ, SDR"
-> (implement all the filters, synthesis, smoothing, analyses, IQ, SDR) · "Flowbite application
-> shell", "ergonomie first", "seriozni sdr funkcni radio" (a serious, working SDR radio).
+- Found: the sound is not fit to listen to, the page looks poor, and it can do too little.
+- Required: algoglyph is connected properly. The algorithms that are missing (filters, synthesis, smoothing, decoding,
+  analysis, IQ) are written in algoglyph and used from here. Both can run over WebMCP and show each other.
+- Required of the page: a Flowbite application shell, ergonomics first, and a radio that is serious and works.
 
 ## What exists
 
@@ -91,7 +86,7 @@ sample drops at 8 MS/s in Python, or the stereo multiplex), not noise. Unresolve
 4. **The algoglyph catalogue to add** ("all filters, synthesis, smoothing, analyses, IQ, SDR"):
    propose the list, grouped, in dependency order, with the first slice that makes the radio
    sound right. Which deserve plates (visual explanations) and which are kernels only?
-5. **The UI.** The owner calls it awful. Given a Flowbite admin shell, what layout makes a
+5. **The UI.** The owner finds it poor. Given a Flowbite admin shell, what layout makes a
    serious radio (reference points: SDR++, SDR#, OpenWebRX, KiwiSDR)? Name the five changes that
    matter most and what "ergonomics first" means here (one screen, no scroll? keyboard? touch?).
 6. **Functionality beyond listening.** Rank: stereo, RDS (PS/RT/PI), scanner and band activity,

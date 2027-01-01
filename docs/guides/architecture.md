@@ -28,6 +28,16 @@ break?
 In the equations $f_s$ is the sample rate, $T$ the time one block takes to arrive, $S$ the time its
 work takes, $K$ the room of a queue and $C$ the audio in hand.
 
+## The way of one sample
+
+A radio hands over {{default_rate_ms}} million samples a second. Nobody can look at that many, or hear
+them. So each step passes on less than it was given: fewer samples, or a few numbers made of many. The
+picture and the sound part as soon as the samples are read, and from there on neither waits for the other.
+The drawing follows both. Choose one of them, or point at an arrow to read how much passes there and how
+long it takes.
+
+<!-- spec:path -->
+
 ## The processes
 
 - **The radio host's server**, `waveglass serve`: an HTTP server with a process for each radio, which
@@ -53,7 +63,7 @@ reaches further ([ADR 0005](file:.ai/repo/adrs/0005-radio-web-and-bridges.md)).
 - **The radio**, [native/radio/engine.rs](file:native/radio/engine.rs): the device, its one thread, the tuning
   and its checks. It speaks no HTTP.
 - **The drivers**, one JSON record per radio in `drivers/` ({{drivers}}), checked against
-  [server/driver.schema.json](file:server/driver.schema.json): the sample rates, the tuning range, the gain
+  `server/driver.schema.json`: the sample rates, the tuning range, the gain
   stages and switches, the filter's share of the rate, whether there is a spike at the centre. Another
   SoapySDR radio is another record, or a script of yours. The RTL-SDR's record has run on the hardware, a
   dongle with the R820T tuner: every sample rate, stereo and RDS. The page's list of radio types, the ways to connect each and
@@ -166,7 +176,7 @@ no spectrum is drawn from what was asked for in the first {{settle_ms}} ms.
 ## One receiver, written once
 
 The receiver is algoglyph's `dsp` kernels, pinned by revision in
-[native/Cargo.toml](file:native/Cargo.toml) (now `{{algoglyph_short}}`).
+`native/Cargo.toml` (now `{{algoglyph_short}}`).
 [scripts/native.sh](file:scripts/native.sh) builds the same Rust twice: into the
 server's program ([native/receiver.rs](file:native/receiver.rs)), and into the wasm module the page
 carries ([src/dsp.js](file:src/dsp.js), over the C ABI `ag_dsp_*`). Both
@@ -184,14 +194,13 @@ Most of what waveglass knows is data, checked when it is read, so it can be chan
 program:
 
 - **Receivers.** A [receive profile](feature:receive-profiles) is a short script that names a compiled
-  receiver and the range of its settings. A new one can be put in while the server runs
-  ([profiles/README.md](file:profiles/README.md)).
+  receiver and the range of its settings. A new one can be put in while the server runs.
 - **Bands and device protocols.** [Bands](guide:bands) say what a view shows, and
   [protocol records](feature:device-protocols) how a thermometer, a remote or an aircraft is read.
 - **The frequency plan.** [What each frequency is given to](feature:frequency-plan), made from the regulator's
-  own tables ([allocations/README.md](file:allocations/README.md)).
+  own tables.
 - **The knowledge base.** [Modulations, signals and laws](feature:knowledge-base), each number with the words
-  of its source ([knowledge/README.md](file:knowledge/README.md)).
+  of its source.
 
 ## What is remembered
 
@@ -357,8 +366,12 @@ the screen before you hear the change.
 
 ## The modules
 
-Each module says what it is in its first lines; the table is built from those lines, so it
-cannot drift from the code.
+The drawing shows the parts of the program and how often one uses another. Look into a part to see its
+modules and which of them uses which. The table under it lists every module with what its first lines say
+of it. Both are made from the code when this page is built, so neither can drift from it. A card and a
+name lead to the page of the module: what it does, what it touches, and what it is held to.
+
+<!-- spec:parts -->
 
 <!-- spec:modules -->
 
@@ -366,7 +379,7 @@ cannot drift from the code.
 
 [scripts/build.mjs](file:scripts/build.mjs) compiles Tailwind 4 with Flowbite's tokens
 and derives a model of every page, which Zola renders with the templates of
-[site/templates](file:site/templates) ([scripts/zola.mjs](file:scripts/zola.mjs)); the pages share
+`site/templates` ([scripts/zola.mjs](file:scripts/zola.mjs)); the pages share
 their CSS and scripts. The radio stays one file with everything inlined, because a radio host
 serves it alone. Nothing comes from a CDN.
 [scripts/routes.mjs](file:scripts/routes.mjs) is the one place that lists pages: it reads the

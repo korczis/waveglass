@@ -55,6 +55,16 @@ Czech texts, and values the gate let through: two gains swapped, limits the wron
 ## Landing
 
 The board asked for a word before anything is merged into main, and the session that asked had been still for about 44
-hours. The owner was asked on 2026-12-31 (session 17e7dcdc): "Můžu PR #184 (plné stránky reference na webu waveglass)
-sloučit do main a tím nasadit na veřejný web, jakmile bude celé CI zelené?" The answer: "Sloučit po zeleném CI".
-It was merged as `3ed80f99`, with every check of its run green.
+hours. On 2026-12-31 the owner cleared pull request #184, the full pages of the reference, to be merged into main
+and so published once the whole CI is green. It was merged as `3ed80f99`, with every check of its run green.
+
+## The records of the decisions, 2027-01-01
+
+The pages of the decisions first hid what their records said of the owner's private matters. An outside review found that a
+title and a comment still told of it. On 2027-01-01 the owner decided three things:
+
+| On | The owner chose | What follows |
+|---|---|---|
+| The quotations and the details of a private network in the records in `.ai/repo/adrs` | They leave today's version | Each is replaced by a plain sentence that keeps the reason and the decision; the history of git stays as it is. The pages show the records whole, and `scripts/told.mjs` reads the records themselves |
+| The quotations of the owner in `docs/consensus` | They are replaced by a factual summary | What was required, what was decided and why stays. The reviews of outside advisers stay as they came, but for a quotation of the owner and a private path in them. `scripts/told.mjs` reads this folder too. The rules of the project got the same form |
+| Three finished functions that lie only in local branches: a recording that is whole, every aircraft, private mode | They are taken over in copies | Each comes in a change of its own; the original branches stay untouched |

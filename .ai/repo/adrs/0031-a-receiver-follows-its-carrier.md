@@ -15,14 +15,10 @@ provenance:
 
 # ADR 0031: a receiver of speech follows its carrier, and says what it hears
 
-- Input, the owner's order of 2026-12-27: "napr toto musi umoznit vyber kterekoliv zz modulaci, umoznit nastavit
-  modulation specific params a produkovat pri spravnem nastavni slysitelny srozumitelny output/zvuk", and "tohle je
-  nejkritictejsi cast a srdce celeho projektu, tohle se musi udelat a odtestovat co nejvic".
-- The owner's answers the same day (AskUserQuestion, session 7a806c11, about 09:00):
-  - "Smí se program na domácím počítači aktualizovat?" Answer: "Ano, po zelených testech (Recommended)": as soon as
-    the new version is on main and the tests pass, with the old one kept aside for going back.
-  - "Které rádio smím k testům používat?" Answer: "RTL-SDR (Recommended)": live tests may retune Home RTL-SDR,
-    receive only; Home HackRF stays with the owner.
+- Input: the requirement of 2026-12-27: every modulation can be chosen and its own parameters set, and with the right
+  settings the sound can be understood. It is the most critical part of the project, so it is the most tested.
+- The owner decided the same day: a radio that is in use is updated once the new version is on main and the tests pass, with the
+  old one kept aside for going back; live tests receive only, on a radio set aside for them.
 - Builds on ADR 0026 (receivers are profiles). DSP stays in algoglyph; here its calls are bound to parameters.
 
 ## Context
@@ -66,3 +62,7 @@ later.
   settings it has now, and no other is touched; a recall brings the receiver of decision 5, after which the page
   asks for no other one there, every setting as it was, and no value the radio refuses
 - `test/profiles.cjs`: the settings opened, set, kept, reset and recalled in a real browser
+
+## Added since
+
+- The correction of the radio's own error, in ppm, came with ADR 0033.
