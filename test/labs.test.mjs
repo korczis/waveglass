@@ -874,6 +874,22 @@ test('the labs of steps and of turning tables: what a pointer tells, and the leg
   assert.equal(chart('passage', {}).tooltip.formatter([{ data: [0.6, 0.8] }]), '100 %');
   assert.equal(chart('untwist', {}).tooltip.formatter([{ data: [0, 1] }]), '90°');
 });
+test('the labs of grids and of rings: what a pointer tells, in which words a share is given, and where no answer is', () => {
+  const chart = (id, s = {}) => labs[id].option(run(id, s), settings(labs[id], s), ui);
+  for (const id of ['lattice', 'weakbit', 'rings']) {
+    assert.equal(chart(id).tooltip.formatter([{ data: [12, -3], seriesName: 'x' }]), `${id === 'rings' ? '12.0' : '12 dB'}<br>x: 1.0e-3`);
+    assert.equal(chart(id).yAxis.axisLabel.formatter(-3), '10^-3');
+  }
+  assert.equal(chart('resting').tooltip.valueFormatter(0.123), '0.12');
+  assert.equal(chart('squeeze').tooltip.formatter([{ data: [0.6, 0.8] }]), '100 %');
+  const words = (id, s) => Object.values(run(id, s).out).join(' ');
+  for (const [id, strong, weak] of [['lattice', { esn0: 30 }, { table: 'qam-64', esn0: 10 }], ['weakbit', { esn0: 30 }, { n: '64', esn0: 10 }], ['rings', { esn0: 26, second: 2.5 }, { n: '32', esn0: 10 }]]) {
+    assert.ok(words(id, strong).includes('< 1 : 10⁹'), id);
+    assert.match(words(id, weak), /\d\d %/, id);
+  }
+  assert.deepEqual([{ n: '16' }, { n: '32' }].map((s) => chart('rings', s).series.length), [2, 3]);
+  assert.deepEqual([['apsk-32', -20], ['apsk-32', 20], ['apsk-16', 20], ['qam-16', 1]].map(([table, turn]) => run('resting', { table, turn }).out.word), ['✓', '✓', '–', '✓']);
+});
 test('a lab made for a page of many is told so, and the page gets what it is made of', () => {
   const mode = { table: [[1000, 0], [-1000, 0]], steps: true, turn: 0.25 };
   const spec = labSpec('sequence', 'x', mode);

@@ -18,7 +18,7 @@
    "title": "Family papers",
    "about": "Papers that treat several modes or devices at once, because they share their mathematics. Each member has a section of its own here and a page of its own with an exercise.",
    "source": "docs/papers",
-   "count": 3,
+   "count": 5,
    "page": "https://korczis.github.io/waveglass/papers/",
    "api": "https://korczis.github.io/waveglass/api/papers.json"
   },
@@ -449,6 +449,31 @@
   },
   {
    "kind": "paper",
+   "id": "apsk",
+   "title": "Amplitude and phase shift keying",
+   "summary": "16- and 32-APSK set their places on two and three rings, for the sake of an amplifier driven near its limit. What the rings gain, what they cost, and how the receiver can come to rest beside them.",
+   "page": "https://korczis.github.io/waveglass/papers/apsk/",
+   "api": "https://korczis.github.io/waveglass/api/papers/apsk.json",
+   "app": null,
+   "facts": {
+    "treats": "APSK-16, APSK-32",
+    "sections": 14
+   },
+   "relations": {
+    "paper": [
+     "qam"
+    ],
+    "mode": [
+     "apsk-16",
+     "apsk-32"
+    ],
+    "stage": [
+     "symbols"
+    ]
+   }
+  },
+  {
+   "kind": "paper",
    "id": "coherent-psk",
    "title": "Coherent phase keying",
    "summary": "One circle with two, four or eight places for BPSK, QPSK, 4-QAM and 8-PSK, what a bit costs on each, and why a receiver never knows which way is up.",
@@ -502,6 +527,34 @@
      "dqpsk-pi4",
      "psk-8",
      "d8psk"
+    ],
+    "stage": [
+     "symbols"
+    ]
+   }
+  },
+  {
+   "kind": "paper",
+   "id": "qam",
+   "title": "Quadrature amplitude modulation",
+   "summary": "16-, 32- and 64-QAM put places inside the circle and not only on it. More bits fit into the same width, and the receiver must now know the level as well as the phase, and both exactly.",
+   "page": "https://korczis.github.io/waveglass/papers/qam/",
+   "api": "https://korczis.github.io/waveglass/api/papers/qam.json",
+   "app": null,
+   "facts": {
+    "treats": "QAM-16, QAM-32, QAM-64",
+    "sections": 15
+   },
+   "relations": {
+    "mode": [
+     "qam-4",
+     "qam-16",
+     "qpsk",
+     "qam-32",
+     "qam-64"
+    ],
+    "paper": [
+     "coherent-psk"
     ],
     "stage": [
      "symbols"
@@ -8506,7 +8559,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "apsk"
+    ]
    }
   },
   {
@@ -8537,7 +8593,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "apsk"
+    ]
    }
   },
   {
@@ -8843,7 +8902,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "qam"
+    ]
    }
   },
   {
@@ -8874,7 +8936,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "qam"
+    ]
    }
   },
   {
@@ -8939,7 +9004,10 @@
      "symbols"
     ],
     "station": [],
-    "band": []
+    "band": [],
+    "paper": [
+     "qam"
+    ]
    }
   },
   {

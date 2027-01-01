@@ -86,6 +86,36 @@
     for (let i = 0; i < PARTS; i++) sum += Math.exp(-(es * Math.sin(angle) ** 2) / Math.sin(((i + 0.5) * end) / PARTS) ** 2);
     return (sum * end) / PARTS / (2 * Math.PI);
   }
-  g.WaveglassLabKit = { alias, lightness, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt, beyond };
+  const AROUND = 360; // directions from a point
+  const WAYS = Array.from({ length: AROUND }, (_, k) => [Math.cos((2 * Math.PI * (k + 0.5)) / AROUND), Math.sin((2 * Math.PI * (k + 0.5)) / AROUND)]);
+  /** How far a point may be pushed, in each direction, before it enters the region of `place` and until it leaves it: [in, out], the same when it never is there. */
+  function room(places, place, [i, q]) {
+    const others = places.filter((p) => p !== place);
+    const [x, y] = [0, 1].map((k) => Float64Array.from(others, (p) => p[k] - place[k]));
+    // on the near side of the wall to another place: a x + b y < half the difference of their squares; here, what is left of it from the point
+    const left = Float64Array.from(others, (p, k) => (p[0] ** 2 + p[1] ** 2 - place[0] ** 2 - place[1] ** 2) / 2 - x[k] * i - y[k] * q);
+    return WAYS.map(([c, s]) => {
+      let from = 0;
+      let to = Infinity;
+      for (let k = 0; k < left.length; k++) {
+        const speed = x[k] * c + y[k] * s;
+        if (speed >= 0) to = Math.min(to, left[k] / Math.abs(speed)); else from = Math.max(from, left[k] / speed); // along the wall: never, or from the start
+      }
+      return to > from ? [from, to] : [0, 0];
+    });
+  }
+  /** The chance that noise carries a point out of its region, for the `room` it has; `es`: the energy of a mean symbol over the noise. Exact but for the sum over the directions. */
+  const missed = (reach, es) => reach.reduce((sum, [from, to]) => sum + Math.exp(-es * to * to) - Math.expm1(-es * from * from), 0) / reach.length;
+  const ring = (n, r, first) => Array.from({ length: n }, (_, k) => [r * Math.cos(first + (2 * Math.PI * k) / n), r * Math.sin(first + (2 * Math.PI * k) / n)]);
+  const grid = (side, cut) => { const odd = Array.from({ length: side }, (_, k) => 2 * k - side + 1); return odd.flatMap((a) => odd.map((b) => [a, b])).filter(([a, b]) => Math.abs(a) + Math.abs(b) < 2 * side - 2 || !cut); };
+  /** The places of a table by its name, with a mean energy of 1, in no order of their bits: qam-16, -32 (a cross), -64, and apsk-16 and -32, whose rings have the radii given. */
+  function table(name, radii = name === 'apsk-16' ? [1, 3.15] : [1, 2.84, 5.27]) {
+    const n = Number(name.split('-')[1]);
+    const made = name.startsWith('qam') ? grid(Math.ceil(Math.sqrt(n)), n === 32)
+      : [...ring(4, radii[0], Math.PI / 4), ...ring(12, radii[1], Math.PI / 12), ...(n === 32 ? ring(16, radii[2], 0) : [])];
+    const scale = Math.sqrt(made.reduce((a, [i, q]) => a + i * i + q * q, 0) / made.length);
+    return made.map(([i, q]) => [i / scale, q / scale]);
+  }
+  g.WaveglassLabKit = { alias, lightness, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt, beyond, room, missed, table };
   g.WaveglassLabs = g.WaveglassLabs || {};
 })(globalThis);

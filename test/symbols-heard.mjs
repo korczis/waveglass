@@ -56,7 +56,7 @@ export function heard(row, iq, parameters = {}, rx = Dsp.receiver(x, how(row, pa
 }
 /** The mean squared error under which the receiver says locked, as its source has it (algoglyph's modem/sync.rs, `unheld`), from the table of the profile, whose places all lie at 1: written here apart from the lab. */
 export const limitOf = (row) => {
-  const places = kinds.get(row).table.map(([i, q]) => [i / Math.hypot(i, q), q / Math.hypot(i, q)]);
+  const places = kinds.get(row).table.map(([i, q]) => { const r = Math.hypot(i, q); const one = Math.abs(r - 1000) < 2 ? r : 1000; return [i / one, q / one]; }); // on the circle exactly, where the table's thousandths mean it
   let sum = 0;
   for (const [i, q] of places) for (let k = 0; k < 64; k++) {
     const [c, s] = [Math.cos((2 * Math.PI * (k + 0.5)) / 64), Math.sin((2 * Math.PI * (k + 0.5)) / 64)];

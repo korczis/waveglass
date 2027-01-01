@@ -2,13 +2,7 @@
   "docs/guides": [],
   "docs/papers": [],
   "docs/stages": [],
-  "docs/modes": [
-    "docs/modes/apsk-16.md",
-    "docs/modes/apsk-32.md",
-    "docs/modes/qam-16.md",
-    "docs/modes/qam-32.md",
-    "docs/modes/qam-64.md"
-  ],
+  "docs/modes": [],
   "docs/protocols": [
     "docs/protocols/acurite-609txc.md",
     "docs/protocols/alecto-v1-gust.md",

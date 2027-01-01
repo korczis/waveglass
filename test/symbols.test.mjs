@@ -160,7 +160,7 @@ test('a false carrier, a bare one, a wrong rate and a larger table are called lo
   near(pulled.carrier, -500, 5, 'to the other side');
   const bare = heard('qpsk', Float32Array.from({ length: 2 * RATE }, (_, i) => (i % 2 ? 0 : 0.2)));
   assert.ok(bare.locked && bare.evm < 0.001);
-  says(STAGE, 'BPSK, QPSK, 8-PSK and the modes of steps without a turn say locked, with an error of zero, and 32-QAM does with one of 5 %. 16-QAM and 64-QAM have no place at the mean level');
+  says(STAGE, 'BPSK, QPSK, 8-PSK and the modes of steps without a turn say locked, with an error of zero, and 32-QAM does with one of 5 %. 16-QAM has eight places there, and yet the point comes to rest on a diagonal between two others, where the lock is refused. 64-QAM has no place at the mean level');
   const alone = Object.fromEntries(symbolic.map((m) => [m.id, heard(m.id, Float32Array.from({ length: 2 * RATE }, (_, i) => (i % 2 ? 0 : 0.2)))]));
   assert.deepEqual(Object.keys(alone).filter((id) => alone[id].locked).sort(), ['bpsk', 'd8psk', 'dbpsk', 'dqpsk', 'psk-8', 'qam-32', 'qam-4', 'qpsk']);
   for (const [id, r] of Object.entries(alone)) if (r.locked) near(r.evm, id === 'qam-32' ? 0.05 : 0, 0.002, id); else assert.equal(r.held, 0, id);

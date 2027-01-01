@@ -32,6 +32,7 @@ It types no number the code holds, names no machine, address or person, and does
 - test: test/families.test.mjs
 - test: test/symbols.test.mjs
 - test: test/turns.test.mjs
+- test: test/tables.test.mjs
 - test: a node graph is Cytoscape laid out by ELK
 - test: Start here routes every reader to the guides written for them
 - test: the landing draws who talks to whom when it comes near

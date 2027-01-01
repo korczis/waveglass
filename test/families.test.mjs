@@ -104,7 +104,7 @@ test('each paper of the site is a paper, stands in place of its members\' own, a
   // a paper that hides the link of a member stops the build
   const hidden = { ...data, papers: data.papers.map((p) => ({ ...p, article: { ...p.article, body: p.article.body.replace(/\[([^\]]+)\]\(mode:bpsk\)/g, '$1') } })) };
   assert.throws(() => siteModels({ ...ctx, data: hidden, r: routes(ROOT, hidden) }), /docs\/papers\/coherent-psk\.md: the section "BPSK[^"]*" does not link mode:bpsk/);
-  assert.ok(!pages.get('modes/qam-16/').specs[0].items.some(([label]) => label === 'Its section there'), 'one of no family says nothing of it');
+  assert.ok(!pages.get('modes/nfm/').specs[0].items.some(([label]) => label === 'Its section there'), 'one of no family says nothing of it');
 });
 test('what articles share by right is left out before they are compared', () => {
   const body = '## A heading\n\nThe [narrow FM](mode:nfm) of 12.5 kHz, see [Shannon, 1949](#ref-shannon1949) and `code here`, $x^2$.\n\n$$\na = b\n$$\n<a id="eq-a"></a>\n\n```sh\nrun it\n```\n\n<!-- lab:one -->\n\n<!-- references:begin -->\n1. A work\n<!-- references:end -->\n';

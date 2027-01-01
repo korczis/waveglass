@@ -613,6 +613,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/surface-gates.test.mjs` | pages | The surface gates refuse what they must (rule fleet.public-surfaces-stay-modern): the baseline refuses an unlisted failure, a stale entry and a grown baseline; the site gate judges what the audit… |
 | `node --test test/survey.test.mjs` | test | The page's way to the memory of the radio (src/survey.js), over the wasm it ships. |
 | `node --test test/symbols.test.mjs` | test | The receiver of symbols held to what the site says of it: the message on the page of each mode against the real station and the real receiver (the wasm of src/dsp.js), and each figure of… |
+| `node --test test/tables.test.mjs` | test | The papers on QAM and on APSK held to the receiver of symbols itself (the wasm of src/dsp.js): each figure they give as measured is measured again beside the sentence that gives it, and each formula… |
 | `node --test test/taken.test.mjs` | build, test | The card for a radio that works for its job (src/taken.js), every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/theme.test.mjs` | test | The dark mode of every page (src/theme.js) over jsdom, with Alpine's store as Alpine gives it. |
 | `node --test test/tips.test.mjs` | test | The tips (src/tips.js) over jsdom, which lays nothing out: the sizes are the test's, and so is the clock. |
