@@ -6,7 +6,7 @@
 //   node scripts/copies.mjs      the pairs that come closest; exit 0, or 1 when one is past the limit
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { REFERENCES } from './papers.mjs';
+import { REFERENCES, sectionsOf } from './papers.mjs';
 
 /** Consecutive words that count as one common sequence. */
 export const RUN = 8;
@@ -55,12 +55,13 @@ export function common(a, b) {
 const pairs = (texts) => texts.flatMap((a, i) => texts.slice(i + 1).map((b) => common(a, b)));
 const most = (list, by) => [...list].sort((x, y) => by(y) - by(x));
 
-/** Every pair of articles, and every pair of their longer sections, the closest first. */
+/** Every pair of articles, and every pair of their longer sections, the closest first; the passages also between any two sections of one article. */
 export function measured(articles) {
   const written = articles.filter((a) => a.body);
-  const sections = written.flatMap((a) => a.body.split(/^## /m).slice(1).map((s) => text(`${a.path}#${s.split('\n', 1)[0]}`, s.slice(s.indexOf('\n')))));
+  const parted = written.map((a) => sectionsOf(a.body).map((s) => text(`${a.path}#${s.title}`, s.text)));
+  const sections = parted.flat();
   const papers = pairs(written.map((a) => text(a.path, a.body)));
-  return { papers: most(papers, (p) => p.share), sections: most(pairs(sections.filter((s) => s.words.length >= LEAST)), (p) => p.share), passages: most(papers, (p) => p.passage.length) };
+  return { papers: most(papers, (p) => p.share), sections: most(pairs(sections.filter((s) => s.words.length >= LEAST)), (p) => p.share), passages: most([...papers, ...parted.flatMap(pairs)], (p) => p.passage.length) };
 }
 
 const percent = (x) => `${(100 * x).toFixed(1)} %`;

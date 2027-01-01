@@ -49,16 +49,16 @@ const air = (row, more = {}) => {
   made[key] = made[key] || sent({ row, table: kinds.get(row).table, rate: RATE, seconds: 2, noise: 0, ...more });
   return made[key];
 };
-/** What the receiver of a mode makes of it, in blocks of a millisecond: its points, when it first said locked, how often, and its last word. */
+/** What the receiver of a mode makes of it, in blocks of a millisecond: its points, when it first said locked, how often (`late`: in the second half), with which errors, the least error without it, and its last word. */
 function heard(row, iq, parameters = {}, rx = Dsp.receiver(x, how(row, parameters), RATE, 0)) {
   const [points, errors] = [[], []];
-  let [first, held] = [null, 0];
+  let [first, held, late, free] = [null, 0, 0, 9];
   for (let i = 0; i < iq.length; i += 800) {
     points.push(...rx.process(iq.subarray(i, i + 800)));
     const s = rx.status();
-    if (s.locked) { held += 1; errors.push(s.evm); first = first ?? points.length / 2; }
+    if (s.locked) { held += 1; errors.push(s.evm); first = first ?? points.length / 2; if (i >= iq.length / 2) late += 1; } else if (points.length) free = Math.min(free, s.evm);
   }
-  return { points, first, held: held / (iq.length / 800), errors, ...rx.status() };
+  return { points, first, held: held / (iq.length / 800), late: late / (iq.length / 1600), errors, free, ...rx.status() };
 }
 
 test('the message on the page of each mode is the one its station sends, and the receiver has the places and the turn of it', () => {
@@ -123,6 +123,42 @@ test('every task of the lab is open at first and solved by its answer, in each o
     }
   }
 });
+test('the lab decides as a search over the whole table does, in every mode, at every turn and slip, and an edge is said to be one', () => {
+  for (const m of symbolic) {
+    const mode = keyed(m);
+    // the places of a mode of steps are taken as angles alone, as the lab takes them
+    const places = m.table.map(([i, q]) => { const r = mode.steps ? Math.hypot(i, q) : 1000; return [i / r, q / r]; });
+    const bits = Math.log2(places.length);
+    const lab = labs.sequence.of(mode);
+    let edges = 0;
+    for (let phase = -180; phase <= 180; phase += 7.5) for (const slip of [-100, -45, -5, -1, 0, 1, 5, 22.5, 90]) {
+      const { rows, num } = lab.run({ phase, slip });
+      let [wrong, edge] = [0, 0];
+      for (const r of rows) {
+        let [best, least, ties] = [0, Infinity, 0];
+        places.forEach(([i, q], l) => {
+          const d = Math.sqrt((r.point[0] - i) ** 2 + (r.point[1] - q) ** 2);
+          if (d < least - 1e-9) [best, least, ties] = [l, d, 1]; else if (d < least + 1e-9) ties += 1;
+        });
+        assert.equal(r.read, best, `${m.id}, ${phase}°, ${slip}°`);
+        assert.equal(r.edge, ties > 1);
+        for (let b = 0; b < bits; b++) wrong += ((r.label ^ best) >> b) & 1;
+        edge += ties > 1 ? 1 : 0;
+      }
+      assert.deepEqual([num.wrong, num.edge], [wrong, edge], `${m.id}, ${phase}°, ${slip}°`);
+      edges += edge;
+    }
+    assert.ok(edges > 0 || ['psk-8', 'psk-8-3pi8', 'apsk-32'].includes(m.id), `${m.id}: an edge was met`);
+  }
+  const at = (id, phase, slip) => labs.sequence.of(keyed(symbolic.find((m) => m.id === id))).run({ phase, slip });
+  assert.equal(at('qam-64', 0, 5).num.wrong, 201, 'it was 203 while a farther place could win');
+  const half = at('qpsk', 45, 0);
+  assert.deepEqual([half.num.edge, half.out.edge], [64, '64 / 64']);
+  assert.ok(half.num.wrong > 0 && half.num.wrong < 64, 'an edge is not an error in itself');
+  // each turn onto the places solves the first task, and a half turn of a table of four as well as a quarter
+  const [turns] = labs.sequence.of(keyed(symbolic.find((m) => m.id === 'qpsk'))).tasks;
+  for (const [phase, yes] of [[90, true], [-90, true], [180, true], [-180, true], [0, false], [45, false]]) assert.equal(turns.done(at('qpsk', phase, 0).num, { phase: String(phase), slip: '0' }), yes, `${phase}`);
+});
 test('the carrier is caught from as far off as the article says, and no farther', () => {
   const rows = { 10: [[200, 300], [100, 150], [50, 100]], 50: [[600, 700], [600, null], [200, 300]] };
   for (const [loop, ranges] of Object.entries(rows)) {
@@ -136,6 +172,18 @@ test('the carrier is caught from as far off as the article says, and no farther'
       if (no) assert.ok(!at(no).locked, `${row} ${no}`);
     });
   }
+  // a new width begins the receiver again: the wide loop holds 250 Hz, the narrow one does not find it before the dial is moved
+  says(STAGE, 'QPSK was caught 250 Hz off with 50 ‰. With the loop then set to 10 ‰ it was not found again in two seconds');
+  const off = noisy(turned(air('qpsk', { seconds: 4 }), 0, 250), 30);
+  const [begins, goes] = [off.subarray(0, 4 * RATE), off.subarray(4 * RATE)];
+  const wide = heard('qpsk', begins, { 'carrier-loop': 50 });
+  assert.ok(wide.locked);
+  near(wide.carrier, 250, 3, 'what the page shows');
+  const narrow = (dial) => heard('qpsk', goes, {}, Dsp.receiver(x, how('qpsk', { 'carrier-loop': 10 }), RATE, dial));
+  assert.equal(narrow(0).held, 0);
+  assert.ok(narrow(Math.round(wide.carrier)).late === 1);
+  // the memory ends at a quarter of a turn
+  says(STAGE, 'a quarter of a turn for each symbol, which is 1200 Hz at 4800 Bd');
   // ten times calmer when it is narrow
   says(STAGE, 'wavers by 0.1 Hz with 10 ‰ and by 1 Hz with 50');
   for (const [loop, wavers] of [[10, 0.1], [50, 1]]) {
@@ -156,35 +204,77 @@ test('a false carrier, a bare one, a wrong rate and a larger table are called lo
   near(pulled.carrier, -500, 5, 'to the other side');
   const bare = heard('qpsk', Float32Array.from({ length: 2 * RATE }, (_, i) => (i % 2 ? 0 : 0.2)));
   assert.ok(bare.locked && bare.evm < 0.001);
+  says(STAGE, 'BPSK, QPSK, 8-PSK and the modes of steps without a turn say locked, with an error of zero, and 32-QAM does with one of 5 %. 16-QAM and 64-QAM have no place at the mean level');
+  const alone = Object.fromEntries(symbolic.map((m) => [m.id, heard(m.id, Float32Array.from({ length: 2 * RATE }, (_, i) => (i % 2 ? 0 : 0.2)))]));
+  assert.deepEqual(Object.keys(alone).filter((id) => alone[id].locked).sort(), ['bpsk', 'd8psk', 'dbpsk', 'dqpsk', 'psk-8', 'qam-32', 'qam-4', 'qpsk']);
+  for (const [id, r] of Object.entries(alone)) if (r.locked) near(r.evm, id === 'qam-32' ? 0.05 : 0, 0.002, id); else assert.equal(r.held, 0, id);
   const other = heard('bpsk', noisy(air('bpsk'), 30), { 'symbol-rate': 9600 });
   assert.ok(other.held > 0.3 && Math.min(...other.errors) > 0.25, `${other.held} ${Math.min(...other.errors)}`);
   for (const [sentAs, readAs, yes] of [['bpsk', 'qpsk', true], ['bpsk', 'psk-8', true], ['qpsk', 'psk-8', true], ['qpsk', 'bpsk', false], ['psk-8', 'qpsk', false], ['psk-8', 'bpsk', false]]) {
     assert.equal(heard(readAs, noisy(air(sentAs), 25)).locked, yes, `${sentAs} read as ${readAs}`);
   }
 });
+/** By how many degrees, of the 90 after which a table of rings looks the same, points stand beside its places. */
+const besideBy = (row, points) => {
+  const places = kinds.get(row).table.map((p) => p.map((v) => v / 1000));
+  let best = [Infinity, 0];
+  for (let deg = -45; deg < 45; deg += 0.5) {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    let e = 0;
+    for (let i = points.length - 600; i < points.length; i += 2) e += Math.min(...places.map(([a, b]) => (points[i] * c - points[i + 1] * s - a) ** 2 + (points[i] * s + points[i + 1] * c - b) ** 2));
+    if (e < best[0]) best = [e, deg];
+  }
+  return Math.abs(best[1]);
+};
 test('32-APSK comes to rest beside its places now and then, and a wider loop does not', () => {
+  says(STAGE, 'it settled about 22 degrees beside a right phase three times');
   const station = Dsp.sender(x, RATE, 0, -20, { row: 'apsk-32', symbolRate: 12500, rolloff: 0.35 });
   const clear = station.make(32 * 6000);
   station.free();
   const beside = (loop) => Array.from({ length: 12 }, (_, i) => heard('apsk-32', turned(clear, 7.5 * i), { 'symbol-rate': 12500, 'carrier-loop': loop }))
-    .map((r) => { assert.ok(r.locked && r.evm < 0.09, `${r.evm}`); return r.evm > 0.07; }).filter(Boolean).length;
+    .map((r) => {
+      assert.ok(r.locked && r.evm < 0.09, `${r.evm}`);
+      const by = besideBy('apsk-32', r.points);
+      near(by, r.evm > 0.07 ? 22 : 0, 1.5, 'degrees');
+      return by > 5;
+    }).filter(Boolean).length;
   assert.deepEqual([beside(10), beside(25)], [3, 0]);
 });
-test('locked is said from the strength the papers give, after as many symbols, and the error is that of the noise', () => {
-  for (const [row, no, yes, limit, least, first] of [['bpsk', 6, 8, 0.42, 174, 450], ['qpsk', 8, 10, 0.32, 230, 510], ['psk-8', 14, 16, 0.16, 366, 690]]) {
-    const at = (db) => heard(row, noisy(air(row), db));
-    assert.deepEqual([at(no).locked, at(yes).locked], [false, true], row);
-    const { held } = labs.turning;
-    const m = kinds.get(row).table.length;
-    near(Math.sqrt(held(m)), limit, 0.005, `${row}: the limit`);
-    near(Math.log(held(m)) / Math.log(0.99), least, 1, `${row}: the least`);
-    const clear = at(30);
-    near(clear.first, first, 25, `${row}: the first lock`);
-    const db = -10 * Math.log10(held(m));
-    says(PAPER, `${db.toFixed(1)} dB`);
-    says(STAGE, `| ${db.toFixed(1)} dB | 1 in ${{ bpsk: 2800, qpsk: 650, 'psk-8': 1400 }[row]} |`);
-    near(1 / labs.sector.wrong(m, db, 0), { bpsk: 2800, qpsk: 650, 'psk-8': 1400 }[row], 60, `${row}: wrong at the limit`);
+/** The mean squared error under which the receiver says locked, as its source has it (algoglyph's modem/sync.rs, `unheld`), from the table of the profile, whose places all lie at 1: written here apart from the lab. */
+const limitOf = (row) => {
+  const places = kinds.get(row).table.map(([i, q]) => [i / Math.hypot(i, q), q / Math.hypot(i, q)]);
+  let sum = 0;
+  for (const [i, q] of places) for (let k = 0; k < 64; k++) {
+    const [c, s] = [Math.cos((2 * Math.PI * (k + 0.5)) / 64), Math.sin((2 * Math.PI * (k + 0.5)) / 64)];
+    sum += Math.min(...places.map(([a, b]) => (i * c - q * s - a) ** 2 + (i * s + q * c - b) ** 2));
   }
+  return Math.min(sum / (64 * places.length) / 2, 0.35 / Math.max(places.length - 1, 2));
+};
+test('locked is said under the limit the papers give, by the receiver itself, and comes and goes at that strength', () => {
+  says(PAPER, 'In runs of four seconds BPSK stayed locked at 9 dB and was hardly ever locked at 6, QPSK stayed so at 11 and never was at 8, and 8-PSK stayed so at 17 and never was at 15');
+  for (const [row, no, between, yes, limit, least, first, one] of [['bpsk', 6, 7, 9, 0.42, 174, 450, 2800], ['qpsk', 8, 10, 11, 0.32, 230, 510, 660], ['psk-8', 15, 16, 17, 0.16, 367, 690, 1600]]) {
+    const at = (db) => heard(row, noisy(air(row, { seconds: 4 }), db));
+    const [never, comes, stays] = [no, between, yes].map(at);
+    assert.ok(never.held < 0.005 && comes.late > 0.2 && comes.late < 0.9 && stays.late === 1, `${row}: ${never.held} ${comes.late} ${stays.late}`);
+    // where the receiver changes its mind: under the limit it always says locked, over it never
+    const held = limitOf(row);
+    const [under, over] = [Math.max(...comes.errors), comes.free];
+    assert.ok(under <= Math.sqrt(held) * 1.0005 && over >= Math.sqrt(held) * 0.9995, `${row}: ${under} ${Math.sqrt(held)} ${over}`);
+    near(under, over, 0.002, `${row}: the limit as the receiver shows it`);
+    near(labs.turning.held(kinds.get(row).table.length), held, 1e-9, `${row}: the lab has the receiver's`);
+    near(Math.sqrt(held), limit, 0.005, `${row}: the limit`);
+    assert.equal(Math.ceil(Math.log(held) / Math.log(0.99)), least, `${row}: the least`);
+    says(STAGE, `${least} for ${{ bpsk: 'BPSK', qpsk: 'QPSK', 'psk-8': '8-PSK' }[row]}`);
+    near(heard(row, noisy(air(row), 30)).first, first, 25, `${row}: the first lock`);
+    const db = -10 * Math.log10(held);
+    says(PAPER, `${db.toFixed(1)} dB`);
+    says(STAGE, `| ${db.toFixed(1)} dB | 1 in ${one} |`);
+    near(1 / labs.sector.wrong(kinds.get(row).table.length, db, 0), one, 0.03 * one, `${row}: wrong at the limit`);
+  }
+  says(PAPER, 'In a run of four seconds it said locked a little less than half of the time');
+  near(heard('psk-8', noisy(air('psk-8', { seconds: 4 }), 16)).held, 0.43, 0.06, '8-PSK at its limit');
+  says(STAGE, 'in a run of four seconds for a hundredth of the time');
+  near(heard('qpsk', noisy(air('qpsk', { seconds: 4 }), 9)).held, 0.01, 0.007, 'QPSK at 9 dB');
   for (const db of [20, 25]) near(heard('qpsk', noisy(air('qpsk'), db)).evm, 10 ** (-db / 20), 0.01, `${db} dB`);
 });
 test('the strength, the roll-off and the symbol rate: what the receiver bears, and what it does not', () => {
@@ -200,12 +290,21 @@ test('the strength, the roll-off and the symbol rate: what the receiver bears, a
     const e = tail(heard('qpsk', air('qpsk'), { rolloff: roll }));
     assert.ok(e <= most && e >= least, `${roll} %: ${e}`);
   }
-  says(STAGE, 'signals that were 7 Bd off, which is 0.15 %. With 12 it did not find them within four seconds');
-  for (const [symbolRate, seconds, yes] of [[4793, 4, true], [4807, 4, true], [4788, 4, false], [4812, 4, false]]) {
-    const got = heard('qpsk', noisy(air('qpsk', { symbolRate, seconds }), 25));
-    assert.equal(got.locked, yes, `${symbolRate} Bd`);
-    if (yes) near(got.rate, symbolRate, 1, 'and the rate it reports');
+  says(STAGE, 'signals that were 7 Bd off, which is 0.15 %. With 12 it said locked for a moment again and again, a fifth of the time, and lost the signal each time');
+  for (const [symbolRate, yes] of [[4793, true], [4807, true], [4788, false], [4812, false]]) {
+    const got = heard('qpsk', noisy(air('qpsk', { symbolRate, seconds: 6 }), 25));
+    if (yes) { assert.ok(got.held > 0.6 && got.locked, `${symbolRate} Bd: ${got.held}`); near(got.rate, symbolRate, 1, 'and the rate it reports'); } else near(got.held, 0.22, 0.08, `${symbolRate} Bd`);
   }
+  says(STAGE, '64-QAM was not found with 7 either');
+  for (const symbolRate of [4793, 4807]) assert.equal(heard('qam-64', noisy(air('qam-64', { symbolRate, seconds: 4 }), 30)).held, 0);
+  // the page's words for every mode, and the panel's, promise no more than that
+  const [help, ...others] = new Set(JSON.parse(read('native/profile/live.json')).filter((b) => b.table).map((b) => b.parameters['symbol-rate'].help));
+  assert.deepEqual([others, /at best the receiver finds 0\.15 per cent off by itself/.test(help)], [[], true]);
+  assert.match(String(read('src/panels/constellation.js')), /at best the receiver finds 0\.15 per cent off by itself/);
+  // at another rate the samples do not fall evenly, and the margin is not the same on both sides
+  says(STAGE, 'with 2442 Bd set, a signal 0.05 % slower was not held');
+  const told = (symbolRate) => heard('qpsk', noisy(air('qpsk', { symbolRate, seconds: 6 }), 27), { 'symbol-rate': 2442 }).late;
+  assert.ok(told(2442) === 1 && told(2442 * 1.0005) === 1 && told(2442 * 0.9995) < 0.5);
 });
 test('the example of the article: 100 Hz off at 20 dB, and a fading that takes the word and not the loop', () => {
   const off = turned(air('qpsk', { seconds: 3 }), 0, 100);
@@ -216,7 +315,7 @@ test('the example of the article: 100 Hz off at 20 dB, and a fading that takes t
   const part = (i, db) => heard('qpsk', noisy(off.subarray(2 * RATE * i, 2 * RATE * (i + 1)), db, 5 + i), {}, rx);
   assert.ok(part(0, 20).locked);
   const faded = part(1, 9);
-  assert.ok(!faded.locked && Math.abs(faded.carrier - 100) < 5, `${faded.carrier}`);
+  assert.ok(faded.held < 0.1 && Math.abs(faded.carrier - 100) < 5, `${faded.held} ${faded.carrier}`);
   const back = part(2, 20);
   assert.ok(back.locked && back.first < 60, `${back.first}`);
 });

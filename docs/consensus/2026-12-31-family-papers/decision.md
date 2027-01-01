@@ -11,6 +11,10 @@ for 42 device protocols, 15 modes of symbols and one DSP stage. The answer, verb
 about ten full papers for groups; each device and mode keeps its own page with an analysis of its own signal and an
 exercise of its own; the rule is adjusted and a check against copies is added.
 
+Asked again through the dialog (AskUserQuestion) on 2026-12-31, in short: "do main smím slučovat i další PR této zakázky na
+waveglass, a tím je nasazovat na veřejný web, vždy až po zeleném CI a nezávislé kontrole?", for the pull requests of this
+order, the articles among them. The answer, verbatim: **"Ano, celou zakázku (Recommended)"**.
+
 ## Where all three agree
 
 - **58 separate papers would mostly repeat each other.** Fifteen modes share one receiver, and 42 devices share one decoder.

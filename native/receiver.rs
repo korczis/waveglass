@@ -78,13 +78,18 @@ fn said(mut record: Value) -> Value {
     if let Some(m) = record.as_object_mut() { m.retain(|_, v| !v.is_null()); }
     record
 }
+/// What a setting says of itself: algoglyph's own words, but for the symbol rate. Its list promises one per cent, which
+/// is where the timing loop ends; what the receiver finds was measured (test/symbols.test.mjs).
+fn about(s: &live::Setting) -> &'static str {
+    if s.id == "symbol-rate" { "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself." } else { s.about }
+}
 /// A setting as a parameter. A profile's numbers are whole, so one in parts is told in smaller ones: a share
 /// in per cent, per cent in thousandths; `per` leads back (proofs/Waveglass/Symbols.lean).
 fn parameter(s: &live::Setting) -> Value {
     let numbers: Vec<f64> = match s.choice {
         Choice::Range { min, max, step } => vec![min, max, step, s.default],
         Choice::Of(values) => values.iter().map(|v| v.0).chain([s.default]).collect(),
-        Choice::Switch => return json!({ "label": s.label, "help": s.about, "default": s.default == 1.0 }),
+        Choice::Switch => return json!({ "label": s.label, "help": about(s), "default": s.default == 1.0 }),
     };
     let whole = |per: &i64| numbers.iter().all(|n| { let n = n * *per as f64; (n - n.round()).abs() < 1e-6 });
     let per = [1, 10, 100].into_iter().find(whole).unwrap_or_else(|| panic!("{} is finer than hundredths", s.id));
@@ -100,7 +105,7 @@ fn parameter(s: &live::Setting) -> Value {
         Choice::Range { min, max, step } => (Some(n(min)), Some(n(max)), Some(n(step)), None),
         _ => (None, None, None, Some(numbers[..numbers.len() - 1].iter().map(|v| n(*v)).collect::<Vec<_>>())),
     };
-    said(json!({ "label": s.label, "help": s.about, "unit": unit, "min": min, "max": max, "step": step, "values": values,
+    said(json!({ "label": s.label, "help": about(s), "unit": unit, "min": min, "max": max, "step": step, "values": values,
         "per": (per > 1).then_some(per), "default": n(s.default) }))
 }
 /// The most that a setting of a row can be; 0 where the row has none of that name.

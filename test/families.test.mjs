@@ -39,6 +39,12 @@ test('a member nobody knows, without a section, named twice, thin or not linked 
   refused('mode:one, mode:two', section('ONE', 'mode:one') + section('TWO', 'mode:one'), /the section "TWO" does not link mode:two/);
   refused('mode:one, mode:two', section('ONE', 'mode:one') + section('TWO', 'mode:two', 20), new RegExp(`the section "TWO" has 21 words of ${SECTION}`));
   refused('', both, /it has no members/);
+  // a heading is read as the page reads it, and a link in code, in a comment or without its text is none
+  assert.deepEqual(parse(paper('mode:one, mode:two', both.replace('## ONE', '##  ONE '))).members[0].section, 'ONE');
+  for (const no of ['`[it](mode:two)`', '](mode:two)', '![it](mode:two)', '[](mode:two)', '<!-- [it](mode:two) -->', '```\n[it](mode:two)\n```\n']) {
+    refused('mode:one, mode:two', both.replace('[it](mode:two)', no), /the section "TWO" does not link mode:two/);
+  }
+  refused('mode:one, mode:two', `${section('ONE', 'mode:one')}\`\`\`\n${section('TWO', 'mode:two')}\`\`\`\n`, /its member mode:two has no section of its own/);
   assert.throws(() => parse(paper('mode:one, mode:two', both, 'T\nodd: 1')), /front matter names odd/);
   assert.throws(() => parse('# no front matter'), /no front matter/);
 });
@@ -100,6 +106,10 @@ test('a copy is refused, by its share and by its longest passage, and another de
   // one common passage under each limit, and one over that of its length
   assert.deepEqual(judge(`${words(LIMITS.passage - 1)} ${words(2000, 1000)}`, `${words(LIMITS.passage - 1)} ${words(2000, 4000)}`), []);
   assert.match(judge(`${words(LIMITS.passage)} ${words(2000, 1000)}`, `${words(LIMITS.passage)} ${words(2000, 4000)}`).join(), /^docs[^,]*a passage of 60 words/);
+  // two sections of one article are held to it too, however short
+  const twice = (n) => copies(measured([{ path: 'docs/x/0.md', body: `## One\n\n${words(n)}\n\n## Two\n\n${words(n)}\n` }]));
+  assert.deepEqual(twice(LIMITS.passage - 1), []);
+  assert.match(twice(LIMITS.passage).join(), /^docs\/x\/0\.md#One and docs\/x\/0\.md#Two: a passage of 60 words/);
   const device = (hz) => `The pulse lasts ${hz} µs and the gap after it lasts ${2 * hz} µs. ${words(LIMITS.passage)}`;
   assert.match(judge(device(300), device(471)).at(-1), /a passage of 73 words/);
   // a text shorter than one sequence has nothing to compare

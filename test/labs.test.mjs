@@ -774,11 +774,14 @@ test('the carrier loop: its gains are those of the equation, it settles on the c
     near(ki / kp, q / Math.SQRT1_2, 1e-12, 'Ki over Kp is q over zeta');
     near(kp, 4 * Math.SQRT1_2 * q, 5 * q * q, 'a narrow loop');
   }
-  // the error of a table that turns freely: the mean over all angles, by sums
+  // half the error of a table at the receiver's 64 turns of it (test/symbols.test.mjs holds it to the receiver itself)
   for (const m of [4, 8]) {
     let sum = 0;
-    for (let i = 0; i < 1000; i++) sum += 2 - 2 * Math.cos((((i + 0.5) / 1000 - 0.5) * 2 * Math.PI) / m);
-    near(held(m), sum / 2000, 1e-6, `${m} places`);
+    for (let k = 0; k < 64; k++) {
+      const [a, q] = [Math.cos((2 * Math.PI * (k + 0.5)) / 64), Math.sin((2 * Math.PI * (k + 0.5)) / 64)];
+      sum += Math.min(...Array.from({ length: m }, (_, i) => (a - Math.cos((2 * Math.PI * i) / m)) ** 2 + (q - Math.sin((2 * Math.PI * i) / m)) ** 2));
+    }
+    near(held(m), sum / 128, 1e-12, `${m} places`);
   }
   near(held(2), 0.35 / 2, 1e-12, 'two places');
   for (const m of ['2', '4', '8']) for (const off of [0, 20]) near(run('turning', { m, off, width: 25 }).num.carrier, off, 2, m);

@@ -28,7 +28,8 @@ its own that analyses its own signal and has an exercise of its own, and a check
 
 # Required behaviour
 
-- `scripts/papers.mjs` says what a paper has (`PAPER`) and what an article lacks (`lacks`).
+- `scripts/papers.mjs` says what a paper has (`PAPER`) and what an article lacks (`lacks`): 2,500 words with its
+  formulas, 2,400 of them prose. What stands in a block of code or in a comment is no word, no equation, no citation and no lab.
 - An equation is `$$ … $$` with `<a id="eq-<id>"></a>` under it. Its number is counted, and a link to it must carry that number.
 - A work is cited by the label its entry gives; `node scripts/figures.mjs` writes the list under `## References`. Each entry was found by its DOI; none is written from memory.
 - A lab is one file, `src/labs/<id>.js`: its controls, what it measures, its model, its drawing and its tasks. An
@@ -38,6 +39,11 @@ its own that analyses its own signal and has an exercise of its own, and a check
   (`test/symbols.test.mjs`). The decoder learnt to join splinters of noise on
   2026-12-28, and until the next day the papers of three remotes still gave the figures of the one before, up to two decibels off.
 - A lab that follows the receiver's steps follows them as they are now: it changes with them, its tasks too.
+- A figure of the receiver comes from the receiver: from its source, computed again in the test, or from a run of it. A test
+  that holds an article to a lab, and the lab to itself, holds nothing: until 2027-01-01 the limit of 8-PSK was given as
+  15.9 dB, by a lab that integrated over the circle where the receiver takes 64 turns of the table, and it is 16.0.
+- What the receiver says once is not what it says for good. A lock is given with the share of the run in which it was said.
+- A formula that is a bound is called one, with where it is exact. A lab that decides is held to a decision written apart from it.
 - A lab is the page's own computation. Where it stands for the receiver, the article says so in its Limits.
 
 # Papers of families
@@ -46,7 +52,7 @@ Modes or protocols that share their mathematics may share a paper, `docs/papers/
 
 - Its front matter gives a title, a description and `members: mode:bpsk, mode:qpsk`, two or more. It meets all that a
   paper meets, nothing less.
-- Each member has a section headed by its own name (`## BPSK`, or `## BPSK: one bit in a sign`) that links its page and has
+- Each member has a section headed by its own name (`## BPSK`, or `## BPSK: one bit in a sign`) that links its page (a link the page shows, not its text in code) and has
   at least 200 words of its own. It says what is true of this member and not of the others.
 - A member's page leads to the paper and to its section there, and the paper to each member (derived, never typed).
 - A member in two papers, one with a paper of its own as well, one that does not exist and one without a section stop
@@ -59,7 +65,8 @@ Modes or protocols that share their mathematics may share a paper, `docs/papers/
 
 `scripts/copies.mjs` compares every pair of articles, and every pair of sections of 100 words or more, by their sequences of
 eight words. Works cited, equations, code, headings and the names of what is linked are left out first, and every number is
-the same number, so that a passage with another device's figures in it is still a copy.
+the same number, so that a passage with another device's figures in it is still a copy. The longest passage is also sought between any two sections of
+one article, however short.
 
 | Compared | Highest measured, 2026-12-31 | Refused |
 |---|---|---|

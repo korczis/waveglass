@@ -2447,7 +2447,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -2526,7 +2526,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -2832,7 +2832,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -2911,7 +2911,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -3220,7 +3220,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,
@@ -3299,7 +3299,7 @@
        },
        "symbol-rate": {
         "label": "Symbol rate",
-        "help": "Symbols a second, as the sender has it; the receiver follows one per cent either way.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
         "unit": "Bd",
         "min": 1000,
         "max": 40000,

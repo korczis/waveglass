@@ -81,7 +81,7 @@ The error goes into a loop like that of [the stereo pilot](stage:pilot-pll). One
 
 The readings fall between the samples almost always. The value there is taken from a curve of the third degree through the four samples around it. [Gardner, 1993](#ref-gardner1993) explains how the timing of a receiver can be moved by such a computation while the clock of the converter runs free. [Erup et al., 1993](#ref-erup1993) worked out which curves are good enough and what they leave behind.
 
-How far may the symbol rate be off? The limit of 1 % is where the memory ends, not what the loop can catch. In runs with QPSK at 4800 Bd the receiver found signals that were 7 Bd off, which is 0.15 %. With 12 it did not find them within four seconds. So the rate has to be known. It is a property of the system you are listening to and stands in its description.
+How far may the symbol rate be off? The limit of 1 % is where the memory ends, not what the loop can catch. In runs with QPSK at 4800 Bd the receiver found signals that were 7 Bd off, which is 0.15 %. With 12 it said locked for a moment again and again, a fifth of the time, and lost the signal each time. 64-QAM was not found with 7 either. Nor is the margin the same at every rate. At 4800 Bd exactly eight samples fall on a symbol. Where they miss that by up to a tenth of a per cent, the miss comes out of the margin: with 2442 Bd set, a signal 0.05 % slower was not held. So the rate has to be known. It is a property of the system you are listening to and stands in its description.
 
 ## Which way is up
 
@@ -94,7 +94,7 @@ z_k = y_k\, e^{-j\theta_k}, \qquad \varepsilon_k = \frac{\mathrm{Im}\left[z_k\, 
 $$
 <a id="eq-decide"></a>
 
-$\hat a_k$ is the place it has chosen. For small errors $\varepsilon$ is the angle itself in radians. The division makes an outer and an inner place of the same table count alike, but a place near the middle gets no more than a set weight, since there the angle is mostly noise.
+$\hat a_k$ is the place it has chosen. For small errors $\varepsilon$ is the angle itself in radians. It is cut off at 1 on either side. The division makes an outer and an inner place of the same table count alike, but $|\hat a_k|^2$ is never taken as less than 0.05, since near the middle the angle is mostly noise.
 
 The loop then turns on:
 
@@ -103,7 +103,7 @@ u_{k+1} = u_k + K_i\,\varepsilon_k, \qquad \theta_{k+1} = \theta_k + u_{k+1} + \
 $$
 <a id="eq-loop"></a>
 
-The memory $u$ holds the frequency. Multiplied by the symbol rate it is what the page shows as the offset of the carrier. The angle $\theta_0$ is for the modes that turn their table on at each symbol, such as [π/4-DQPSK](mode:dqpsk-pi4). For all others it is zero. The two gains follow from one number, the width of the loop $b$ as a share of the symbol rate:
+The memory $u$ holds the frequency, here in radians for each symbol. In hertz it is $u/(2\pi T)$, and this is what the page shows as the offset of the carrier. The program counts in whole turns: it divides $\varepsilon$ by $2\pi$ before the loop and need not do so after it. The memory goes no further than a quarter of a turn for each symbol, which is 1200 Hz at 4800 Bd. The angle $\theta_0$ is for the modes that turn their table on at each symbol, such as [π/4-DQPSK](mode:dqpsk-pi4). For all others it is zero. The two gains follow from one number, the width of the loop $b$ as a share of the symbol rate:
 
 $$
 K_p = \frac{4\zeta q}{1 + 2\zeta q + q^2}, \qquad K_i = \frac{4q^2}{1 + 2\zeta q + q^2}, \qquad q = \frac{b}{\zeta + 1/(4\zeta)}
@@ -121,7 +121,7 @@ waveglass begins with a width of 10 ‰. At 4800 Bd that is 48 Hz. The slider go
 
 The more places, the less it catches. The loop is told only how far the nearest place is, and with eight of them that is never more than 22.5 degrees. A point that turns fast passes from place to place, and the errors on the two sides cancel almost, but not quite. The little that is left pulls.
 
-So the way to find a station is a wide loop, and the way to keep it is a narrow one.
+So a wide loop finds a station and a narrow one reads it calmly. Between the two you have to move the dial. A new width makes the receiver begin again, with no memory of the carrier it had. In a run QPSK was caught 250 Hz off with 50 ‰. With the loop then set to 10 ‰ it was not found again in two seconds. So read the offset the page shows, move the dial by as much, and only then narrow the loop.
 
 <!-- lab:turning -->
 
@@ -143,15 +143,15 @@ $$
 
 so 20 dB make 10 %, and 25 dB make 6. The page shows this number. It is the best single measure of a digital signal you have.
 
-Locked is what lies under a limit. If the carrier turns freely, the points are spread around the circle, and $E^2$ has a value that depends only on the table. The limit is the smaller of two numbers: half of that value, and 0.35 divided by the number of places less one, or by two for BPSK. The first decides for QPSK, 8-PSK and the tables of rings, the second for BPSK and the square tables from sixteen places on. For the three simplest this gives:
+Locked is what lies under a limit. If the carrier turns freely, the points are spread around the circle, and $E^2$ has a value that depends only on the table. The receiver takes it as the mean over 64 turns of the table. The limit is the smaller of two numbers: half of that value, and 0.35 divided by the number of places less one, or by two for BPSK. The first decides for QPSK, 8-PSK and the tables of rings, the second for BPSK and the square tables from sixteen places on. For the three simplest this gives:
 
 | Table | Limit for the error | Reached by noise at | Symbols wrong there |
 |---|---|---|---|
 | BPSK | 42 % | 7.6 dB | 1 in 2800 |
-| QPSK | 32 % | 10.0 dB | 1 in 650 |
-| 8-PSK | 16 % | 15.9 dB | 1 in 1400 |
+| QPSK | 32 % | 10.0 dB | 1 in 660 |
+| 8-PSK | 16 % | 16.0 dB | 1 in 1600 |
 
-The last column shows the attitude. The receiver rather says no. At 9 dB it still follows QPSK, and most symbols are right, but it does not call it locked. A code that corrects errors could work well there, and systems with such codes do.
+The last column shows the attitude. The receiver rather says no. At 9 dB it still follows QPSK, and most symbols are right, but it says locked only for moments, in a run of four seconds for a hundredth of the time. Close to the limit it changes its mind again and again. A code that corrects errors could work well there, if the system has one that is made for it.
 
 The mean begins at 1 and forgets a hundredth at each symbol. So the lock cannot be reported before
 
@@ -160,7 +160,7 @@ k > \frac{\ln E^2_{\lim}}{\ln 0.99}
 $$
 <a id="eq-soon"></a>
 
-symbols, which is 174 for BPSK, 230 for QPSK and 366 for 8-PSK. In truth it takes longer, since the clock has to settle first. The first lock was read after 450, 510 and 690 symbols. At 4800 Bd the slowest of these is a seventh of a second.
+symbols, which is 174 for BPSK, 230 for QPSK and 367 for 8-PSK. In truth it takes longer, since the clock has to settle first. The first lock was read after 450, 510 and 690 symbols. At 4800 Bd the slowest of these is a seventh of a second.
 
 ## Locked, and wrong
 
@@ -175,13 +175,13 @@ $$
 
 for a table with $M$ places around a circle. With 8-PSK at 4800 Bd this is 600 Hz. A signal that far from the dial is locked within a fifth of a second, and the page shows an offset of 0 Hz. QPSK has its false carriers at 1200 Hz. There the signal fits the matched filter so badly that it is called locked only now and then. With the loop at 50 ‰ a signal 700 Hz off was not pulled the 700 Hz to the truth but the 500 to the other side. The effect has been known since the first loops of this kind. [Hedin et al., 1978](#ref-hedin1978) worked out where a Costas loop can settle falsely. A narrow loop protects you from being pulled there. Only a look at the spectrum protects you from beginning there: the signal should stand with its middle on the dial.
 
-**A bare carrier.** A steady tone with nothing on it gives one point, always the same. The loop turns it onto a place, and there it stays, with an error of zero. On the page you see one dot instead of several.
+**A bare carrier.** A steady tone with nothing on it gives one point, always the same. Where the table has a place at that distance from the middle, the loop turns the point onto it, and there it stays. BPSK, QPSK, 8-PSK and the modes of steps without a turn say locked, with an error of zero, and 32-QAM does with one of 5 %. 16-QAM and 64-QAM have no place at the mean level and do not say it, nor do the tables of rings and the modes that turn on at each symbol. On the page you see one dot instead of several.
 
 **A wrong symbol rate.** With BPSK read at another rate than its own, the receiver says locked again and again for a while. The error is then large, a quarter of the level and more, and never settles. A true lock with such an error is a weak signal, and you see that in the spectrum as well.
 
-**A smaller table inside a larger one.** BPSK read as QPSK locks, and so it does read as 8-PSK. Its two places are places of theirs. The other way round it does not work. So if a signal locks with several tables, the one with the fewest places is right, and the dots on the page show it: some rings stay empty.
+**A smaller table inside a larger one.** BPSK read as QPSK locks, and so it does read as 8-PSK. Its two places are places of theirs. The other way round it does not work. So if a signal locks with several tables, the one with the fewest places is the likeliest, and the dots on the page help: with too large a table some rings stay empty. It is no proof. A lock says that the points fit the table, and a table that you have not tried may fit them as well.
 
-**A table of rings, held beside its places.** With [32-APSK](mode:apsk-32) the loop has a second place to rest. In twelve runs without noise, each begun at another phase, it settled a few degrees beside the right phase three times. The error is then 8 % where 5 is usual, and that is still under the limit of 9. With the loop at 25 ‰ all twelve came out right.
+**A table of rings, held beside its places.** With [32-APSK](mode:apsk-32) the loop has a second place to rest. In twelve runs without noise, each begun at another phase, it settled about 22 degrees beside a right phase three times. That is nearly one place of the outer ring, whose sixteen places then fit again, while the inner ones do not. The error is then 8 % where 5 is usual, and that is still under the limit of 9. With the loop at 25 ‰ all twelve came out right.
 
 ## What stays open
 
@@ -197,9 +197,9 @@ waveglass has a loop because it is made for signals that go on, and because a lo
 
 ## What can be set
 
-- **The symbol rate.** Set it to the sender's, as exactly as you know it. It is the one value the receiver cannot find for you.
+- **The symbol rate.** Set it to the sender's, as exactly as you know it. The receiver finds 0.15 % by itself at best.
 - **The roll-off.** 35 % is right for many systems. A wrong one costs little.
-- **The carrier loop.** Open it to 25 ‰ or more if the points circle, and close it again once they stand.
+- **The carrier loop.** Widen it to 25 ‰ or more if the points circle. Once they stand, move the dial by the offset the page shows, and then narrow it again.
 - **The table.** Begin with the mode the system uses. If you do not know it, begin with few places.
 
 If nothing helps, look at the spectrum. A digital signal is a flat hill with steep sides and as wide as [(2)](#eq-width) says. A hill of another width has another rate.
@@ -211,8 +211,8 @@ Take the simulated station at 1296.2 MHz: QPSK, 4800 Bd, roll-off 35 %.
 - By [(2)](#eq-width) it is 6480 Hz wide. That is what the page draws over the spectrum.
 - Suppose a symbol comes in 20 dB over the noise. By [(10)](#eq-noise) the points lie off by 10 %, and the page says about that.
 - Your dial is 100 Hz off. The table turns by 7.5 degrees at each symbol. With the loop at 10 ‰ the lock comes after a second and a half.
-- You open the loop to 25 ‰. Now it takes a sixth of a second.
-- The signal fades by 11 dB. The error is 35 % by the formula, over the limit of 32, and the page says "not locked". The loop still holds. When the signal returns, so does the lock, and no search is needed.
+- You widen the loop to 25 ‰. Now it takes a sixth of a second.
+- The signal fades by 11 dB. The error is 35 % by the formula, over the limit of 32, and the page says "not locked" nearly all the time. The loop still holds. When the signal returns, so does the lock, and no search is needed.
 
 ## In waveglass
 

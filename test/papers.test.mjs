@@ -27,13 +27,32 @@ test('what is not a paper is told what it lacks, and the list cannot hide one', 
   const thin = { path: 'docs/a/x.md', body: 'Two words.', sections: ['One'] };
   const whole = guides.find((g) => g.meta.id === 'principle');
   assert.deepEqual(lacks(whole), []);
-  assert.deepEqual(lacks(thin), ['it does not open with Abstract', 'no section Limits', 'no section Conclusion', 'no references', `2 words of ${PAPER.words}`,
+  assert.deepEqual(lacks(thin), ['it does not open with Abstract', 'no section Limits', 'no section Conclusion', 'no references', `2 words of ${PAPER.words}`, `2 words of prose of ${PAPER.prose}`,
     `0 equations of ${PAPER.equations}`, `0 works cited of ${PAPER.references}`, `0 labs of ${PAPER.labs}`]);
   assert.match(judge([thin], { 'docs/a': [] }, null)[0], /^docs\/a\/x.md: it does not open/);
   assert.deepEqual(judge([thin], { 'docs/a': [thin.path] }, null), []);
   assert.match(judge([whole], { 'docs/guides': [whole.path] }, null)[0], /it is a paper, so it leaves/);
   assert.deepEqual(judge([whole], { 'docs/guides': ['docs/guides/b.md'] }, null), ['docs/guides/b.md: gone, so it leaves scripts/papers-baseline.json']);
   assert.deepEqual(judge([whole, thin], { 'docs/guides': [thin.path], 'docs/a': [] }, null), ['docs/a/x.md: it does not stand in docs/guides']);
+});
+test('what stands in code or in a comment makes no paper, and neither does a formula without prose', () => {
+  const list = '<!-- references:begin -->\n<!-- references:end -->\n';
+  const says = '## Abstract\n\nIt opens.\n\n## Limits\n\nSome.\n\n## Conclusion\n\nSo.\n\n';
+  const marks = ['a', 'b', 'c', 'd', 'e'].map((k) => `$$\nx\n$$\n<a id="eq-${k}"></a>\n\n[Work, 1949](#ref-${k})\n\n`).join('');
+  const labs = '<!-- lab:one -->\n<!-- lab:two -->\n';
+  const many = 'words '.repeat(PAPER.words);
+  assert.deepEqual(lacks({ body: `${says}${many}\n\n${marks}${labs}${list}` }), []);
+  const none = ['0 equations of 5', '0 works cited of 5', '0 labs of 2'];
+  const hidden = lacks({ body: `${says}\`\`\`\n${many}\n${marks}${labs}\`\`\`\n\n${list}` });
+  assert.deepEqual([hidden.length, ...hidden.slice(2)], [5, ...none]);
+  assert.match(hidden[0], /^\d words of 2500$/);
+  assert.match(lacks({ body: `${says}${marks}${labs}${list}<!-- ${many} -->` })[0], /^\d+ words of 2500$/);
+  // the formulas count as words of the article, and not as its prose
+  assert.match(lacks({ body: `${says}${marks}$$\n${many}\n$$\n\n${labs}${list}` }).join(), /^\d+ words of prose of 2400$/);
+  // a heading, a work in code, a picture and an equation without a formula are not what they look like
+  assert.match(lacks({ body: `\`\`\`\n## Abstract\n\`\`\`\n${says.replace('## Abstract', '## Other')}` })[0], /does not open with Abstract/);
+  assert.deepEqual(parts('`[Work, 1949](#ref-a)` ![a](#ref-b) [](#ref-c) [Work, 1949](#ref-d)\n\n$$\n\n$$\n<a id="eq-a"></a>\n').cites, ['d']);
+  assert.deepEqual(parts('$$\n\n$$\n<a id="eq-a"></a>\n\n<a id="eq-b"></a>\n').equations, []);
 });
 test('a folder newly judged brings what it lacks once; from then on its list only shrinks and never goes away', () => {
   const [one, two] = ['one', 'two'].map((id) => ({ path: `docs/a/${id}.md`, body: '', sections: [] }));

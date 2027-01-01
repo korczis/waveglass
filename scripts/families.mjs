@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { CARRIERS, front, loadWritten, told } from './guides.mjs';
 import { beside } from './listed.mjs';
 import { own } from './copies.mjs';
+import { linksOf, sectionsOf } from './papers.mjs';
 
 export const PAPERS = 'docs/papers';
 /** The kinds whose entities may share a paper. A DSP stage is one of its kind and has its own. */
@@ -33,13 +34,14 @@ export function parsePaper(text, path, names) {
   if (keys.length < 2) say('a family has two members or more; a paper of one stands under its own name');
   if (new Set(keys).size < keys.length) say('it names a member twice');
   const article = { path, ...told(body) };
+  const parted = sectionsOf(body);
   const members = keys.map((key) => {
     const name = names.get(key);
     if (!name) say(`the member ${key} is no ${KINDS.join(' or ')}`);
-    const section = article.sections.find((s) => s === name || s.startsWith(`${name}: `));
+    const section = parted.map((s) => s.title).find((s) => s === name || s.startsWith(`${name}: `));
     if (!section) say(`its member ${key} has no section of its own: a heading "${name}", or "${name}: …"`);
-    const said = body.split(`\n## ${section}\n`)[1].split(/^## /m)[0];
-    if (!said.includes(`](${key})`)) say(`the section "${section}" does not link ${key}`);
+    const said = parted.find((s) => s.title === section).text;
+    if (!linksOf(said).includes(key)) say(`the section "${section}" does not link ${key}`);
     const words = own(said).length;
     if (words < SECTION) say(`the section "${section}" has ${words} words of ${SECTION}`);
     return { key, name, section };

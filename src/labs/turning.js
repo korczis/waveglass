@@ -15,8 +15,13 @@
     const d = 1 + 2 * z * t + t * t;
     return [(4 * z * t) / d, (4 * t * t) / d];
   }
-  /** The mean squared error under which a table of `m` phases is called locked. */
-  const held = (m) => Math.min(1 - (m / Math.PI) * Math.sin(Math.PI / m), 0.35 / Math.max(m - 1, 2));
+  const TURNS = 64; // at which the receiver looks at a table whose carrier turns freely
+  /** The mean squared error under which a table of `m` phases is called locked: half of what it is at the receiver's own
+   *  64 turns of the table, not over the whole circle, or 0.35 shared among the other places if that is less. */
+  const held = (m) => {
+    const free = Array.from({ length: TURNS }, (_, k) => { const a = (TAU * (k + 0.5)) / TURNS; return 2 - 2 * Math.cos(a - (TAU * Math.round((a * m) / TAU)) / m); });
+    return Math.min(free.reduce((s, v) => s + v, 0) / TURNS / 2, 0.35 / Math.max(m - 1, 2));
+  };
   function follow(m, off, width, esn0) {
     const [kp, ki] = gains(width);
     const noise = gauss(9);
@@ -60,7 +65,7 @@
         .map(([name, data, c, type]) => ({ type: 'line', name, showSymbol: false, data, itemStyle: { color: ui.color[c] }, lineStyle: { width: 2, color: ui.color[c], type } })),
     }),
     tasks: [
-      { ask: 'Take QPSK 200 Hz off and find a loop that catches it within the second.', why: 'A narrow loop hears little noise and sees little of a carrier that runs past it. The pull towards the right speed grows with the width, so a wide loop is used to find a carrier and a narrow one to keep it.',
+      { ask: 'Take QPSK 200 Hz off and find a loop that catches it within the second.', why: 'A narrow loop hears little noise and sees little of a carrier that runs past it. The pull towards the right speed grows with the width, so a wide loop finds a carrier. Put the dial on it before you narrow the loop: the receiver begins anew, and has to find the carrier again.',
         done: (n, s) => s.m === '4' && Number(s.off) === 200 && n.locked && n.wrong < 10, solution: { m: '4', off: 200, width: 40, esn0: 25 } },
       { ask: 'Find a carrier at least 400 Hz off that the receiver calls locked and names wrong by hundreds of hertz.', why: 'With eight places, 600 Hz is an eighth of a turn at each symbol, just from one place to the next. Seen once a symbol, that is no turn at all, and every step of the message comes out wrong.',
         done: (n, s) => Number(s.off) >= 400 && n.locked && n.wrong > 300, solution: { m: '8', off: 600, width: 10, esn0: 25 } },
