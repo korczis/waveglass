@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
 
 const { own, awaited, shared, said } = createRequire(import.meta.url)('./own-page.cjs');
 const { nobodyWaits, MEETING } = createRequire(import.meta.url)('./panes.cjs');
@@ -76,7 +77,7 @@ function fakeContext(more = {}) {
     const id = n += 1;
     let [address, size] = ['about:blank', { width: 1600, height: 1000 }];
     return Object.assign(new EventEmitter(), {
-      id, context: () => context, url: () => address, viewportSize: () => size,
+      id, context: () => context, mouse: { async down() {}, async up() {} }, url: () => address, viewportSize: () => size,
       async setViewportSize(s) { size = s; },
       exposeBinding: async () => {}, addInitScript: async () => {},
       coverage: { startJSCoverage() {}, stopJSCoverage: async () => [{ source: SOURCE, functions: [{ ranges: [{ startOffset: 0, endOffset: SOURCE.length, count: 1 }] }] }] },
@@ -104,6 +105,39 @@ test('the page of a suite goes on in a new one at its address, with its size, an
   await page.goto('c');
   await page.goto('d');
   assert.throws(() => suite.bounded(), /^Error: a page of the suite was loaded 3 times and 2 is the most \(2, 3\): open it afresh between two steps$/);
+});
+test('after a step the mouse is released where it is, its click reaches nobody, and a paused picture runs', async () => {
+  const held = new Set();
+  const log = [];
+  const { window } = new JSDOM('<button id="btn-pause"></button><p>the chart</p>');
+  const sdr = window.__sdr = { paused: false };
+  const chart = window.document.querySelector('p');
+  chart.addEventListener('click', () => log.push('click'));
+  window.document.getElementById('btn-pause').addEventListener('click', () => { log.push('btn-pause'); sdr.paused = !sdr.paused; });
+  const context = fakeContext({
+    mouse: {
+      async down({ button = 'left' } = {}) { held.add(button); },
+      async up({ button = 'left' } = {}) { held.delete(button); log.push(`${button} up`); chart.click(); }, // as in a browser
+    },
+    evaluate: async (fn) => new Function('window', 'document', `return (${fn})()`)(window, window.document),
+  }).context;
+  const suite = shared(context, { most: 1 });
+  const page = await suite.open();
+  const step = async (fn) => { await fn().catch(() => {}); log.push('rest'); await suite.rest(); return log.splice(0); };
+  await suite.rest();
+  assert.deepEqual(log, [], 'a page at rest is left as it is');
+  assert.deepEqual(await step(async () => { await page.mouse.down(); await page.mouse.up(); }), ['left up', 'click', 'rest'], 'a step\'s own click is heard');
+  const failed = async () => { await page.mouse.down(); await page.mouse.down({ button: 'right' }); sdr.paused = true; throw new Error('the line never moved'); };
+  assert.deepEqual(await step(failed), ['rest', 'left up', 'right up', 'btn-pause']);
+  assert.deepEqual([held.size, sdr.paused], [0, false]);
+  assert.deepEqual(await step(async () => { await page.mouse.down(); await page.mouse.up(); }), ['left up', 'click', 'rest'], 'and the next one\'s too');
+  delete window.__sdr; // another page than the radio
+  assert.deepEqual(await step(async () => {}), ['rest']);
+});
+test('a page that answers nothing is not waited for after a step either', { timeout: 10000 }, async () => {
+  const suite = shared(fakeContext({ evaluate: () => new Promise(() => {}) }).context, { most: 1, patience: 50 });
+  await suite.open();
+  await assert.rejects(suite.rest(), { message: 'a page at rest did not come within 0.05 s' });
 });
 test('a page without memory is left all the same, and its fault is told', { timeout: 10000 }, async () => {
   const { context } = fakeContext({ viewportSize: () => null, close: () => new Promise(() => {}) });
