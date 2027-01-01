@@ -17,7 +17,7 @@ provenance:
 
 # ADR 0030: protocols are read while it runs
 
-- Input: the owner on 2026-12-27: a new device or panel is added without a build, protocols are not baked in, and
+- Input: the requirement of 2026-12-27: a new device or panel is added without a build, protocols are not baked in, and
   they keep a hierarchy with a folder for each protocol, documented and enforced.
 - Builds on ADR 0009 (a protocol is a record), ADR 0015 (drivers of one's own), ADR 0020 (a reading is weighed).
 

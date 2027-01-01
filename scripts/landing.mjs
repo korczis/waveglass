@@ -67,8 +67,13 @@ export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.m
 const inline = (md) => esc(md).replace(/`([^`]+)`/g, '<code class="text-sm">$1</code>')
   .replace(/\[([^\]]+)\]\(([^)]+)\)/g, `<a class="${UI.link}" href="$2">$1</a>`);
 
-/** How many members of a kind its card shows on a phone; the catalogue has them all. */
+/** How many members of a list a card shows: on a phone, and on a wide screen where two cards stand side by side and
+ *  the shorter is drawn as tall as the longer. The catalogue has them all, and the page keeps every link. */
 const ON_PHONE = 6;
+export const ON_WIDE = { badges: 24, rows: 12 };
+/** The classes of the n-th member, and the link to the catalogue where some are not shown. */
+export const shown = (n, wide) => (n < ON_PHONE ? '' : n < wide ? 'max-md:hidden' : 'hidden');
+export const restShown = (count, wide) => (count > wide ? '' : count > ON_PHONE ? 'md:hidden' : null);
 
 /** Every figure README.md shows from docs/figures, with the caption below it. */
 export function figures(readme) {
@@ -126,10 +131,9 @@ export function renderLanding({ root, features, matrix, steps, units, revision, 
     + `<a href="${esc(href(r, `figures/${f.file}`, ''))}"><img class="w-full h-auto rounded-base" loading="lazy" ${figureSize(root, f.file)} src="${esc(href(r, `figures/${f.file}`, ''))}" alt="${esc(f.alt)}"></a>`
     + `<figcaption class="mt-3 text-sm text-body">${inline(f.caption)}</figcaption></figure>`).join('\n');
   const run = readmeSection(readme, 'Run it next to your radio');
-  // on a phone a list shows its first members and leads to its catalogue for the rest
-  const onPhone = (i) => (i < ON_PHONE ? '' : 'max-md:hidden');
-  const theRest = (key, count) => (count > ON_PHONE ? `<li class="md:hidden">${to(key, `All ${count}`, UI.target)}</li>` : '');
-  const listed = (key, items) => items.map((x, i) => `<li class="py-2 ${onPhone(i)}">${x}</li>`).join('') + theRest(key, items.length);
+  // a list shows its first members and leads to its catalogue for the rest
+  const theRest = (key, count, wide) => (restShown(count, wide) === null ? '' : `<li data-all class="${restShown(count, wide)}">${to(key, `All ${count}`, UI.target)}</li>`);
+  const listed = (key, items) => items.map((x, i) => `<li class="py-2 ${shown(i, ON_WIDE.rows)}">${x}</li>`).join('') + theRest(key, items.length, ON_WIDE.rows);
   const tools = listed('tools', mcp.tools.map((t) => '<code class="font-semibold text-heading">'
     + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-body">${inline(t.description.split(/(?<=\.)\s/)[0])}</p>`));
   const routes = listed('operations', Object.entries(openapi.paths).flatMap(([p, ops]) => Object.entries(ops)
@@ -142,8 +146,8 @@ export function renderLanding({ root, features, matrix, steps, units, revision, 
   const kindsHtml = r.kinds.map((k) => '<div class="p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
     + `<h3 class="mb-1 text-xl font-bold text-heading">${to(k.key, `${k.title} (${k.count})`, plain)}</h3>`
     + `<p class="mb-3 text-sm text-body">${esc(k.about)}</p><ul class="flex flex-wrap gap-2">`
-    + k.entities.map((e, i) => `<li class="${onPhone(i)}">${to(e.key, e.title, badge)}</li>`).join('')
-    + theRest(k.key, k.count) + '</ul></div>').join('');
+    + k.entities.map((e, i) => `<li class="${shown(i, ON_WIDE.badges)}">${to(e.key, e.title, badge)}</li>`).join('')
+    + theRest(k.key, k.count, ON_WIDE.badges) + '</ul></div>').join('');
   // Start here: a card per kind of reader, the guides written for them, then where to go next.
   const guides = r.kinds.find((k) => k.kind === 'guide').entities;
   const target = { r, link, href: entities.href, esc, cls: UI.target, repoUrl: blob, root };

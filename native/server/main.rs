@@ -110,7 +110,7 @@ enum What {
         #[arg(long, env = "WAVEGLASS_RADIOS", default_value = "")]
         radios: String,
     },
-    /// The public door of a rendezvous that runs at home
+    /// The public door of a rendezvous that runs beside the radio
     Gate {
         /// The port to listen on, at every address
         #[arg(long, env = "PORT", default_value_t = 8076)]

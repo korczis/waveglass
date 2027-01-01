@@ -1,0 +1,42 @@
+{
+ "about": "The way of one sample from the antenna to the loudspeaker and to the screen: the figure of the architecture guide (scripts/module-pages.mjs). A label and a sentence may hold facts of scripts/guides.mjs in double braces, so every rate and length comes from the code and none is typed here. A node's link names an entity or a page of the site; an unknown one fails the build. The layout is computed (ELK).",
+ "modes": [
+  { "id": "both", "label": "The whole way",
+    "about": "One stream of samples is read once and used twice: for the picture and for the sound." },
+  { "id": "ear", "label": "To the ear",
+    "about": "Each step passes on fewer samples than it got, until {{audio_rate_khz}} thousand a second are left for each ear. At least {{cushion_s}} s of sound then wait in your computer, so that a pause of the network is not heard. That wait is nearly the whole delay." },
+  { "id": "screen", "label": "To the screen",
+    "about": "One block of {{block_ms}} ms is turned into a picture every {{frame_ms}} ms. A late picture is replaced by the next one, so the screen is ahead of the sound." }
+ ],
+ "nodes": [
+  { "id": "antenna", "label": "Antenna", "link": "guide:hardware" },
+  { "id": "radio", "label": "The radio makes numbers of the waves", "link": "guide:hardware" },
+  { "id": "thread", "label": "One thread reads them, block by block", "link": "file:native/radio/engine.rs" },
+  { "id": "fft", "label": "How strong is each frequency?", "link": "stage:fft" },
+  { "id": "frame", "label": "One picture", "link": "file:native/spectrum.rs" },
+  { "id": "pictures", "label": "Queue of pictures, one for each reader", "link": "file:native/radio/fan.rs" },
+  { "id": "screen", "label": "Spectrum and waterfall on the screen", "link": "file:src/waterfall.js" },
+  { "id": "nco", "label": "The station moved to zero", "link": "stage:nco" },
+  { "id": "decimation", "label": "Everything beside it removed", "link": "stage:decimation" },
+  { "id": "demodulator", "label": "Sound taken out of the carrier", "link": "stage:fm-discriminator" },
+  { "id": "resampler", "label": "The rate of a sound card", "link": "stage:resampler" },
+  { "id": "sounds", "label": "Queue of sound, one for each reader", "link": "file:native/radio/fan.rs" },
+  { "id": "cushion", "label": "Sound kept in hand", "link": "file:src/cushion.js" },
+  { "id": "ear", "label": "Loudspeaker", "link": "file:src/audio.js" }
+ ],
+ "edges": [
+  { "from": "antenna", "to": "radio", "label": "radio waves", "says": "everything the antenna picks up, at once", "modes": ["both", "ear", "screen"] },
+  { "from": "radio", "to": "thread", "label": "{{default_rate_ms}} MS/s", "says": "{{default_rate_ms}} million samples a second, each two numbers of {{adc_bits}} bits", "modes": ["both", "ear", "screen"] },
+  { "from": "thread", "to": "fft", "label": "{{block_ms}} ms", "says": "{{block_samples}} samples, {{block_ms}} ms of the air: {{spectra}} spectra of {{default_fft}} samples each", "modes": ["both", "screen"] },
+  { "from": "fft", "to": "frame", "label": "{{spectra}} × {{default_fft}}", "says": "{{spectra}} spectra are averaged into one", "modes": ["both", "screen"] },
+  { "from": "frame", "to": "pictures", "label": "every {{frame_ms}} ms", "says": "{{display_bins}} levels, {{frame_hz}} times a second", "modes": ["both", "screen"] },
+  { "from": "pictures", "to": "screen", "label": "at most {{room_frames}}", "says": "at most {{room_frames}} pictures wait, that is {{room_frames_ms}} ms; each fills {{frame_rows}} rows of the waterfall", "modes": ["both", "screen"] },
+  { "from": "thread", "to": "nco", "label": "{{default_rate_ms}} MS/s", "says": "every block, {{block_samples}} samples in {{block_ms}} ms", "modes": ["both", "ear"] },
+  { "from": "nco", "to": "decimation", "label": "{{default_rate_ms}} MS/s", "says": "the same number of samples, the wanted station now in the middle", "modes": ["both", "ear"] },
+  { "from": "decimation", "to": "demodulator", "label": "{{dsp_rate_ks}} kS/s", "says": "{{dsp_rate_ks}} thousand samples a second are enough for one broadcast station", "modes": ["both", "ear"] },
+  { "from": "demodulator", "to": "resampler", "label": "{{dsp_rate_ks}} kS/s", "says": "the sound, still at the rate of the channel", "modes": ["both", "ear"] },
+  { "from": "resampler", "to": "sounds", "label": "{{audio_rate_khz}} kHz", "says": "{{audio_rate_khz}} thousand samples a second for each ear", "modes": ["both", "ear"] },
+  { "from": "sounds", "to": "cushion", "label": "at most {{room_audio}}", "says": "at most {{room_audio}} blocks wait, that is {{room_audio_s}} s, and then they cross the network", "modes": ["both", "ear"] },
+  { "from": "cushion", "to": "ear", "label": "{{cushion_s}} s", "says": "at least {{cushion_s}} s are kept, and up to {{cushion_most_s}} s after the network paused", "modes": ["both", "ear"] }
+ ]
+}

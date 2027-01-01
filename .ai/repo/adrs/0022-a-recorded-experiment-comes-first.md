@@ -16,11 +16,9 @@ provenance:
 
 # ADR 0022: a recorded experiment comes first
 
-- Input: a product proposal the owner brought on 2026-12-26 (session 55040cef-9306-4c3b-bdce-76538fe2c8d4),
-  written against revision 1354f64.
-- Asked through the dialog the same day: what comes next once the open pull requests have landed. The
-  owner's answer: "IQ záznam nad Rust jádrem (Recommended)", against "Držet plán skeneru" and
-  "Obojí souběžně".
+- Input: a product proposal of 2026-12-26, written against revision 1354f64.
+- The owner decided the same day: once the open pull requests have landed, the recording of IQ over the Rust core comes next,
+  before the plan of the scanner and not beside it.
 - Amends: the order in `docs/consensus/2026-12-26-scanner/decision.md`. Its core, its crates and its
   rules stand; its slices 3 to 6 follow the slices below.
 
@@ -77,3 +75,10 @@ After these: several receivers in one window, then an interface for other people
 - `GSM 900` and `Wi-Fi 2.4 GHz` stand in the list of bands with a mode beside them (NFM, WFM), as if they
   could be listened to. The list should say what can be received, watched and decoded.
 - The WebUSB path has no recorded run with a real HackRF.
+
+## Since
+
+- **Receivers of sidebands came before slice 4.** SSB was not to begin before it. Slice 4, the experiment in
+  one file, is not built, and the receivers of the sidebands and of PSK, QAM and APSK are in use as of
+  2026-12-30 (ADR 0032).
+- A radio can be given a scan as its job (ADR 0028).

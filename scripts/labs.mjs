@@ -17,14 +17,14 @@ for (const f of used) await import(`../src/${f}`);
 /** The controls' values a lab opens with, or those of one of its tasks: text, as a page reads them. */
 export const settings = (lab, solution = {}) => Object.fromEntries(lab.controls.map((c) => [c.name, String(solution[c.name] ?? c.value)]));
 
-/** A lab as the component an article places. Its controls carry the lab's name in the address. */
-export function labSpec(id, where) {
-  const lab = labs[id];
-  if (!lab) throw new Error(`${where}: no lab ${id} (one of ${Object.keys(labs).join(', ')})`);
+/** A lab as the component an article places. Its controls carry the lab's name in the address. `given`: what a lab made for each page of a kind is made of here (its `of`). */
+export function labSpec(id, where, given) {
+  if (!labs[id]) throw new Error(`${where}: no lab ${id} (one of ${Object.keys(labs).join(', ')})`);
+  const lab = given ? labs[id].of(given) : labs[id];
   const { out } = lab.run(settings(lab));
   return { type: 'figure', id: `lab-${id}`, kind: 'lab', wide: true, height: lab.height, title: lab.title, label: lab.label,
     controls: lab.controls.map((c) => ({ ...c, name: `${id}.${c.name}` })),
     readouts: Object.entries(lab.outputs).map(([name, label]) => ({ name, label, value: out[name] })),
     tasks: lab.tasks.map(({ ask, why }, i) => ({ i: String(i), ask, why })),
-    props: { lab: id, ...(lab.uses && { uses: lab.uses }) }, source: `src/labs/${id}.js`, caption: lab.caption };
+    props: { lab: id, ...(lab.uses && { uses: lab.uses }), ...(given && { given }) }, source: `src/labs/${id}.js`, caption: lab.caption };
 }

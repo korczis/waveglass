@@ -17,8 +17,8 @@ provenance:
 
 # ADR 0015: one server, many radios
 
-- Inputs: the owner's orders of 2026-12-25, verbatim in
-  [owner.md](../../../docs/consensus/2026-12-25-many-radios/owner.md), and two rounds of review beside it.
+- Inputs: the requirements of 2026-12-25 for several radios on one server, and two rounds of review
+  (`docs/consensus/2026-12-25-many-radios/`).
 
 ## Context
 
@@ -68,7 +68,7 @@ gone with the process.
 
 - The Python web role was ported on 2026-12-26 as `waveglass web` and `waveglass bridge`, over the same API; no Python is left.
 - Two processes and one more hop for each radio: `native/server` measures what the hop costs.
-- The reviewers were few. Codex was at its limit, and Gemini and GitLab Duo refuse this account.
+- The reviewers were few: three of those asked gave no answer.
 
 ## Order of delivery
 
@@ -85,9 +85,9 @@ gone with the process.
 
 ## What is built, on 2026-12-30
 
-Read against the code. The decision stays proposed. The owner decided two of its points by name: a process for each
-radio, and managing with the admin key alone. His clearance of 2026-12-29, "vsichni mate moji max clearance pro vse",
-is a general one and names no decision, and three points are not built as they are written here.
+Read against the code. The decision stays proposed. The owner decided two of its points by name: a process for
+each radio, and managing with the admin key alone. The owner's general clearance of 2026-12-29 names no decision, and
+three points are not built as they are written here.
 
 | Point | Built | Not built |
 |-------|-------|-----------|

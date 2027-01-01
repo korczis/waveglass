@@ -1606,7 +1606,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual((await call('entity', { kind: 'station', id: '99-1-mhz' })).value,
       index.entities.find((e) => e.kind === 'station' && e.id === '99-1-mhz'));
     const noKind = await call('entity', { kind: 'planet' });
-    assert.ok(noKind.error && /^unknown kind: planet \(one of guides, stations, bands/.test(noKind.value), noKind.value);
+    assert.ok(noKind.error && noKind.value === `unknown kind: planet (one of ${index.kinds.map((k) => k.plural).join(', ')})`, noKind.value);
     const noId = await call('entity', { kind: 'mode', id: 'ssb' });
     assert.ok(noId.error && noId.value === `no mode ssb (one of ${require('../server/entities.json').entities.filter((e) => e.kind === 'mode').map((e) => e.id).join(', ')})`, noId.value);
     const st = await call('status');

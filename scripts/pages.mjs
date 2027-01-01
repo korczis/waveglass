@@ -5,11 +5,15 @@
 // writeSite(); brokenLinks() is the link check test/entities.test.mjs runs over dist/.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
-import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
+import { CELL_LINK, LINK, badgeClass, pageModel, placeOf, repoUrl, prose } from './components.mjs';
+import { moduleSpecs } from './module-pages.mjs';
+import { manifest } from './modules.mjs';
 import { files as labFiles, labSpec, used } from './labs.mjs';
 import { citations, parts, works } from './papers.mjs';
 import { PRE, articleSpecs, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
+import { paperSpecs } from './families.mjs';
+import { sequenceSpecs } from './sequence.mjs';
 import { cited, knowledgeSpecs, operationAt, radioTag } from './knowledge.mjs';
 import { prefix } from './i18n.mjs';
 import { beside } from './listed.mjs';
@@ -39,8 +43,8 @@ function related(ctx, e, titles) {
     .map(([kind, ids]) => group(ctx, e.path, titles[kind], kind, ids));
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
-const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
-  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations', driver: 'Drivers', example: 'Examples' };
+const TITLES = { guide: 'Explained in', paper: 'The paper of its family', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
+  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations', driver: 'Drivers', example: 'Examples', module: 'Modules', decision: 'Decisions' };
 
 /** What a document of the repository, or a section of it, tells a reader. */
 export const READ = {
@@ -64,12 +68,15 @@ const own = (html) => `<span translate="no" lang="en">${html}</span>`;
 const place = (ctx, file, line) => own(ext(repoUrl(ctx, file, line), `${file}${line ? `:${line}` : ''}`, CELL_LINK));
 const block = (text, label) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${esc(label)}"><code>${esc(text)}</code></pre>`;
 
+/** A module by its page; a lab of an article has none, and is read in the repository. */
+const codeAt = (ctx, file, from) => { const at = placeOf(ctx, file, from); return at ? `<a class="${CELL_LINK}" href="${esc(at.href)}">${esc(file)}</a>` : ext(repoUrl(ctx, file), file, CELL_LINK); };
+
 /** What the code of an entity is tested with and what of it is proven (scripts/held.mjs), and apart from it the same of the labs its article
  *  holds. Each test and proof says what it is about in its own file's words. */
 function provenBy(e, ctx) {
   const said = (file, about) => cell(`${place(ctx, file)}<p class="text-sm">${own(prose(about))}</p>`, file);
   const modules = (id, title, held) => (held ? [{ type: 'table', id, wide: true, title, source: 'proofs/registry.json', columns: ['Module', 'Test, and what it is about', 'Benchmark', 'Lean proof, and what it is about'],
-    rows: held.map((h) => [cell(place(ctx, h.module), h.module), said(h.test, h.testAbout), cell(place(ctx, h.bench), h.bench), h.proof ? said(h.proof, h.proofAbout) : cell(prose(h.none))]) }] : []);
+    rows: held.map((h) => [cell(own(codeAt(ctx, h.module, e.path)), h.module), said(h.test, h.testAbout), cell(place(ctx, h.bench), h.bench), h.proof ? said(h.proof, h.proofAbout) : cell(prose(h.none))]) }] : []);
   const list = (p) => `<details><summary class="${CELL_LINK} cursor-pointer">${p.theorems.length === p.all ? `Theorems, all of the file: ${p.all}` : `Theorems about these modules: ${p.theorems.length} of the ${p.all} of the file`}</summary><ul>${p.theorems.map((x) => `<li>${own(ext(repoUrl(ctx, p.file, x.line), x.name, `${CELL_LINK} break-all`))}</li>`).join('')}</ul></details>`;
   const proofs = (id, title, all) => (all ? [{ type: 'table', id, wide: true, title, source: 'proofs', columns: ['Lean file, in its own words and with its limits', 'Theorems'],
     rows: all.map((p) => [cell(`${place(ctx, p.file)}<div class="space-y-2 font-normal text-body wrap-anywhere">${p.says.map((x) => `<p>${own(prose(x))}</p>`).join('')}</div>`, p.file), cell(list(p), String(p.theorems.length).padStart(4, '0'))]) }] : []);
@@ -134,7 +141,7 @@ function contents(specs) {
 /** The specs of an entity's page, the facts first, with the article it may carry behind them. No two parts may share an id. */
 function withArticle(e, ctx, [facts, ...rest]) {
   const { article } = e.data;
-  if (!article) return [facts, ...rest];
+  if (!article) return [{ ...facts, items: [...facts.items, ...inFamily(e, ctx)] }, ...rest];
   const specs = articleSpecs(e, article, ctx);
   const all = [{ ...facts, items: [...facts.items, ['In it', contents(specs)]] }, ...specs, ...rest].map((s) => ({ ...s, wide: true }));
   const twice = all.map((s) => s.id).find((id, i, ids) => id && ids.indexOf(id) !== i);
@@ -142,10 +149,16 @@ function withArticle(e, ctx, [facts, ...rest]) {
   return all;
 }
 
+const { inFamily, ...PAPERS } = paperSpecs({ alone, articleSpecs, contents, esc, href, link, related, slug, CELL_LINK, TITLES });
 const { symbols, ...REFERENCE } = referenceSpecs({ alone, cell, code, esc, href, related, link, prose, PRE, CELL_LINK, TITLES, stationChart, bandChart, stationMode, modeOf, khz });
+/** Where a piece of evidence leads: to the page that is about its file, or to its line on GitHub where none is, or where several could be. */
+const evidence = (ctx, v, from) => { const at = placeOf(ctx, v.file, from); return at && !at.shared ? at.href : repoUrl(ctx, v.file, v.line); };
+
 // What each kind's page says, as component specs.
 const SPECS = {
+  ...PAPERS,
   ...REFERENCE,
+  ...moduleSpecs({ alone, cell, code, repoUrl, prose, related, LINK, CELL_LINK, TITLES }),
   ...knowledgeSpecs({ alone, cell, code, contents, esc, ext, href, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }),
   guide(e, ctx) {
     const g = e.data;
@@ -229,7 +242,7 @@ const SPECS = {
     const unit = (v, p) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : p.unit === 'Hz' ? khz(v) : `${v}${p.unit ? ` ${p.unit}` : ''}`);
     const takes = (p) => (p.values ? p.values.map((v) => unit(v, p)).join(', ') : typeof p.default === 'boolean' ? 'on, off' : `${unit(p.min, p)} to ${unit(p.max, p)}, in steps of ${unit(p.step, p)}`);
     const { stage, ...others } = e.relations; // its stages are the table
-    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'The profile', source: `profiles/receive/${m.id_full.split('.').slice(2).join('/')}/manifest.rhai`, items: [
+    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'The profile', source: manifest(m), items: [
       ['Name', esc(m.label)], ['What it is for', esc(m.about)], ['Profile', code(m.id_full)], ['Version', esc(m.version)], ['Gives', esc(m.gives.join(', '))],
       ['Blocks', m.order.map((n) => code(m.compose[n].block)).join(', ')],
       ['In the address', `${code(`m=${m.name}`)}${m.width ? `, the width as ${code('bw=')} kHz` : ''}`]] },
@@ -237,7 +250,7 @@ const SPECS = {
       source: `native/profile/${Object.values(m.compose).some((n) => n.block.startsWith('waveglass.block.algoglyph.')) ? 'live' : 'blocks'}.json`, // algoglyph's own list, or the blocks declared here
       columns: ['Parameter', 'Takes', 'Starts at', 'What it does'],
       rows: Object.entries(m.parameters).map(([k, p]) => [cell(`${esc(p.label)} ${code(k)}`), cell(esc(takes(p))), cell(esc(unit(p.default, p))), cell(esc(p.help))]) }] : []),
-    ...symbols(m),
+    ...symbols(m), ...sequenceSpecs(m),
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
@@ -270,7 +283,7 @@ const SPECS = {
       rows: cells.map(([c, x]) => [cell(LABELS[c]), cell(x.state),
         cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : `<ul class="space-y-1">${x.evidence.map((v) => `<li>${v.file === 'index.html'
           ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text, CELL_LINK)
-          : `<span translate="no" lang="en">${ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</span>`}</li>`).join('')}</ul>`)]) },
+          : `<span translate="no" lang="en">${ext(evidence(ctx, v, e.path), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</span>`}</li>`).join('')}</ul>`)]) },
     ...provenBy(e, ctx), ...related(ctx, e, TITLES)];
   },
   example(e, ctx) {
@@ -306,11 +319,11 @@ function catalogueSpecs(k, ctx) {
   const specs = [{ type: 'stats', title: 'In numbers', items: [{ value: k.count, label: k.title.toLowerCase() },
     ...(k.entities.some((e) => e.app) ? [{ value: k.entities.filter((e) => e.app).length, label: 'open in the radio' }] : [])] },
   { type: 'prose', id: 'about', title: 'Where they come from', html: `<p>${esc(k.about)}</p><p>Derived at build time from `
-    + `${ext(repoUrl(ctx, k.source), k.source)}; each has its own page, and the same data is served as `
+    + `<span translate="no">${code(k.source)}</span>; each has its own page, and the same data is served as `
     + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>${MORE[k.kind] ? `<p>${reads(ctx, MORE[k.kind])}</p>` : ''}` },
   { type: 'table', id: `${k.plural}-table`, wide: true, title: `Every one of the ${k.title.toLowerCase()}`, source: k.source,
-    columns: ['Name', ...cols.map((c) => c.replace(/_/g, ' '))],
-    rows: k.entities.map((e) => [cell(INDENT[e.data.depth || 0] ? `<div class="${INDENT[e.data.depth]}">${alone(ctx, e.key, k.path)}</div>` : alone(ctx, e.key, k.path), e.title),
+    columns: ['Name', ...(k.says ? [k.says] : []), ...cols.map((c) => c.replace(/_/g, ' '))],
+    rows: k.entities.map((e) => [cell(INDENT[e.data.depth || 0] ? `<div class="${INDENT[e.data.depth]}">${alone(ctx, e.key, k.path)}</div>` : alone(ctx, e.key, k.path), e.title), ...(k.says ? [cell(prose(e.summary), e.summary)] : []),
       ...cols.map((c) => { if (c === 'family' && e.row.family) return cell(alone(ctx, `${k.kind}:${e.row.family}`, k.path)); const v = e.row[c] === null ? '' : e.row[c]; return cell(k.kept.includes(c) ? `<span translate="no">${esc(String(v))}</span>` : esc(String(v)), v); })]) }];
   const chart = { station: stationChart, band: bandChart, feature: featureChart }[k.kind];
   if (chart) specs.push(chart(ctx, k.path, null));

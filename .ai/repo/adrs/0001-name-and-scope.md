@@ -16,22 +16,12 @@ provenance:
 ## Context
 
 A working prototype (live spectrum, waterfall, tuning, a 13-step browser test against real
-hardware) is to become a public project. The owner asked:
+hardware) is to become a public project. It needs a name for its repository; `sdr-web`, `spectrum-glass` and
+`hackrf-web` were proposed, and the choice was first to be discussed with independent reviewers. It is to be joined to
+algoglyph by a new plate and an MCP server, and built and tested on a host that carries a radio.
 
-> Q (Claude, 2026-12-13 ~20:55 CET, session 50d31860-2f33-477b-93ad-3c6d4de26735): "Jak se má
-> jmenovat veřejný GitHub repozitář (korczis/<jméno>) pro webový spektrální analyzátor SDR s
-> HackRF?" Options: `sdr-web`, `spectrum-glass`, `hackrf-web`.
->
-> A (owner): "all of above + extra mile, but discuss with other nodes/peers/ais/llms/etc]"
-
-> Q: "Kde mám buildovat a testovat?" A (owner): chose the recommended option, the private
-> build host that carries the radio (its name is a private word and is kept out of this public
-> record; the verbatim answer is kept privately). The owner's workstation is below its disk floor.
-
-> Q: "Jak napojit na algoglyph?" A (owner): "Nová plate + MCP (Recommended)".
-
-The owner then added: FM radio in the browser, combine with oscilla, integrated deploy,
-Majordomus supervision, a public repository with a beautiful README.
+Also asked of it: FM radio in the browser, a combination with oscilla, integrated deploy,
+Majordomus supervision, a public repository with a good README.
 
 ## Consultation
 
@@ -74,4 +64,4 @@ Measured on GitHub (2026-12-13): 186 repositories carry `sdr-web` in their name,
   and the tests, and algoglyph's transmitter puts the same stations of `sim/stations.json` on the air in the page.
 - Several devices at once came with ADR 0015.
 - The leak scan in CI refuses private addresses, MAC addresses, a HackRF's serial number and e-mail addresses.
-  Host names are refused only where the owner's private list (`WAVEGLASS_DENYLIST`) is present, before a push.
+  Host names are refused only where a private list of them (`WAVEGLASS_DENYLIST`) is present, before a push.

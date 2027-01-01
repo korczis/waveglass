@@ -15,7 +15,7 @@ provenance:
 
 # ADR 0020: a reading is weighed, and its source is kept
 
-- Inputs: the owner's order of 2026-12-26 for a hierarchical library of decoders around 433.92 MHz that
+- Inputs: the requirement of 2026-12-26 for a hierarchical library of decoders around 433.92 MHz that
   only receives; ADR 0009 (a protocol is a record, no foreign code), ADR 0010 (devices heard in one Rust).
 
 ## Context

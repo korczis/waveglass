@@ -6,6 +6,9 @@
 //   outputs    { name: label }       what it measures
 //   run(s)     the model: from the controls' values to { out: { name: text }, num: { … }, … }
 //   option(d, s, ui)   the ECharts option that draws what run() gave
+//              (ui: the page's axis, colours, words, and the width and height of the drawing in pixels)
+//   square     optional: its axes share a scale, so it is drawn again when its box changes its shape
+//   of(given)  optional: the lab made for one page of many, of what that page gives (src/labs/sequence.js)
 //   uses       modules of src/ the model runs, when it runs the page's own code
 //   tasks      [{ ask, why, done(num, s), solution }]   what to find; the lab itself tells when it is found
 // To add one: write the file, and place it in an article as <!-- lab:<id> -->. scripts/labs.mjs reads

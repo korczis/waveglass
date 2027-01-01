@@ -116,7 +116,20 @@ check('a line of the log is no answer to a page, whichever macro writes it', () 
   rmSync(dir, { recursive: true });
 });
 
+/** HTML without the elements marked translate="no", each to its own end tag: one may hold others of its name. */
+function unquoted(html) {
+  let out = html;
+  for (let m; (m = /<(\w+)[^>]* translate="no"[^>]*>/.exec(out));) {
+    let depth = 0;
+    const end = [...out.slice(m.index).matchAll(new RegExp(`<(/?)${m[1]}\\b[^>]*>`, 'g'))].find((x) => { depth += x[1] ? -1 : 1; return depth === 0; });
+    assert.ok(end || /^(?:input|img|br)$/.test(m[1]), `${m[0]} never ends`); // those hold nothing
+    out = `${out.slice(0, m.index)} ${out.slice(m.index + (end ? end.index + end[0].length : m[0].length))}`;
+  }
+  return out;
+}
+
 check('every Czech page of dist/ is in Czech: its head, its body and the data its scripts draw', () => {
+  assert.equal(unquoted('a<div translate="no"><div>b</div>c</div>d<p>e</p>'), 'a d<p>e</p>');
   const dir = join(ROOT, 'dist/cs');
   const pages = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.html'));
   assert.equal(pages.length, readdirSync(join(ROOT, 'dist'), { recursive: true }).filter((f) => f.endsWith('.html') && !f.startsWith('cs/')).length - 1,
@@ -126,7 +139,7 @@ check('every Czech page of dist/ is in Czech: its head, its body and the data it
     assert.match(html, /<html lang="cs">/, f);
     assert.match(html, /<script id="messages" type="application\/json"/, f);
     // words every English page has, and no Czech sentence
-    const text = html.slice(html.indexOf('<body')).replace(/<(script|pre|code)\b[\s\S]*?<\/\1>|<(\w+)[^>]* translate="no"[^>]*>[\s\S]*?<\/\2>/g, ' ').replace(/<[^>]+>/g, ' ');
+    const text = unquoted(html.slice(html.indexOf('<body')).replace(/<(script|pre|code)\b[\s\S]*?<\/\1>/g, ' ')).replace(/<[^>]+>/g, ' ');
     assert.doesNotMatch(text, /\b(?:the|with|which|and|its)\b/, `${f}: ${(/.{0,40}\b(?:the|with|which|and|its)\b.{0,40}/.exec(text) || [])[0]}`);
   }
 });

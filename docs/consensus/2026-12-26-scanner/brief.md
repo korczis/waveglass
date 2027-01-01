@@ -4,12 +4,10 @@ Three independent AI models answer this. Round 1: answer alone. Round 2: read th
 where they are right, where they are wrong, and what you change. Disagree with the premises where
 they are wrong. Do not use tools and do not write files: answer in Markdown only.
 
-## The owner's request (verbatim, Czech, with a translation)
+## What the owner required
 
-> "at se tri AI poradi a vymysli jak by vypadal dokonaly bandwith scanner se super ui/ux/dx, ale i api/mcp, etc"
-> (let three AIs confer and devise what a perfect bandwidth scanner would look like, with super UI/UX/DX, and also API, MCP, etc.)
-
-Read as: a wideband spectrum scanner. It covers far more spectrum than the radio sees at once, finds
+Three AIs confer on what a perfect bandwidth scanner would be, for the person at the page, for the developer, and for
+programs through the API and MCP. Read as: a wideband spectrum scanner. It covers far more spectrum than the radio sees at once, finds
 who transmits, says what it is, remembers it, and lets a person or an agent go there and listen.
 
 ## What exists: waveglass (public, github.com/korczis/waveglass)

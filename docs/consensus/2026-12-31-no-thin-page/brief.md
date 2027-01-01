@@ -5,8 +5,8 @@ at files. Be concrete, and do not praise.
 
 waveglass is an open-source software-defined radio in the browser (Rust server, algoglyph DSP, a public demo with
 invented stations). Its site has 467 pages in English and the same in Czech, every one derived from the repository's
-data by one module: nothing on a page is typed for that page. The owner, 2026-12-31: many pages are very weak, almost
-empty; not all functions are used, nor their potential; it is not documented, nor held by a rule. Readers are people in a
+data by one module: nothing on a page is typed for that page. The reason for this review, 2026-12-31: many pages
+hold little, they do not show all that the program can do, and this is neither documented nor held by a rule. Readers are people in a
 real incident, radio amateurs, programmers and agents. The tone is sober and exact.
 
 ## Measured on production, commit 738719a6

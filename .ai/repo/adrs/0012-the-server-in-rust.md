@@ -16,11 +16,12 @@ provenance:
 # ADR 0012: the server in Rust
 
 - Amended by ADR 0026 in item 3: receive profiles are data, installed while the program runs.
+- Amended by ADR 0030 in item 3: device protocols of one's own are read from a folder when a radio starts.
 
 ## Context
 
-- Inputs: the owner's order of 2026-12-25 ("nenavidim python, chci vsude kde to je mozne rhai/rust/wasm +
-  full test bench lean coverage, enforced, always"); rule `project.no-new-python`; issue #51; the layers of
+- Inputs: the requirement of 2026-12-25: no Python, and Rust, Rhai and wasm wherever that is possible, each with tests,
+  benchmarks and proofs in Lean, held by a gate; rule `project.no-new-python`; issue #51; the layers of
   ADR 0005.
 
 ## Decision
@@ -44,7 +45,7 @@ provenance:
 8. The rendezvous is the second, on the HTTP server the gate brought (ADR 0013). With it comes the check of a
    record against its JSON Schema (`native/rhai/contract.rs`), which every later layer needs. It keeps the
    contract with two differences: a radio's secret is judged before its body is read, and a body sent in
-   chunks is taken. At home it runs from the one program that is also the uplink.
+   chunks is taken. Beside the radio it runs from the one program that is also the uplink.
 
 9. **Done on 2026-12-26: no Python is left.** The last to go were the web server, the bridge and the shared radio
    (`server/*.py`), their tests and the measuring of coverage. What the one process with its three roles did is

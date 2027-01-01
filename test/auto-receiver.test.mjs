@@ -24,7 +24,7 @@ test('a link of the page says a receiver was picked only with hand=1; one writte
   assert.equal(picked(q('f=98&m=nfm&de=50&hb=1&st=1&hand=1')), true);
   assert.equal(picked(q('f=98&hand=1')), false, 'no receiver is named');
 });
-test('the three links the owner reported on 2026-12-27 play no noise by themselves', () => {
+test('three links that once played noise play none by themselves', () => {
   const reported = [[445.1, 'nfm'], [204.6, 'wfm'], [400.2, 'nfm']];
   const told = reported.map(([mhz, now]) => { const band = at(mhz); const go = next({ hand: false, now, band }, kinds); return [band.label, go, silent({ hand: false, now: go || now, band }, kinds)]; });
   assert.deepEqual(told, [['Land mobile', null, false], ['T-DAB+', LOOKS, true], ['Sondes', LOOKS, true]]);

@@ -1,6 +1,6 @@
-# Devices as data: what was asked, said and decided
+# Devices as data: what was required, said and decided
 
-The owner asked for one generic, data-driven way to choose, add and set any device, thought through with
+The owner required one generic, data-driven way to choose, add and set any device, thought through with
 several AIs by current HCI standards. Three were asked with the same [brief](brief.md) and did not see each
 other's answers: [codex](review-codex.md), [deepseek](review-deepseek.md) and [mimo](review-mimo.md). Their
 answers are kept as they came. Where one cites a standard, it was not taken from them: mimo misnamed the

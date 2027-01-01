@@ -13,7 +13,7 @@ let family = |key, en, cs, unit| #{ key: key, label: #{ en: en, cs: cs }, unit: 
   family.call("bits_per_symbol", "Bits in a symbol", "Bitů v symbolu", "bit"),
   family.call("modulation_index", "Modulation index", "Modulační index", ""),
   own.call("bt", "Gaussian filter, bandwidth times symbol time", "Gaussův filtr, šířka pásma krát doba symbolu", ""),
-  own.call("roll_off", "Roll-off of the pulse filter", "Strmost pulzního filtru (roll-off)", ""),
+  own.call("roll_off", "Roll-off of the pulse filter", "Činitel rozšíření pásma pulzního filtru (roll-off)", ""),
   // its pace
   own.call("symbol_rate", "Symbol rate", "Symbolová rychlost", "baud"),
   own.call("bit_rate", "Gross bit rate", "Hrubá přenosová rychlost", "bit/s"),

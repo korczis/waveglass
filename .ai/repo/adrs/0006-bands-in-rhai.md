@@ -14,9 +14,9 @@ provenance:
 
 # ADR 0006: a band is a Rhai script, and its view is composed of shared panels
 
-- Inputs: the owner's orders of 2026-12-24: every band has its own view, "poskladany z generickych
-  reusable component", because each needs a different visualisation; and "rhai, configurable,
-  extensible, data driven, componentized, design by contract, convention over configuration".
+- Inputs: the requirements of 2026-12-24: every band has its own view, composed of generic reusable
+  components, because each needs a different visualisation; and bands are written in Rhai, configurable,
+  extensible, driven by data, by contract and with conventions in the place of configuration.
 
 ## Context
 
@@ -58,3 +58,6 @@ channels, airband a timeline of short calls and 433 MHz a log of bursts.
 - The interpreter has grown: `src/wasm/rhai.wasm` is about 3.4 MB. It is still loaded only on use.
 - The ten looks a second hold for panels drawn from the spectrum. Devices and aircraft are read from the samples
   (ADR 0010, ADR 0011), so the ADS-B and 433 MHz views no longer show only a sample of the traffic.
+- The frequency alone finds the band, and a module of one's own can be written in the page and travels as a `.rhai` file
+  that its reader opens on purpose (ADR 0029). A link still carries no script.
+- The server also runs Rhai for device protocols and their panels, when a radio starts (ADR 0030).

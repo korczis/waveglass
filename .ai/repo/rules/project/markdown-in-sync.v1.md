@@ -13,8 +13,8 @@ tags: [documentation, ci]
 
 # Rationale
 
-The owner, 2026-12-29: "nezapomen updatovat prubezne veskere markdowns v repo, at je to in sync, to by by melo byt
-enforced" (keep every Markdown file of the repository updated with each change, in sync, and it should be enforced).
+On 2026-12-29 the owner required that every Markdown file of the repository is updated continuously, so that it stays in
+sync, and that this is enforced.
 Until then the gate asked only whether a thing a document names exists. That day three tools of agents and thirteen
 options were told nowhere, and the receivers of a single sideband were missing from the table of blocks the change that
 brought them should have filled.

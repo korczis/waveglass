@@ -11,7 +11,7 @@
 //   [label](<kind>:<id>)   an entity, linked through the one link function; the guide's relations
 //                          are exactly the entities it links, and each of them says "Explained in"
 //   [label](catalogue:<plural>)  a catalogue
-//   [label](file:<path>)   a file of the repository, at the commit the page is built from
+//   [label](file:<path>)   a file of the repository: its page on this site (scripts/modules.mjs places()), never GitHub
 //   [label](site:<path>)   a page of the site (the radio, a section of the landing, a JSON file)
 //   ![alt](../figures/<f>) a figure of docs/figures, which GitHub shows too
 //   {{name}}               a fact of facts() below; a name it does not give fails the build
@@ -20,7 +20,9 @@
 import { constant, find, modes } from './rust.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { GITHUB } from './escape.mjs';
 import { beside } from './listed.mjs';
+import { loadPapers } from './families.mjs';
 
 export const GUIDES = 'docs/guides';
 const read = (root, p) => readFileSync(join(root, p), 'utf8');
@@ -33,27 +35,33 @@ function pick(text, re, what) {
   return m;
 }
 
-/** A guide's front matter, place (its entry of guides.json) and body, or an error naming what is missing. */
-export function parseGuide(text, path, place) {
+/** The fields of a document's front matter and the body under it, or an error where it has none. */
+export function front(text, path) {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
   if (!m) throw new Error(`${path}: no front matter`);
-  if (!place) throw new Error(`${path}: ${GUIDES}/guides.json gives it no place`);
-  const front = {};
+  const fields = {};
   for (const line of m[1].split('\n')) {
     const kv = /^([a-z_]+):\s*(.*)$/.exec(line);
-    if (kv) front[kv[1]] = kv[2].trim();
+    if (kv) fields[kv[1]] = kv[2].trim();
   }
-  const odd = Object.keys(front).filter((k) => !['title', 'description'].includes(k));
+  return { fields, body: m[2] };
+}
+
+/** A guide's front matter, place (its entry of guides.json) and body, or an error naming what is missing. */
+export function parseGuide(text, path, place) {
+  const { fields, body } = front(text, path);
+  if (!place) throw new Error(`${path}: ${GUIDES}/guides.json gives it no place`);
+  const odd = Object.keys(fields).filter((k) => !['title', 'description'].includes(k));
   if (odd.length) throw new Error(`${path}: front matter names ${odd.join(', ')}; a guide's place is ${GUIDES}/guides.json's`);
-  const meta = { ...place, title: front.title, summary: front.description };
+  const meta = { ...place, title: fields.title, summary: fields.description };
   for (const [k, name] of [['title', 'title'], ['summary', 'description'], ['audience', 'audience'], ['figure', 'figure']]) {
     if (!meta[k] || !meta[k].length) throw new Error(`${path}: it has no ${name}`);
   }
-  return { path, meta, ...told(m[2]) };
+  return { path, meta, ...told(body) };
 }
 
 /** What an article's Markdown says: every entity it links, its sections and its pictures. */
-function told(body) {
+export function told(body) {
   return { body,
     // every entity it links, in the order it first does
     mentions: [...new Set([...body.matchAll(/\]\(([a-z]+:[a-z0-9-]+)\)/g)].map((x) => x[1])
@@ -104,13 +112,15 @@ export function loadWritten(root, kind, entities = CARRIERS[kind].of(root)) {
   return out;
 }
 
-/** Every article there is or has to be: the guides, and one for each DSP stage, mode and protocol, empty until it is written. */
+/** Every article there is or has to be: the guides, one for each DSP stage, mode and protocol, empty until it is written, and in place of those of a family its paper (scripts/families.mjs). */
 export function loadArticles(root) {
+  const papers = loadPapers(root);
+  const shared = new Set(papers.flatMap((p) => p.members.map((m) => m.key)));
   return [...loadGuides(root), ...Object.entries(CARRIERS).flatMap(([kind, { dir, of }]) => {
     const entities = of(root);
     const written = loadWritten(root, kind, entities);
-    return entities.map((e) => written.get(e.id) || { path: `${dir}/${e.id}.md`, body: '', sections: [] });
-  })];
+    return entities.filter((e) => !shared.has(`${kind}:${e.id}`)).map((e) => written.get(e.id) || { path: `${dir}/${e.id}.md`, body: '', sections: [] });
+  }), ...papers.map((p) => p.article)];
 }
 
 /** `{{name}}` replaced by its fact; a name facts() does not give is an error. */
@@ -255,23 +265,20 @@ export function facts(root) {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'number' ? String(x) : x]));
 }
 
-/** The first sentence of a file's header comment (`//!`, `//` or `#` lines); '' where the file does not begin with one: the
- *  comment of a function (`///`), or one further down, says nothing of the file. */
+/**
+ * What a file says of itself first (`//!`, `//` or `#` lines), as one sentence for a reader who does not
+ * read code: without what stands in brackets, and a long one only as far as it first explains itself; '' where the
+ * file does not begin with one: the comment of a function (`///`), or one further down, says nothing of the file.
+ */
 export function headline(text) {
   const lines = text.replace(/^#!(?!\[).*\n/, '').trim().split('\n').map((l) => l.trim());
   const end = lines.findIndex((l) => !/^(?:\/\/(?!\/)|#(?!!?\[))/.test(l));
-  const prose = lines.slice(0, end < 0 ? undefined : end).map((l) => l.replace(/^(\/\/!?|#)\s?/, '')).join(' ').replace(/\s+/g, ' ').replace(/\[(`[^`]+`)\]/g, '$1').trim();
-  const first = (/^(.*?[.?!])(\s|$)/.exec(prose) || [, prose])[1];
-  return first.length <= 200 ? first : `${first.slice(0, first.lastIndexOf(' ', 199))}…`;
-}
-
-const RUST = /^(?!bench|build)\w+\.rs$/;
-/** Every module of the server, the page and the build, with the first sentence it says of itself. */
-export function modules(root) {
-  const layers = [['native/server', RUST, 'server (Rust)'], ['native/radio', RUST, 'radio (Rust)'], ['native', RUST, 'receiver and devices (Rust, also wasm)'],
-    ['native/core', RUST, 'scanner (Rust, also wasm)'], ['native/survey', RUST, 'memory (Rust, also wasm)'], ['native/rhai', RUST, 'scripts (Rust, also wasm)'], ['src', /\.js$/, 'page (browser)'], ['scripts', /\.(mjs|sh)$/, 'build and gates (Node, shell)']];
-  return layers.flatMap(([dir, re, layer]) => beside(root, dir).filter((n) => re.test(n)).sort()
-    .map((n) => ({ file: `${dir}/${n}`, layer, says: headline(read(root, `${dir}/${n}`)) })));
+  const prose = lines.slice(0, end < 0 ? undefined : end).map((l) => l.replace(/^(\/\/!?|#)\s?/, '')).join(' ').replace(/\s+/g, ' ').replace(/^@ts-check /, '').replace(/\[(`[^`]+`)\]/g, '$1').trim();
+  const first = (/^(.*?[.?!])(\s|$)/.exec(prose.replace(/ \([^()]*\)/g, '')) || [, prose])[1];
+  if (first.length <= 170) return first;
+  const ends = [...first.matchAll(/[:;,] /g)].map((m) => m.index).filter((i) => i < 170);
+  const colon = first.indexOf(': ');
+  return `${first.slice(0, colon > 30 && colon < 170 ? colon : ends[ends.length - 1] ?? first.lastIndexOf(' ', 169))}.`;
 }
 
 /** Who connects to what in each way of running waveglass (docs/guides/topology.json). */
@@ -336,20 +343,23 @@ export function readmeCode(root, heading) {
 
 /**
  * Where a guide's or an audience's link leads, as an anchor: an entity or a catalogue (through
- * ctx.link, the one link function), a file of the repository at the built commit, a page of the
- * site, or the web; anything else is an error naming `where`. ctx: { r, link, href, esc, cls,
- * repoUrl, root }; `from` is the page the link is on.
+ * ctx.link, the one link function), the page about a file of the repository, a page of the site, or the
+ * web outside GitHub: a reader need not be a programmer. Anything else is an error naming `where`.
+ * ctx: { r, link, href, esc, cls, root }; `from` is the page the link is on.
  */
 export function resolveTarget(target, label, ctx, from, where) {
   const code = /^`[^`]+`$/.test(label);
   const text = code ? label.slice(1, -1) : label;
   const inner = code ? `<code>${ctx.esc(text)}</code>` : ctx.esc(text);
   const a = (url, html) => `<a class="${ctx.cls}" href="${ctx.esc(url)}">${html}</a>`;
+  if (GITHUB.test(target)) throw new Error(`${where}: a link to ${target}: an article keeps its reader on this site`);
   if (/^https?:\/\//.test(target)) return a(target, inner);
   if (target.startsWith('file:')) {
     const f = target.slice(5);
     if (!existsSync(join(ctx.root, f))) throw new Error(`${where}: a link to ${f}, which is no file of the repository`);
-    return a(ctx.repoUrl(f), inner || `<code>${ctx.esc(f)}</code>`);
+    const at = ctx.r.place(f);
+    if (!at) throw new Error(`${where}: a link to ${f}, which no page of the site is about: name the entity it belongs to`);
+    return a(ctx.href(ctx.r, ctx.r.byKey.get(at.key).path, from) + at.hash, inner || `<code>${ctx.esc(f)}</code>`);
   }
   if (target.startsWith('site:')) return a(ctx.href(ctx.r, target.slice(5), from), inner);
   if (target.startsWith('catalogue:') && ctx.r.byKey.has(target.slice(10))) {

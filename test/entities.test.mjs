@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, pageTitle, TITLE_MAX, prepare } from '../scripts/components.mjs';
-import { blocks, decisions, guideSpecs, inline, jobWays } from '../scripts/guide-render.mjs';
+import { blocks, guideSpecs, inline, jobWays } from '../scripts/guide-render.mjs';
+import { decisions } from '../scripts/modules.mjs';
 import { records } from '../scripts/release.mjs';
 import { audiences, facts, fill, headline, jobSteps, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap } from '../scripts/og.mjs';
@@ -44,6 +45,7 @@ check('one page per entity of each source', () => {
   const openapiDoc = json('server/openapi.json');
   const want = {
     guides: readdirSync(join(ROOT, 'docs/guides')).filter((n) => n.endsWith('.md')).length,
+    papers: readdirSync(join(ROOT, 'docs/papers')).filter((n) => n.endsWith('.md')).length,
     stations: json('sim/stations.json').stations.length,
     bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
@@ -58,6 +60,8 @@ check('one page per entity of each source', () => {
     examples: new Set(exampleFiles().map((f) => (/^examples\/protocols\//.test(f) ? dirname(f) : f))).size,
     tools: json('server/mcp.json').tools.length,
     operations: Object.values(openapiDoc.paths).reduce((a, ops) => a + Object.keys(ops).length, 0),
+    modules: r.kinds.find((k) => k.kind === 'module').count, // test/modules.test.mjs counts the files
+    decisions: readdirSync(join(ROOT, '.ai/repo/adrs')).filter((n) => /^\d{4}-/.test(n)).length,
   };
   assert.deepEqual(Object.fromEntries(r.kinds.map((k) => [k.plural, k.count])), want);
   assert.equal(r.entities.length, Object.values(want).reduce((a, b) => a + b, 0));
@@ -180,7 +184,7 @@ check('what tests and proves a stage, a protocol and a feature is what the regis
     }
     assert.deepEqual(new Set((e.data.proofs || []).map((p) => p.file)), new Set(e.data.proven.flatMap((h) => h.proof || [])), e.key);
   }
-  for (const { data: { proofs = [], labProofs = [] } } of r.entities) for (const p of [...proofs, ...labProofs]) {
+  for (const { data: { proofs = [], labProofs = [] } } of r.entities.filter((x) => x.kind !== 'module')) for (const p of [...proofs, ...labProofs]) {
     const lines = readFileSync(join(ROOT, p.file), 'utf8').split('\n');
     assert.ok(p.theorems.length && p.says.length, p.file);
     for (const x of p.theorems) assert.ok(lines[x.line - 1].includes(`theorem ${x.name}`), `${p.file}:${x.line}`);
@@ -497,9 +501,10 @@ check('components: every kind is prepared and has its template, and a spec no co
   assert.deepEqual(COMPONENTS.sort(), ['chart', 'explorer', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
   const templates = readFileSync(join(ROOT, 'site/templates/components.html'), 'utf8');
   for (const c of COMPONENTS) assert.ok(templates.includes(`s.type == "${c}"`), `components.html renders ${c}`);
+  const sourced = { type: 'facts', id: 'f', title: 'F', items: [], source: 'a.md' };
   assert.equal(prepare({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx).cols, 'sm:grid-cols-1');
-  assert.deepEqual(prepare({ type: 'facts', id: 'f', title: 'F', items: [], source: 'a.md' }, ctx).source,
-    { file: 'a.md', href: `https://example.test/r/blob/${'a'.repeat(40)}/a.md` });
+  assert.deepEqual(prepare(sourced, ctx).source, { file: 'a.md', href: null }, 'a source no page is about is named, not linked');
+  assert.deepEqual(prepare(sourced, { ...ctx, place: (file) => `../p/#${file}` }).source, { file: 'a.md', href: '../p/#a.md' });
   assert.throws(() => prepare({ type: 'carousel' }, ctx), /no component carousel/);
 });
 
@@ -533,7 +538,8 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
     const html = readFileSync(join(DIST, g.path, 'index.html'), 'utf8');
     assert.ok(!html.includes('{{'), `${g.key}: every fact filled in`);
     assert.match(html, /"@type":"TechArticle"/, `${g.key}: a TechArticle`);
-    assert.equal(html.match(/data-figure="(?!lab")/g).length, 1, `${g.key}: one figure beside its labs`);
+    const more = g.id === 'architecture' ? 2 : 0; // the parts of the program and the way of a sample
+    assert.equal(html.match(/data-figure="(?!lab")/g).length, 1 + more, `${g.key}: its figure beside its labs`);
     // its relations are exactly the entities it links (and the guides that link it), each naming it back
     const own = Object.entries(g.relations).flatMap(([k, ids]) => ids.map((id) => `${k}:${id}`));
     assert.deepEqual(own.filter((k) => !k.startsWith('guide:')).sort(), g.data.mentions.filter((k) => !k.startsWith('guide:')).sort(), g.key);
@@ -546,12 +552,21 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
     const api = JSON.parse(readFileSync(join(DIST, `api/guides/${g.id}.json`), 'utf8'));
     assert.ok(!api.data.markdown.includes('{{') && api.data.sections.length === g.data.sections.length, `${g.key}: its API record`);
   }
+  // no article, in either language, sends its reader to GitHub; only a source kept there is cited there, and a document for who writes one leads there
+  for (const e of r.entities.filter((x) => ['guide', 'stage', 'mode', 'protocol'].includes(x.kind))) for (const lang of ['', 'cs']) {
+    // but the tests, benchmarks and proofs of its code, which have no page of their own, stand in tables that name their file
+    const main = /<main[\s\S]*<\/main>/.exec(readFileSync(join(DIST, lang, e.path, 'index.html'), 'utf8'))[0].replace(/<table id="(?:labs-)?(?:proven|theorems)"[\s\S]*?<\/table>/g, '');
+    const cited = JSON.stringify(e.data.sources || []);
+    assert.deepEqual([...main.matchAll(/href="(https?:\/\/(?:[\w-]+\.)*github\.com[^"]*)"/g)].map((m) => m[1]).filter((u) => !cited.includes(u) && !/\/(?:README|reference)\.md(?:#|$)/.test(u)), [], `${lang}/${e.key}`);
+  }
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   assert.equal(/<!-- guides:begin -->\n([\s\S]*?)\n<!-- guides:end -->/.exec(readme)[1], markdownGuides(r));
   // the headline of a module: a docstring, comment lines, a sentence too long to show whole
   assert.equal(headline('//! A [`server`]. It serves.\n'), 'A `server`.');
   assert.equal(headline('#!/bin/sh\n# Builds it\n# twice.\n\nnot this'), 'Builds it twice.');
-  assert.match(headline(`// ${'word '.repeat(60)}`), /^word( word)*…$/);
+  assert.equal(headline('// @ts-check A tree (with leaves) of names.'), 'A tree of names.');
+  assert.equal(headline(`// The first thing it explains: ${'word '.repeat(60)}`), 'The first thing it explains.');
+  assert.match(headline(`// Many: ${'word, '.repeat(60)}`), /^Many: word(, word)*\.$/);
 
   // a job's states are drawn from its proof's cases, and an event the figure cannot name stops the build
   const { states, steps } = jobSteps(ROOT);
@@ -570,9 +585,17 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.throws(() => parseGuide('---\ntitle: X\n---\n', 'x.md', place), /x.md: it has no description/);
   assert.throws(() => parseGuide(`---\n${front}\norder: 1\n---\n`, 'x.md', place), /x.md: front matter names order/);
   assert.throws(() => fill('{{nothing_like_it}}', v, 'x.md'), /x.md: \{\{nothing_like_it\}\} is no fact/);
-  const tctx = { r, link, href, esc, cls: 'c', repoUrl: (f) => `https://example.test/${f}`, root: ROOT };
+  const tctx = { r, link, href, esc, cls: 'c', root: ROOT };
   assert.equal(resolveTarget('https://example.test/', 'web', tctx, '', 'x'), '<a class="c" href="https://example.test/">web</a>');
-  assert.equal(resolveTarget('file:README.md', '`README.md`', tctx, '', 'x'), '<a class="c" href="https://example.test/README.md"><code>README.md</code></a>');
+  // a file is the page about it, and an article never sends its reader to GitHub
+  assert.equal(resolveTarget('file:src/bands.js', '`src/bands.js`', tctx, '', 'x'), '<a class="c" href="modules/src-bands-js/"><code>src/bands.js</code></a>');
+  assert.equal(resolveTarget('file:proofs/Waveglass/Budget.lean', '', tctx, '', 'x'), '<a class="c" href="modules/native-server-remote-rs/#proof"><code>proofs/Waveglass/Budget.lean</code></a>');
+  assert.throws(() => resolveTarget('file:README.md', 'n', tctx, '', 'x.md'), /x.md: a link to README.md, which no page of the site is about/);
+  for (const u of ['https://github.com/korczis/waveglass', 'http://GitHub.com', 'https://raw.githubusercontent.com/a/b']) {
+    assert.throws(() => resolveTarget(u, 'n', tctx, '', 'x.md'), /an article keeps its reader on this site/);
+  }
+  assert.match(resolveTarget('https://korczis.github.io/algoglyph/', 'n', tctx, '', 'x.md'), /^<a/);
+  assert.match(resolveTarget('https://notgithub.com/', 'n', tctx, '', 'x.md'), /^<a/);
   assert.equal(resolveTarget('site:app/', 'the radio', tctx, 'guides/x/', 'x'), '<a class="c" href="../../app/">the radio</a>');
   assert.equal(resolveTarget('catalogue:tools', 'the tools', tctx, 'guides/x/', 'x'), '<a class="c" href="../../tools/">the tools</a>');
   assert.throws(() => resolveTarget('catalogue:planets', 'n', tctx, '', 'x.md'), /x.md: a link to catalogue:planets, which is no entity/);
@@ -581,11 +604,17 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   const res = (t, l) => resolveTarget(t, l, tctx, 'guides/x/', 'x.md');
   assert.equal(inline('a **b** `c<` [d](mode:wfm)', res),
     'a <strong>b</strong> <code>c&lt;</code> <a class="c" href="../../modes/wfm/">d</a>');
-  const bctx = { r, root: ROOT };
+  assert.equal(inline('**`a` and [b](mode:wfm)** *not **bold*** 2 * 3 * 4', res).split('</strong>')[0], '<strong><code>a</code> and <a class="c" href="../../modes/wfm/">b</a>');
+  assert.equal(inline('*One big table.* 2 * 3', res), '<em>One big table.</em> 2 * 3');
+  const bctx = { r, root: ROOT, tables: [] };
+  assert.equal(blocks(['> a', '> b', '>', '> c'], res, 'x.md', '', bctx), '<blockquote><p>a b</p><p>c</p></blockquote>');
+  assert.equal(blocks(['3. a', '   - x', '     more', '   - y', '4. b'], res, 'x.md', '', bctx), '<ol start="3"><li>a<ul><li>x more</li><li>y</li></ul></li><li>b</li></ol>');
+  assert.equal(blocks(['   one:', '   - x', '     more', '   - y', '   after'], res, 'x.md', '', bctx), '<p>one:</p><ul><li>x more</li><li>y</li></ul><p>after</p>');
+  assert.equal(blocks(['one', 'two'], res, 'x.md', '', { ...bctx, say: (md) => md.toUpperCase() }), '<p>ONE TWO</p>');
   const html = blocks(['### Head', '', '| A | B |', '|---|---|', '| 1 | `2` |', '', '1. one', '   more', '2. two', '',
     '```sh', 'echo <hi>', '```', '```', 'x', '```', '![A figure](../figures/hero.svg)'], res, 'x.md', 'guides/x/', bctx);
   assert.match(html, /<h3[^>]*>Head<\/h3>/);
-  assert.match(html, /<th scope="col"[^>]*>A<\/th>.*<th scope="row"[^>]*>1<\/th><td[^>]*><code>2<\/code><\/td>/);
+  assert.match(html, /<table id="article-table-1"[^>]*>.*<th scope="col"[^>]*>A<\/th>.*<th scope="row"[^>]*>1<\/th><td[^>]*><code>2<\/code><\/td>/);
   assert.match(html, /<ol><li>one more<\/li><li>two<\/li><\/ol>/); // .prose of styles/site.css draws lists
   assert.match(html, /aria-label="Commands"><code>echo &lt;hi&gt;<\/code>.*aria-label="Code"><code>x<\/code>/);
   assert.match(html, /<img [^>]*width="960" height="\d+" src="\.\.\/\.\.\/figures\/hero.svg" alt="A figure">/);
@@ -617,8 +646,9 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   const dir = mkdtempSync(join(tmpdir(), 'wg-guides-'));
   mkdirSync(join(dir, '.ai/repo/adrs'), { recursive: true });
   writeFileSync(join(dir, '.ai/repo/adrs/0001-x.md'), '---\ntitle: X\nstatus: accepted\n---\n');
-  assert.throws(() => decisions(dir), /adrs\/0001-x.md: front matter has no date/);
   mkdirSync(join(dir, 'docs/guides'), { recursive: true });
+  writeFileSync(join(dir, 'docs/guides/decisions.json'), JSON.stringify({ says: {} }));
+  assert.throws(() => decisions(dir), /adrs\/0001-x.md: front matter has no date/);
   const write = (n, text) => writeFileSync(join(dir, 'docs/guides', n), text);
   const places = (guides) => write('guides.json', JSON.stringify({ audiences: audiences(ROOT), guides }));
   write('a.md', `---\n${front}\n---\n`);
@@ -654,7 +684,7 @@ check('server/entities.json is current, and --check refuses a stale one', () => 
   assert.equal(readFileSync(join(ROOT, ENTITIES), 'utf8'), serialise(r));
   assert.equal(entitiesJson(r).entities.length, r.entities.length);
   const dir = mkdtempSync(join(tmpdir(), 'wg-routes-'));
-  for (const p of ['package.json', 'README.md', 'docs', 'examples', 'proofs', 'src', 'server', 'drivers', 'sim', 'test', 'native', '.ai/repo', '.github']) {
+  for (const p of ['package.json', 'README.md', 'docs', 'examples', 'src', 'scripts', 'bench', 'proofs', 'server', 'drivers', 'sim', 'test', 'native', '.ai/repo', '.github']) {
     cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (f) => !/native\/(?:.*\/)?target$/.test(f) });
   }
   const run = (...a) => spawnSync(process.execPath, [join(ROOT, 'scripts/routes.mjs'), '--root', dir, ...a], { encoding: 'utf8' });

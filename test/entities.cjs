@@ -2,8 +2,9 @@
 // (Chrome via playwright-core), against the static site scripts/build.mjs writes.
 //
 //   node test/entities.cjs [--url http://127.0.0.1:8076/] [--sample <n per kind>] [--only <text>] [--chrome <path>]
-//                          [--out test/.out] [--part <k>/<n>]
+//                          [--out test/.out] [--part <k>/<n>] [--route <text>]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
+//   --route papers/     only the articles and exercises whose route holds this text, while one is written
 //   --part 1/2          only this part of the work, by the rule of test/entity-parts.cjs; CI runs every part
 //
 // Every route the sitemap lists (or the first n of each kind) loads and mounts its components
@@ -31,6 +32,7 @@ const URL = flag('--url', 'http://127.0.0.1:8076/');
 const SAMPLE = Number(flag('--sample', 0));
 const STATIONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sim', 'stations.json'), 'utf8')).stations.length;
 const ONLY = flag('--only', ''); // the steps whose name holds this text, while one is worked on
+const ROUTE = flag('--route', ''); // the articles whose route holds this text, while one is written
 const PART = parsePart(flag('--part', '1/1'));
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
@@ -149,9 +151,9 @@ async function step(name, fn) {
   await step('the landing links every kind and every entity to its page', async () => {
     const index = await (await page.request.get(at('api/index.json'))).json();
     await page.goto(URL);
-    // on a phone a long kind shows its first members and one more link, to its catalogue
-    const phone = await page.$$eval('#entity-kinds li.md\\:hidden a', (a) => a.map((x) => x.href));
-    const hrefs = await page.$$eval('#entity-kinds :not(.md\\:hidden) > a', (a) => a.map((x) => x.href));
+    // a long kind shows its first members and one more link, to its catalogue; the page keeps every link
+    const phone = await page.$$eval('#entity-kinds li[data-all] a', (a) => a.map((x) => x.href));
+    const hrefs = await page.$$eval('#entity-kinds :not([data-all]) > a', (a) => a.map((x) => x.href));
     assert.ok(phone.length && phone.every((h) => index.kinds.some((k) => h.endsWith(`/${k.api.split('/').pop().replace('.json', '')}/`))), `catalogues: ${phone}`);
     const total = index.kinds.reduce((n, k) => n + k.count, 0);
     assert.equal(hrefs.length, total + index.kinds.length, 'a link per catalogue and per entity');
@@ -566,15 +568,22 @@ async function step(name, fn) {
     assert.equal(guides.length, (await (await page.request.get(at('api/guides.json'))).json()).items.length, 'every guide');
     const drawn = (id) => L((x) => Number(document.getElementById(x).dataset.drawn || 0), id);
     const redrawn = (id, n) => page.waitForFunction(([x, k]) => Number(document.getElementById(x).dataset.drawn || 0) > k, [id, n], { timeout: 15000 });
-    const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
+    let own = ''; // the figure in hand: a page may hold several
+    const out = async () => Object.fromEntries(await page.$$eval(`#${own}-frame [data-fig-out]`, (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
     const props = (id) => L((x) => JSON.parse(document.getElementById(`${x}-props`).textContent), id);
     let far = 0;
     await page.setViewportSize({ width: 390, height: 844 });
+    const figures = []; // a guide has its own, and the architecture two more
     for (const route of guides) {
       await page.goto(at(route));
+      figures.push(...await page.$$eval('[data-figure]:not([data-figure="lab"])', (els, r) => els.map((el) => [r, el.id, el.dataset.figure]), route));
+    }
+    assert.equal(figures.length, guides.length + 2);
+    for (const [route, id, kind] of figures) {
+      await page.goto('about:blank');
+      await page.goto(at(route));
       await ready();
-      const id = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'id');
-      const kind = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'data-figure');
+      own = id;
       // ECharts loads only when the figure comes near the view
       if (await L((x) => document.getElementById(`${x}-frame`).getBoundingClientRect().top > innerHeight + 200, id)) {
         far += 1;
@@ -601,11 +610,12 @@ async function step(name, fn) {
         assert.equal((await out()).carson, `${((2 * (dev * 1000 + tone)) / 1000).toFixed(1)} kHz`, 'Carson\'s rule');
         assert.notEqual((await out()).beta, was.beta);
         assert.equal(await page.textContent('[data-fig-val="dev"]'), `${dev} kHz`);
-      } else if (kind === 'topology') {
+      } else if (kind === 'topology' || kind === 'parts') {
         const last = p.modes[p.modes.length - 1].id;
-        await page.click(`label:has(input[data-fig-control="mode"][value="${last}"])`);
+        const name = await page.getAttribute(`#${id}-frame input[data-fig-control]`, 'data-fig-control');
+        await page.click(`label:has(input[data-fig-control="${name}"][value="${last}"])`);
         await redrawn(id, n);
-        assert.equal(hashParams().get('mode'), last);
+        assert.equal(hashParams().get(name), last);
         assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes(last)).length));
         assert.equal((await out()).about, p.modes.find((m) => m.id === last).about);
       } else if (kind === 'dag') {
@@ -670,21 +680,34 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  // every article of the site: a guide is one, a DSP stage, a mode and a protocol may carry one
+  // every article of the site: a guide and a paper of a family is one, a DSP stage, a mode and a protocol may carry one
   const articles = async () => {
     const out = [];
-    for (const plural of ['guides', 'stages', 'modes', 'protocols']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
+    for (const plural of ['guides', 'papers', 'stages', 'modes', 'protocols']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
       const { data } = await (await page.request.get(at(`api/${plural}/${id}.json`))).json();
       if (data.markdown) out.push({ route: `${plural}/${id}/`, ...data });
     }
     assert.ok(out.some((a) => a.route.startsWith('stages/')) && out.some((a) => a.route.startsWith('guides/')));
-    return out;
+    return out.filter((a) => a.route.includes(ROUTE));
+  };
+  // a mode treated in a family's paper has an exercise of its own: one page for each kind of task, as they are one lab
+  const exercises = async () => {
+    const out = new Map();
+    for (const { id } of (await (await page.request.get(at('api/modes.json'))).json()).items) {
+      const route = `modes/${id}/`;
+      const html = await (await page.request.get(at(route))).text();
+      const goals = html.includes('id="lab-sequence"') ? [...html.matchAll(/data-lab-task="(\d+)"[^]*?<p[^>]*>([^]*?)<\/p>/g)] : [];
+      const kind = goals.map(([, , goal]) => goal.replace(/<[^>]*>|\d+/g, '')).join('|');
+      if (goals.length && route.includes(ROUTE) && !out.has(kind)) out.set(kind, { route, labs: [{ id: 'lab-sequence', tasks: goals.map(([, i]) => ({ i: Number(i) })) }] });
+    }
+    assert.ok(ROUTE || out.size >= 2, `${out.size} kinds of exercise`);
+    return [...out.values()];
   };
   await step('every lab of an article is solved in the browser: each task by hand or by its answer, its settings in the address, in both languages', async (mine) => {
     let count = 0;
     const tasks = (list) => 2 * list.flatMap((a) => a.labs).flatMap((lab) => lab.tasks).length; // each in two languages
-    const withLabs = (await articles()).filter((a) => a.labs.length);
-    assert.ok(tasks(withLabs) >= 20, `${tasks(withLabs)} tasks`);
+    const withLabs = [...(await articles()).filter((a) => a.labs.length), ...await exercises()];
+    assert.ok(tasks(withLabs) >= (ROUTE ? 1 : 20), `${tasks(withLabs)} tasks`);
     const own = mine(withLabs, labWork);
     for (const { route, labs } of own) {
       for (const [lang, found] of [['', 'Found'], ['cs/', 'Nalezeno']]) {
@@ -753,11 +776,34 @@ async function step(name, fn) {
     assert.equal(count, tasks(own), 'every task of these labs');
   });
 
+  await step('the points of an exercise stand on a circle at any width and at full screen, and its bits under the pointer', async () => {
+    const [{ route, labs: [{ id }] }] = await exercises();
+    // a step of one along each axis, in pixels
+    const steps = () => L((x) => { const c = window.WaveglassEntity.charts[x]; const p = (v) => c.convertToPixel({ gridIndex: 0 }, v); return [p([1, 0])[0] - p([0, 0])[0], p([0, 0])[1] - p([0, 1])[1]]; }, id);
+    const round = async (what) => {
+      let s;
+      for (let k = 0; k < 50 && !(s && s[0] > 40 && Math.abs(s[0] - s[1]) < 1.5); k += 1) { await page.waitForTimeout(100); s = await steps(); }
+      assert.ok(s[0] > 40 && Math.abs(s[0] - s[1]) < 1.5, `${what}: ${s}`);
+    };
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(at(route));
+      await ready();
+      await page.locator(`#${id}-frame`).scrollIntoViewIfNeeded();
+      await page.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 15000 });
+      await round(`${width} px`);
+    }
+    await page.locator(`[data-max="${id}-frame"]`).click();
+    await round('at full screen');
+    await page.keyboard.press('Escape');
+    await round('and back');
+  });
+
   await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async (mine) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const papers = (await articles()).map(({ route, markdown }) => ({ route, numbers: [...markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]) }))
       .filter((a) => a.numbers.length);
-    assert.ok(papers.length >= 2);
+    assert.ok(papers.length >= (ROUTE ? 1 : 2));
     for (const { route, numbers } of mine(papers)) {
       await page.goto(at(route));
       await ready();
@@ -1061,6 +1107,58 @@ async function step(name, fn) {
       await shown();
       assert.ok(await page.isHidden('[data-graph-failed]'), `${asset}: drawn on the second try`);
     }
+  });
+
+  await step('the architecture is drawn, not sent to GitHub: a part shows its modules, a card opens the page of its module, whose neighbours are drawn in turn', async () => {
+    const drawn = (id) => page.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 30000 });
+    const near = async (id) => { await page.locator(`#${id}`).scrollIntoViewIfNeeded(); await drawn(id); };
+    /** A real click on the card `node` of the figure `id`, and the page it opens. */
+    const press = async (id, node, to) => {
+      const spot = await L(async ([x, n]) => {
+        const f = window.WaveglassEntity.figures.find((y) => y.id === x);
+        const p = f.graph.cy.getElementById(n).renderedPosition();
+        window.scrollBy({ top: f.box.getBoundingClientRect().top + p.y - innerHeight / 2, behavior: 'instant' });
+        await new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); });
+        const r = f.box.getBoundingClientRect();
+        return { x: r.left + p.x, y: r.top + p.y };
+      }, [id, node]);
+      if (coverage) await coverage.keep();
+      await Promise.all([page.waitForURL(to), page.mouse.click(spot.x, spot.y)]);
+      await ready();
+    };
+    const cards = (id) => L((x) => window.WaveglassEntity.figures.find((y) => y.id === x).graph.cy.nodes('.card').map((n) => n.id()), id);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto(at('guides/architecture/'));
+    await ready();
+    assert.equal(await page.locator('main a[href*="github.com"]').count(), 0, 'no reader of the article is sent to GitHub');
+    await near('parts');
+    assert.equal((await cards('parts')).length, await page.locator('#parts-frame input[name$="part"]').count() - 1, 'one card for each part that can be chosen');
+    const was = await page.getAttribute('#parts', 'data-drawn');
+    await page.click('#parts-frame label:has(input[value="radio"])');
+    await page.waitForFunction((n) => Number(document.querySelector('#parts').dataset.drawn) > Number(n), was);
+    assert.ok((await cards('parts')).every((c) => c.startsWith('native-radio-')));
+    await press('parts', 'native-radio-fan-rs', /modules\/native-radio-fan-rs\/$/);
+    assert.equal((await page.textContent('h1')).trim(), 'native/radio/fan.rs');
+    // the module stands among its neighbours, and one of them opens its own page
+    await near('place');
+    assert.ok((await cards('place')).includes('native-radio-fan-rs'));
+    await press('place', 'native-radio-engine-rs', /modules\/native-radio-engine-rs\/$/);
+    // very many neighbours stand together by part, and such a card opens the drawing of that part, full screen
+    await page.goto(at('modules/src-app-js/'));
+    await ready();
+    await near('place');
+    await press('place', 'of-page', /guides\/architecture\/#parts-frame\?part=page&max=parts-frame$/);
+    await drawn('parts');
+    assert.ok(await L(() => document.getElementById('parts-frame').classList.contains('viz-max')));
+    assert.ok((await cards('parts')).includes('src-app-js'));
+    await page.keyboard.press('Escape');
+    // a decision reads in the reader's language and leads on to the modules it names
+    await page.goto(at('cs/decisions/0006-bands-in-rhai/'));
+    await ready();
+    assert.match(await page.textContent('main'), /Každé pásmo je jeden krátký soubor/);
+    await page.click('.prose a[href*="modules/src-bands-js/"]');
+    await page.waitForURL(/cs\/modules\/src-bands-js\/$/);
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   await step('every article at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async (mine) => {

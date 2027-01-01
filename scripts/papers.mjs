@@ -17,11 +17,11 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import temml from 'temml';
-import { esc } from './escape.mjs';
+import { GITHUB, esc } from './escape.mjs';
 
 const FILE = 'docs/guides/references.json';
 /** What an article is held to, once it is a paper. */
-export const PAPER = { words: 2500, references: 5, equations: 5, labs: 2, opens: 'Abstract', says: ['Limits', 'Conclusion'] };
+export const PAPER = { words: 2500, drawn: 2200, references: 5, equations: 5, labs: 2, opens: 'Abstract', says: ['Limits', 'Conclusion'] };
 
 /** Mathematics as MathML, or an error naming where it cannot be read. */
 export function math(tex, where, displayMode = false) {
@@ -45,10 +45,22 @@ export function citation({ authors, year }) {
   return `${c ? `${a} et al.` : b ? `${a} and ${b}` : a}, ${year}`;
 }
 
+const CODE = /^```.*\n[\s\S]*?^```$/gm;
+const EQUATION = /^\$\$\n([\s\S]*?)^\$\$$(?:\n<a id="eq-([a-z]+)"><\/a>$)?/gm;
+/** An article's Markdown without its blocks of code, which are shown as they stand: nothing in them is a heading, an equation, a citation or a lab. */
+export const read = (body) => body.replace(CODE, '');
+/** A link of a text, not in its code and not without words: [what it says, where it leads]. */
+const LINKS = /\[([^\]]*[^\]\s][^\]]*)\]\(([^)\s]+)\)/g;
+/** Its sections, each with its heading as the page has it and what stands under it. */
+export const sectionsOf = (body) => read(body).split(/^(?=## )/m).filter((s) => s.startsWith('## '))
+  .map((s) => { const [head, ...lines] = s.split('\n'); return { title: head.slice(3).trim(), text: lines.join('\n') }; });
+
 /** The equations, works and labs of an article's Markdown, each in the order it first names it. */
 export function parts(body) {
-  const all = (re) => [...new Set([...body.matchAll(re)].map((m) => m[1]))];
-  return { equations: all(/^<a id="eq-([a-z]+)"><\/a>$/gm), cites: all(/\]\(#ref-([a-z0-9]+)\)/g), labs: all(/^<!-- lab:([a-z]+) -->$/gm) };
+  const once = (list) => [...new Set(list)];
+  return { equations: once([...read(body).matchAll(EQUATION)].filter(([, tex, id]) => id && tex.trim()).map((m) => m[2])),
+    cites: once([...read(body).replace(/`[^`]*`/g, '').matchAll(LINKS)].filter(([, , to]) => to.startsWith('#ref-')).map(([, , to]) => to.slice(5))),
+    labs: once([...read(body).matchAll(/^<!-- lab:([a-z]+) -->$/gm)].map((m) => m[1])) };
 }
 
 /** Where a link inside the article leads, or an error: a number or a label is held to what it names. */
@@ -107,16 +119,33 @@ export function writeReferences(root, paths, check) {
 export const citations = (cites, known) => cites.map((k) => ({ '@type': 'ScholarlyArticle', name: known[k].title, url: doi(known[k]),
   author: known[k].authors.map((name) => ({ '@type': 'Person', name })), datePublished: String(known[k].year) }));
 
-/** What an article lacks to be a paper; empty when it is one. */
-export function lacks({ body, sections }) {
-  const { equations, cites, labs } = parts(body);
-  const words = body.split(/\s+/).filter((w) => /[a-z]{2}/i.test(w)).length;
+/** A piece of a page as the text it shows, its marks taken off and its entities read. */
+const textOf = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10)))
+  .replace(/&(lt|gt|quot|apos|nbsp|amp);/g, (_, name) => ({ lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ', amp: '&' })[name]);
+/** The words a reader reads in a piece of a page, each with letters in it: no formula, no code, and no mark. */
+export const wordsOf = (html) => textOf(html.replace(/<(pre|code|math)\b[\s\S]*?<\/\1>/g, ' ')).split(/\s+/).filter((w) => /[a-z]{2}/i.test(w)).length;
+/** Where the links of a piece of a page lead, those that show a letter or a digit. */
+export const linksOf = (html) => [...html.matchAll(/<a\b[^>]*?\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].filter(([, , shown]) => /[\p{L}\p{N}]/u.test(textOf(shown))).map(([, to]) => to);
+/** What the page of an article holds, from the parts it is made of (articleSpecs of scripts/guide-render.mjs): judged is what is drawn,
+ *  so whatever Markdown drops, hides or turns into a formula is not counted. The list of works is not the article's own text. */
+export function shown(specs) {
+  const text = specs.filter((s) => s.type === 'prose' && s.id !== 'references');
+  const html = text.map((s) => s.html).join('\n');
+  return { sections: text.map((s) => s.title), words: wordsOf(html), references: specs.some((s) => s.id === 'references'),
+    equations: new Set([...html.matchAll(/<div [^>]*aria-label="Equation \d+" id="(eq-[a-z]+)">([\s\S]*?<\/math>)/g)].filter(([, , tex]) => /<m[ino]\b[^>]*>[^<]/.test(tex)).map(([, id]) => id)).size,
+    cites: new Set(linksOf(html).filter((to) => to.startsWith('#ref-'))).size, labs: specs.filter((s) => s.kind === 'lab').length };
+}
+
+/** What an article lacks to be a paper, of its Markdown and of the parts of its page; empty when it is one. */
+export function lacks({ body }, specs) {
+  const { sections, words, references, equations, cites, labs } = shown(specs);
+  const written = body.split(/\s+/).filter((w) => /[a-z]{2}/i.test(w)).length;
   const short = (have, need, what) => (have < need ? [`${have} ${what} of ${need}`] : []);
   return [...(sections[0] === PAPER.opens ? [] : [`it does not open with ${PAPER.opens}`]),
     ...PAPER.says.filter((s) => !sections.includes(s)).map((s) => `no section ${s}`),
-    ...(REFERENCES.test(body) ? [] : ['no references']),
-    ...short(words, PAPER.words, 'words'), ...short(equations.length, PAPER.equations, 'equations'),
-    ...short(cites.length, PAPER.references, 'works cited'), ...short(labs.length, PAPER.labs, 'labs')];
+    ...(references ? [] : ['no references']),
+    ...short(written, PAPER.words, 'words'), ...short(words, PAPER.drawn, 'words on its page'), ...short(equations, PAPER.equations, 'equations'),
+    ...short(cites, PAPER.references, 'works cited'), ...short(labs, PAPER.labs, 'labs')];
 }
 
 /** The articles still to be written: for each folder that is judged, the paths of those in it that are no papers yet. */
@@ -130,15 +159,16 @@ export function trunkBaseline(root, trunk = 'origin/main') {
   return Array.isArray(was) ? Object.fromEntries(['docs/guides', 'docs/stages'].map((dir) => [dir, was.filter((path) => dirname(path) === dir)])) : was;
 }
 /**
- * What is wrong with the list of articles that are not papers yet. `was`: the trunk's, or null. A
+ * What is wrong with the list of articles that are not papers yet. `was`: the trunk's, or null; `specsOf`: the parts of an article's page. A
  * folder the trunk does not judge yet comes with all it lacks; one it judges only gets shorter, and
  * never leaves the list, so that it cannot come back longer.
  */
-export function judge(articles, baseline, was) {
+export function judge(articles, baseline, was, specsOf) {
   const wrong = [];
   const held = new Set(Object.values(baseline).flat());
   for (const a of articles) {
-    const gaps = lacks(a);
+    for (const url of a.body.match(/https?:\/\/[^\s)\]>"]+/g) || []) if (GITHUB.test(url)) wrong.push(`${a.path}: it sends its reader to ${url}; link the page of this site (file:<path> or an entity)`);
+    const gaps = lacks(a, a.body ? specsOf(a) : []);
     if (gaps.length && !held.has(a.path)) wrong.push(`${a.path}: ${gaps.join(', ')}`);
     if (!gaps.length && held.has(a.path)) wrong.push(`${a.path}: it is a paper, so it leaves ${BASELINE}`);
   }

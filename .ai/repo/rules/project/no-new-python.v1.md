@@ -13,9 +13,9 @@ tags: [architecture, rust, testing]
 
 # Rationale
 
-The owner, 2026-12-25: "nenavidim python, chci vsude kde to je mozne rhai/rust/wasm + full test bench
-lean coverage, enforced, always". And on 2026-12-26: "zapamatuj si za python je BANNED, vse portuj postupne do rust + rhai, enforce
-it forever". The receiver, the decoders, the radio and the server are one Rust
+On 2026-12-25 the owner required Rhai, Rust or WASM instead of Python everywhere it is possible, with a full test bench and
+coverage by Lean proofs, always and enforced. On 2026-12-26 the owner banned Python for good: everything is ported step by
+step to Rust and Rhai, and a gate holds that forever. The receiver, the decoders, the radio and the server are one Rust
 program. A tool in Python would bring back a second language, a second set of dependencies and glue between them.
 
 # Required behaviour

@@ -172,7 +172,7 @@ pub fn public(sdp: &str) -> String {
     out
 }
 
-/// "60100-60199" as the ports it names; "" as none, which leaves the choice to the system.
+/// The first and the last, with a dash between, as the ports it names; "" as none, which leaves the choice to the system.
 pub fn ports(text: &str) -> Result<Option<RangeInclusive<u16>>, String> {
     if text.is_empty() {
         return Ok(None);

@@ -4,7 +4,7 @@ version: 1
 kind: rule
 title: Every entity the radio's data holds has one derived page, linked, indexed and served for programs
 description: scripts/routes.mjs derives one route per entity of the data and is the only list of pages; scripts/build.mjs renders each from data-driven component specs with canonical, OpenGraph and JSON-LD, and derives the sitemap, robots.txt, llms.txt, the search index and the static JSON API from the same routes; the MCP tool entity and GET /api/entities answer from server/entities.json; a unit gate and a browser gate hold it.
-statement: Yield every entity of the data (every kind of its KINDS: the guides, stations, bands, device protocols, the knowledge base's modulations, signals, laws and sources, modes, DSP stages, drivers, features, examples, MCP tools and API operations) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
+statement: Yield every entity of the data (every kind of its KINDS: the guides, the papers of families, stations, bands, device protocols, the knowledge base's modulations, signals, laws and sources, modes, DSP stages, drivers, features, examples, MCP tools, API operations, the program's modules and its recorded decisions) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
 status: active
 class: blocking
 depends_on: [fleet.every-entity-has-a-page@1, project.new-code-tested@1, project.landing-is-derived@1]
@@ -27,17 +27,21 @@ searched for or found by a search engine. This rule says how waveglass meets the
   is one entry of its `KINDS`; nothing else lists pages. A path two entities share, or a relation
   to an entity that does not exist, fails the build.
 - **The kinds, and what is left out.** Guides (`docs/guides/*.md`: their relations are the entities
-  their text links, and every entity a guide explains lists it under "Explained in"), stations
+  their text links, and every entity a guide explains lists it under "Explained in"), the papers of families (`docs/papers/*.md`, by `scripts/families.mjs`: each member names its
+  paper), stations
   (`sim/stations.json`), bands (`bands/*.rhai`,
   evaluated into `server/bands.json`), device protocols (`protocols/*.rhai`), the knowledge base's modulations,
   signals, laws and sources (`knowledge/`), modes (the shipped receive profiles, `profiles/receive/`), DSP stages (`server/dsp-chain.json` with
   `server/algoglyph-plates.json`), drivers (`drivers/*.json`), features (`.ai/repo/features/*.md`, stable),
   examples (`examples/`, `docs/examples/`, by `scripts/examples.mjs`: every entity an example touches lists it under
   "Examples"), MCP tools
-  (`server/mcp.json`) and HTTP API operations (`server/openapi.json`). Declared out: algoglyph's
+  (`server/mcp.json`), HTTP API operations (`server/openapi.json`), the program's modules (each file of
+  `native/`, `src/` and `scripts/` that git has, `scripts/modules.mjs`) and its recorded decisions (`.ai/repo/adrs/*.md`,
+  each with a plain sentence in `docs/guides/decisions.json`). Declared out: algoglyph's
   plates (algoglyph's own entities with their own pages; a stage links to its plate), the API's
-  schemas (shown on the operations that use them), and the tests, rules and figures (evidence
-  about the product, linked from the feature pages). The radio's page is also served by `waveglass serve`,
+  schemas (shown on the operations that use them), the tests, benchmarks,
+  proofs, rules and figures (evidence about the product: a feature's page links them, a module's page names them with
+  their cases, bounds and theorems), the labs of the articles (`src/labs/`, which stand in their articles) and vendored code. The radio's page is also served by `waveglass serve`,
   where the entity pages do not exist, so it links to them by their address on the site and in a new tab; the
   entity pages link into the radio. Charts are drawn where the data has a
   shape across entities (the stations' levels, the bands' centres, the features' existence per
@@ -60,6 +64,9 @@ searched for or found by a search engine. This rule says how waveglass meets the
 - **For agents.** `server/entities.json` is the index (written by `node scripts/routes.mjs`); the
   MCP tool `entity` (stdio, `native/server/mcp.rs`, and WebMCP in the page, `src/app.js`) and
   `GET /api/entities` answer from it.
+  It is committed, so it holds no number that moves with every edit, such as a file's count of
+  lines: two pull requests green alone would leave the trunk red together. Such a number stands on
+  the entity's page, which each build writes anew.
 
 # Failure behaviour
 

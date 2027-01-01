@@ -17,8 +17,8 @@ provenance:
 
 ## Context
 
-- Inputs: ADR 0009 and 0010; the owner's orders of 2026-12-25: every band has "its own view composed of
-  generic reusable components", with "context / domain specific decoders/components"; algoglyph's Mode S
+- Inputs: ADR 0009 and 0010; the requirements of 2026-12-25: every band has a view of its own composed of
+  generic reusable components, with decoders and components for its own domain; algoglyph's Mode S
   receiver (its pull request 171).
 - Measured by `cargo bench --manifest-path native/Cargo.toml`: with fifty aircraft in sight, how many of
   their messages are read, how many aircraft stand in the table, and the share of one core it takes.

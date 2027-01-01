@@ -38,7 +38,7 @@ The list is written by `node scripts/figures.mjs`:
 | [0010](0010-devices-heard-in-one-rust.md) The devices heard are one Rust module for the server and the page, and a device's own number never leaves it | accepted |
 | [0011](0011-aircraft-are-devices.md) Aircraft are devices of one more kind of keying, read by algoglyph and kept in the same table | accepted |
 | [0012](0012-the-server-in-rust.md) The server moves to one Rust program, a part at a time, and the MCP server is the first | accepted |
-| [0013](0013-the-rendezvous-at-home-behind-a-gate.md) The rendezvous runs at home, and a gate on Gigalixir is its public door | accepted |
+| [0013](0013-the-rendezvous-at-home-behind-a-gate.md) The rendezvous runs beside the radio, and a small public gate is its door | accepted |
 | [0014](0014-a-relay-where-no-direct-way-exists.md) Where two networks find no direct way, the radio waits at a TURN relay | accepted |
 | [0015](0015-one-server-many-radios.md) One server runs many radios, each a process of its own, and remembers them | proposed |
 | [0016](0016-the-radio-is-bidirectional.md) The radio is bidirectional; a transmission is agreed to one at a time, bounded and always ended | accepted |

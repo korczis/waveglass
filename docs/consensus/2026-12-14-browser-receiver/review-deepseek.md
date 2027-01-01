@@ -16,4 +16,4 @@
 5. `server/fm.py` `IQ_PASS` — equals `MODES["wfm"]["max"]/2`, the filter's *pass* edge, so the widest setting is rolled off before quantization; add margin.
 6. `src/app.js` SSE handler — `frame.channel = {bandwidth, ...state.local}` only applies while a player exists and only on SSE frames: paused/loading loses the channel shade and any server fields; readings should follow the owning receiver, not SSE timing.
 7. Tests — keepalive, `!res.ok`, `done`, cross-block reassembly, clipping and mode/deemph rebuild are untested; e2e relies on `waitForTimeout(1000)`/`blocks+20` and the server test on wall-clock `took < 4.0`; `iq_seconds` is dead.
-$ cd /Users/korczis/dev/waveglass && sed -n '120,200p' server/agdsp.py && echo "---- demo plan ----" && sed -n '120,200p' src/demo.js
+$ sed -n '120,200p' server/agdsp.py && echo "---- demo plan ----" && sed -n '120,200p' src/demo.js
