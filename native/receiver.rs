@@ -81,7 +81,7 @@ fn said(mut record: Value) -> Value {
 /// What a setting says of itself: algoglyph's own words, but for the symbol rate. Its list promises one per cent, which
 /// is where the timing loop ends; what the receiver finds was measured (test/symbols.test.mjs).
 fn about(s: &live::Setting) -> &'static str {
-    if s.id == "symbol-rate" { "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found." } else { s.about }
+    if s.id == "symbol-rate" { "Symbols a second, as the sender has it and as exactly as you know it: one per cent off it may not be found." } else { s.about }
 }
 /// A setting as a parameter. A profile's numbers are whole, so one in parts is told in smaller ones: a share
 /// in per cent, per cent in thousandths; `per` leads back (proofs/Waveglass/Symbols.lean).

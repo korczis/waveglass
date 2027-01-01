@@ -85,7 +85,7 @@ test('each paper of the site is a paper, stands in place of its members\' own, a
   const pages = new Map(siteModels(ctx).map((p) => [p.path, p.model]));
   assert.ok(papers.length >= 1 && KINDS.some((k) => k.kind === 'paper'));
   for (const p of papers) {
-    assert.deepEqual(lacks(articleSpecs({ path: `papers/${p.id}/` }, p.article, ctx)), [], p.id);
+    assert.deepEqual(lacks(p.article, articleSpecs({ path: `papers/${p.id}/` }, p.article, ctx)), [], p.id);
     assert.ok(articles.includes(articles.find((a) => a.path === p.article.path)));
     const own = pages.get(`papers/${p.id}/`);
     const anchors = own.specs.map((s) => s.id);

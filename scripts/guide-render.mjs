@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CELL_LINK, LINK, repoUrl } from './components.mjs';
 import { labSpec } from './labs.mjs';
-import { REFERENCES, equation, math, parts, referencesSpec, within, works } from './papers.mjs';
+import { REFERENCES, equation, math, parts, read, referencesSpec, within, works } from './papers.mjs';
 import { bandList, facts, fill, jobSteps, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
 import { beside } from './listed.mjs';
 import { modeOf, esc, href, link, slug } from './routes.mjs';
@@ -59,8 +59,8 @@ export function inline(md, res, where = 'docs/guides') {
 
 /** The cells of a line of a Markdown table. */
 const cellsOf = (line) => line.slice(1, -1).split('|').map((c) => c.trim());
-/** The rows of each table of an article's Markdown, heads left out, a cell as its page draws it, its links as their words. */
-export const tablesOf = (body) => body.split(/\n(?!\|)/).flatMap((b) => { const rows = b.split('\n').filter((l) => l.startsWith('|')); return rows.length ? [rows.slice(2).map((l) => cellsOf(l).map((c) => inline(c, (to, label) => esc(label))))] : []; });
+/** The rows of each table of an article's Markdown, heads left out, a cell as its page draws it; `res` resolves a link. A table in a block of code is none. */
+export const tablesOf = (body, res) => read(body).split(/\n(?!\|)/).flatMap((b) => { const rows = b.split('\n').filter((l) => l.startsWith('|')); return rows.length ? [rows.slice(2).map((l) => cellsOf(l).map((c) => inline(c, res)))] : []; });
 /** A Markdown table (its head and rows of cells) as a scrollable region; `n`: which of its article it is. */
 function mdTable(head, rows, res, n) {
   return `<div class="not-prose my-5 relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`

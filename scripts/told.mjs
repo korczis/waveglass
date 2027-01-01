@@ -9,12 +9,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { LANGS, prefix, translator } from './i18n.mjs';
+import { resolveTarget } from './guides.mjs';
+import { LANGS, prefix, translateHtml, translator } from './i18n.mjs';
 import { tablesOf as written } from './guide-render.mjs';
 import { texts } from './knowledge.mjs';
 import { READ } from './pages.mjs';
 import { KEYING, WAY, fields, parameters } from './reference.mjs';
-import { ROOT, load, routes } from './routes.mjs';
+import { ROOT, esc, href, link, load, routes } from './routes.mjs';
 import { sequenceSpecs } from './sequence.mjs';
 
 const fact = (label, ...values) => values.map((value) => ({ label, value: String(value) }));
@@ -33,8 +34,15 @@ const modules = (table) => (all) => exact(table, all.map((h) => [to(h.module), t
 const proofs = (table) => (all) => exact(table, all.map((p) => [to(`${p.file} ${p.says.join(' ')}`, p.file),
   { count: p.theorems.length === p.all ? `Theorems, all of the file: ${p.all}` : `Theorems about these modules: ${p.theorems.length} of the ${p.all} of the file`, text: p.theorems.map((x) => x.name).join(' '), links: p.theorems.map((x) => `${p.file}#L${x.line}`) }]));
 const HELD = { proven: modules('proven'), proofs: proofs('theorems'), labs: modules('labs-proven'), labProofs: proofs('labs-theorems') };
-/** The tables of an article, row by row as its Markdown has them. */
-const article = (a) => written(a.body).flatMap((rows, i) => exact(`article-table-${i + 1}`, rows.map((r) => r.map((c) => words(plain(c))))));
+/** The tables of an article, row by row as its Markdown has them, each link where it leads from the page of an entity. */
+const article = (a, x, d) => {
+  const ctx = { r: pagesOf(d), link, href, esc, cls: '', root: ROOT, repoUrl: (f) => `https://github.com/korczis/waveglass/blob/main/${f}` };
+  const res = (to, label) => (to.startsWith('#') ? `<a href="${to}">${esc(label)}</a>` : resolveTarget(to, label, ctx, 'kind/id/', a.path));
+  return written(a.body, res).flatMap((rows, i) => exact(`article-table-${i + 1}`, rows.map((r) => r.map((html) => ({ text: plain(html), html })))));
+};
+const known = new WeakMap();
+/** The pages there are, once for the same data. */
+const pagesOf = (d) => known.get(d) || known.set(d, routes(ROOT, d)).get(d);
 const out = (reason) => ({ reason });
 const mhz = (v) => `${v} MHz`;
 const khz = (hz) => `${hz / 1000} kHz`;
@@ -182,8 +190,10 @@ export function untold(kind, record, page, data, t = (x) => x, revision = page.r
   const wrong = [];
   const asks = new Set();
   // in the page's language: English stands on another page only where nothing translates it
-  const same = (w, c) => c && w.links.join('\n') === c.links.join('\n')
-    && c.text === [w.count && word(w.count), w.translated ? word(w.text) : bare(w.text)].filter(Boolean).join(' ');
+  const agree = (a, b) => a.text === b.text && a.links.join('\n') === b.links.join('\n');
+  const drawn = (html) => { const said = translateHtml(`<td>${html}</td>`, t); return { text: plain(said), links: places(said) }; };
+  const same = (w, c) => (w.html !== undefined ? agree(drawn(w.html), c) : c && w.links.join('\n') === c.links.join('\n')
+    && c.text === [w.count && word(w.count), w.translated ? word(w.text) : bare(w.text)].filter(Boolean).join(' '));
   for (const [path, value, entry] of asked(kind, record)) {
     const rule = rules[path];
     if (!rule) { wrong.push(`${path} is in the record, and neither on the page nor left out with a reason`); continue; }

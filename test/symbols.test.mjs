@@ -35,11 +35,11 @@ const turned = (iq, deg, hz = 0) => {
   }
   return out;
 };
-/** The same with noise, a symbol `db` over it. */
-const noisy = (iq, db, seed = 5) => {
+/** The same with noise, a symbol of `baud` `db` over it. */
+const noisy = (iq, db, seed = 5, baud = BAUD) => {
   const g = gauss(seed);
   const power = iq.reduce((a, v) => a + v * v, 0) / (iq.length / 2);
-  const sd = Math.sqrt((power * RATE) / BAUD / 10 ** (db / 10) / 2);
+  const sd = Math.sqrt((power * RATE) / baud / 10 ** (db / 10) / 2);
   return iq.map((v) => v + sd * g());
 };
 const made = {};
@@ -300,22 +300,26 @@ test('the strength, the roll-off and the symbol rate: what the receiver bears, a
       near(got.rate, symbolRate, 1, 'and the rate it reports');
     }
   }
-  says(STAGE, 'A signal 1 % off was not found in four seconds with any mode. BPSK and DBPSK say locked there too, but never for a tenth of a second');
+  says(STAGE, 'A signal 1 % off was not found in four seconds with any mode at 4800 Bd. BPSK and DBPSK say locked there too, but never for a tenth of a second');
   for (const { id } of symbolic) {
     for (const symbolRate of [BAUD * 0.99, BAUD * 1.01]) {
       const got = heard(id, noisy(air(id, { symbolRate, seconds: 4 }), 25));
       assert.ok(['bpsk', 'dbpsk'].includes(id) ? got.longest > 0 && got.longest < 0.1 : got.held === 0, `${id} at ${symbolRate} Bd: ${got.held} of the time, ${got.longest} s at most`);
     }
   }
+  says(STAGE, 'with 37,500 Bd set, QPSK at 37,875 Bd, 25 dB and a roll-off of 50 % was held for good after about 14 seconds');
+  const fast = heard('qpsk', noisy(sent({ row: 'qpsk', table: kinds.get('qpsk').table, rate: RATE, seconds: 16, noise: 0, symbolRate: 37875, rolloff: 0.5 }), 25, 5, 37875), { 'symbol-rate': 37500, rolloff: 50 });
+  assert.ok(fast.locked && fast.longest > 1, `37875 Bd: held from ${fast.since} s`);
+  near(fast.since, 14.4, 0.4, 'when it is held');
   says(STAGE, '64-QAM at 30 dB was not found in four seconds with 7 Bd either');
   for (const symbolRate of [4793, 4807]) assert.equal(heard('qam-64', noisy(air('qam-64', { symbolRate, seconds: 4 }), 30)).held, 0);
   // the page's words for every mode, and the panel's, promise no more than that
   const [help, ...others] = new Set(JSON.parse(read('native/profile/live.json')).filter((b) => b.table).map((b) => b.parameters['symbol-rate'].help));
-  assert.deepEqual([others, /as exactly as you know it: one per cent off is not found\.$/.test(help)], [[], true]);
-  for (const f of ['src/panels/constellation.js', 'native/receiver.rs']) assert.match(String(read(f)), /as exactly as you know it: one per cent off is not found\./, f);
+  assert.deepEqual([others, /as exactly as you know it: one per cent off it may not be found\.$/.test(help)], [[], true]);
+  for (const f of ['src/panels/constellation.js', 'native/receiver.rs']) assert.match(String(read(f)), /as exactly as you know it: one per cent off it may not be found\./, f);
   // at another rate the samples do not fall evenly, and the margin is not the same on both sides
   says(STAGE, 'with 2442 Bd set, QPSK 0.05 % slower at 27 dB was not yet held in the second half of a run of six seconds');
-  const told = (symbolRate) => heard('qpsk', noisy(air('qpsk', { symbolRate, seconds: 6 }), 27), { 'symbol-rate': 2442 }).late;
+  const told = (symbolRate) => heard('qpsk', noisy(air('qpsk', { symbolRate, seconds: 6 }), 27, 5, 2442), { 'symbol-rate': 2442 }).late;
   assert.ok(told(2442) === 1 && told(2442 * 1.0005) === 1 && told(2442 * 0.9995) < 0.5);
 });
 test('the example of the article: 100 Hz off at 20 dB, and a fading that takes the word and not the loop', () => {

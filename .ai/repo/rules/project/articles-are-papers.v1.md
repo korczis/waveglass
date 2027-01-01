@@ -28,13 +28,13 @@ its own that analyses its own signal and has an exercise of its own, and a check
 
 # Required behaviour
 
-- `scripts/papers.mjs` says what a paper has (`PAPER`) and what an article lacks (`lacks`). It is judged on
-  the parts of its built page (`shown`), not on its Markdown: what the page drops, hides or draws as a formula is no word,
-  no equation, no citation and no lab, and the list of works is not counted.
-- A paper is written to 2,500 words, the owner's number of 2026-12-26, which counted the Markdown with its formulas, code
-  and list of works. The floor of the gate is 2,200 words read on the page without them. All 34 papers were measured that
-  way on 2027-01-01; the shortest has 2,237, and none was padded to meet a number. A paper below the floor is short by
-  either count.
+- `scripts/papers.mjs` says what a paper has (`PAPER`) and what an article lacks (`lacks`). Sections, equations,
+  citations and labs are those of its built page (`shown`): what the page drops or draws as a formula is none of them.
+- An article meets two lengths. Its Markdown has at least 2,500 words, the owner's number of 2026-12-26, counted as it was
+  from the start, with formulas, code and list of works. Beside it a second was added on 2027-01-01, and the first was not
+  replaced: at least 2,200 words read on the page, without formulas, code and the list of works. All 34 papers were
+  measured that way; the shortest has 2,237.
+- The gate finds a thin article, not a forged one.
 - An equation is `$$ … $$` with `<a id="eq-<id>"></a>` under it. Its number is counted, and a link to it must carry that number.
 - A work is cited by the label its entry gives; `node scripts/figures.mjs` writes the list under `## References`. Each entry was found by its DOI; none is written from memory.
 - A lab is one file, `src/labs/<id>.js`: its controls, what it measures, its model, its drawing and its tasks. An

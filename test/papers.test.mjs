@@ -30,8 +30,8 @@ test('every article is a paper or stands in the list of those to be written, whi
 test('what is not a paper is told what it lacks, and the list cannot hide one', () => {
   const thin = { path: 'docs/a/x.md', body: '## One\n\nTwo words.' };
   const whole = guides.find((g) => g.meta.id === 'principle');
-  assert.deepEqual(lacks(drawn(whole)), []);
-  assert.deepEqual(lacks(drawn(thin)), ['it does not open with Abstract', 'no section Limits', 'no section Conclusion', 'no references', `2 words of ${PAPER.words}`,
+  assert.deepEqual(lacks(whole, drawn(whole)), []);
+  assert.deepEqual(lacks(thin, drawn(thin)), ['it does not open with Abstract', 'no section Limits', 'no section Conclusion', 'no references', `3 words of ${PAPER.words}`, `2 words on its page of ${PAPER.drawn}`,
     `0 equations of ${PAPER.equations}`, `0 works cited of ${PAPER.references}`, `0 labs of ${PAPER.labs}`]);
   assert.match(judge([thin], { 'docs/a': [] }, null, drawn)[0], /^docs\/a\/x.md: it does not open/);
   assert.deepEqual(judge([thin], { 'docs/a': [thin.path] }, null, drawn), []);
@@ -48,12 +48,16 @@ test('an article is judged by what its page shows: what is dropped, hidden or a 
   const marks = `${equations}${works5.join(' ')}\n\n`;
   const labs = '<!-- lab:turning -->\n<!-- lab:sector -->\n';
   const many = 'words '.repeat(PAPER.words);
-  const judged = (body) => lacks(drawn({ body }));
+  const judged = (body) => lacks({ body }, drawn({ body }));
   const none = ['0 equations of 5', '0 works cited of 5'];
   assert.deepEqual(judged(`${says}${many}\n\n${marks}${labs}${list}`), []);
-  // in a block of code nothing counts, and a lab there is none
+  // in a block of code nothing of the page's counts, and a lab there is none
   const hidden = judged(`${says}\`\`\`\n${many}\n${marks}\`\`\`\n\n${list}`);
   assert.deepEqual([hidden.length, ...hidden.slice(1)], [4, ...none, '0 labs of 2']);
+  // both lengths are asked: one that is long enough on its page alone, and one that is in its Markdown alone
+  const few = (n) => `${says}${'words '.repeat(n)}\n\n${marks}${labs}${list}`;
+  assert.match(judged(few(PAPER.drawn)).join(), /^\d+ words of 2500$/);
+  assert.match(judged(few(PAPER.drawn - 300).replace('It opens.', () => `\`\`\`\n${'words '.repeat(700)}\n\`\`\``)).join(), /^\d+ words on its page of 2200$/);
   const words = (body) => shown(drawn({ body: says + body })).words;
   const bare = words('');
   // the list of works, a formula on its own, one in a sentence over several lines, and code in a sentence are no words of it
@@ -66,17 +70,20 @@ test('an article is judged by what its page shows: what is dropped, hidden or a 
   // an equation without a formula is none, nor is a link that shows nothing
   assert.equal(shown([{ type: 'prose', html: equation('\\,', 'a', 1, 'x') }]).equations, 0);
   assert.deepEqual(linksOf('<a href="#ref-a"> <b></b></a><a class="x" href="#ref-b"><b>B</b></a>'), ['#ref-b']);
+  // an entity is the sign it stands for, and a link of signs alone shows nothing to read
+  assert.equal(wordsOf('<p>&amp; &amp; &quot;word&quot; &#8203; &#x200b; &nbsp; R&amp;D</p>'), 1);
+  assert.deepEqual(linksOf('<a href="#a">&#8203;</a><a href="#b">&amp;</a><a href="#c">…</a><a href="#d">(1)</a>'), ['#d']);
   assert.equal(wordsOf('<p>One <code>two</code> 3 four</p><pre>five</pre>'), 2);
   // and the order of a paper's works is that of its Markdown, which the list of works is written from
   assert.deepEqual(parts('`[Work, 1949](#ref-a)` [](#ref-c) [Work, 1949](#ref-d)\n\n$$\n\n$$\n<a id="eq-a"></a>\n'), { equations: [], cites: ['d'], labs: [] });
 });
-test('the floor is the round number under the shortest article there is, and the rule gives both', () => {
+test('the floor of the page is the round number under the shortest article there is, and the rule gives both', () => {
   const read = loadArticles(ROOT).filter((a) => a.body).map((a) => shown(drawn(a)).words);
   const least = Math.min(...read);
   const comma = (n) => n.toLocaleString('en-US');
   const rule = readFileSync(join(ROOT, '.ai/repo/rules/project/articles-are-papers.v1.md'), 'utf8').replace(/\s+/g, ' ');
-  for (const said of [`${comma(PAPER.words)} words read on the page`, `the shortest has ${comma(least)}`, `All ${read.length} papers`, '2,500 words']) assert.ok(rule.includes(said), `the rule does not say "${said}"`);
-  assert.ok(least >= PAPER.words && least - PAPER.words < 100, `${least}`);
+  for (const said of [`${comma(PAPER.drawn)} words read on the page`, `${comma(PAPER.words)} words, the owner's number`, `the shortest has ${comma(least)}`, `All ${read.length} papers`]) assert.ok(rule.includes(said), `the rule does not say "${said}"`);
+  assert.ok(least >= PAPER.drawn && least - PAPER.drawn < 100, `${least}`);
 });
 test('a folder newly judged brings what it lacks once; from then on its list only shrinks and never goes away', () => {
   const [one, two] = ['one', 'two'].map((id) => ({ path: `docs/a/${id}.md`, body: '', sections: [] }));

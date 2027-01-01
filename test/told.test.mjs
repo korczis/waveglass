@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { ASK, CALL, ask, differences, main as record, private_, stale, trimmed } from '../scripts/answers.mjs';
 import { across, keyingSvg, placesSvg, spectrumSvg } from '../scripts/drawings.mjs';
 import { bounds, centreOf, channelQuery, fields, inMhz, occupied, opening, panels, parameters, seen } from '../scripts/reference.mjs';
-import { inBand, load, modulationOf, routes } from '../scripts/routes.mjs';
+import { href, inBand, link, load, modulationOf, routes } from '../scripts/routes.mjs';
 import { address, asked, quick, shortcuts } from '../scripts/ways.mjs';
 import { texts } from '../scripts/knowledge.mjs';
-import { translator } from '../scripts/i18n.mjs';
+import { translateHtml, translator } from '../scripts/i18n.mjs';
+import { articleSpecs } from '../scripts/guide-render.mjs';
 import { TOLD, UNREAD, judge, leaves, main, told, untold, whole } from '../scripts/told.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -147,6 +148,31 @@ check('a table of an article holds what its Markdown says, and the message of a 
   const row = /(<table id="message-table"[\s\S]*?<tbody>)(<tr[\s\S]*?<\/tr>)/;
   assert.match(wrong('mode', mode, message, (x) => x.replace(row, '$1$2$2')), /the table message-table has \d+ rows, the record \d+/);
   assert.match(wrong('mode', mode, message, (x) => x.replace(row, '$1')), /the table message-table has no row that is exactly/);
+});
+
+check('a table that links an entity, a work or a file is right as it is drawn, in both languages, and a table in a block of code is none', () => {
+  const stage = data.stages.find((s) => s.id === 'symbols');
+  const ctx = { root: ROOT, data, r, repo: 'https://github.com/korczis/waveglass', revision: 'a'.repeat(40), link, href, ext: 'svg' };
+  const of = (body, t) => { // its page, and what is wrong with it
+    const article = { ...stage.article, body };
+    const html = `<main>${articleSpecs({ path: 'stages/symbols/' }, article, ctx).map((s) => s.html).join('')}</main>`;
+    const only = (page) => untold('stage', { article }, told(page), data, t).join('\n');
+    return { html: t ? translateHtml(html, t) : html, only };
+  };
+  const { t } = translator(ROOT, 'cs', null, texts(data.knowledge));
+  const cells = '| Table | Carrier loop |\n|---|---|\n| [QPSK](mode:qpsk) | [Carrier loop](stage:symbols), 10 ‰ and `code` |\n| $x^2$ | [the receiver](file:native/receiver.rs) |\n';
+  for (const say of [undefined, t]) {
+    const { html, only } = of(`## One\n\n${cells}`, say);
+    assert.ok(html.includes('href="../../modes/qpsk/"'));
+    assert.equal(only(html), '');
+    assert.match(only(html.replace('../../modes/qpsk/', '../../modes/bpsk/')), /the table article-table-1 has no row that is exactly "QPSK"/);
+    assert.match(only(html.replace('native/receiver.rs', 'native/sim.rs')), /the table article-table-1 has a row the record does not give/);
+  }
+  const code = of(`## One\n\n\`\`\`\n${cells}\`\`\`\n\n${cells}`);
+  assert.equal((code.html.match(/<table/g) || []).length, 1);
+  assert.equal(code.only(code.html), '');
+  const bare = of(`## One\n\n\`\`\`\n${cells}\`\`\`\n`);
+  assert.equal(bare.only(bare.html), '');
 });
 
 check('a false table beside the true one is refused, wherever its id stands, and so are English rows on a Czech page and another revision', () => {
