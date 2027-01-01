@@ -1,14 +1,14 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "waveglass-remote-radio/1",
- "description": "What a radio behind NAT says of itself to the rendezvous (native/server/rendezvous.rs) and what a page lists: its public name and what it can do, so a page can ask for the radios that cover a frequency. No address, no host name, no serial number and no place.",
+ "description": "What a radio behind NAT says of itself to the rendezvous (native/server/rendezvous.rs) and what a page lists: its public name and what it can do, so a page can ask for the radios that cover a frequency. A radio where listening needs a key (WAVEGLASS_LISTEN=key) says only its id, its name and who may do what. No address, no host name, no serial number and no place.",
  "type": "object",
  "additionalProperties": false,
- "required": ["schema", "id", "name", "driver", "device", "simulated", "covers", "modes", "listen", "tune"],
+ "required": ["schema", "id", "name", "listen", "tune"],
  "properties": {
   "schema": { "const": "waveglass-remote-radio/1" },
   "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "Names the radio in ?remote=" },
-  "name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$", "description": "The public name its owner gave it (WAVEGLASS_REMOTE_NAME), or the radio's label" },
+  "name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$", "description": "The public name its owner gave it (WAVEGLASS_REMOTE_NAME), or the radio's label; of a radio that says no more, its id" },
   "driver": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" },
   "device": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$" },
   "simulated": { "type": "boolean" },

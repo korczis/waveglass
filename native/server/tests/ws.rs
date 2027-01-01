@@ -73,7 +73,7 @@ fn peer(quiet: Duration, stop: Arc<AtomicBool>, rest: Vec<u8>) -> Peer {
     let big = Hub::new(Bounds { readers: 9, queue: 4, patience: 9999 }, |feed| while feed.put(vec![0; BIG]) { std::thread::sleep(Duration::from_millis(2)); });
     std::thread::spawn(move || speak(stream, rest, &move |bridge, kind| {
         let hub = match kind { "frames" => &frames, "iq" => &iq, "mute" => &mute, "big" => &big, _ => return Err("no such stream".into()) };
-        Ok(Opened { reader: hub.join().unwrap(), bridge: if bridge.is_empty() { "a".into() } else { bridge.into() }, rate: ["iq", "big"].contains(&kind).then_some(400_000) })
+        Ok(Opened { reader: hub.join().unwrap(), bridge: if bridge.is_empty() { "a".into() } else { bridge.into() }, rate: ["iq", "big"].contains(&kind).then_some(400_000), held: None })
     }, quiet));
     let mut p = Peer(client);
     assert_eq!(p.json()["hello"]["protocol"], "waveglass.v1");

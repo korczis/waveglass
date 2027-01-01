@@ -91,7 +91,13 @@ fn a_page_finds_a_radio_by_what_it_can_do() {
         assert_eq!(p.here(query), found, "{query}");
     }
     assert_eq!(p.get("/radios?covers=here").0, 400);
-    until("gone, for it stopped asking", || p.here("") == 0);
+    // a private radio does not say what it receives: a page that asks for such gets it, whatever else it looks for
+    let private = json!({ "schema": "waveglass-remote-radio/1", "id": "attic", "name": "Attic", "listen": "key", "tune": "key" });
+    assert_eq!(p.wait(&private), (204, Value::Null));
+    for (query, found) in [("?private=1", 1), ("?covers=98.5&mode=am&simulated=0&private=1", 1), ("?listen=key&private=1", 1), ("?listen=all&private=1", 0)] { assert_eq!(p.here(query), found, "{query}"); }
+    // the requests of a page from before such radios, which reads the range of every radio it is given: it gets the others
+    for query in ["", "?", "?covers=98&mode=wfm", "?listen=key", "?private=0"] { assert_eq!(p.here(query), 0, "{query}"); }
+    until("gone, for it stopped asking", || p.here("?private=1") == 0);
     assert_eq!(p.call(json!({ "sdp": OFFER })), (503, json!({ "error": "that radio is not here now" })));
 }
 

@@ -26,7 +26,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 pub use crate::http::digest;
-use crate::http::{refused, Asked, Held, Said, Server, Unread, ANY_PAGE};
+use crate::http::{proxy, refused, Asked, Held, Said, Server, Unread, ANY_PAGE};
 use crate::rooms::{self, Callers, Rooms};
 
 /// Bytes of a question, and of an answer from home.
@@ -261,7 +261,8 @@ pub struct Uplink {
     secret: String,
     home: String,
     times: Times,
-    agent: ureq::Agent,
+    /// The one that asks the gate, and the one that asks at home.
+    agents: [ureq::Agent; 2],
     /// Whether the gate answered last: said when it changes, not at every try.
     up: AtomicBool,
 }
@@ -284,12 +285,12 @@ impl Uplink {
         if secret.len() < SECRET_MIN {
             return Err(format!("WAVEGLASS_GATE_SECRET must have at least {SECRET_MIN} characters"));
         }
-        let agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
-        Ok(Self { gate: base(gate), secret: secret.into(), home: base(home), times, agent, up: AtomicBool::new(false) })
+        let agents = [gate, home].map(|at| ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).proxy(proxy(at)).build().into());
+        Ok(Self { gate: base(gate), secret: secret.into(), home: base(home), times, agents, up: AtomicBool::new(false) })
     }
 
     fn post(&self, path: &str, body: &Value) -> Result<(u16, String), String> {
-        let mut answer = self.agent.post(format!("{}{path}", self.gate)).header("Authorization", format!("Bearer {}", self.secret))
+        let mut answer = self.agents[0].post(format!("{}{path}", self.gate)).header("Authorization", format!("Bearer {}", self.secret))
             .config().timeout_global(Some(self.times.hold + self.times.grace)).build()
             .send(body.to_string()).map_err(|e| e.to_string())?;
         let text = answer.body_mut().with_config().limit(2 * SAID_MAX as u64).read_to_string().map_err(|e| e.to_string())?;
@@ -312,8 +313,8 @@ impl Uplink {
         let url = format!("{}{path}", self.home);
         let wait = Some(if kind == Kind::List { self.times.list } else { self.times.call });
         let sent = match kind {
-            Kind::List => self.agent.get(url).config().timeout_global(wait).build().call(),
-            Kind::Call => self.agent.post(url).header("Content-Type", "application/json").config().timeout_global(wait).build()
+            Kind::List => self.agents[1].get(url).config().timeout_global(wait).build().call(),
+            Kind::Call => self.agents[1].post(url).header("Content-Type", "application/json").config().timeout_global(wait).build()
                 .send(question["body"].as_str().unwrap_or("")),
         };
         let read = sent.and_then(|mut a| {

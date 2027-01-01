@@ -4,6 +4,7 @@
 pub mod crystals;
 pub mod discovery;
 pub mod drivers;
+pub mod entrance;
 pub mod front;
 pub mod gate;
 pub mod gateway;

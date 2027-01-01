@@ -24,7 +24,8 @@ const say = (s, ...a) => s.replace(/\{(\d+)\}/g, (_, i) => a[Number(i) - 1]);
 function fakeMaplibre() {
   const made = { maps: [], markers: [], data: [], paint: [], moves: [], fits: [], tall: 100 };
   let open = null;
-  function Map() {
+  function Map({ style }) {
+    made.style = style;
     const cbs = {};
     const sources = new Set();
     const m = { on: (e, cb) => { cbs[e] = cb; return m; }, addControl: () => m,
@@ -55,7 +56,7 @@ function fakeMaplibre() {
 }
 
 /** The panel as the page runs it, in a document of its own. `why` is what the page says of a frame. */
-function load({ pathname = '/waveglass/app/', hash = '', maplibregl = null, reduce = false, muted = '#64748b', why = () => null } = {}) {
+function load({ pathname = '/waveglass/app/', hash = '', maplibregl = null, reduce = false, muted = '#64748b', why = () => null, closed } = {}) {
   const { window } = new JSDOM('<html lang="en"><head></head><body><main></main></body></html>');
   Object.assign(globalThis, { window, document: window.document, location: { pathname, hash }, requestAnimationFrame: (f) => f() });
   window.matchMedia = () => ({ matches: reduce });
@@ -67,7 +68,7 @@ function load({ pathname = '/waveglass/app/', hash = '', maplibregl = null, redu
     const root = window.document.createElement('div');
     window.document.querySelector('main').append(root);
     const panel = window.WaveglassPanels.map.make({ root, say, word: (w) => w, esc: (s) => String(s).replace(/</g, '&lt;'), tokens: () => ({ series: '#ef4444', muted }),
-      kinds, protocol: () => ({ says }), aircraft: { why, mend: () => mended.push(1) } });
+      kinds, protocol: () => ({ says }), closed, aircraft: { why, mend: () => mended.push(1) } });
     return { root, panel, note: root.querySelector('p'), why: root.querySelector('[data-why]'), grow: root.querySelector('[data-map-max]'),
       paint: (devices, now = 1000e3) => panel.paint({ now, frame: { devices: devices && { devices } } }) };
   };
@@ -109,6 +110,20 @@ test('each placed aircraft stands at its place, turned to its course, with its n
   assert.deepEqual([one.gone, two.gone, ml.made.fits.length], [true, false, 1]);
   at.paint([]);
   assert.deepEqual([two.gone, at.note.textContent], [true, '']);
+});
+
+test('the map of a private radio loads nothing from another server, and says why it is empty', async () => {
+  for (const [closed, own] of [[() => true, true], [() => false, false], [undefined, false]]) {
+    const ml = fakeMaplibre();
+    const at = load({ maplibregl: ml, closed }).make();
+    await flush();
+    at.paint([full()]);
+    assert.equal(!/https?:/.test(JSON.stringify(ml.made.style)), own);
+    assert.equal(/: 1\. No map is drawn under them: this radio is private/.test(at.note.textContent), own);
+    at.paint([]);
+    assert.equal(/^No map is drawn/.test(at.note.textContent), own);
+    assert.equal(ml.made.markers.length, 1, 'the aircraft stands there all the same');
+  }
 });
 
 test('the first aircraft are fitted into the map as high as it is now, beside its controls', async () => {

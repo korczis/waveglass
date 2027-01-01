@@ -7,7 +7,8 @@
 //! ```text
 //!   GET  /healthz                 the process answers
 //!   GET  /radios                  the radios waiting now (remote-radio.schema.json); ?covers=<MHz>,
-//!                                 ?mode=<wfm|nfm|am>, ?listen=all and ?simulated=0 keep those that can
+//!                                 ?mode=<wfm|nfm|am>, ?listen=all and ?simulated=0 keep those that can.
+//!                                 One that does not say what it receives is there with ?private=1 alone
 //!   POST /radios/<id>/call        {"sdp", "proof"?} from a page; the radio's {"sdp", "proof"?}
 //!   POST /radios/<id>/wait        from the radio, with its secret: what it says of itself, held until
 //!                                 somebody calls ({"call", "sdp", "proof"?}) or the hold is over (204)
@@ -129,8 +130,10 @@ impl Desk {
         };
         let fits = |a: &Value| {
             let edge = |i: usize| a["covers"][i].as_f64().unwrap_or(f64::NAN);
-            at.is_none_or(|at| edge(0) <= at && at <= edge(1))
-                && wants.get("mode").is_none_or(|m| a["modes"].as_array().is_some_and(|all| all.iter().any(|v| v == m)))
+            // a private radio does not say what it receives. A page from before such radios breaks at one, so only a page that asks
+            // for them gets it, and then whatever else it asks: the radio may receive that
+            (wants.get("private") == Some(&"1") || a["covers"].is_array()) && at.is_none_or(|at| a["covers"].is_null() || edge(0) <= at && at <= edge(1))
+                && wants.get("mode").is_none_or(|m| a["modes"].is_null() || a["modes"].as_array().is_some_and(|all| all.iter().any(|v| v == m)))
                 && wants.get("listen").is_none_or(|l| a["listen"] == *l)
                 && !(wants.get("simulated") == Some(&"0") && a["simulated"] == true)
         };

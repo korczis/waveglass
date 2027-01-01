@@ -83,6 +83,43 @@ fn decoding(figure: &mut impl FnMut(&str, f64, f64)) {
     }), 30.0);
 }
 
+/// What the entrance costs a request where listening needs a key: the same question to a server that asks for none, and
+/// with a key, with a session, and beside who tries wrong ones.
+fn entrance(figure: &mut impl FnMut(&str, f64, f64), dir: &std::path::Path) {
+    use waveglass::entrance::{Entrance, Tries, ADDRESSES};
+    let (listen, token) = ("a listening key of the bench", "a tuning token of the bench");
+    let serving = |entrance: Entrance| {
+        let own = Own::open("driver=sim", "attic", false, &Drivers::new(root_of().join("drivers"), dir.join("drivers")), &|_| String::new(), root_of()).expect("a simulated radio");
+        let web = Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new(), presses: None, entrance };
+        let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
+        let (url, serving) = (format!("http://{}", server.addr()), server.clone());
+        std::thread::spawn(move || serving.serve(&[], move |asked| web.answer(asked)));
+        (url, server)
+    };
+    let (open, first) = serving(Entrance::default());
+    let (closed, second) = serving(Entrance::with("key", &digest(listen), token, &digest("key"), Default::default()).expect("an entrance"));
+    let sent = json!({ "key": listen }).to_string();
+    let entered = ureq::post(format!("{closed}/api/enter")).header("Content-Type", "application/json").send(sent).expect("it answers");
+    let cookie = entered.headers()["set-cookie"].to_str().expect("a cookie").split(';').next().expect("its value").to_owned();
+    let took = |url: &str, name: &str, value: &str| fastest(300, || {
+        let asked = ureq::get(format!("{url}/api/params")).header(name, value).call().expect("it answers");
+        assert_eq!(asked.status(), 200);
+    });
+    let without = took(&open, "X-Nothing", "");
+    figure("native/server/entrance.rs: more than an open request, with the listening key", took(&closed, "Authorization", &format!("Bearer {listen}")) - without, 5.0);
+    figure("native/server/entrance.rs: more than an open request, with a session", took(&closed, "Cookie", &cookie) - without, 5.0);
+    let (began, times) = (Instant::now(), Default::default());
+    figure("native/server/entrance.rs: a wrong key from each of as many addresses again as are remembered", fastest(5, || {
+        let mut tries = Tries::default();
+        for n in 0..2 * ADDRESSES as u32 {
+            assert!(tries.look(std::net::Ipv4Addr::from(n).into(), "wrong", began, &times, |_| None::<()>).is_ok());
+        }
+        assert_eq!(tries.len(), ADDRESSES);
+    }), 100.0);
+    first.stop();
+    second.stop();
+}
+
 /// A server whose radios never come up: what is left is the runner's own work.
 struct Nowhere;
 impl waveglass::runner::Reach for Nowhere {
@@ -305,7 +342,7 @@ fn main() {
         }
     }), 2000.0);
     let root = root_of();
-    let set = Settings { protocols: Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.join("protocols"))), profiles: Arc::new(waveglass::profiles::Profiles::open(dir.join("profiles")).expect("a folder")), page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), presses: None, token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
+    let set = Settings { protocols: Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.join("protocols"))), profiles: Arc::new(waveglass::profiles::Profiles::open(dir.join("profiles")).expect("a folder")), page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), presses: None, token: String::new(), entrance: Default::default(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
     let front = Front::new(set, registry, supervisor);
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (url, serving) = (format!("http://{}", server.addr()), server.clone());
@@ -331,12 +368,13 @@ fn main() {
         assert!(all.left_out.is_empty() && all.records.len() > 30);
     }), 2000.0);
     let own = Own::open("driver=sim", "attic", false, &Drivers::new(root_of().join("drivers"), dir.join("drivers")), &|_| String::new(), root_of()).expect("a simulated radio");
-    let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new(), presses: None });
+    let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new(), presses: None, entrance: Default::default() });
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (url, serving) = (format!("http://{}/api/params", server.addr()), server.clone());
     std::thread::spawn(move || serving.serve(&[], move |asked| web.answer(asked)));
     figure("native/server/web.rs: a radio's tuning asked", fastest(100, || assert_eq!(ureq::get(&url).call().expect("it answers").status(), 200)), 100.0);
     server.stop();
+    entrance(&mut figure, &dir);
     std::fs::remove_dir_all(&dir).expect("the bench's own folder");
     let record = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../drivers/sim.json")).expect("a record");
     figure("native/server/worker.rs: a radio's process starts, says its port and ends", fastest(5, || {

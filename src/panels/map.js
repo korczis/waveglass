@@ -8,6 +8,8 @@
   // The one place the basemap is chosen. OpenFreeMap is free and needs no key; positron is the
   // quiet, light style that lets the aircraft read on top.
   const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+  // A private radio's page loads nothing from anybody: who reads the tiles learns where one looks.
+  const PLAIN = { version: 8, sources: {}, layers: [] };
   const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Where this build keeps its shared assets, from wherever the app is served (/app/, /cs/app/,
@@ -42,7 +44,7 @@
   const placedOf = (frame) => (frame && frame.devices ? frame.devices.devices : [])
     .filter((d) => 'latitude' in d.values).sort((a, b) => a.device - b.device);
 
-  window.WaveglassPanels.map = { title: (say) => say('Map'), make({ root, say, word, esc, tokens, kinds, protocol, aircraft }) {
+  window.WaveglassPanels.map = { title: (say) => say('Map'), make({ root, say, word, esc, tokens, kinds, protocol, aircraft, closed = () => false }) {
     // the reason, the map with its control in it, and the note stand under each other; the map takes the rest
     const column = node('<div class="lg:flex lg:h-full lg:flex-col"></div>');
     const frame = node('<div class="relative h-80 lg:h-auto lg:min-h-28 lg:flex-1"></div>');
@@ -116,7 +118,7 @@
       if (gone) return;
       map = new maplibregl.Map({
         container: box,
-        style: STYLE,
+        style: closed() ? PLAIN : STYLE,
         center: [0, 20],
         zoom: 1.4,
         attributionControl: { compact: true },
@@ -154,7 +156,7 @@
       const room = () => more && !mine && !location.hash.includes('map=');
       if (key === drawn && !room()) return;
       drawn = key;
-      note.textContent = placed.length ? say('Aircraft with a known place: {1}.', placed.length) : '';
+      note.textContent = [placed.length && say('Aircraft with a known place: {1}.', placed.length), closed() && say('No map is drawn under them: this radio is private, and the map would come from another server.')].filter(Boolean).join(' ');
       const maplibregl = window.maplibregl;
       const { series, muted } = tokens();
       const seen = new Set();

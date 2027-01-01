@@ -21,6 +21,7 @@ pub use crate::http::digest;
 use crate::drivers::{may_switch, own_word, powering, still, Drivers, Gate, JUDGED, SHORT};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
+use crate::entrance::{needs, unmanaged, Entrance, Needs, Place, Takes};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
@@ -82,6 +83,10 @@ impl Kind {
     fn name(self) -> &'static str {
         STREAMS[self as usize]
     }
+    /// What its reader takes, as the entrance counts them.
+    fn takes(self) -> Takes {
+        match self { Self::Frames | Self::Smooth => Takes::Sees, Self::Audio => Takes::Hears, Self::Iq => Takes::Raw }
+    }
     /// Samples a second.
     fn rate(self) -> Option<u32> {
         match self { Self::Frames | Self::Smooth => None, Self::Audio => Some(48_000), Self::Iq => Some(400_000) }
@@ -129,6 +134,8 @@ pub struct Settings {
     pub presses: Option<&'static str>,
     /// The token a tuning needs; "" for none.
     pub token: String,
+    /// Whether listening needs a key, and who is here.
+    pub entrance: Entrance,
     /// The SHA-256 of the admin key in hex; "" and nobody manages.
     pub admin: String,
     /// The program that prints the devices plugged in, a JSON list of their SoapySDR arguments.
@@ -326,7 +333,8 @@ fn nothing_else(body: &Map<String, Value>) -> Result<(), Refused> {
 impl Front {
     /// The radios of the file start at once.
     pub fn new(set: Settings, registry: Registry, supervisor: Supervisor) -> Arc<Self> {
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
+        // the radios are programs of this machine, asked with their secret: no proxy of the environment stands between
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).proxy(None).build().into();
         let supervisor = Arc::new(supervisor);
         let streams = Arc::new(Streams { supervisor: supervisor.clone(), drivers: set.drivers.clone(), hubs: Mutex::default(), agent: agent.clone() });
         let jobs = Runner::new(streams.clone(), runner::Times::default());
@@ -343,26 +351,32 @@ impl Front {
     pub fn answer(&self, asked: &mut Asked, only: Option<&str>) -> Answer {
         let origin = asked.header("origin").to_owned();
         let named = self.set.origins.contains(&origin);
-        let mut answer = self.route(asked, &origin, named, only).unwrap_or_else(no).with("Cache-Control", "no-store");
+        let own = origin.is_empty() || own_page(&origin, asked.header("host"));
+        // the address of one radio manages nothing, and does not tell its guests who is at the others
+        let lacks: &[Needs] = if only.is_some() { &[Needs::Token, Needs::Admin] } else { &[] };
+        let routed = self.set.entrance.guard(asked, own, lacks, |asked, place| self.route(asked, &origin, named, only, place));
+        let mut answer = routed.unwrap_or_else(no).with("Cache-Control", "no-store");
         if !self.set.origins.is_empty() {
             answer = answer.with("Vary", "Origin");
         }
         if named { answer.with("Access-Control-Allow-Origin", &origin) } else { answer }
     }
 
-    fn route(&self, asked: &mut Asked, origin: &str, named: bool, only: Option<&str>) -> Result<Answer, No> {
+    fn route(&self, asked: &mut Asked, origin: &str, named: bool, only: Option<&str>, place: Option<&Place>) -> Result<Answer, No> {
         let whole = asked.path.clone();
         let path = whole.split('?').next().unwrap_or_default();
         let bridge = query(&whole, "bridge");
         let own = origin.is_empty() || own_page(origin, asked.header("host"));
-        if only.is_none() && (path == "/api/radios" || path.starts_with("/api/radios/")) {
+        // a preflight needs no key at a private server, so it asks for none: it would tell a right one from a wrong one
+        let preflight = asked.method == "OPTIONS" && self.set.entrance.closed();
+        if !preflight && only.is_none() && (path == "/api/radios" || path.starts_with("/api/radios/")) {
             if !own {
                 return Err((403, "only this server's own page manages its radios".into()));
             }
             self.admin(asked)?;
             return self.manage(asked, path, &whole);
         }
-        if only.is_none() && asked.method != "GET" && (path == "/api/profiles" || path.starts_with("/api/profiles/")) {
+        if !preflight && only.is_none() && asked.method != "GET" && (path == "/api/profiles" || path.starts_with("/api/profiles/")) {
             if !own {
                 return Err((403, "only this server's own page manages its profiles".into()));
             }
@@ -382,7 +396,7 @@ impl Front {
             }
             // neither is held back by a browser's own rule for pages of other sites, so both ask here
             (_, "/api/ws" | "/mcp") if !own && !named => Err((403, "this site may not use this radio: --origins names those that may".into())),
-            ("GET", "/api/ws") => self.socket(asked, only),
+            ("GET", "/api/ws") => self.socket(asked, only, place),
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
             ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang"), self.set.presses),
@@ -390,6 +404,8 @@ impl Front {
             ("GET", "/assets/maplibre-gl.js" | "/assets/maplibre-gl.css") =>
                 map_asset(&self.set.page, path),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
+            // the one address of a radio for guests does not tell them who is at the others
+            ("GET", "/api/connected") if only.is_none() => self.set.entrance.connected(asked),
             // what the page offers as a type of radio; what is wrong with a file stays with who runs the server
             ("GET", "/api/drivers") if only.is_none() => {
                 let mut said = json!({ "schema": "waveglass-drivers/1", "drivers": self.drivers(&self.set.drivers.all()) });
@@ -596,6 +612,9 @@ impl Front {
 
     fn tune(&self, asked: &Asked, radio: &Radio, sent: &[u8]) -> Result<Answer, No> {
         let admin = self.admin(asked).is_ok();
+        if !admin {
+            self.set.entrance.tunes(asked)?;
+        }
         if !self.set.token.is_empty() && !admin && !same(asked.header("authorization"), &format!("Bearer {}", self.set.token)) {
             return Err((401, "tuning needs the bearer token".into()));
         }
@@ -695,18 +714,18 @@ impl Front {
     }
 
     /// Several streams on one connection (ws.rs).
-    fn socket(&self, asked: &Asked, only: Option<&str>) -> Result<Answer, No> {
+    fn socket(&self, asked: &Asked, only: Option<&str>, place: Option<&Place>) -> Result<Answer, No> {
         let key = asked.header("sec-websocket-key");
         if !asked.header("upgrade").eq_ignore_ascii_case("websocket") || asked.header("sec-websocket-version") != "13" || key.is_empty() {
             return Err((400, "this address speaks WebSocket, version 13".into()));
         }
-        let (me, only) = (self.me.clone(), only.map(str::to_owned));
+        let (me, only, place) = (self.me.clone(), only.map(str::to_owned), place.cloned());
         let open = move |bridge: &str, stream: &str| {
             let kind = Kind::ALL.into_iter().find(|k| k.name() == stream).ok_or_else(|| format!("no stream {stream:?}: frames, smooth, audio or iq"))?;
             let front = me.upgrade().ok_or("the server ends")?;
             let radio = front.radio(bridge, only.as_deref()).map_err(|(_, why)| why)?;
             let reader = front.join(&radio, kind, true).map_err(|(_, why)| why)?;
-            Ok(Opened { reader, bridge: radio.id, rate: kind.rate() })
+            Ok(Opened { reader, bridge: radio.id, rate: kind.rate(), held: place.as_ref().map(|p| p.hold(Some(kind.takes()))) })
         };
         let answer = Answer::talk("websocket", move |stream, rest| speak(stream, rest, &open, QUIET)).with("Sec-WebSocket-Accept", &accept(key));
         let offered = asked.header("sec-websocket-protocol").split(',').any(|p| p.trim() == PROTOCOL);
@@ -728,7 +747,8 @@ impl Front {
         let Ok(msg @ Value::Object(_)) = serde_json::from_slice(&body(asked, TUNE_MAX)?) else {
             return Ok(say(400, &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "one JSON-RPC message a request" } })));
         };
-        let api = mcp::Api::new(&format!("http://{here}"), &token, bridge);
+        // where listening needs a key the tools show the asker's own, which has just opened the entrance
+        let api = mcp::Api::new(&format!("http://{here}"), &token, bridge).listening(if self.set.entrance.closed() { &token } else { "" }).direct();
         Ok(mcp::handle(&api, &msg).map_or_else(|| Answer::empty(202), |said| say(200, &said)))
     }
 
@@ -743,11 +763,8 @@ impl Front {
     // ---- management -------------------------------------------------------------------------------
 
     fn admin(&self, asked: &Asked) -> Result<(), No> {
-        if self.set.admin.is_empty() {
-            return Err((403, "nobody manages this server's radios yet: `waveglass admin-key` on its machine makes the key".into()));
-        }
         let key = asked.header("authorization").strip_prefix("Bearer ").unwrap_or("");
-        if same(&digest(key), &self.set.admin) { Ok(()) } else { Err((401, "managing the radios needs the admin key".into())) }
+        if !key.is_empty() && !self.set.admin.is_empty() && same(&digest(key), &self.set.admin) { Ok(()) } else { Err(unmanaged(&self.set.admin)) }
     }
 
     fn manage(&self, asked: &mut Asked, path: &str, whole: &str) -> Result<Answer, No> {
@@ -758,6 +775,10 @@ impl Front {
         }
         if method == "GET" && id == "found" {
             return self.found();
+        }
+        let none = || Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into()));
+        if needs(&method, path).is_none() {
+            return none();
         }
         let mut sent = Map::new();
         if method != "DELETE" {
@@ -831,7 +852,7 @@ impl Front {
                 let at = query(whole, "revision").parse().map_err(|_| (400, "?revision=: the one this change was made from".to_owned()))?;
                 self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) })
             }
-            _ => return Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into())),
+            _ => return none(), // untested: each way of `WAYS` has its arm above
         };
         let now = match now {
             // which field of a job is wrong, for a form to say it there
@@ -1040,6 +1061,7 @@ impl Site {
         }
         let presses = guest_presses(&env("WAVEGLASS_GUEST_PRESSES"))?;
         std::fs::create_dir_all(state).map_err(|e| format!("{}: {e}", state.display()))?;
+        let entrance = Entrance::open(&env("WAVEGLASS_LISTEN"), state, &env("WAVEGLASS_TOKEN"), &env("WAVEGLASS_CALLERS"))?;
         let mut ways: Vec<(String, Option<String>)> = or("WAVEGLASS_ADDR", "127.0.0.1").split(',').map(str::trim)
             .map(|a| if a.contains(':') { format!("[{a}]") } else { a.into() })
             .map(|a| (format!("{a}:{}", or("WAVEGLASS_PORT", "8073")), None)).collect();
@@ -1063,7 +1085,7 @@ impl Site {
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
         let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
         profiles.read().1.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), presses, token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), presses, token: env("WAVEGLASS_TOKEN"), entrance, admin, find: find(program.clone()) };
         let supervisor = supervised(Default::default(), root, program, drivers, profiles, protocols);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
@@ -1084,11 +1106,19 @@ impl Site {
     }
 }
 
+/// A process of this server's own is not told what the server was told for itself, its keys before all.
+fn untold(c: &mut Command) {
+    for own in ["TOKEN", "LISTEN", "LISTEN_KEY", "ADMIN_KEY", "REMOTE_KEY", "REMOTE_SECRET", "RELAY_KEY", "RELAY_TOKEN", "GATE_SECRET", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE"] {
+        c.env_remove(format!("WAVEGLASS_{own}"));
+    }
+}
+
 /// The look for devices, by the program that is a radio too.
 pub fn find(program: PathBuf) -> Find {
     Box::new(move || {
         let mut c = Command::new(&program);
         c.arg("find");
+        untold(&mut c);
         c
     })
 }
@@ -1110,9 +1140,7 @@ pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: 
             .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string())
             .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority()).env(protocols::DIR_ENV, protocols.dir())
             .env(crate::crystals::DIR_ENV, profiles.dir().with_file_name("crystals"));
-        for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
-            c.env_remove(format!("WAVEGLASS_{own}"));
-        }
+        untold(&mut c);
         Ok(c)
     }
 }
