@@ -63,6 +63,9 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: while its radio is still called, a link stays a link to that radio, and a press the connection lost can be repeated
 - ui: offer-yes
 - opens: #run
+- module: native/server/rendezvous.rs
+- module: native/server/remote.rs
+- module: src/patience.js
 
 ## Existence
 

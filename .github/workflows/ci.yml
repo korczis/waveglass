@@ -445,6 +445,9 @@ jobs:
       - uses: ./.github/actions/servers
       - name: The entity pages in a real browser, part 2 of 2 of every route (rule project.every-entity-has-a-page)
         run: WG_COVERAGE=test/.out/cov-entities-2.json node test/entities.cjs --part 2/2
+      - uses: ./.github/actions/zola  # the examples build the page of a copy of this repository
+      - name: The examples of a band, a panel and a card, each dropped into its folder, built and seen in the page
+        run: node test/examples.cjs --out test/.out/examples
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:

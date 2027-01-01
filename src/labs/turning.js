@@ -18,11 +18,14 @@
   const TURNS = 64; // at which the receiver looks at a table whose carrier turns freely
   /** The mean squared error under which a table of `m` phases is called locked: half of what it is at the receiver's own
    *  64 turns of the table, not over the whole circle, or 0.35 shared among the other places if that is less. */
-  const held = (m) => {
+  const limit = (m) => {
     const free = Array.from({ length: TURNS }, (_, k) => { const a = (TAU * (k + 0.5)) / TURNS; return 2 - 2 * Math.cos(a - (TAU * Math.round((a * m) / TAU)) / m); });
     return Math.min(free.reduce((s, v) => s + v, 0) / TURNS / 2, 0.35 / Math.max(m - 1, 2));
   };
+  const LIMITS = Object.fromEntries([2, 4, 8].map((m) => [m, limit(m)]));
+  const held = (m) => LIMITS[m];
   function follow(m, off, width, esn0) {
+    const most = held(m);
     const [kp, ki] = gains(width);
     const noise = gauss(9);
     const sd = Math.sqrt(10 ** (-esn0 / 10) / 2);
@@ -37,10 +40,10 @@
       step = Math.max(-0.25, Math.min(0.25, step + ki * e));
       phase += step + kp * e;
       error += 0.01 * ((i - Math.cos(near)) ** 2 + (q - Math.sin(near)) ** 2 - error);
-      if (error < held(m) && first === null) first = k + 1;
+      if (error < most && first === null) first = k + 1;
       if (k % 20 === 0) speed.push([k, step * BAUD]);
     }
-    return { speed, locked: error < held(m), first, carrier: step * BAUD, evm: Math.sqrt(error) };
+    return { speed, locked: error < most, first, carrier: step * BAUD, evm: Math.sqrt(error) };
   }
   g.WaveglassLabs.turning = {
     title: 'Catch the carrier', height: 'h-80',

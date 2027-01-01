@@ -14,8 +14,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CARRIERS, front, loadWritten, told } from './guides.mjs';
 import { beside } from './listed.mjs';
-import { own } from './copies.mjs';
-import { linksOf, sectionsOf } from './papers.mjs';
+import { linksOf, sectionsOf, wordsOf } from './papers.mjs';
 
 export const PAPERS = 'docs/papers';
 /** The kinds whose entities may share a paper. A DSP stage is one of its kind and has its own. */
@@ -40,14 +39,18 @@ export function parsePaper(text, path, names) {
     if (!name) say(`the member ${key} is no ${KINDS.join(' or ')}`);
     const section = parted.map((s) => s.title).find((s) => s === name || s.startsWith(`${name}: `));
     if (!section) say(`its member ${key} has no section of its own: a heading "${name}", or "${name}: …"`);
-    const said = parted.find((s) => s.title === section).text;
-    if (!linksOf(said).includes(key)) say(`the section "${section}" does not link ${key}`);
-    const words = own(said).length;
-    if (words < SECTION) say(`the section "${section}" has ${words} words of ${SECTION}`);
     return { key, name, section };
   });
   return { id: path.slice(PAPERS.length + 1, -3), title: fields.title, summary: fields.description, members, article };
 }
+
+/** What is wrong with the sections of a paper's members, as its page draws them: one that does not lead to its member, and one that is thin. `to`: the address of a member from the paper. */
+export const unheld = (members, specs, to) => members.flatMap(({ key, section }) => {
+  const { html } = specs.find((s) => s.type === 'prose' && s.title === section);
+  const words = wordsOf(html);
+  return [...(linksOf(html).includes(to(key)) ? [] : [`the section "${section}" does not link ${key}`]),
+    ...(words < SECTION ? [`the section "${section}" has ${words} words of ${SECTION}`] : [])];
+});
 
 /** Every family paper, or an error naming an entity that is treated twice. */
 export function loadPapers(root) {
@@ -69,12 +72,14 @@ export function backlink(entities, byKey) {
 }
 
 /** The page of a family paper, and what a member's page says of it. `of`: the page helpers of scripts/pages.mjs. */
-export function paperSpecs({ alone, articleSpecs, contents, esc, link, related, slug, CELL_LINK, TITLES }) {
+export function paperSpecs({ alone, articleSpecs, contents, esc, href, link, related, slug, CELL_LINK, TITLES }) {
   const list = (items) => `<ul class="space-y-1">${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   return {
     paper(e, ctx) {
       const { members, article } = e.data;
       const specs = articleSpecs(e, article, ctx);
+      const [wrong] = unheld(members, specs, (key) => href(ctx.r, ctx.r.byKey.get(key).path, e.path));
+      if (wrong) throw new Error(`${article.path}: ${wrong}`);
       return [{ type: 'facts', id: 'facts', title: 'This paper', source: article.path, items: [
         ['It treats', list(members.map((m) => alone(ctx, m.key, e.path)))],
         ['The section of each', list(members.map((m) => `<a class="${CELL_LINK}" href="#${slug(m.section)}">${esc(m.section)}</a>`))],

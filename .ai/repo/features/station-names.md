@@ -35,3 +35,4 @@ It guesses no name: a station that sends no RDS, or too weak a signal to read it
 - api: /api/stream
 - mcp: peaks
 - opens: ?f=98.000&m=wfm&listen=99.1
+- module: native/stations.rs

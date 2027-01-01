@@ -833,6 +833,8 @@ test('the sector: Craig\'s integral agrees with the error function, with drawn n
   const bit = (m) => { const k = Math.log2(m); return strength(m, 1e-5 * k) - 10 * Math.log10(k); };
   assert.deepEqual([2, 4, 8].map((m) => bit(m).toFixed(1)), ['9.6', '9.6', '13.0']);
   assert.equal((bit(8) - bit(4)).toFixed(1), '3.4');
+  const more = strength(8, 3e-5) - strength(4, 2e-5); // at as many symbols a second: three bits in each and not two
+  assert.ok(paper.includes(`needs ${more.toFixed(1)} dB more`), `${more}`);
   near(1 / (wrong(8, 16, 0) / 3), 4700, 50, 'the example');
   near(1 / (wrong(8, 16, 5) / 3), 800, 30, 'the example with a wrong phase');
   assert.ok(wrong(4, 16, 0) / 2 < 1e-9 && wrong(4, 16, 5) / 2 < 1e-8);

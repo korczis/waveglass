@@ -30,6 +30,7 @@ It never starts the sound, a scan or a radio on USB. It keeps no tuning of a sha
 - explained: What this page remembers
 - ui: board-forget
 - opens: ?explain=1
+- module: src/board.js
 
 ## Existence
 

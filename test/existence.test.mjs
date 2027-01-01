@@ -162,12 +162,14 @@ check('an element no test drives is no UI evidence', () => {
 check('a malformed record is refused: no front matter, an unknown key or column, a missing rule or document', () => {
   const root = fixture({
     '.ai/repo/features/broken.md': 'no front matter here\n',
-    '.ai/repo/features/beta.md': FEATURE('beta', [...FULL('beta'), 'colour: blue'],
+    '.ai/repo/features/beta.md': FEATURE('beta', [...FULL('beta'), 'colour: blue', 'example: examples/none.mjs', 'example: README.md', 'example: examples/one.mjs', 'module: src/none.js', 'module: src/one.js'],
       '\n## Existence\n\n- colour: not applicable, colour is no column of the matrix at all\n')
       .replace('rules: [project.r]', 'rules: [project.r, project.none, project.advice]').replace('docs: [README.md]', 'docs: [docs/none.md]'),
+    'examples/one.mjs': '', 'proofs/registry.json': '{ "src/one.js": {} }',
   });
   const out = findings(root).join('\n');
   assert.match(out, /## Evidence: unknown key colour/);
+  assert.deepEqual([...out.matchAll(/(?:example|module): "([^"]+)" is (?:no example here|in no entry)/g)].map((m) => m[1]), ['examples/none.mjs', 'README.md', 'src/none.js'], 'a file that is there is no example yet');
   assert.match(out, /## Existence: unknown column colour/);
   assert.match(out, /rules: project\.none is no rule/);
   assert.match(out, /docs: docs\/none\.md is no Markdown file here/);

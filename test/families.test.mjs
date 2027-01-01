@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LIMITS, RUN, common, copies, main, measured, own } from '../scripts/copies.mjs';
-import { PAPERS, SECTION, loadPapers, parsePaper } from '../scripts/families.mjs';
+import { PAPERS, SECTION, loadPapers, parsePaper, unheld } from '../scripts/families.mjs';
+import { articleSpecs } from '../scripts/guide-render.mjs';
 import { loadArticles } from '../scripts/guides.mjs';
 import { lacks } from '../scripts/papers.mjs';
 import { siteModels } from '../scripts/pages.mjs';
@@ -21,6 +22,9 @@ const words = (n, from = 0) => Array.from({ length: n }, (_, i) => [...String(fr
 const paper = (members, sections, title = 'A family') => `---\ntitle: ${title}\ndescription: What it is.\nmembers: ${members}\n---\n## Abstract\n\nIt opens.\n\n${sections}`;
 const section = (heading, key, n = SECTION, from = 0) => `## ${heading}\n\n[it](${key}) ${words(n, from)}\n\n`;
 const parse = (text) => parsePaper(text, `${PAPERS}/x.md`, NAMES);
+const data = load(ROOT);
+const r = routes(ROOT, data);
+const ctx = { root: ROOT, data, r, repo: 'https://example.test/r', revision: 'a'.repeat(40), link, href, ext: 'svg', langs: [{ lang: 'en', t: (s) => s }] };
 
 test('a family paper names its members, and each has a section of its own that leads to its page', () => {
   const p = parse(paper('mode:one, protocol:three', section('ONE: the first', 'mode:one') + section('Three', 'protocol:three')));
@@ -36,17 +40,28 @@ test('a member nobody knows, without a section, named twice, thin or not linked 
   refused('mode:one, mode:two', section('ONE', 'mode:one') + section('TWOFOLD', 'mode:two'), /its member mode:two has no section of its own: a heading "TWO", or "TWO: …"/);
   refused('mode:one, mode:one', both, /it names a member twice/);
   refused('mode:one', both, /two members or more/);
-  refused('mode:one, mode:two', section('ONE', 'mode:one') + section('TWO', 'mode:one'), /the section "TWO" does not link mode:two/);
-  refused('mode:one, mode:two', section('ONE', 'mode:one') + section('TWO', 'mode:two', 20), new RegExp(`the section "TWO" has 21 words of ${SECTION}`));
   refused('', both, /it has no members/);
-  // a heading is read as the page reads it, and a link in code, in a comment or without its text is none
+  // a heading is read as the page reads it
   assert.deepEqual(parse(paper('mode:one, mode:two', both.replace('## ONE', '##  ONE '))).members[0].section, 'ONE');
-  for (const no of ['`[it](mode:two)`', '](mode:two)', '![it](mode:two)', '[](mode:two)', '<!-- [it](mode:two) -->', '```\n[it](mode:two)\n```\n']) {
-    refused('mode:one, mode:two', both.replace('[it](mode:two)', no), /the section "TWO" does not link mode:two/);
-  }
   refused('mode:one, mode:two', `${section('ONE', 'mode:one')}\`\`\`\n${section('TWO', 'mode:two')}\`\`\`\n`, /its member mode:two has no section of its own/);
   assert.throws(() => parse(paper('mode:one, mode:two', both, 'T\nodd: 1')), /front matter names odd/);
   assert.throws(() => parse('# no front matter'), /no front matter/);
+});
+test('a member\'s section is judged as its page draws it: it links the member where a reader sees it, and has words enough', () => {
+  const judged = (two) => {
+    const p = parsePaper(paper('mode:bpsk, mode:qpsk', section('BPSK', 'mode:bpsk') + two), `${PAPERS}/x.md`, new Map([['mode:bpsk', 'BPSK'], ['mode:qpsk', 'QPSK']]));
+    return unheld(p.members, articleSpecs({ path: 'papers/x/' }, p.article, ctx), (key) => `../../${r.byKey.get(key).path}`);
+  };
+  const two = section('QPSK', 'mode:qpsk');
+  assert.deepEqual(judged(two), []);
+  assert.deepEqual(judged(section('QPSK', 'mode:bpsk')), ['the section "QPSK" does not link mode:qpsk']);
+  assert.deepEqual(judged(section('QPSK', 'mode:qpsk', 20)), [`the section "QPSK" has 21 words of ${SECTION}`]);
+  // a link cut in half, a block of code, and the line under the head of a table, which no page draws
+  for (const no of ['](mode:qpsk)', '```\n[it](mode:qpsk)\n```\n', '| A |\n| [it](mode:qpsk) |\n| one |\n\n']) {
+    assert.deepEqual(judged(two.replace('[it](mode:qpsk)', no)), ['the section "QPSK" does not link mode:qpsk'], no);
+  }
+  const formula = `$${'\\text{word}\n'.repeat(SECTION)}x$`;
+  assert.deepEqual(judged(`## QPSK\n\n[it](mode:qpsk) ${formula}\n\n`), [`the section "QPSK" has 1 words of ${SECTION}`]);
 });
 test('an entity is treated once: not in two families, nor in a family beside a paper of its own', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-families-'));
@@ -67,13 +82,10 @@ test('an entity is treated once: not in two families, nor in a family beside a p
 test('each paper of the site is a paper, stands in place of its members\' own, and leads to them and back', () => {
   const papers = loadPapers(ROOT);
   const articles = loadArticles(ROOT);
-  const data = load(ROOT);
-  const r = routes(ROOT, data);
-  const ctx = { root: ROOT, data, r, repo: 'https://example.test/r', revision: 'a'.repeat(40), link, href, ext: 'svg', langs: [{ lang: 'en', t: (s) => s }] };
   const pages = new Map(siteModels(ctx).map((p) => [p.path, p.model]));
   assert.ok(papers.length >= 1 && KINDS.some((k) => k.kind === 'paper'));
   for (const p of papers) {
-    assert.deepEqual(lacks(p.article), [], p.id);
+    assert.deepEqual(lacks(articleSpecs({ path: `papers/${p.id}/` }, p.article, ctx)), [], p.id);
     assert.ok(articles.includes(articles.find((a) => a.path === p.article.path)));
     const own = pages.get(`papers/${p.id}/`);
     const anchors = own.specs.map((s) => s.id);
@@ -88,6 +100,9 @@ test('each paper of the site is a paper, stands in place of its members\' own, a
       assert.match(JSON.stringify(own.specs[0]), new RegExp(`${e.path}.*#${hash[2]}`), name);
     }
   }
+  // a paper that hides the link of a member stops the build
+  const hidden = { ...data, papers: data.papers.map((p) => ({ ...p, article: { ...p.article, body: p.article.body.replace(/\[([^\]]+)\]\(mode:bpsk\)/g, '$1') } })) };
+  assert.throws(() => siteModels({ ...ctx, data: hidden, r: routes(ROOT, hidden) }), /docs\/papers\/coherent-psk\.md: the section "BPSK[^"]*" does not link mode:bpsk/);
   assert.ok(!pages.get('modes/qam-16/').specs[0].items.some(([label]) => label === 'Its section there'), 'one of no family says nothing of it');
 });
 test('what articles share by right is left out before they are compared', () => {

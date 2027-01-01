@@ -35,3 +35,4 @@ It grants no transmit tool, and tuning needs the bearer token when the server se
 - mcp: watch
 - mcp: receiver_apply
 - opens: #agents
+- module: native/server/mcp.rs

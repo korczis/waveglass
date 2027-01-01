@@ -48,7 +48,7 @@ $$
 
 This is the pleasant surprise of the subject. QPSK carries twice as much in the same width, and a bit costs no more. The reason is that its two bits lie on two axes at a right angle, and the noise on one axis does not touch the other.
 
-With eight places this is over. One bit in 100,000 is wrong when a bit has 9.6 dB over the noise with BPSK and QPSK. With 8-PSK it takes 13.0 dB. The third bit costs 3.4 dB on every bit, a little more than twice the power. This compares them at the same number of bits a second. If the number of symbols stays the same, and with it the width, a sender that goes from QPSK to 8-PSK needs 5.2 dB more, since each symbol then carries three bits and not two.
+With eight places this is over. One bit in 100,000 is wrong when a bit has 9.6 dB over the noise with BPSK and QPSK. With 8-PSK it takes 13.0 dB. The third bit costs 3.4 dB on every bit, a little more than twice the power. This compares them at the same number of bits a second. If the number of symbols stays the same, and with it the width, a sender that goes from QPSK to 8-PSK needs 5.1 dB more, since each symbol then carries three bits and not two.
 
 ## How exact the phase must be
 

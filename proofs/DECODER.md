@@ -1,9 +1,11 @@
 # The device decoder, proven once
 
-`proofs/Waveglass/Decoder.lean` proves the core of the one decoder of keyed bursts
-(`native/rhai/protocol/`, [ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)). The theorems
-take a record's line coding as their parameter, so one proof holds for every record that meets their
-condition, and no protocol carries a proof of its own. Mode S has another receiver and is not covered here.
+`proofs/Waveglass/Decoder.lean` proves the reader of on-off pairs in the decoder of keyed bursts
+(`native/rhai/protocol/coding/pairs.rs`, [ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)).
+The theorems take a record's line coding as their parameter, so one proof holds for every record of pairs that
+meets their condition, and no protocol carries a proof of its own. The codings of cells and of a bit with its
+complement have files of their own, [below](#codings-of-cells-checks-and-fields). Mode S has another receiver
+and is not covered here.
 
 ## What is proven
 
@@ -16,7 +18,7 @@ theorem uses `sorry` or `Classical.choice`. `#print axioms` says of each what it
 | `decode_encode` | `Decoder.lean` | so does a row of bits | `propext` |
 | `classify_robust`, `decBits_robust` | `Decoder.lean` | they do with every time anywhere in its window | `propext`, `Quot.sound` |
 | `frame_decode`, `rows_recover` | `Framing.lean` | the flat list of times gives the pairs back, and a burst of `n` copies gives `n` rows | `propext` |
-| `reading_selects`, `reading_from_burst`, `agree_holds` | `Reading.lean` | the row that repeats is the one chosen, with its count | `propext` |
+| `reading_selects`, `reading_from_burst`, `agree_holds` | `Reading.lean` | of `n` equal rows that row is chosen, with the count `n` | `propext` |
 | `frame_decode_tail`, `frame_tail_robust` | `FramingEdges.lean` | a single pulse left at the end changes nothing | `propext` |
 | `whole_mends`, `whole_clean`, `never_a_symbol` | `Splinter.lean` | a burst broken by splinters comes back as it was sent, and a clean one is not touched | `propext`, `Quot.sound` |
 | `pick_alike`, `pick_skips` | `Splinter.lean` | the unit is a length three pulses share, and a shorter one that stands alone is passed over | `propext`, `Quot.sound` |
@@ -25,9 +27,13 @@ theorem uses `sorry` or `Classical.choice`. `#print axioms` says of each what it
 
 - **The framing.** `rows()` skips the opening sync pulse of a record keyed gap first (`start = 1`) and
   nothing otherwise (`start = 0`), then takes the times two at a time. That gives exactly the encoded pairs.
-- **The reading.** `reading()` counts equal rows, drops those of one value only (noise), and takes the one
-  that repeats most. Over `n ≥ 1` copies of a row that is not all one value it returns that row with the
-  count `n`, and the record's `agree(times)` holds exactly when `n ≥ times`.
+- **The reading.** `candidate` in `burst.rs` counts equal rows and drops those of one value only (noise).
+  Over `n ≥ 1` copies of a row that is not all one value the model returns that row with the count `n`, and
+  the record's `agree(times)` holds exactly when `n ≥ times`. The theorems stand for `n` equal copies only. Two
+  steps are not in the model. The code judges each row: its fields have to meet the record (`values`) and its
+  check in the frame has to hold (`whole`). Where rows disagree it sorts them by their counts and takes the
+  first valid one: of two that repeat equally often the one heard first, and a valid row before an invalid one
+  that repeats more.
 - **The end of a burst.** A burst keyed pulse first ends in a pulse with no gap after it. The model leaves
   it out. `rows()` gets the same result another way: `chunks(2)` hands the lone pulse on, and the loop stops
   at it when the row is full.
@@ -53,7 +59,7 @@ theorem rows_recover (L : Line) (wf : WF L) (hm : accepts L.mark L.mark.nom)
     rowsModel L bs.length (frame start (List.replicate start s ++ flatPairs (burst L bs n)))
       = List.replicate n bs
 
--- Waveglass.Reading (the most-repeated-row selection of protocol.rs::reading):
+-- Waveglass.Reading (the selection of a row in burst.rs::candidate, over n equal rows):
 theorem reading_selects (bs : List Bool) (n : Nat) (hn : 0 < n) (hne : notConst bs = true) :
     maxByCount (retainNonConst (tally (List.replicate n bs))) = some (bs, n)
 
@@ -106,8 +112,9 @@ nominal pair. `WF L` holds when
 - no nominal pair is taken for another symbol (`mark_not_zero`, `mark_not_one`, `zero_not_one`).
 
 These are linear and decidable. **No record is instantiated in Lean yet.** Meanwhile the build checks the
-stronger condition with numbers: `scripts/protocol-contract.mjs` refuses a record in which two of the
-symbols have windows that meet in both their times. `proofs/registry.json` names `Decoder.lean` as the proof
+stronger condition with numbers: `native/rhai/record.rs` refuses a record in which two of the symbols have
+windows that meet in both their times ("cannot be told apart"), and `test/protocols.test.mjs` holds it to
+that. `proofs/registry.json` names `Decoder.lean` as the proof
 of `native/rhai/protocol/`, and `scripts/proven.mjs` holds that entry.
 
 ## Splinters
@@ -161,5 +168,6 @@ shown to meet what `air_read` asks of it.
   there.
 - **The unit.** `Splinter.lean` proves which length `Line::unit` takes. To prove: a transmitter clocked by a
   resistor is then read as if its times were stated in microseconds.
-- **Copies that disagree.** The proofs of the reading take `n` equal rows. What the most repeated row is
-  when noise damages some of them is open.
+- **Copies that disagree.** The proofs of the reading take `n` equal rows. That `candidate` takes the first
+  valid row in the order of their counts is not proven, and which row that is when noise damages some
+  of them is open.

@@ -6,7 +6,9 @@
 // A feature names its anchors under `## Evidence` (`- test: <step name or test_ name>`,
 // `- doc: <phrase of README.md>`, `- explained: <text in src/>`, `- ui: <element id>`,
 // `- api: <path of server/openapi.json>`, `- mcp: <tool of server/mcp.json>`, `- opens: <app
-// query or landing anchor>`), and its rules in the front matter. Every anchor must resolve, so a
+// query or landing anchor>`, `- example: <path of an example>`, one of those
+// scripts/examples.mjs makes a page of, which the pages of both link, and `- module: <path>`, a module of
+// proofs/registry.json that is the feature's own: its page shows the module's test and proof), and its rules in the front matter. Every anchor must resolve, so a
 // renamed step or a removed control fails the gate rather than leaving a stale claim. The rest is
 // read from the tree:
 //   tested      an anchor names a step of test/*.cjs, a check of test/*.test.mjs or such a file
@@ -36,6 +38,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cardsHtml } from './landing.mjs';
+import { examplePaths } from './examples.mjs';
 import { beside, listed } from './listed.mjs';
 import { lost } from './surface-baseline.mjs';
 
@@ -45,7 +48,7 @@ export const COLUMNS = ['tested', 'documented', 'enforced', 'landing', 'deployed
   'api_mcp'];
 export const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced',
   landing: 'Landing', deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
-const KEYS = ['test', 'doc', 'explained', 'ui', 'api', 'mcp', 'opens'];
+const KEYS = ['test', 'doc', 'explained', 'ui', 'api', 'mcp', 'opens', 'example', 'module'];
 const MODES = ['sim', 'live', 'demo'];
 
 const read = (root, p) => readFileSync(join(root, p), 'utf8');
@@ -204,6 +207,8 @@ export function matrix(root = ROOT) {
   const drawn = new Set(existsSync(join(root, BLOCKS)) ? JSON.parse(read(root, BLOCKS)).blocks.flatMap((b) => Object.keys(b.parameters || {}).map((k) => `in-${k}`)) : []);
   const openapi = existsSync(join(root, 'server/openapi.json')) ? JSON.parse(read(root, 'server/openapi.json')) : { paths: {} };
   const mcp = existsSync(join(root, 'server/mcp.json')) ? JSON.parse(read(root, 'server/mcp.json')) : { tools: [] };
+  const modules = existsSync(join(root, 'proofs/registry.json')) ? JSON.parse(read(root, 'proofs/registry.json')) : {};
+  const examples = examplePaths(root);
   const all = features(root);
   const landing = cardsHtml(all.filter((f) => f.meta.status === 'stable'));
   const rows = [];
@@ -229,6 +234,8 @@ export function matrix(root = ROOT) {
     const docs = resolve('doc', (a) => find(root, 'README.md', a), 'is no phrase of README.md');
     for (const d of f.meta.docs || []) if (!d.endsWith('.md') || !existsSync(join(root, d))) errors.push(`docs: ${d} is no Markdown file here`);
     cells.documented = { evidence: docs };
+    resolve('example', (a) => examples.has(a), 'is no example here (scripts/examples.mjs)');
+    resolve('module', (a) => a in modules, 'is in no entry of proofs/registry.json');
     // enforced: a blocking rule CI names, and a test of it that CI runs before the deploy
     const named_rules = (f.meta.rules || []).map((id) => {
       const r = ruleIds.get(id);

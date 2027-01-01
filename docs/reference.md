@@ -175,7 +175,7 @@ The whole contract, with parameters and answers, is [`server/openapi.json`](../s
 | `GET /api/modules` | Every module a frequency can lead to: the bands of bands/*.rhai, then those of the frequency plan, each with its decoders (server/modules.json) |
 | `GET /api/jobs` | The kinds of job a radio can have, and what each takes: every field with its place in the job, its bounds or its options and its unit (server/jobs.json). |
 | `GET /api/protocols` | Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai, and those of the server's own folder |
-| `GET /api/entities` | Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity) |
+| `GET /api/entities` | Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, drivers, features, examples, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity) |
 | `POST /api/tune` | Change the shared tuning (validated, rate-limited) |
 | `GET /api/spectrum` | One fresh spectrum frame (starts the radio if it is idle) |
 | `GET /api/stream` | Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1 |
@@ -210,7 +210,7 @@ The arguments and what each may change are in [`server/mcp.json`](../server/mcp.
 | `listen` | Demodulate the channel at `listen_mhz` (or the current one) in the current mode for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy, each channel. |
 | `modulations` | Every modulation algoglyph has or plans, by family: whether it is followed live, only read from recorded samples, or planned. |
 | `dsp_chain` | The receiver's DSP stages in the order a sample meets them (window, FFT, waterfall, NCO, decimation, channel filter, detectors, de-emphasis, pilot PLL, RDS, high blend, resampler), what each does and in which modes, and the algoglyph plate that explains each: `plate.url` where algoglyph lists the plate as live, else `plate.status` (planned, none). |
-| `entity` | The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the device protocols, the knowledge base (modulations, signals, the laws that hold between their facts and the sources they are cited from), the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations. |
+| `entity` | The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the device protocols, the knowledge base (modulations, signals, the laws that hold between their facts and the sources they are cited from), the demodulator modes, the DSP stages, the drivers, the features, the examples to copy, these MCP tools and the HTTP API's operations. |
 | `survey` | How much of a range was looked at and what was found, in stretches: the part of each that was ever seen, looks, looks that heard something, the highest level and how long ago. |
 | `emissions` | The signals found, strongest first: where, how strong, since when, in how many of the looks. |
 | `changes` | What is new and what is gone since a time, and how much of the spectrum was looked at meanwhile. |
@@ -339,6 +339,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/done.mjs` | `node scripts/done.mjs --head <commit>` | Is this work done? |
 | `scripts/drawings.mjs` |  | The pictures of the reference pages (scripts/reference.mjs), drawn when the site is built from the very data the page prints, so a reader without JavaScript has them too. |
 | `scripts/escape.mjs` |  | Text put into HTML, for every script that writes some. |
+| `scripts/examples.mjs` |  | The examples of the repository (examples/, docs/examples/), each a page of the site (rule project.every-entity-has-a-page). |
 | `scripts/existence.mjs` | `node scripts/existence.mjs [--root <dir>] [--json <file>] [--shrink \| --init]` | The capability existence matrix (fleet rule fleet.capability-exists-on-every-surface, project rule project.landing-is-derived): for every feature of the registry (.ai/repo/features/*.md), whether it… |
 | `scripts/families.mjs` |  | The papers of families (docs/papers/&lt;id>.md, rule project.articles-are-papers): one paper for modes or protocols that share their mathematics, in place of one for each. |
 | `scripts/figures.mjs` | `node scripts/figures.mjs` | README figures, derived at build time from the repository's own simulator and stations, so the pictures in the README are the same model the page and CI run. |
@@ -348,6 +349,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/gate-due.sh` | `scripts/gate-due.sh push <commit>` | Which commit's gate is to be deployed, and whether it is due. |
 | `scripts/guide-render.mjs` |  | A guide's page (rule project.every-entity-has-a-page): a guide of docs/guides/ (read by scripts/guides.mjs) as the component specs of scripts/components.mjs. |
 | `scripts/guides.mjs` |  | The guides' data (rule project.every-entity-has-a-page): the explainers of docs/guides/*.md, read and checked, and every fact they state that the repository can give, derived rather than typed. |
+| `scripts/held.mjs` |  | What the code behind a page is tested with and what of it is proven (rules project.proven-and-measured, project.no-thin-page): proofs/registry.json names for each module its test, its benchmark and… |
 | `scripts/i18n.mjs` |  | The site in another language (ADR 0004). |
 | `scripts/knowledge.mjs` |  | The pages of the knowledge base (server/knowledge.json, made by native/knowledge from knowledge/): its four kinds of entity for scripts/routes.mjs, what each page says for scripts/pages.mjs, and its… |
 | `scripts/labs.mjs` |  | The labs of the articles (src/labs/): each a model the reader drives, with tasks it judges itself. |
@@ -385,7 +387,7 @@ Those with a command are run by a person or CI; the others are parts of them.
 | `scripts/sources.mjs` | `node scripts/sources.mjs --from <directory>` | What decoders the known projects have, and what became of each here: protocols/sources/inventory.json. |
 | `scripts/surface-baseline.mjs` |  | The shrink-only baseline of the public-surface gates (rule fleet.public-surfaces-stay-modern): the failing checks a gate tolerates today, each with its reason and the issue that will fix it. |
 | `scripts/surface-hook.mjs` | `node scripts/surface-hook.mjs pre-commit` | The surface gates on every commit and push, by hook (rule fleet.public-surfaces-stay-modern, item 6). |
-| `scripts/told.mjs` | `node scripts/told.mjs [--dist dist]` | Whether a page of the reference says what its record holds (rule project.no-thin-page): every value of a station, a band, a tool, an operation, a radio and a receiver of symbols stands on its page,… |
+| `scripts/told.mjs` | `node scripts/told.mjs [--dist dist]` | Whether a page of the reference says what its record holds (rule project.no-thin-page): every value of a station, a band, a tool, an operation, a radio, a receiver of symbols and an example, and what… |
 | `scripts/touched.mjs` |  | Which modules a commit can break, so that before a commit scripts/proven.mjs asks those alone (rule project.proven-and-measured): a module whose source, test or benchmark is in the change, and one… |
 | `scripts/ui-tested.mjs` | `node scripts/ui-tested.mjs <cov-x.ui.json>... [--json <file>]` | Every control, page, form and address parameter was used by a test in a real browser (rule project.every-control-tested). |
 | `scripts/waveform.mjs` |  | A device burst drawn from its runs (ADR 0009): the carrier keyed on and off over time (OOK). |
@@ -511,6 +513,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/entity-parts.test.mjs` | test | The parts of test/entities.cjs (test/entity-parts.cjs) together are the whole: every route, lab and step is one part's, on the site as it is built, the parts are about even, and CI runs each of them,… |
 | `node --test test/entity.test.mjs` | test | What a page of the site mounts (src/entity.js) in jsdom: its charts, its table, the search, the address, the notice of a newer build, and the figures of the guides over the repository's own facts and… |
 | `node test/even-row.test.mjs` | test | src/even-row.js: the lines of a spectrum and the rows among them, by itself: no station, no dial. |
+| `node test/examples.cjs` | entities-2 | The examples a contributor starts from (examples/bands, examples/panels, examples/cards): each is dropped into its folder in a copy of this repository, the page is built there as CI builds it, and a… |
 | `node test/existence.test.mjs` | test | The existence gate refuses what it must (rule project.landing-is-derived): proven on fixture trees broken one way at a time, not only run on the tree it passes. |
 | `node --test test/explorer.test.mjs` | test | The page of the API (src/explorer.js) in jsdom, with a stand-in for Swagger UI, whose own work the browser steps of test/site.cjs look at. |
 | `node --test test/face.test.mjs` | test | The screen and the buttons of whichever device is open (src/gear/face.js). |

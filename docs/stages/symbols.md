@@ -81,7 +81,7 @@ The error goes into a loop like that of [the stereo pilot](stage:pilot-pll). One
 
 The readings fall between the samples almost always. The value there is taken from a curve of the third degree through the four samples around it. [Gardner, 1993](#ref-gardner1993) explains how the timing of a receiver can be moved by such a computation while the clock of the converter runs free. [Erup et al., 1993](#ref-erup1993) worked out which curves are good enough and what they leave behind.
 
-How far may the symbol rate be off? The limit of 1 % is where the memory ends, not what the loop can catch. In runs with QPSK at 4800 Bd the receiver found signals that were 7 Bd off, which is 0.15 %. With 12 it said locked for a moment again and again, a fifth of the time, and lost the signal each time. 64-QAM was not found with 7 either. Nor is the margin the same at every rate. At 4800 Bd exactly eight samples fall on a symbol. Where they miss that by up to a tenth of a per cent, the miss comes out of the margin: with 2442 Bd set, a signal 0.05 % slower was not held. So the rate has to be known. It is a property of the system you are listening to and stands in its description.
+How far may the symbol rate be off? The limit of 1 % is where the memory ends, not what the loop catches. The farther off a signal is, the longer the clock takes to reach it. In runs with QPSK at 4800 Bd and 25 dB, a signal 7 Bd off, which is 0.15 %, was held for good after less than three seconds, one 9 Bd off after about five, and one 12 Bd off after about ten. Until then the receiver says locked for a moment again and again. A signal 1 % off was not found in four seconds with any mode. BPSK and DBPSK say locked there too, but never for a tenth of a second. A dense table takes longer: 64-QAM at 30 dB was not found in four seconds with 7 Bd either. Nor is it the same at every rate. At 4800 Bd exactly eight samples fall on a symbol. Where they miss that by up to a tenth of a per cent, the miss is added to what the clock has to make up: with 2442 Bd set, QPSK 0.05 % slower at 27 dB was not yet held in the second half of a run of six seconds. So the rate has to be known. It is a property of the system you are listening to and stands in its description.
 
 ## Which way is up
 
@@ -197,7 +197,7 @@ waveglass has a loop because it is made for signals that go on, and because a lo
 
 ## What can be set
 
-- **The symbol rate.** Set it to the sender's, as exactly as you know it. The receiver finds 0.15 % by itself at best.
+- **The symbol rate.** Set it to the sender's, as exactly as you know it. One per cent off is not found.
 - **The roll-off.** 35 % is right for many systems. A wrong one costs little.
 - **The carrier loop.** Widen it to 25 ‰ or more if the points circle. Once they stand, move the dial by the offset the page shows, and then narrow it again.
 - **The table.** Begin with the mode the system uses. If you do not know it, begin with few places.

@@ -30,6 +30,8 @@ It tunes the shared radio, so everybody who listens to it hears the scan. A tune
 - explained: Go from one transmission to the next
 - ui: btn-scan
 - opens: ?f=446.100&sr=2&m=nfm
+- module: src/scanner.js
+- module: src/tuner.js
 
 ## Existence
 

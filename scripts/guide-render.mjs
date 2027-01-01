@@ -57,10 +57,14 @@ export function inline(md, res, where = 'docs/guides') {
   }).join('');
 }
 
-/** A Markdown table (its head and rows of cells) as a scrollable region. */
-function mdTable(head, rows, res) {
+/** The cells of a line of a Markdown table. */
+const cellsOf = (line) => line.slice(1, -1).split('|').map((c) => c.trim());
+/** The rows of each table of an article's Markdown, heads left out, a cell as its page draws it, its links as their words. */
+export const tablesOf = (body) => body.split(/\n(?!\|)/).flatMap((b) => { const rows = b.split('\n').filter((l) => l.startsWith('|')); return rows.length ? [rows.slice(2).map((l) => cellsOf(l).map((c) => inline(c, (to, label) => esc(label))))] : []; });
+/** A Markdown table (its head and rows of cells) as a scrollable region; `n`: which of its article it is. */
+function mdTable(head, rows, res, n) {
   return `<div class="not-prose my-5 relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`
-    + '<table class="w-full text-sm text-left text-body"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>'
+    + `<table id="article-table-${n}" class="w-full text-sm text-left text-body"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>`
     + head.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${inline(c, res)}</th>`).join('') + '</tr></thead><tbody>'
     + rows.map((row) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
       + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}">${inline(c, res)}</${i ? 'td' : 'th'}>`).join('')
@@ -99,8 +103,8 @@ export function blocks(lines, res, where, from, ctx) {
       i += 1;
     } else if (l.startsWith('|')) {
       const rows = [];
-      while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++].slice(1, -1).split('|').map((c) => c.trim()));
-      out.push(mdTable(rows[0], rows.slice(2), res));
+      while (i < lines.length && lines[i].startsWith('|')) rows.push(cellsOf(lines[i++]));
+      out.push(mdTable(rows[0], rows.slice(2), res, ctx.tables.push(rows)));
     } else if (/^(- |\d+\. )/.test(l)) {
       const tag = /^\d/.test(l) ? 'ol' : 'ul';
       const items = [];
@@ -352,7 +356,7 @@ const DERIVED = {
 /** An article as component specs: its sections, its labs, its literature and the derived components it places. */
 export function articleSpecs(e, g, ctx) {
   const values = valuesOf(ctx);
-  const own = parts(g.body);
+  const own = { ...parts(g.body), tables: [] };
   const known = own.cites.length ? works(ctx.root) : {};
   const res = (target, label) => (target.startsWith('#')
     ? `<a class="${LINK}" href="${within(target, label, own, known, g.path)}">${esc(label)}</a>` : resolveTarget(target, label, { r: ctx.r, link, href, esc, cls: LINK,

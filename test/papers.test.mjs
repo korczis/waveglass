@@ -8,64 +8,88 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { guideSpecs } from '../scripts/guide-render.mjs';
+import { articleSpecs, guideSpecs } from '../scripts/guide-render.mjs';
 import { CARRIERS, loadArticles, loadGuides, loadWritten, parseGuide } from '../scripts/guides.mjs';
 import { siteModels } from '../scripts/pages.mjs';
 import { PAPERS, loadPapers } from '../scripts/families.mjs';
-import { BASELINE, PAPER, citation, citations, equation, judge, lacks, math, parts, referencesSpec, trunkBaseline, withReferences, within, works, writeReferences } from '../scripts/papers.mjs';
+import { BASELINE, PAPER, citation, citations, equation, judge, lacks, linksOf, math, parts, referencesSpec, shown, trunkBaseline, withReferences, within, wordsOf, works, writeReferences } from '../scripts/papers.mjs';
 import { KINDS, href, link, load, routes } from '../scripts/routes.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const known = works(ROOT);
 const guides = loadGuides(ROOT);
+const site = load(ROOT);
+const at = { root: ROOT, data: site, r: routes(ROOT, site), repo: 'https://example.test/r', revision: 'a'.repeat(40), link, href, ext: 'svg' };
+/** An article as the parts of its page. */
+const drawn = (a) => articleSpecs({ path: 'guides/x/', data: a }, { path: 'x.md', ...a }, at);
 const articles = loadArticles(ROOT);
 
 test('every article is a paper or stands in the list of those to be written, which only shrinks', () => {
-  assert.deepEqual(judge(articles, JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8')), trunkBaseline(ROOT)), []);
+  assert.deepEqual(judge(articles, JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8')), trunkBaseline(ROOT), drawn), []);
 });
 test('what is not a paper is told what it lacks, and the list cannot hide one', () => {
-  const thin = { path: 'docs/a/x.md', body: 'Two words.', sections: ['One'] };
+  const thin = { path: 'docs/a/x.md', body: '## One\n\nTwo words.' };
   const whole = guides.find((g) => g.meta.id === 'principle');
-  assert.deepEqual(lacks(whole), []);
-  assert.deepEqual(lacks(thin), ['it does not open with Abstract', 'no section Limits', 'no section Conclusion', 'no references', `2 words of ${PAPER.words}`, `2 words of prose of ${PAPER.prose}`,
+  assert.deepEqual(lacks(drawn(whole)), []);
+  assert.deepEqual(lacks(drawn(thin)), ['it does not open with Abstract', 'no section Limits', 'no section Conclusion', 'no references', `2 words of ${PAPER.words}`,
     `0 equations of ${PAPER.equations}`, `0 works cited of ${PAPER.references}`, `0 labs of ${PAPER.labs}`]);
-  assert.match(judge([thin], { 'docs/a': [] }, null)[0], /^docs\/a\/x.md: it does not open/);
-  assert.deepEqual(judge([thin], { 'docs/a': [thin.path] }, null), []);
-  assert.match(judge([whole], { 'docs/guides': [whole.path] }, null)[0], /it is a paper, so it leaves/);
-  assert.deepEqual(judge([whole], { 'docs/guides': ['docs/guides/b.md'] }, null), ['docs/guides/b.md: gone, so it leaves scripts/papers-baseline.json']);
-  assert.deepEqual(judge([whole, thin], { 'docs/guides': [thin.path], 'docs/a': [] }, null), ['docs/a/x.md: it does not stand in docs/guides']);
+  assert.match(judge([thin], { 'docs/a': [] }, null, drawn)[0], /^docs\/a\/x.md: it does not open/);
+  assert.deepEqual(judge([thin], { 'docs/a': [thin.path] }, null, drawn), []);
+  assert.match(judge([whole], { 'docs/guides': [whole.path] }, null, drawn)[0], /it is a paper, so it leaves/);
+  assert.deepEqual(judge([whole], { 'docs/guides': ['docs/guides/b.md'] }, null, drawn), ['docs/guides/b.md: gone, so it leaves scripts/papers-baseline.json']);
+  assert.deepEqual(judge([whole, thin], { 'docs/guides': [thin.path], 'docs/a': [] }, null, drawn), ['docs/a/x.md: it does not stand in docs/guides']);
 });
-test('what stands in code or in a comment makes no paper, and neither does a formula without prose', () => {
-  const list = '<!-- references:begin -->\n<!-- references:end -->\n';
+test('an article is judged by what its page shows: what is dropped, hidden or a formula makes no paper', () => {
+  const list = '## References\n\n<!-- references:begin -->\n<!-- references:end -->\n';
   const says = '## Abstract\n\nIt opens.\n\n## Limits\n\nSome.\n\n## Conclusion\n\nSo.\n\n';
-  const marks = ['a', 'b', 'c', 'd', 'e'].map((k) => `$$\nx\n$$\n<a id="eq-${k}"></a>\n\n[Work, 1949](#ref-${k})\n\n`).join('');
-  const labs = '<!-- lab:one -->\n<!-- lab:two -->\n';
+  const cited = Object.keys(known).slice(0, 5);
+  const works5 = cited.map((k) => `[${citation(known[k])}](#ref-${k})`);
+  const equations = ['a', 'b', 'c', 'd', 'e'].map((k) => `$$\nx\n$$\n<a id="eq-${k}"></a>\n\n`).join('');
+  const marks = `${equations}${works5.join(' ')}\n\n`;
+  const labs = '<!-- lab:turning -->\n<!-- lab:sector -->\n';
   const many = 'words '.repeat(PAPER.words);
-  assert.deepEqual(lacks({ body: `${says}${many}\n\n${marks}${labs}${list}` }), []);
-  const none = ['0 equations of 5', '0 works cited of 5', '0 labs of 2'];
-  const hidden = lacks({ body: `${says}\`\`\`\n${many}\n${marks}${labs}\`\`\`\n\n${list}` });
-  assert.deepEqual([hidden.length, ...hidden.slice(2)], [5, ...none]);
-  assert.match(hidden[0], /^\d words of 2500$/);
-  assert.match(lacks({ body: `${says}${marks}${labs}${list}<!-- ${many} -->` })[0], /^\d+ words of 2500$/);
-  // the formulas count as words of the article, and not as its prose
-  assert.match(lacks({ body: `${says}${marks}$$\n${many}\n$$\n\n${labs}${list}` }).join(), /^\d+ words of prose of 2400$/);
-  // a heading, a work in code, a picture and an equation without a formula are not what they look like
-  assert.match(lacks({ body: `\`\`\`\n## Abstract\n\`\`\`\n${says.replace('## Abstract', '## Other')}` })[0], /does not open with Abstract/);
-  assert.deepEqual(parts('`[Work, 1949](#ref-a)` ![a](#ref-b) [](#ref-c) [Work, 1949](#ref-d)\n\n$$\n\n$$\n<a id="eq-a"></a>\n').cites, ['d']);
-  assert.deepEqual(parts('$$\n\n$$\n<a id="eq-a"></a>\n\n<a id="eq-b"></a>\n').equations, []);
+  const judged = (body) => lacks(drawn({ body }));
+  const none = ['0 equations of 5', '0 works cited of 5'];
+  assert.deepEqual(judged(`${says}${many}\n\n${marks}${labs}${list}`), []);
+  // in a block of code nothing counts, and a lab there is none
+  const hidden = judged(`${says}\`\`\`\n${many}\n${marks}\`\`\`\n\n${list}`);
+  assert.deepEqual([hidden.length, ...hidden.slice(1)], [4, ...none, '0 labs of 2']);
+  const words = (body) => shown(drawn({ body: says + body })).words;
+  const bare = words('');
+  // the list of works, a formula on its own, one in a sentence over several lines, and code in a sentence are no words of it
+  assert.equal(words(`${works5.join(' ')}\n\n${list}`), words(works5.join(' ')));
+  for (const no of [`$$\n${many}\n$$\n`, `$${'\\text{word}\n'.repeat(40)}x$`, `\`${many}\``]) assert.equal(words(no), bare, no.slice(0, 20));
+  // what stands in the line under a table's head is never drawn, whatever it links or says
+  const table = (line) => shown(drawn({ body: `${says}| A | B |\n${line}\n| one | two |\n` }));
+  assert.deepEqual(table(`| ${works5[0]} | ${many} |`), table('|---|---|'));
+  assert.deepEqual([table('|---|---|').words, table('|---|---|').cites], [bare + 2, 0]);
+  // an equation without a formula is none, nor is a link that shows nothing
+  assert.equal(shown([{ type: 'prose', html: equation('\\,', 'a', 1, 'x') }]).equations, 0);
+  assert.deepEqual(linksOf('<a href="#ref-a"> <b></b></a><a class="x" href="#ref-b"><b>B</b></a>'), ['#ref-b']);
+  assert.equal(wordsOf('<p>One <code>two</code> 3 four</p><pre>five</pre>'), 2);
+  // and the order of a paper's works is that of its Markdown, which the list of works is written from
+  assert.deepEqual(parts('`[Work, 1949](#ref-a)` [](#ref-c) [Work, 1949](#ref-d)\n\n$$\n\n$$\n<a id="eq-a"></a>\n'), { equations: [], cites: ['d'], labs: [] });
+});
+test('the floor is the round number under the shortest article there is, and the rule gives both', () => {
+  const read = loadArticles(ROOT).filter((a) => a.body).map((a) => shown(drawn(a)).words);
+  const least = Math.min(...read);
+  const comma = (n) => n.toLocaleString('en-US');
+  const rule = readFileSync(join(ROOT, '.ai/repo/rules/project/articles-are-papers.v1.md'), 'utf8').replace(/\s+/g, ' ');
+  for (const said of [`${comma(PAPER.words)} words read on the page`, `the shortest has ${comma(least)}`, `All ${read.length} papers`, '2,500 words']) assert.ok(rule.includes(said), `the rule does not say "${said}"`);
+  assert.ok(least >= PAPER.words && least - PAPER.words < 100, `${least}`);
 });
 test('a folder newly judged brings what it lacks once; from then on its list only shrinks and never goes away', () => {
   const [one, two] = ['one', 'two'].map((id) => ({ path: `docs/a/${id}.md`, body: '', sections: [] }));
   const paper = guides.find((g) => g.meta.id === 'principle');
   const both = { 'docs/a': [one.path, two.path], 'docs/guides': [] };
-  assert.deepEqual(judge([one, two, paper], both, { 'docs/guides': [] }), [], 'the trunk does not judge the folder yet');
-  assert.deepEqual(judge([one, two, paper], both, both), [], 'nothing changed');
-  assert.deepEqual(judge([one, two, paper], both, { ...both, 'docs/a': [one.path] }), ['docs/a/two.md: added to scripts/papers-baseline.json, which only shrinks']);
-  assert.deepEqual(judge([one, two, paper], both, { ...both, 'docs/a': [] }).length, 2, 'an empty list of the trunk refuses each');
+  assert.deepEqual(judge([one, two, paper], both, { 'docs/guides': [] }, drawn), [], 'the trunk does not judge the folder yet');
+  assert.deepEqual(judge([one, two, paper], both, both, drawn), [], 'nothing changed');
+  assert.deepEqual(judge([one, two, paper], both, { ...both, 'docs/a': [one.path] }, drawn), ['docs/a/two.md: added to scripts/papers-baseline.json, which only shrinks']);
+  assert.deepEqual(judge([one, two, paper], both, { ...both, 'docs/a': [] }, drawn).length, 2, 'an empty list of the trunk refuses each');
   // dropped, the folder could come back in the next change with a longer list
-  assert.deepEqual(judge([paper], { 'docs/guides': [] }, both), ['docs/a: it is judged, so it stays in scripts/papers-baseline.json, if only as an empty list']);
-  assert.match(judge([one], {}, null)[1], /^docs\/a: it is judged/);
-  assert.deepEqual(judge([paper], both, null)[0], 'docs/a: no article stands there, so nothing judges it');
+  assert.deepEqual(judge([paper], { 'docs/guides': [] }, both, drawn), ['docs/a: it is judged, so it stays in scripts/papers-baseline.json, if only as an empty list']);
+  assert.match(judge([one], {}, null, drawn)[1], /^docs\/a: it is judged/);
+  assert.deepEqual(judge([paper], both, null, drawn)[0], 'docs/a: no article stands there, so nothing judges it');
   // every kind that carries an article is judged, in this very tree
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8'))).sort(), ['docs/guides', PAPERS, ...Object.values(CARRIERS).map((c) => c.dir)].sort());
 });

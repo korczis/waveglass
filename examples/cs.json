@@ -1,0 +1,10 @@
+{
+  "messages": {
+    "Loudest": "Nejhlasitější",
+    "The strongest transmissions stand here once one is heard.": "Nejsilnější vysílání tu budou stát, jakmile se nějaké ozve.",
+    "waiting for a call": "čeká na volání",
+    "CB radio: centred on {1} MHz, demodulated as AM, tuned in steps of {2} kHz.": "CB radio: střed na {1} MHz, demodulace AM, ladění po {2} kHz.",
+    "loudest, log, found": "nejhlasitější, záznam, nalezené"
+  },
+  "same": []
+}

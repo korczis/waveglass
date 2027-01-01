@@ -156,7 +156,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -235,7 +235,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -314,7 +314,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -401,7 +401,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -504,7 +504,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -607,7 +607,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -686,7 +686,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -773,7 +773,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -860,7 +860,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -963,7 +963,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -1050,7 +1050,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -1185,7 +1185,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -1384,7 +1384,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -1711,7 +1711,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,
@@ -1846,7 +1846,7 @@
       },
       "symbol-rate": {
         "default": 4800,
-        "help": "Symbols a second, as the sender has it and as exactly as you know it: at best the receiver finds 0.15 per cent off by itself.",
+        "help": "Symbols a second, as the sender has it and as exactly as you know it: one per cent off is not found.",
         "label": "Symbol rate",
         "max": 40000,
         "min": 1000,

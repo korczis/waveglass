@@ -263,6 +263,7 @@ A band is one file, `bands/<id>.rhai`. [Rhai](https://rhai.rs) is a small langua
 embedded; a script's last value is a map that says what the band is. Three keys are enough:
 
 ```rhai
+// The least a band can be: a name, a frequency and a receiver. Everything left out follows from them.
 #{ label: "CB radio", mhz: 27.205, mode: "am" }
 ```
 

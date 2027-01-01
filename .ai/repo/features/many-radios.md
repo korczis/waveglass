@@ -58,9 +58,18 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: a job is set in the page with the fields of its radio, a refusal stands under its field, and what is decoded is listed
 - test: a radio that listens is heard by whoever opens it, and keeps its station until it is taken over
 - test: the form of a job on a phone, every kind of it, in Czech too
+- example: examples/jobs/listen-fm.json
+- example: examples/jobs/watch-433-mhz.json
+- example: examples/jobs/decode-433-mhz.json
+- example: examples/jobs/scan-fm.json
+- example: examples/drivers/attic-fm.rhai
+- example: examples/drivers/hackrf-behind-lna.rhai
+- example: examples/drivers/airspy-mini.rhai
 - ui: job-view
 - api: /api/jobs
 - mcp: jobs
 - mcp: bridges
 - mcp: readings
 - opens: ?setup=1
+- module: native/server/registry.rs
+- module: src/setup-model.js

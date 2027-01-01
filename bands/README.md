@@ -57,6 +57,20 @@ of them: `stations`, `channels`, `activity`, `log`, `found`, `occupancy`, `densi
 `constellation` the points of a receiver of symbols, which brings it to any view by itself; the others stand on
 the spectrum. The cards beside the dial live the same way under `src/cards/`.
 
+Three examples to start from, each a whole file to copy:
+
+| Example | Copy it to | What it is |
+|---|---|---|
+| [`examples/bands/cb-radio.rhai`](../examples/bands/cb-radio.rhai) | `bands/` | a band of three keys, in place of the shipped CB radio |
+| [`examples/panels/loudest.js`](../examples/panels/loudest.js) | `src/panels/` | a panel: the strongest transmissions heard, each with a bar |
+| [`examples/cards/last-call.js`](../examples/cards/last-call.js) | `src/cards/` | a card: who was heard last, and when |
+
+A panel or a card then needs its name in `server/band.schema.json`, and a band that asks for it. Run
+`node scripts/bands.mjs`, `node scripts/routes.mjs` and `node scripts/build.mjs`: the build names every
+new word that has no Czech one in `i18n/cs.json`, and every one there nothing says any more. The words of
+these examples are in [`examples/cs.json`](../examples/cs.json). `node test/examples.cjs` does all of this
+in a copy of the repository and looks at the page in a browser.
+
 Two more things come from the plan alone. A channel with an `about` is a preset: it gets a button in
 the tuning bar and a key, Shift+1 to Shift+9. The scan walks from the lowest to the highest of
 `plan` and `parts`, one window after another when the band is wider than the radio sees at once.

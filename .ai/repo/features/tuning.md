@@ -41,3 +41,5 @@ Turning the dial finds no station by itself: the scan is a button of its own.
 - api: /api/tune
 - mcp: tune
 - opens: ?f=98.000&m=wfm&listen=99.1
+- module: src/typed.js
+- module: src/pan.js

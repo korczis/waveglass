@@ -19,7 +19,7 @@ It follows the carrier and the symbols of the signal at the dial and draws its n
 
 ## What it does not do
 
-It gives no sound and reads no message. It does not find the modulation or the symbol rate by itself: the rate has to be right to about 0.15 per cent, and closer for a dense table. A table of sixteen places or more is found only close to its carrier: within about 10 Hz of the dial at 4,800 symbols a second, and within about 50 Hz with the carrier loop at 25 ‰. A bare carrier with nothing on it can read as locked: all its dots then stand in one place. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.
+It gives no sound and reads no message. It does not find the modulation or the symbol rate by itself: set the rate as exactly as you know it. A QPSK signal at 4,800 symbols a second that was 0.15 per cent off was found within four seconds, one farther off later, and one that was one per cent off not at all. A table of sixteen places or more is found only close to its carrier: within about 10 Hz of the dial at 4,800 symbols a second, and within about 50 Hz with the carrier loop at 25 ‰. A bare carrier with nothing on it can read as locked: all its dots then stand in one place. The receiver can say locked at a wrong symbol rate too, so the rate has to be known.
 
 ## Evidence
 
@@ -29,9 +29,12 @@ It gives no sound and reads no message. It does not find the modulation or the s
 - test: test/dsp.test.mjs
 - test: test/panels.test.mjs
 - test: points_go_with_the_frames_and_make_no_sound
+- example: docs/examples/profiles/tetra-carrier.rhai
 - doc: **Shows a digital signal as its points.**
 - explained: Each dot is one symbol
 - ui: band-panels
 - api: /api/stream
 - mcp: receiver
 - opens: ?f=1295.700&m=qpsk&listen=1296.2
+- module: native/symbols.rs
+- module: src/panels/constellation.js

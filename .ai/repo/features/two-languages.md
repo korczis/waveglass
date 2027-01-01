@@ -32,6 +32,7 @@ It translates no name, code, address or API field, and quotes the repository's o
 - explained: Every page is in English and Czech
 - ui: language
 - opens: #top
+- module: src/i18n.js
 
 ## Existence
 

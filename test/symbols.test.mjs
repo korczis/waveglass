@@ -52,13 +52,15 @@ const air = (row, more = {}) => {
 /** What the receiver of a mode makes of it, in blocks of a millisecond: its points, when it first said locked, how often (`late`: in the second half), with which errors, the least error without it, and its last word. */
 function heard(row, iq, parameters = {}, rx = Dsp.receiver(x, how(row, parameters), RATE, 0)) {
   const [points, errors] = [[], []];
-  let [first, held, late, free] = [null, 0, 0, 9];
+  let [first, held, late, free, since, longest] = [null, 0, 0, 9, 0, 0];
   for (let i = 0; i < iq.length; i += 800) {
     points.push(...rx.process(iq.subarray(i, i + 800)));
     const s = rx.status();
+    if (!s.locked) since = i + 800;
+    longest = Math.max(longest, i + 800 - since);
     if (s.locked) { held += 1; errors.push(s.evm); first = first ?? points.length / 2; if (i >= iq.length / 2) late += 1; } else if (points.length) free = Math.min(free, s.evm);
   }
-  return { points, first, held: held / (iq.length / 800), late: late / (iq.length / 1600), errors, free, ...rx.status() };
+  return { points, first, held: held / (iq.length / 800), late: late / (iq.length / 1600), errors, free, since: since / 2 / RATE, longest: longest / 2 / RATE, ...rx.status() };
 }
 
 test('the message on the page of each mode is the one its station sends, and the receiver has the places and the turn of it', () => {
@@ -290,19 +292,29 @@ test('the strength, the roll-off and the symbol rate: what the receiver bears, a
     const e = tail(heard('qpsk', air('qpsk'), { rolloff: roll }));
     assert.ok(e <= most && e >= least, `${roll} %: ${e}`);
   }
-  says(STAGE, 'signals that were 7 Bd off, which is 0.15 %. With 12 it said locked for a moment again and again, a fifth of the time, and lost the signal each time');
-  for (const [symbolRate, yes] of [[4793, true], [4807, true], [4788, false], [4812, false]]) {
-    const got = heard('qpsk', noisy(air('qpsk', { symbolRate, seconds: 6 }), 25));
-    if (yes) { assert.ok(got.held > 0.6 && got.locked, `${symbolRate} Bd: ${got.held}`); near(got.rate, symbolRate, 1, 'and the rate it reports'); } else near(got.held, 0.22, 0.08, `${symbolRate} Bd`);
+  says(STAGE, 'In runs with QPSK at 4800 Bd and 25 dB, a signal 7 Bd off, which is 0.15 %, was held for good after less than three seconds, one 9 Bd off after about five, and one 12 Bd off after about ten');
+  for (const [by, seconds, most, least] of [[7, 4, 3, 2], [9, 7, 5.8, 4], [12, 13, 11.5, 8]]) {
+    for (const symbolRate of [BAUD - by, BAUD + by]) {
+      const got = heard('qpsk', noisy(sent({ row: 'qpsk', table: kinds.get('qpsk').table, rate: RATE, seconds, noise: 0, symbolRate }), 25));
+      assert.ok(got.locked && got.since < most && got.since > least, `${symbolRate} Bd: held from ${got.since} s`);
+      near(got.rate, symbolRate, 1, 'and the rate it reports');
+    }
   }
-  says(STAGE, '64-QAM was not found with 7 either');
+  says(STAGE, 'A signal 1 % off was not found in four seconds with any mode. BPSK and DBPSK say locked there too, but never for a tenth of a second');
+  for (const { id } of symbolic) {
+    for (const symbolRate of [BAUD * 0.99, BAUD * 1.01]) {
+      const got = heard(id, noisy(air(id, { symbolRate, seconds: 4 }), 25));
+      assert.ok(['bpsk', 'dbpsk'].includes(id) ? got.longest > 0 && got.longest < 0.1 : got.held === 0, `${id} at ${symbolRate} Bd: ${got.held} of the time, ${got.longest} s at most`);
+    }
+  }
+  says(STAGE, '64-QAM at 30 dB was not found in four seconds with 7 Bd either');
   for (const symbolRate of [4793, 4807]) assert.equal(heard('qam-64', noisy(air('qam-64', { symbolRate, seconds: 4 }), 30)).held, 0);
   // the page's words for every mode, and the panel's, promise no more than that
   const [help, ...others] = new Set(JSON.parse(read('native/profile/live.json')).filter((b) => b.table).map((b) => b.parameters['symbol-rate'].help));
-  assert.deepEqual([others, /at best the receiver finds 0\.15 per cent off by itself/.test(help)], [[], true]);
-  assert.match(String(read('src/panels/constellation.js')), /at best the receiver finds 0\.15 per cent off by itself/);
+  assert.deepEqual([others, /as exactly as you know it: one per cent off is not found\.$/.test(help)], [[], true]);
+  for (const f of ['src/panels/constellation.js', 'native/receiver.rs']) assert.match(String(read(f)), /as exactly as you know it: one per cent off is not found\./, f);
   // at another rate the samples do not fall evenly, and the margin is not the same on both sides
-  says(STAGE, 'with 2442 Bd set, a signal 0.05 % slower was not held');
+  says(STAGE, 'with 2442 Bd set, QPSK 0.05 % slower at 27 dB was not yet held in the second half of a run of six seconds');
   const told = (symbolRate) => heard('qpsk', noisy(air('qpsk', { symbolRate, seconds: 6 }), 27), { 'symbol-rate': 2442 }).late;
   assert.ok(told(2442) === 1 && told(2442 * 1.0005) === 1 && told(2442 * 0.9995) < 0.5);
 });
