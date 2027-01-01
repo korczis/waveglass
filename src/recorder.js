@@ -34,6 +34,7 @@
   const whole16 = (f32) => Int16Array.from(f32, (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32768))));
 
   const three = (n) => n.toFixed(3);
+  const UNTOLD = { gaps: [], known: true, exact: false }; // whoever writes a file without an account of it: nothing is proven
   const LISTED = 100; // gaps a comment names
   const MARKED = 10000; // and that get a mark: a block of FLAC holds 16 MB, and a radio may claim a gap before every sample
   /** What is missing in a recording, in a sentence for the file: files speak English. */
@@ -103,7 +104,7 @@
     open({ rate, channels }) {
       const all = pieces();
       return { write: (f32) => all.add(samples(f32)), bytes: all.bytes,
-        async close(told) {
+        async close(told = UNTOLD) {
           const [n, tail] = [all.bytes(), wavTail(told, rate)];
           all.add(tail);
           return all.blob('audio/wav', [wavHead({ n, tail: tail.length, rate, channels, bits, float })]);
@@ -138,7 +139,7 @@
         const all = pieces();
         const flac = g.WaveglassFlac({ rate, channels });
         return { write: (f32) => flac.write(whole16(f32)).forEach(all.add), bytes: all.bytes,
-          async close(told) {
+          async close(told = UNTOLD) {
             const said = [`COMMENT=${remark(told, rate)}`];
             if (told.gaps.length) said.push(`WAVEGLASS_GAPS=${told.gaps.slice(0, MARKED).map((x) => `${x.at}+${x.frames || '?'}${x.left ? ' left out' : ''}${x.part ? ' part' : ''}`).join(',')}`);
             const { head, rest } = flac.close(said); rest.forEach(all.add); return all.blob('audio/flac', [head]);

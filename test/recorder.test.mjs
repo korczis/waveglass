@@ -166,3 +166,11 @@ test('a time and a size as people read them', () => {
   assert.deepEqual([0, 9.9, 75.4, 3600, 36061].map(clock), ['0:00', '0:09', '1:15', '1:00:00', '10:01:01']);
   assert.deepEqual([0, 12345, 2.1e6, 3.456e9].map(size), ['0 kB', '12 kB', '2.1 MB', '3.46 GB']);
 });
+test('a file closed without an account of it says that nothing is proven', async () => {
+  for (const id of ['wav', 'wav-float', 'flac']) {
+    const sink = format(id).open(AT);
+    sink.write(new Float32Array(9600));
+    const text = (await bytes(await sink.close())).toString('latin1');
+    assert.ok(text.includes('It is not proven that nothing is missing.') && !text.includes('Whole'), id);
+  }
+});
