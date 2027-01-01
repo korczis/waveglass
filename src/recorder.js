@@ -34,7 +34,8 @@
   const whole16 = (f32) => Int16Array.from(f32, (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32768))));
 
   const three = (n) => n.toFixed(3);
-  const LISTED = 100; // gaps a comment names; the marks and the numbers of a file have them all
+  const LISTED = 100; // gaps a comment names
+  const MARKED = 100000; // and that get a mark: a block of FLAC holds 16 MB, and a radio may claim a gap before every sample
   /** What is missing in a recording, in a sentence for the file: files speak English. */
   function remark({ gaps, known }, rate) {
     const lost = gaps.reduce((n, x) => n + x.frames, 0);
@@ -45,6 +46,8 @@
     if (gaps.length > LISTED) all.push(`and ${gaps.length - LISTED} more`);
     return `${gaps.length} gap${gaps.length > 1 ? 's' : ''}, ${three(lost / rate)} s in all, silence in their place: at ${all.join('; ')}.${old}`;
   }
+  /** The gaps of a file that are written one by one; the remark counts them all. A WAV counts its samples in 32 bits. */
+  const marked = (gaps) => gaps.filter((x) => x.at < 2 ** 32).slice(0, MARKED);
   /** What a WAV says after its sound: a mark over each gap (cue, LIST adtl) and the remark (LIST INFO). */
   function wavTail(told, rate) {
     const bytes = [];
@@ -59,14 +62,15 @@
       [0, 1, 2, 3].forEach((i) => { bytes[from - 4 + i] = Math.floor(n / 2 ** (8 * i)) % 256; });
       if (n % 2) bytes.push(0);
     };
-    if (told.gaps.length) {
+    const gaps = marked(told.gaps);
+    if (gaps.length) {
       chunk('cue ', () => {
-        u32(told.gaps.length);
-        told.gaps.forEach((x, i) => { u32(i + 1); u32(x.at); text('data'); u32(0); u32(0); u32(x.at); });
+        u32(gaps.length);
+        gaps.forEach((x, i) => { u32(i + 1); u32(x.at); text('data'); u32(0); u32(0); u32(x.at); });
       });
       chunk('LIST', () => {
         text('adtl');
-        told.gaps.forEach((x, i) => {
+        gaps.forEach((x, i) => {
           chunk('labl', () => { u32(i + 1); text(`gap${x.about ? ', about' : ''}${x.left ? ', left out' : ''}\0`); });
           chunk('ltxt', () => { u32(i + 1); u32(x.left ? 0 : x.frames); text('gap '); u32(0); u32(0); });
         });
@@ -133,7 +137,7 @@
         return { write: (f32) => flac.write(whole16(f32)).forEach(all.add), bytes: all.bytes,
           async close(told) {
             const said = [`COMMENT=${remark(told, rate)}`];
-            if (told.gaps.length) said.push(`WAVEGLASS_GAPS=${told.gaps.map((x) => `${x.at}+${x.frames || '?'}${x.left ? ' left out' : ''}`).join(',')}`);
+            if (told.gaps.length) said.push(`WAVEGLASS_GAPS=${told.gaps.slice(0, MARKED).map((x) => `${x.at}+${x.frames || '?'}${x.left ? ' left out' : ''}`).join(',')}`);
             const { head, rest } = flac.close(said); rest.forEach(all.add); return all.blob('audio/flac', [head]);
           } };
       } },

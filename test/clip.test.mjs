@@ -141,9 +141,11 @@ test('a lost piece is asked for again, also as the recording ends, and then it i
   assert.equal(said(), '0.02 s that were lost on the way are asked for again');
   for (let i = 0; i < 30 && !gives; i++) { play(1 / 50); await new Promise((r) => { setTimeout(r, 50); }); }
   assert.match(said(), /asked for again$/, 'and what plays meanwhile is no part of it');
+  assert.equal(g.leaving(), true, 'there is no file yet: whoever leaves now would lose the recording');
   gives();
   await over;
   assert.match(said(), /^0:02 at .* · Exact: nothing was lost/);
+  assert.equal(g.leaving(), false);
 });
 test('what a radio does not number, and what the browser encodes, is called neither exact nor whole', async () => {
   next = null;

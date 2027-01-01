@@ -23,8 +23,9 @@ const HOME: &str = "http://127.0.0.1:8073";
 const AUDIO_RATE: usize = 48_000;
 /// Two channels of 16 bits.
 const FRAME_BYTES: usize = 4;
-/// Pieces of a sound asked for again at most: what is missing after them is told as a gap.
+/// Pieces of a sound asked for again at most, and for how long: what is missing after them is told as a gap.
 const PIECES: usize = 32;
+const PIECES_TIME: Duration = Duration::from_secs(15);
 /// How long one may listen (server/mcp.json says the same): audio, and the devices of a band.
 const AUDIO_S: (f64, f64) = (0.5, 10.0);
 const DEVICES_S: (f64, f64) = (1.0, 60.0);
@@ -181,10 +182,14 @@ impl Api {
             // a head alone only says that the radio is there
             blocks.extend(more.into_iter().filter(|b| b.len() > HEAD));
         }
+        let began = Instant::now();
         for piece in holes(&blocks, PIECES) {
             let mut again = Vec::new();
             let there = self.open(&piece.path(), 0.0).and_then(|(_, answer)| answer.take(1 << 20).read_to_end(&mut again).map_err(|e| e.to_string()));
-            blocks.extend(there.ok().and_then(|_| Parser::new(MEDIA, 0).push(&again, 0)).unwrap_or_default());
+            // a radio that does not answer one question is not asked the next: each would be waited for
+            let Some(more) = there.ok().and_then(|_| Parser::new(MEDIA, 0).push(&again, 0)) else { break };
+            blocks.extend(more);
+            if began.elapsed() > PIECES_TIME { break }
         }
         let mut whole = joined(blocks, AUDIO_RATE as u32, need);
         let there = (whole.samples.len() / FRAME_BYTES) as u64;

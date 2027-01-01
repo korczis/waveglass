@@ -629,6 +629,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/wave.test.mjs` | test | The drawing of a wave (src/wave.js), over every record of the knowledge base and the page's own wasm. |
 | `node test/waveform.test.mjs` | build | The burst waveform (scripts/waveform.mjs): the OOK step line a record draws from its own example.runs. |
 | `node --test test/webmcp.test.mjs` | build, test | The page as an MCP server for an agent in its browser (src/webmcp.js), with the tools of server/mcp.json. |
+| `node --test test/whole-example.test.mjs` | build | The example that records a whole WAV from a server, against a stand-in for one that loses a block on the way. |
 | `node --test test/whole.test.mjs` | test | A recording that is whole or says where it is not (src/whole.js). |
 | `node --test test/words.test.mjs` | test | What a page says while it runs (src/i18n.js): messages with their values, plural forms, and a server's English heard in the reader's language. |
 

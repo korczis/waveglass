@@ -4692,6 +4692,9 @@
   "get /api/audio": {
    "none": "It does not end and holds sound, not text: 48 kHz, 16 bits, two channels."
   },
+  "get /api/audio/again": {
+   "none": "It holds sound, not text: blocks of numbered samples. Take `run` and `first` from the head of a block that `GET /api/audio` sends with `numbered=1`: of another run the radio has nothing."
+  },
   "get /api/ws": {
    "none": "It becomes a WebSocket, which `curl` does not show."
   },
@@ -6191,10 +6194,10 @@
     "seconds": 2
    },
    "answer": {
-    "seconds": 0.2,
-    "rms": 0.1816,
+    "seconds": 1.9,
+    "rms": 0.1817,
     "peak": 0.2572,
-    "dominant_hz": 878.9,
+    "dominant_hz": 879.6,
     "energy_percent": {
      "30-300 Hz": 0,
      "300-3000 Hz": 100,
@@ -6202,10 +6205,11 @@
      "8-15 kHz": 0
     },
     "stereo": {
-     "left_rms": 0.3421,
-     "right_rms": 0.0213,
-     "difference_rms": 0.321
+     "left_rms": 0.3545,
+     "right_rms": 0.0089,
+     "difference_rms": 0.3457
     },
+    "gaps": [],
     "listen_mhz": 99.1
    }
   },

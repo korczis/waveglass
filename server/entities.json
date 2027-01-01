@@ -128,7 +128,7 @@
    "title": "Examples",
    "about": "What you can copy and run: programs that ask the radio server, and a band, a panel, a card, a driver, a job, a receiver and a device protocol of your own. Each is a file of the repository that a test reads or runs.",
    "source": "examples",
-   "count": 24,
+   "count": 25,
    "page": "https://korczis.github.io/waveglass/examples/",
    "api": "https://korczis.github.io/waveglass/api/examples.json"
   },
@@ -11293,6 +11293,30 @@
   },
   {
    "kind": "example",
+   "id": "whole",
+   "title": "whole.mjs",
+   "summary": "Records the sound of a waveglass server to a WAV that is whole, or says where it is not: a block that was lost on the way is asked for again, and what the radio no longer has is silence of its length.",
+   "page": "https://korczis.github.io/waveglass/examples/whole/",
+   "api": "https://korczis.github.io/waveglass/api/examples/whole.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/whole.mjs"
+   },
+   "relations": {
+    "feature": [],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [
+     "get-api-audio"
+    ]
+   }
+  },
+  {
+   "kind": "example",
    "id": "profiles-one-flat-floor",
    "title": "one-flat-floor.rhai",
    "summary": "The noise floor as one number again, 2 dB above the median: for a band you know to be flat, or to see what the curve along the band changes.",
@@ -12602,6 +12626,9 @@
     "feature": [
      "receiver",
      "recorder"
+    ],
+    "example": [
+     "whole"
     ],
     "guide": [
      "principle",

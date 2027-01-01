@@ -383,6 +383,11 @@ fn what_an_agent_heard_is_asked_for_again_and_what_is_gone_is_told() {
     // more was asked for than came before the stream broke off: the end is missing too
     let short = Api::new(&radio.url, "", "attic").audio(3.0).unwrap();
     assert_eq!(missing(&short), json!([{ "at_s": 1.0, "seconds": 0.5, "about": false }, { "at_s": 2.0, "seconds": 1.0, "about": true }]));
+    // a radio that does not answer the first question is not asked the others: each of them would be waited for
+    let few = [blocks[0].clone(), numbers.block(&[9; 4], 0), { numbers.pass(200_000, 48_000); numbers.block(&[9; 4], 0) }].concat();
+    let radio = Fake::typed(MEDIA, move |path| if path == "/api/audio" { (200, few.clone()) } else { (503, Vec::new()) });
+    assert_eq!(missing(&Api::new(&radio.url, "", "").audio(10.0).unwrap()).as_array().unwrap().len(), 3);
+    assert_eq!(radio.got.lock().unwrap().len(), 2, "the sound, and one question");
     // another run, and no clock that says for how long
     let runs = [Numbers::new(48_000, 5).block(&vec![1; 96_000], 9), Numbers::new(48_000, 6).block(&vec![1; 96_000], 9)].concat();
     let radio = Fake::typed(MEDIA, move |_| (200, runs.clone()));

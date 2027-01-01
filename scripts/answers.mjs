@@ -46,6 +46,7 @@ export const ASK = {
   'get /api/iq': { none: 'It goes on for as long as the radio delivers, and holds samples, not text: signed 16-bit numbers, little-endian, I and Q in turn.' },
   'get /api/recording': { none: 'It is an archive of samples, not text: a SigMF recording.' },
   'get /api/audio': { none: 'It does not end and holds sound, not text: 48 kHz, 16 bits, two channels.' },
+  'get /api/audio/again': { query: { run: 1, first: 0, count: 4800 }, none: 'It holds sound, not text: blocks of numbered samples. Take `run` and `first` from the head of a block that `GET /api/audio` sends with `numbered=1`: of another run the radio has nothing.' },
   'get /api/ws': { none: 'It becomes a WebSocket, which `curl` does not show.' },
   'post /mcp': { body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'peaks', arguments: {} } } },
 };

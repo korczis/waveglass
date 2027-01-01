@@ -85,13 +85,13 @@
       const { waiting } = done.whole.told();
       if (done.whole.quiet()) state(say('the radio is asked whether the end is missing'));
       if (waiting) state(say('{1} s that were lost on the way are asked for again', seconds(waiting)));
-      g.removeEventListener('beforeunload', stay);
       paint();
       await done.whole.finish();
       done.untap();
       const it = done.whole.told();
       const blob = await done.sink.close(it);
       closing = false;
+      g.removeEventListener('beforeunload', stay); // what was lost may be waited for a minute, and there is no file before
       if (it.frames && blob.size) {
         if (url) URL.revokeObjectURL(url);
         url = URL.createObjectURL(blob);

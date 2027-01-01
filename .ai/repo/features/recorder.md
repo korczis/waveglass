@@ -38,4 +38,6 @@ The radio keeps the last minute of its sound, in memory and only while somebody 
 - mcp: listen
 - opens: ?f=98.000&m=wfm&listen=99.1
 - module: src/recorder.js
+- module: src/whole.js
+- module: native/core/sound.rs
 - module: src/flac.js

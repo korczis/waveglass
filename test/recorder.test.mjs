@@ -72,6 +72,20 @@ test('the gaps stand in the file: where, how long, and whether that was counted'
   assert.equal(decode(await bytes(await format('flac').open(AT).close({ gaps: odd, known: true }))).comments[2], 'WAVEGLASS_GAPS=480+?,960+1382400000 left out');
   assert.match(remark({ gaps: Array(103).fill(gaps[0]), known: true }, 48000), /; and 3 more\.$/);
 });
+test('a radio that claims a gap before every sample spoils no file', async () => {
+  const gaps = Array.from({ length: 1000001 }, (_, i) => ({ at: 2 ** 31 + 2 * i, frames: 1, about: false }));
+  const flac = format('flac').open(AT);
+  flac.write(sound(100));
+  const { comments } = decode(await bytes(await flac.close({ gaps, known: true })));
+  assert.equal(comments[2].split(',').length, 100000, 'a block of comments holds 16 MB at the most');
+  assert.match(comments[1], /^COMMENT=1000001 gaps, .* and 999901 more\.$/);
+  const late = { at: 2 ** 32, frames: 5, about: false }; // a day later: no number of a mark says it
+  const wav = format('wav').open(AT);
+  wav.write(sound(100));
+  const all = chunks(await bytes(await wav.close({ gaps: [gaps[0], late], known: true })));
+  assert.equal(all['cue '][0].readUInt32LE(0), 1);
+  assert.match(all.LIST[1].toString('latin1'), /2 gaps/);
+});
 test('the float WAV keeps the samples as they are, and owns them', async () => {
   const sink = format('wav-float').open(AT);
   const x = sound(100, 1.5);

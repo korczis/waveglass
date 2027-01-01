@@ -65,7 +65,9 @@ stood in the file or on the page.
   told and not written. So a radio, or whoever stands for one, makes nobody allocate by a number.
 - **A radio without numbers is not compared over its streams.** It is counted here, from 0 on each connection.
 - **Nothing waits for ever.** A question nobody answers is given up after fifteen seconds and asked again while the
-  recording runs. A recording that ended closes with what came: the place of what did not is a counted gap.
+  recording runs. A recording that ended closes with what came: the place of what did not is a counted gap. Until the
+  file is there, the page asks before it is left. The tool `listen` asks for no more pieces once fifteen seconds have passed,
+  and a radio that does not answer one question is not asked the next.
 - **The radio keeps the last minute**, 11.5 MB at most, in memory alone. It is emptied when nobody has listened for
   the time after which the device is let go of, and when the device is. A piece that would be older by the time it could
   come is not asked for, nor one from before the first block of a connection over the internet: of a long hole its end is
@@ -74,7 +76,8 @@ stood in the file or on the page.
   silence of its length. The page says "whole so far" or how many gaps while it records, and after it "Exact" only where
   there is none. A WAV has a mark and a length on each gap (`cue `, `LIST adtl`) and a remark; a FLAC has the remark and
   `WAVEGLASS_GAPS=<first sample>+<count>,...`. Opus and AAC are encoded by the browser from what it plays, and are called
-  that. A length nobody knows is `?` there, and a gap left out of the file says so.
+  that. A length nobody knows is `?` there, and a gap left out of the file says so. The first 100 000 gaps are
+  written one by one, and the remark counts all: a radio may claim a gap before every sample, and a block of FLAC holds 16 MB.
 - **Every way says the same.** `?numbered=1` on `/api/audio` and `/api/iq`, `/api/audio/again`, the channels `sound` and
   `again` of a radio over the internet, the position on the WebSocket, the page's own receiver, the simulator and a
   HackRF in the browser count alike. The tool `listen` answers with `gaps`.
