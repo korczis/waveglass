@@ -130,7 +130,7 @@ fn place() -> Place {
 }
 impl Place {
     fn radios(&self) -> Vec<Value> {
-        ask("GET", &format!("{}/radios", self.1), "", "").2["radios"].as_array().unwrap().clone()
+        ask("GET", &format!("{}/radios?private=1", self.1), "", "").2["radios"].as_array().unwrap().clone()
     }
     fn call(&self, offer: &Value) -> (u16, Value) {
         let (status, _, said) = ask("POST", &format!("{}/radios/attic/call", self.1), &offer.to_string(), "");
@@ -246,6 +246,28 @@ fn once_there_is_room(at: &Place, offer: &Value) -> Value {
         }
         assert!(Instant::now() < end, "its place is never free");
         sleep(MS(50));
+    }
+}
+
+#[test]
+fn a_private_radio_is_shown_the_key_to_listen_and_the_token_to_tune() {
+    for key in ["", "a key to listen"] {
+        let (radio, at) = (Radio::new(), place());
+        remote(&at, &Settings { token: "hush".into(), listen_key: key.into(), ..settings(&radio, &at) }, quick());
+        let (mut page, _) = Page::at(&at, KEY);
+        assert_eq!(page.ask("tuning", Value::Null)["ok"]["freq"], 98_000_000);
+        assert_eq!(page.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
+        let asked = radio.asked().to_lowercase();
+        let shown = |path: &str| asked.lines().filter(|l| l.starts_with(path)).map(|l| l.split_once(' ').unwrap().1.trim().to_owned()).collect::<Vec<_>>();
+        let bearer = if key.is_empty() { String::new() } else { format!("authorization: bearer {key}") };
+        for path in ["/api/status", "/api/params"] {
+            assert!(!shown(path).is_empty() && shown(path).iter().all(|s| *s == bearer), "{asked}");
+        }
+        assert!(shown("/api/tune").iter().all(|s| s.starts_with("authorization: bearer hush ")), "{asked}");
+        // everybody at the rendezvous reads what it says of itself: a private one its id alone, and the rest to who was let in
+        let (known, told) = (at.radios(), page.ask("hello", Value::Null)["ok"]["radio"].clone());
+        assert_eq!(told["driver"], "sim");
+        if key.is_empty() { assert_eq!(known, [told]); } else { assert_eq!(known, [json!({ "schema": "waveglass-remote-radio/1", "id": "attic", "name": "attic", "listen": told["listen"], "tune": "key" })]); }
     }
 }
 
@@ -664,6 +686,15 @@ fn the_program_takes_its_settings_from_the_environment() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), format!("remote: Simulated radio waits for callers at {} (listen: key)\n", at.1));
     assert_eq!(String::from_utf8_lossy(&out.stderr), "waveglass remote: the rendezvous refuses this radio: no radio of that id and secret is enrolled here\n");
     assert!(String::from_utf8_lossy(&run("").stderr).starts_with("waveglass remote: WAVEGLASS_REMOTE_ID"));
+    // to let everybody listen to a radio that asks for a key is the operator's choice, and it is said
+    let warned = |listen: &str, key: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("remote").env("WAVEGLASS_REMOTE_RADIO", &radio.at).env("WAVEGLASS_RENDEZVOUS", &at.1).env("WAVEGLASS_LISTEN_KEY", key)
+            .env("WAVEGLASS_STUN", "").env("WAVEGLASS_REMOTE_ID", "cellar").env("WAVEGLASS_REMOTE_LISTEN", listen).env("WAVEGLASS_REMOTE_SECRET", SECRET).env("WAVEGLASS_REMOTE_KEY", KEY).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(!said.contains("sesame"), "{said}");
+        said.contains("lets every caller of the rendezvous listen")
+    };
+    assert_eq!([warned("all", "sesame"), warned("key", "sesame"), warned("all", "")], [true, false, false]);
 }
 
 #[test]

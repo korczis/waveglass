@@ -235,6 +235,8 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
   }
 
   // ---- an operation
+  /** Which key an operation takes where listening needs one (`x-key`, held to the server by native/server/tests/entrance.rs). */
+  const KEYS = { none: 'no key', listen: 'any of its keys, or the session of a page that entered', bearer: 'any of its keys, shown as a bearer: a session does not do', token: 'the tuning token or the admin key', tune: 'the tuning token, and at waveglass serve the admin key too', admin: 'the admin key alone' };
   /** A request as a shell sends it. */
   function curl(method, path, { path: into, query, body, file, admin } = {}) {
     const url = path.replace(/\{(\w+)\}/g, (_, k) => (into || {})[k] || `<${k}>`) + (query ? `?${new URLSearchParams(query)}` : '');
@@ -254,7 +256,8 @@ export function referenceSpecs({ alone, cell, code, esc, href, related, link, pr
     const items = [['Method', code(o.method.toUpperCase())], ['Path', code(o.path)], ['What it does', prose(o.summary)]];
     if (o.description) items.push(['More exactly', prose(o.description)]);
     items.push(['Body', o.requestBody ? Object.keys(o.requestBody.content).map(code).join(', ') : 'none'],
-      ['Key', (ASK[key] || {}).admin ? 'the admin key of the server, as a bearer token' : o.security && o.security.length ? 'the bearer token, when the server sets WAVEGLASS_TOKEN' : 'none']);
+      ['Key', (ASK[key] || {}).admin ? 'the admin key of the server, as a bearer token' : o.security && o.security.length ? 'the bearer token, when the server sets WAVEGLASS_TOKEN' : 'none'],
+      ['At a private radio', KEYS[o['x-key']]]);
     const bodyRows = body ? fields(doc, body.schema) : [];
     const replyRows = reply && reply.schema ? fields(doc, reply.schema) : [];
     return [{ type: 'facts', id: 'facts', title: 'The operation', source, items },

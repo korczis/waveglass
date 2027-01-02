@@ -1212,6 +1212,33 @@ async function step(name, fn) {
     });
   });
 
+  await step('on a phone a table of more than two columns stands below itself: nothing cut at the side, each value under its column', async (mine) => {
+    const sample = mine(['modes/qpsk/', 'cs/modes/wfm/', 'operations/post-api-tune/', 'cs/tools/tune/', 'drivers/hackrf/', 'cs/papers/coherent-psk/', 'cs/decisions/0015-one-server-many-radios/', 'cs/modules/src-app-js/']);
+    await each(sample, async (p, route) => {
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(at(route));
+      await ready(p);
+      const heads = await p.evaluate(() => [...document.querySelectorAll('table.stacks')].map((t) => [...t.tHead.rows[0].cells].map((c) => c.textContent.replace('↕', '').trim())));
+      assert.ok(heads.length, `${route}: has such a table`);
+      const wide = await p.evaluate(() => getComputedStyle(document.querySelector('table.stacks')).display);
+      assert.equal(wide, 'table', `${route}: a table on a wide screen`);
+      await p.setViewportSize({ width: 390, height: 844 });
+      const seen = await p.evaluate(() => [...document.querySelectorAll('table.stacks')].map((t) => ({ over: t.parentElement.scrollWidth - t.parentElement.clientWidth, head: getComputedStyle(t.tHead).display,
+        rows: [...t.tBodies[0].rows].map((r) => [...r.cells].map((c) => c.dataset.label)) })));
+      seen.forEach((t, i) => {
+        assert.ok(t.over <= 0, `${route}: table ${i} is cut by ${t.over} px`);
+        assert.equal(t.head, 'block', `${route}: its head stays, for the keyboard and for who hears the page`);
+        for (const row of t.rows) assert.deepEqual(row, heads[i], `${route}: the names of the columns`);
+      });
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('main table:not(.stacks)')].filter((t) => t.tHead && t.tHead.rows[0].cells.length > 2 && t.tBodies[0].rows.length <= 24).map((t) => t.id)), [], `${route}: no such table is left out`);
+      const sort = p.locator('table.stacks thead button').first();
+      if (await sort.count()) {
+        await sort.click();
+        assert.equal(await sort.evaluate((b) => b.closest('th').getAttribute('aria-sort')), 'ascending', `${route}: it is sorted on a phone too`);
+      }
+    });
+  });
+
   await step('no console errors', async (mine) => {
     // the radio, opened by a link, asks api/status, which the static site answers (no 404); a
     // navigation the test catches is reported as aborted

@@ -145,6 +145,16 @@ suite green: on main it took 27, and the sharing suite had added 6 to it. Before
 the parts take (`gh run view <id> --json jobs`), and put it where there is room; the limit stays, it is for a check
 that hangs. The sharing suite stands with the bridges now, which took 8.
 
+**A part that took 28 of its 30 minutes is already over.** #192 was green, and the same part then ended its deploy at the
+limit: the same steps took 28 minutes on one runner and were not done in 30 on two others. Since 2027-01-02 the gates and the browser suites are
+two parts. Divide a part when a green run passes 25 minutes, not when a run is red.
+
+**A wait of so many milliseconds is none on a busy machine.** `test/room.test.mjs` and `test/share.test.mjs` refused commits
+of three branches that did not touch them. The time passed while the other side had not had a turn; and one step counted on
+a word that is fresh for a while, by the real clock. A wait there is now that many turns of the process, and that step has a
+clock that stands. To find such a test, run it in a process that is held up again and again (`node --import` of an interval that
+keeps the processor for 12 to 37 ms): what fails now and then under load fails there each time.
+
 **The last gate's answer can be had before it runs.** "Changed lines ran under tests" is skipped when any part is red,
 so a line no test runs shows only a round later. The parts leave their readings all the same: `gh run download <run>`
 of `readings-*` and `rust-coverage`, the runner's path replaced by the worktree's, then `scripts/coverage.mjs` with

@@ -42,8 +42,8 @@
     if (!res.ok) throw Object.assign(new Error(said.error), { status: res.status });
     return said;
   }
-  /** The radios waiting now, those that can do what `wants` asks (covers in MHz, mode). */
-  const radios = async (config, wants = {}) => (await desk(config, `/radios?${new URLSearchParams(wants)}`)).radios;
+  /** The radios waiting now, those that can do what `wants` asks (covers in MHz, mode), and those that do not say what they can. */
+  const radios = async (config, wants = {}) => (await desk(config, `/radios?${new URLSearchParams({ ...wants, private: '1' })}`)).radios;
 
   /** One connection: `ask(what, more)`, `open(kind, onItem)`, `over` (resolves when it ends). */
   async function link(config, id, key) {
@@ -272,7 +272,7 @@
 
   /** `join(source)` makes a radio the page's source, `leave()` gives the page back what it had, and
    *  `wants()` says what is tuned now: the list can be asked for the radios that receive it. */
-  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, select, join, leave, wants, changed }) => {
+  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, select, join, leave, wants, changed, closed = () => false }) => {
     let known = [];
     const rows = window.WaveglassRadioRows({ attr: 'remote', onChoose: (id) => choose(id, undefined, true) });
     const repaint = () => rows(known.map((r) => ({ id: r.id, name: word(r.name), about: about(r), tone: 'on', current: r.id === chosen() })));
@@ -320,8 +320,8 @@
         : saved ? say('Key saved for {1}', id) : say('No key saved for {1}', id));
     }
     function about(r) {
-      const [low, high] = r.covers;
-      return [r.simulated && say('simulated'), r.device !== r.name && word(r.device), `${low}–${high} MHz`,
+      const [low, high] = r.covers || []; // a private radio tells it to who is let in
+      return [r.simulated && say('simulated'), r.device && r.device !== r.name && word(r.device), r.covers && `${low}–${high} MHz`,
         r.listen === 'all' ? say('everyone listens') : say('only with its key')].filter(Boolean).join(' · ');
     }
     function paint(found) {
@@ -483,6 +483,8 @@
     // the rendezvous is asked while its list is looked at, and not before
     setInterval(() => {
       if (document.hidden || !$('remote').offsetParent) return;
+      // a private radio's page asks nobody of its own accord; a click asks
+      if (closed() && !source && !wanted) { if (!known.length) set($('remote-none'), say('The radio of this page is private, so the page does not ask the meeting place for others by itself.')); return; }
       if (performance.now() - asked > EVERY_MS || !asked) refresh();
       if (source && !wanted && performance.now() > until) paintSource();
     }, 1000);

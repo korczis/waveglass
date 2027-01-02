@@ -202,7 +202,7 @@ jobs:
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
   test:
-    name: Unit, gates, browser (remote radio, selector, landing)
+    name: Unit, gates
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -318,6 +318,26 @@ jobs:
         run: scripts/leak-scan.sh
       - name: The readings of every part are asked for, and a missing one is refused
         run: NODE_V8_COVERAGE=$NODECOV node test/readings.test.mjs
+      - name: Node's coverage of the scripts, kept for the coverage job
+        run: mkdir -p test/.out && cp -R "$NODECOV" test/.out/nodecov
+      - uses: actions/upload-artifact@v4  # what the coverage job reads
+        if: always()
+        with:
+          name: readings-test
+          path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+
+  # apart from the gates since 2027-01-02: together they took 28 of their 30 minutes, and then more (run 53193906220)
+  remote:
+    name: Browser (remote radio, selector, landing)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/built
       - uses: ./.github/actions/servers
       - name: Browser test, a radio behind NAT over WebRTC (it starts the radio, its remote side and the rendezvous itself)
         run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs
@@ -334,7 +354,7 @@ jobs:
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
-          name: readings-test
+          name: readings-remote
           path: test/.out/
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
@@ -499,7 +519,7 @@ jobs:
   # Reads what every job ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
   coverage:
     name: Changed lines ran under tests
-    needs: [rust, build, test, sim, demo, radios, entities-1, entities-2, pages]
+    needs: [rust, build, test, remote, sim, demo, radios, entities-1, entities-2, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -541,7 +561,7 @@ jobs:
 
   deploy:
     name: Deploy Pages
-    needs: [rust, build, test, sim, demo, radios, entities-1, entities-2, pages, coverage]
+    needs: [rust, build, test, remote, sim, demo, radios, entities-1, entities-2, pages, coverage]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

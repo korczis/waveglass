@@ -116,10 +116,10 @@ const LISTENS = /^connected directly · 21 ms · listening only: tuning needs it
 const TUNES = /^connected directly · 21 ms · you may tune it$/;
 
 /** The pane, over a page that keeps what it is told. */
-function pane({ config = CONFIG, wants = () => null, join = async () => {} } = {}) {
+function pane({ config = CONFIG, wants = () => null, join = async () => {}, closed } = {}) {
   const page = { sources: [], left: 0, changed: 0, danger: false, select: globalThis.WaveglassRadioChoice() };
   for (const id of ['btn-remote-leave', 'btn-remote-forget', 'remote-fit', 'remote-key-form', 'btn-remote-share']) $(id).replaceWith($(id).cloneNode(true)); // without the listeners of the pane before
-  page.remotes = window.WaveglassRemotes({ $, config, say, word: (t) => t.toUpperCase(), heard: (t) => t, danger: (el, on) => { page.danger = on; }, wants, select: page.select,
+  page.remotes = window.WaveglassRemotes({ $, closed, config, say, word: (t) => t.toUpperCase(), heard: (t) => t, danger: (el, on) => { page.danger = on; }, wants, select: page.select,
     join: async (s) => { page.sources.push(s); await join(s); }, leave: async () => { page.select(); page.left += 1; }, changed: () => { page.changed += 1; } });
   return Object.assign(page, page.remotes);
 }
@@ -149,6 +149,25 @@ test('a key needs a secure page', () => {
   assert.equal($('in-remote-key').disabled, true);
   assert.match($('remote-key-help').textContent, /secure page/);
 });
+test('a radio that says no more than its name in public is listed by it, and with its key', async () => {
+  pane();
+  world.listed = [{ id: 'attic', name: 'Attic', listen: 'key', tune: 'key' }];
+  looking = true;
+  for (let i = 0; i < 20; i++) await pass(1000);
+  assert.deepEqual(way.items.map((r) => [r.name, r.about]), [['ATTIC', 'only with its key']]);
+});
+test('the page of a private radio asks the meeting place for nothing until the reader does', async () => {
+  pane({ closed: () => true });
+  world.listed = [RADIO];
+  looking = true;
+  for (let i = 0; i < 20; i++) await pass(1000);
+  assert.deepEqual(world.lists, []);
+  assert.match($('remote-none').textContent, /^The radio of this page is private/);
+  $('remote-fit').dispatchEvent(new window.Event('change'));
+  await turns();
+  await pass(1000);
+  assert.deepEqual([world.lists, $('remote-none').classList.contains('hidden')], [['?private=1'], true]);
+});
 test('the list is read while it is looked at, every 15 s, for what is tuned if so asked', async () => {
   let wanted = null;
   const p = pane({ wants: () => wanted });
@@ -157,7 +176,7 @@ test('the list is read while it is looked at, every 15 s, for what is tuned if s
   assert.deepEqual(world.lists, [], 'nobody looks');
   looking = true;
   await pass(1000);
-  assert.deepEqual(world.lists, ['']);
+  assert.deepEqual(world.lists, ['?private=1']);
   assert.deepEqual(way.items.map((r) => r.about), ['HACKRF · 1–6000 MHz · everyone listens', 'simulated · 24–1766 MHz · only with its key']);
   assert.equal($('remote-none').classList.contains('hidden'), true);
   for (let i = 0; i < 15; i++) await pass(1000);
@@ -169,7 +188,7 @@ test('the list is read while it is looked at, every 15 s, for what is tuned if s
   wanted = { covers: '98', mode: 'wfm' };
   $('remote-fit').dispatchEvent(new window.Event('change'));
   await turns();
-  assert.deepEqual(world.lists.slice(2), ['', '?covers=98&mode=wfm']);
+  assert.deepEqual(world.lists.slice(2), ['?private=1', '?covers=98&mode=wfm&private=1']);
   // a meeting place that does not answer is said, and no longer once it does
   for (const gone of [async () => { throw new Error('offline'); }, async () => ({ ok: true, json: async () => { throw new Error('not JSON'); } }), async () => answer({ error: 'busy' }, { ok: false, status: 503 })]) {
     world.list = gone;

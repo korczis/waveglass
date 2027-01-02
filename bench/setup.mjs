@@ -48,6 +48,11 @@ await import('../src/taken.js');
 const taken = window.WaveglassTaken({ $: (id) => window.document.getElementById(id), say: String, word: String, tune() {}, give() {}, ask() {}, harmless: (u) => u });
 await import('../src/offer.js');
 const offer = window.WaveglassOffer({ $: (id) => window.document.getElementById(id), say: String, go: () => true, shown: String, ended() {} });
+await import('../src/entrance.js');
+const crowd = { sees: 400, hears: 300, raw: 60, connected: Array.from({ length: 760 }, (_, i) => ({ takes: ['sees', 'hears', 'raw'][i % 3], from: '192.0.2.1', since: 1.8e9 + i, by: 'key' })) };
+const entrance = globalThis.WaveglassEntrance({ $: (id) => window.document.getElementById(id), say: String, heard: String, token: () => 'x', reload() {}, place: window.location });
+entrance.refused(401, { listen: 'key' });
+globalThis.fetch = async () => ({ ok: true, json: async () => crowd });
 const { paused } = JSON.parse(readFileSync(at('test/job-states.json'), 'utf8')).states;
 for (const f of ['bands', 'panels/kit', 'panels/log', 'cards/traffic', 'band-view']) await import(`../src/${f}.js`);
 await import('../src/activity.js');
@@ -87,6 +92,7 @@ const FIGURES = [
   ['src/taken.js: asked, taken over and given back 100 times', 200, 10, () => {
     for (let n = 0; n < 100; n += 1) { taken.refused('this radio works for its job watch: take it over', {}); taken.leave(); taken.show(paused); taken.show(null); }
   }],
+  ['src/entrance.js: 760 connections listed', 500, 10, () => entrance.paint()],
   ['src/offer.js: asked, shown and pressed 100 times', 200, 10, () => {
     for (let n = 0; n < 100; n += 1) { offer.asks({ id: 'attic' }); offer.show('Airband', { freq: 98e6 }, null); window.document.getElementById('offer-yes').click(); }
   }],
@@ -96,6 +102,7 @@ if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw ne
 if (window.document.querySelectorAll('#profile-list > li').length !== 64) throw new Error('the packages were not drawn');
 if (kinds.length <= Object.keys(every).length || !window.document.querySelector('#add-types #add-form')) throw new Error('the types were not drawn');
 if (globalThis.WaveglassDevicesPage.gear.get().devices.length !== 32) throw new Error('missing rows');
+if (window.document.querySelectorAll('#connected-list > li').length !== 760) throw new Error('who is connected was not drawn');
 if (!window.document.getElementById('taken-text').textContent) throw new Error('the card said nothing');
 if (!window.document.getElementById('offer-text').textContent) throw new Error('the link asked for nothing');
 taken.leave(); // no timer is left behind

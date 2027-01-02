@@ -53,6 +53,7 @@ use webrtc::peer_connection::{
 use crate::drivers::{judged_on, rests, Gate, JUDGED};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
+use crate::http::proxy;
 use crate::log::Went;
 
 /// Characters of a key: a proof can be tried offline by whoever holds one.
@@ -211,6 +212,8 @@ pub struct Settings {
     pub guests: String,
     /// What the radio itself asks for before it tunes.
     pub token: String,
+    /// The key to listen with, where the radio asks for one; "" for none.
+    pub listen_key: String,
     /// The TURN service's address, such as [`RELAY_API`].
     pub relay_api: String,
     /// The id of the TURN key; empty for no relay. It goes together with `relay_token`.
@@ -292,7 +295,10 @@ impl Who {
 /// The radio as callers get it: what is shown of it, and who may do what.
 struct Host {
     bridge: Bridge,
+    /// What a caller is told, once it is let in.
     about: Value,
+    /// What the rendezvous is told, and by it everybody.
+    public: Value,
     key: String,
     guests: Guests,
     token: String,
@@ -579,9 +585,12 @@ impl Reception {
         need(s.secret.len() >= SECRET_MIN, format!("WAVEGLASS_REMOTE_SECRET must have at least {SECRET_MIN} characters"))?;
         need(s.key.len() >= KEY_MIN || s.key.is_empty() && s.listen == "all", format!("WAVEGLASS_REMOTE_KEY must have at least {KEY_MIN} characters"))?;
         need(s.relay_key.is_empty() == s.relay_token.is_empty(), "WAVEGLASS_RELAY_KEY and WAVEGLASS_RELAY_TOKEN go together: the id of a TURN key and its secret".into())?;
+        if s.listen == "all" && !s.listen_key.is_empty() {
+            crate::complain!("remote: WAVEGLASS_REMOTE_LISTEN=all lets every caller of the rendezvous listen to a radio that asks for a key; WAVEGLASS_REMOTE_LISTEN=key lets in only who has WAVEGLASS_REMOTE_KEY or a guest's key");
+        }
         let callers = s.callers.parse().ok().filter(|n| (1..=1000).contains(n)).ok_or("WAVEGLASS_REMOTE_CALLERS is a number from 1 to 1000")?;
         let ports = ports(&s.ports)?;
-        let bridge = Bridge::new(&s.radio, "beside this program", true, false, &gateway::Times::default())?;
+        let bridge = Bridge::new(&s.radio, "beside this program", true, false, &gateway::Times::default())?.listening(&s.listen_key);
         let status = loop {
             match bridge.status() {
                 Ok(status) => break status,
@@ -589,16 +598,16 @@ impl Reception {
             }
             thread::sleep(times.retry.0);
         };
-        let about = describe(s, &bridge.about()?, &status["limits"])?;
-        crate::say!("remote: {} waits for callers at {} (listen: {})", about["name"].as_str().unwrap_or(""), s.rendezvous, s.listen);
-        let agent = |within, plain| Agent::config_builder().user_agent("waveglass/1").timeout_global(Some(within)).http_status_as_error(plain).build().into();
+        let (about, public) = describe(s, &bridge.about()?, &status["limits"])?;
+        crate::say!("remote: {} waits for callers at {} (listen: {})", public["name"].as_str().unwrap_or(""), s.rendezvous, s.listen);
+        let agent = |at: &str, within, plain| Agent::config_builder().user_agent("waveglass/1").proxy(proxy(at)).timeout_global(Some(within)).http_status_as_error(plain).build().into();
         Ok(Self {
-            host: Arc::new(Host { bridge, about, key: s.key.clone(), guests: Guests::new(&s.guests), token: s.token.clone() }),
-            desk: Rendezvous { base: format!("{}/radios/{}/", s.rendezvous.trim_end_matches('/'), s.id), secret: s.secret.clone(), agent: agent(times.held, false) },
+            host: Arc::new(Host { bridge, about, public, key: s.key.clone(), guests: Guests::new(&s.guests), token: s.token.clone() }),
+            desk: Rendezvous { base: format!("{}/radios/{}/", s.rendezvous.trim_end_matches('/'), s.id), secret: s.secret.clone(), agent: agent(&s.rendezvous, times.held, false) },
             stun: s.stun.split(',').filter(|u| !u.is_empty()).map(String::from).collect(),
             ports,
             relay: (!s.relay_key.is_empty()).then(|| Relay {
-                at: format!("{}/{}/credentials/generate-ice-servers", s.relay_api.trim_end_matches('/'), s.relay_key), token: s.relay_token.clone(), agent: agent(times.relay, true),
+                at: format!("{}/{}/credentials/generate-ice-servers", s.relay_api.trim_end_matches('/'), s.relay_key), token: s.relay_token.clone(), agent: agent(&s.relay_api, times.relay, true),
             }),
             room: Arc::new(Semaphore::new(callers)),
             kept: Arc::new(Semaphore::new(1)),
@@ -727,7 +736,7 @@ impl Reception {
         let why = on.block_on(async {
             let (first, longest) = me.times.retry;
             let mut pause = first;
-            let mut says = me.host.about.clone();
+            let mut says = me.host.public.clone();
             loop {
                 let (asking, now) = (me.clone(), says.clone());
                 match spawn_blocking(move || asking.desk.post("wait", &now)).await.unwrap_or(Err(None)) {
@@ -768,8 +777,9 @@ pub fn older(about: &Value, why: &str) -> Option<Value> {
     Some(fewer)
 }
 
-/// What this radio says of itself in public, held to its schema.
-fn describe(s: &Settings, about: &Value, limits: &Value) -> Result<Value, String> {
+/// What this radio says of itself to who is let in, and what in public, both held to the schema. They are the same but for a
+/// radio where listening needs a key: in public it has its id and the name its owner chose, and not what it is or receives.
+fn describe(s: &Settings, about: &Value, limits: &Value) -> Result<(Value, Value), String> {
     let covers: Vec<_> = limits["freq"].as_array().into_iter().flatten().filter_map(Value::as_f64).map(|hz| hz / 1e6).collect();
     let modes: Vec<_> = limits["modes"].as_object().into_iter().flat_map(Map::keys).collect();
     let said = json!({
@@ -777,5 +787,10 @@ fn describe(s: &Settings, about: &Value, limits: &Value) -> Result<Value, String
         "device": about["device"], "simulated": about["simulated"], "covers": covers, "modes": modes, "listen": s.listen, "tune": "key",
     });
     let schema = serde_json::from_str(include_str!("../../server/remote-radio.schema.json")).map_err(|e| e.to_string())?;
-    check(&said, &schema, "the radio").map(|()| said)
+    check(&said, &schema, "the radio")?;
+    if s.listen_key.is_empty() {
+        return Ok((said.clone(), said));
+    }
+    let public = json!({ "schema": said["schema"], "id": s.id, "name": if s.name.is_empty() { &s.id } else { &s.name }, "listen": s.listen, "tune": "key" });
+    check(&public, &schema, "the radio").map(|()| (said, public))
 }

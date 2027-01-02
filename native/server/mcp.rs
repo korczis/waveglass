@@ -13,6 +13,8 @@ use serde_json::{json, Map, Value};
 use spectrum_core::sound::{holes, joined, Gap, HEAD, Parser, Whole, MEDIA};
 
 use waveglass_survey::{Survey, QUESTIONS};
+use crate::entrance::untuned;
+use crate::http::proxy;
 use crate::watch::Watch;
 
 /// The version of MCP `initialize` answers with, whatever the agent asked for.
@@ -64,10 +66,16 @@ fn round(v: f64, places: i32) -> f64 {
     (v * p).round() / p
 }
 
+fn agent(proxy: Option<ureq::Proxy>) -> ureq::Agent {
+    ureq::Agent::config_builder().http_status_as_error(false).proxy(proxy).build().into()
+}
+
 /// The radio's HTTP API.
 pub struct Api {
     base: String,
     token: String,
+    /// The key to listen with, "" for none.
+    listen: String,
     bridge: String,
     agent: ureq::Agent,
     /// What this radio has shown so far, for the questions of native/survey.
@@ -78,12 +86,27 @@ pub struct Api {
 impl Api {
     /// The API at `base`, or at port 8073 of this machine when that is empty. `token` goes with what changes the
     /// radio, and `bridge` with every request, unless they are empty. Nothing is asked yet; what the radio shows is
-    /// remembered for as long as this value lives.
+    /// remembered for as long as this value lives. With a token an http address is asked past any proxy of the
+    /// environment, which would be given it; an https one, and any without a token, is asked through it as before.
     pub fn new(base: &str, token: &str, bridge: &str) -> Self {
         let base = if base.is_empty() { HOME } else { base };
-        Self { base: base.trim_end_matches('/').into(), token: token.into(), bridge: bridge.into(),
-            agent: ureq::Agent::config_builder().http_status_as_error(false).build().into(),
+        Self { base: base.trim_end_matches('/').into(), token: token.into(), listen: String::new(), bridge: bridge.into(),
+            agent: agent(if token.is_empty() { ureq::Proxy::try_from_env() } else { proxy(base) }),
             seen: Mutex::new(Survey::new(&BANDS)), began: Instant::now() }
+    }
+
+    /// The same with the key of a server where listening needs one: it goes with every request but a tune,
+    /// which needs the token. No proxy of the environment stands between then: it would be given the key. With an empty
+    /// one nothing changes.
+    pub fn listening(mut self, key: &str) -> Self {
+        self.listen = key.into();
+        if key.is_empty() { self } else { self.direct() }
+    }
+
+    /// The same past any proxy of the environment.
+    pub(crate) fn direct(mut self) -> Self {
+        self.agent = agent(None);
+        self
     }
 
     fn at(&self, path: &str) -> String {
@@ -105,24 +128,30 @@ impl Api {
 
     /// What GET of `path` answers, within 15 s. A refusal is the error, in the radio's own words.
     pub fn get(&self, path: &str) -> Told {
-        let req = self.agent.get(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build();
+        let req = self.shows(self.agent.get(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build(), &self.listen);
         Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call())
     }
 
     /// The same for POST, with the token.
     pub fn post(&self, path: &str, body: &Value) -> Told {
-        let mut req = self.agent.post(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build()
+        let req = self.agent.post(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build()
             .header("Content-Type", "application/json");
-        if !self.token.is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", self.token));
-        }
-        Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.send(body.to_string()))
+        let tune = path == "/api/tune";
+        let req = self.shows(req, if self.token.is_empty() && !tune { &self.listen } else { &self.token });
+        let told = Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.send(body.to_string()));
+        if tune { told.map_err(untuned) } else { told }
+    }
+
+    /// A request with this key, or as it is without one.
+    fn shows<B>(&self, req: ureq::RequestBuilder<B>, key: &str) -> ureq::RequestBuilder<B> {
+        if key.is_empty() { req } else { req.header("Authorization", format!("Bearer {key}")) }
     }
 
     /// The media type a stream says it has, and the stream.
     fn open(&self, path: &str, seconds: f64) -> Result<(String, impl Read), String> {
         let req = self.agent.get(self.at(path)).config()
             .timeout_global(Some(Duration::from_secs_f64(seconds + 15.0))).build();
+        let req = self.shows(req, &self.listen);
         let res = if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call()
             .map_err(|e| format!("the radio does not answer: {e}"))?;
         if !res.status().is_success() {

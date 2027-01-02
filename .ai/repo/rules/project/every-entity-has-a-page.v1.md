@@ -61,6 +61,10 @@ searched for or found by a search engine. This rule says how waveglass meets the
   breadcrumb list). `sitemap.xml`, `robots.txt`, `llms.txt`, `search.json`, `api/index.json`,
   `api/<kind>.json`, `api/<kind>/<id>.json` and `api/openapi.json` are written from the routes.
   `dist/openapi.json` and `dist/app/openapi.json` stay the radio's own API.
+- **On a phone no table is cut at its side.** A table of more than two columns and up to 24 rows stands there row below
+  row, each value under the name of its column (`.stacks`, `data-label`); a longer list scrolls. Until 2027-01-01 the
+  last column of most such tables was out of sight at 390 px, and no gate looked: the page itself did not scroll.
+  `test/entities.cjs` measures it.
 - **For agents.** `server/entities.json` is the index (written by `node scripts/routes.mjs`); the
   MCP tool `entity` (stdio, `native/server/mcp.rs`, and WebMCP in the page, `src/app.js`) and
   `GET /api/entities` answer from it.

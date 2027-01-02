@@ -15,7 +15,11 @@ use waveglass::supervisor::{Device, Process, Supervisor, Times, View, Way, SECRE
 const fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
-const QUICK: Times = Times { start: ms(3000), look: ms(20), answer: ms(1000), end: ms(300), pause: (ms(20), ms(200)) };
+/// Until a test gives up: an end to a hang, and no measure of how fast anything is.
+const LONG: Duration = ms(60_000);
+/// Quick where a test waits for the time itself. A worker's start and its answers are events, waited for however busy
+/// this computer is: a worker given up for a late answer is started again, and the test then judges the computer.
+const QUICK: Times = Times { start: LONG, look: ms(20), answer: LONG, end: ms(300), pause: (ms(20), ms(200)) };
 
 /// examples/worker.rs, built here: `cargo llvm-cov` and `cargo test --test` do not build it.
 fn worker() -> PathBuf {
@@ -42,7 +46,7 @@ fn shell(script: &'static str) -> Supervisor {
     Supervisor::new(QUICK, move |_| { let mut c = Command::new("sh"); c.args(["-c", script]); c })
 }
 fn until(s: &Supervisor, id: &str, what: impl Fn(&View) -> bool) -> View {
-    let end = Instant::now() + ms(8000);
+    let end = Instant::now() + LONG;
     loop {
         let v = s.view(id).unwrap();
         if what(&v) { return v; }
@@ -142,6 +146,7 @@ fn a_radio_switched_off_while_it_starts_stays_off_and_leaves_no_process() {
 #[test]
 fn a_worker_that_breaks_says_why_and_is_tried_less_and_less_often() {
     let failed = |s: &Supervisor, more: Value| { s.apply(&[radio("a", more)]); until(s, "a", |v| v.process == Process::Failed && v.error.is_some()).error.unwrap() };
+    let says = |s: &Supervisor, more: Value, what: &str| { let why = failed(s, more); assert!(why.contains(what), "{why}"); };
     let (s, began) = (shell("echo first >&2; echo 'no such device' >&2; exit 3"), Instant::now());
     let why = failed(&s, json!({}));
     assert!(why.contains("exit status: 3") && why.ends_with("no such device"), "{why}");
@@ -153,15 +158,15 @@ fn a_worker_that_breaks_says_why_and_is_tried_less_and_less_often() {
     assert!(u128::from(starts) <= most, "{starts} starts, at most {most}");
     let long = shell("i=0; while [ $i -lt 300 ]; do echo \"žluťoučký kůň $i\" >&2; i=$((i+1)); done; exit 1");
     assert!(failed(&long, json!({})).ends_with("kůň 299"));
-    assert!(failed(&shell("echo hello; sleep 5"), json!({})).contains("\"hello\" where its port was due"));
-    assert!(failed(&shell("echo '{\"waveglass\":\"worker/1\",\"port\":70000}'; sleep 5"), json!({})).contains("where its port was due"));
-    assert!(failed(&real(), json!({ "start": { "volume": 11 } })).contains("start-up tuning was refused: a tuning is an object"));
+    says(&shell("echo hello; sleep 5"), json!({}), "\"hello\" where its port was due");
+    says(&shell("echo '{\"waveglass\":\"worker/1\",\"port\":70000}'; sleep 5"), json!({}), "where its port was due");
+    says(&real(), json!({ "start": { "volume": 11 } }), "start-up tuning was refused: a tuning is an object");
     let missing = Supervisor::new(QUICK, |_| Command::new("/no/such/worker"));
-    assert!(failed(&missing, json!({})).contains("does not start"));
+    says(&missing, json!({}), "does not start");
     let silent = Supervisor::new(Times { start: ms(100), ..QUICK }, |_| { let mut c = Command::new("sleep"); c.arg("5"); c });
-    assert!(failed(&silent, json!({})).contains("did not say its port in time"));
+    says(&silent, json!({}), "did not say its port in time");
     let closed = shell("exec >&-; exec sleep 5");
-    assert!(failed(&closed, json!({})).contains("its output closed"));
+    says(&closed, json!({}), "its output closed");
     // it runs and its device does not: said, and the worker stays
     s.apply(&[]);
     let real = real();
@@ -170,7 +175,12 @@ fn a_worker_that_breaks_says_why_and_is_tried_less_and_less_often() {
     assert_eq!((v.process, v.error.as_deref()), (Process::Up, Some("there is nothing at 0 Hz")));
     // a port nobody answers at: the worker lives and is deaf
     let deaf = shell("echo '{\"waveglass\":\"worker/1\",\"port\":1}'; exec sleep 5");
-    assert!(failed(&deaf, json!({})).contains("does not answer"));
+    says(&deaf, json!({}), "does not answer");
+    // and one that takes the connection and says nothing: nobody waits for it for ever
+    let mute = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let script = format!("echo '{{\"waveglass\":\"worker/1\",\"port\":{}}}'; exec sleep 60", mute.local_addr().unwrap().port());
+    let mute = Supervisor::new(Times { answer: ms(100), ..QUICK }, move |_| { let mut c = Command::new("sh"); c.args(["-c", &script]); c });
+    says(&mute, json!({}), "does not answer: timeout");
 }
 
 #[test]
@@ -227,7 +237,7 @@ fn an_end_after_a_change_nobody_read_is_the_last_word() {
     until(&s, "a", |_| asked.load(SeqCst));
     s.apply(&[radio("a", json!({ "name": "changed" })), radio("b", json!({}))]);
     let gone = std::thread::spawn(move || {
-        let end = Instant::now() + ms(8000);
+        let end = Instant::now() + LONG;
         while answers(&b) && Instant::now() < end {
             std::thread::sleep(ms(5));
         }
@@ -241,10 +251,11 @@ fn an_end_after_a_change_nobody_read_is_the_last_word() {
 
 #[test]
 fn two_drivers_for_one_hardware_do_not_share_its_device() {
-    let s = Supervisor::with(QUICK, |_| "rtlsdr".into(), |r| if r.driver == "bad" { Err("no record".into()) } else { Ok(Command::new(worker())) });
+    let program = worker(); // before the test's clock runs, as in `real`
+    let s = Supervisor::with(QUICK, |_| "rtlsdr".into(), move |r| if r.driver == "bad" { Err("no record".into()) } else { Ok(Command::new(&program)) });
     let one = |id: &str, driver: &str| -> Radio { serde_json::from_value(json!({ "id": id, "name": id, "driver": driver, "enabled": true })).unwrap() };
     let says = |id: &str, what: &str| {
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + LONG;
         while !s.view(id).unwrap().error.is_some_and(|e| e.contains(what)) {
             assert!(Instant::now() < until, "{:?}", s.view(id));
             std::thread::sleep(ms(10));
@@ -253,8 +264,7 @@ fn two_drivers_for_one_hardware_do_not_share_its_device() {
     s.apply(&[one("bad", "bad")]);
     says("bad", "no record");
     s.apply(&[one("a", "mine")]);
-    let until = Instant::now() + Duration::from_secs(20);
-    while s.view("a").unwrap().process != Process::Up && Instant::now() < until { std::thread::sleep(ms(10)); }
+    up(&s, "a");
     s.apply(&[one("a", "mine"), one("b", "rtlsdr")]);
     says("b", "a has this device");
 }

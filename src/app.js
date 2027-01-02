@@ -96,6 +96,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json', ...(token() && { Authorization: `Bearer ${token()}` }) }, body: JSON.stringify(body),
       } : { cache: 'no-store', signal });
       const json = await res.json();
+      if (!base && entrance.refused(res.status, json) && state.src === live) entrance.over();
       if (!res.ok) throw new Error(json.error || res.statusText);
       return json;
     }
@@ -109,7 +110,10 @@
       connect(onFrame, onState) {
         const es = new EventSource(at(REDUCED ? 'api/stream' : 'api/stream?smooth=1'));
         es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
-        es.onerror = () => onState(say('reconnecting'));
+        es.onerror = () => {
+          onState(say('reconnecting'));
+          if (!base && entrance.closed()) api('api/status').catch(() => {}); // a stream does not say why it ended: its session may be over
+        };
         return () => es.close();
       },
       iq: () => new URL(at('api/iq'), location.href).href,
@@ -147,6 +151,7 @@
       writeUrl();
     }
   }
+  const entrance = window.WaveglassEntrance({ $, say, heard, token: () => live.token(), reload: () => location.reload() });
   const live = serverSource();
   const selectRadio = window.WaveglassRadioChoice();
   let sourceVersion = 0; // two different bridges can share the same live source object
@@ -2019,6 +2024,7 @@
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, lineCount: lines.count, tally: (el, rows, whole) => tallyOf(el, rows, '', whole ? lines.count() : lines.among(rows)), listen: (hz) => setDial(onGrid(hz), true), receiver: () => profile(), chart: panelChart, survey: () => survey,
+    closed: entrance.closed,
     aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
       mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
     heard, reading,
@@ -2837,6 +2843,7 @@
         [say('Radio'), `${s.radio.streaming ? say('streaming') : say('idle')} · ${say('{1} viewer(s)', s.radio.viewers - (s.radio.job_viewers || 0))}${
           s.radio.job_viewers ? ` · ${say('{1} job(s)', s.radio.job_viewers)}` : ''} · ${say('{1} listener(s)', s.radio.listeners)}${
           s.radio.iq_listeners ? ` · ${say('{1} receiver(s) in a browser', s.radio.iq_listeners)}` : ''} · ${say('{1} overflow(s)', s.radio.overflows)}`],
+        ...(state.src === live ? [[say('Listening'), entrance.closed() ? say('only with a key') : say('open to everyone who can reach this page')]] : []),
         [say('Tuning'), state.src.remote ? (state.src.mayTune ? say('with the key kept here') : say('needs the key')) : s.tune_needs_token ? (state.src.token() ? say('with the access token kept here') : say('needs the access token')) : say('open to everyone who can reach this page')],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="min-w-0 break-words font-medium text-heading text-right">${esc(v)}</dd></div>`);
       $('station-list').innerHTML = rows.join('') +
@@ -3108,6 +3115,7 @@
     quiet.want(null);
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
+    if (src !== live && entrance.closed()) entrance.hide(); // that radio asks for no key of this one
     state.job = null;
     state.aimed = {}; // what was asked was the other radio's
     if (state.refused) gone(heard(state.refused)); // and so was what it refused
@@ -3242,7 +3250,7 @@
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
   // It takes the place of the page's own source, as one on USB does; leaving it gives that one back.
-  const remotes = window.WaveglassRemotes({ $, select: selectRadio, config: JSON.parse($('remote-spec').textContent), say, word, heard, danger,
+  const remotes = window.WaveglassRemotes({ $, closed: entrance.closed, select: selectRadio, config: JSON.parse($('remote-spec').textContent), say, word, heard, danger,
     wants: () => state.params && { covers: String((state.params.listen || state.params.freq) / 1e6), mode: mode() },
     async join(source) {
       await ready;
@@ -3558,7 +3566,14 @@
           // a refusal in JSON is a server's too: one whose radio bridge does not answer now
           if ((res.headers.get('content-type') || '').includes('json')) {
             waits = true; // a server stands there, also where its answer breaks off
-            return { src: live, status: res.ok ? await res.json() : null };
+            const said = res.ok || res.status === 401 ? await res.json() : null;
+            if (entrance.refused(res.status, said) && !url.remote) {
+              left.then(() => { entrance.hide(); letGo({ src: live, status: null }); }); // another radio may be chosen in place of entering
+              $('slow-server').classList.add('hidden');
+              await entrance.asks();
+              continue;
+            }
+            return { src: live, status: res.ok ? said : null };
           }
           if (res.status < 500) return demo(); // over it, a proxy tells of a server behind it
         } catch (e) {
@@ -3690,9 +3705,11 @@
     } else {
       linked = '';
       offer.end(); // another radio was chosen meanwhile
-      if (state.home.simulated) askWaiting();
+      if (state.home.simulated && !entrance.closed()) askWaiting();
     }
     paintRadios();
+    entrance.paint();
+    setInterval(entrance.again, 10000);
     askServer();
     opens();
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stacksOnPhone } from '../scripts/components.mjs';
+import { blocks } from '../scripts/guide-render.mjs';
 import { siteModels } from '../scripts/pages.mjs';
 import { facts } from '../scripts/guides.mjs';
 import { OWED_PROOF, OWED_SPEED, partsFigure, pathFigure, spare } from '../scripts/module-pages.mjs';
@@ -362,4 +364,12 @@ test('the index in the repository stands when a module only grows: two changes t
   const grown = { ...m, lines: m.lines + 4, gives: [...m.gives, { name: 'another', kind: 'value', takes: '', says: '' }] };
   assert.deepEqual(row(grown), row(m), 'its size and its count of names are on its page, which every build writes anew');
   assert.notDeepEqual(row({ ...m, uses: [...m.uses, 'src/app.js'] }), row(m), 'what it uses is in the index');
+});
+
+test('a table stands row below row on a phone when it has more than two columns and is no long list', () => {
+  const rows = (n) => Array.from({ length: n }, () => []);
+  assert.deepEqual([stacksOnPhone(['a', 'b'], rows(3)), stacksOnPhone(['a', 'b', 'c'], rows(24)), stacksOnPhone(['a', 'b', 'c'], rows(25))], [false, true, false]);
+  const table = (n) => blocks(['| A | `b*c` | "D" |', '|---|---|---|', ...Array.from({ length: n }, () => '| 1 | 2 | 3 |')], () => '', 'x', 'x', {});
+  assert.match(table(24), /class="[^"]* stacks"[\s\S]*data-label="A"[\s\S]*data-label="b\*c"[\s\S]*data-label="&quot;D&quot;"/);
+  assert.doesNotMatch(table(25), /stacks|data-label/);
 });

@@ -59,7 +59,7 @@ fn run_by(program: PathBuf, name: &str, radios: Value, token: &str, admin: &str,
     let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
     let profiles = Arc::new(Profiles::open(dir.0.join("profiles")).unwrap());
     let protocols = Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.0.join("protocols")));
-    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], presses: None, token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], presses: None, token: token.into(), entrance: Default::default(), admin: admin.into(), find: looks(dir.0.join("found")) };
     let front = Front::new(set, Registry::open(file), supervised(times, root, program, drivers, profiles, protocols));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
@@ -760,7 +760,7 @@ fn a_damaged_file_a_radio_that_does_not_start_and_half_a_body_are_said() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     std::fs::write(dir.0.join("admin.sha256"), digest(KEY) + "\n").unwrap();
     let env = |more: &'static [(&str, &str)]| move |name: &str| {
-        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_WORKER", "false")], more].concat();
+        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_WORKER", "false"), ("WAVEGLASS_LISTEN", "all")], more].concat();
         all.iter().rev().find(|(n, _)| *n == name).map_or(String::new(), |(_, v)| (*v).into())
     };
     let with = |site: Program, look: &dyn Fn(&str)| std::thread::scope(|all| {

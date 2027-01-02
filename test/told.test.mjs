@@ -288,7 +288,7 @@ check('a table of an article holds what its Markdown says, and the message of a 
   const [article, message] = [html('stages/symbols'), html('modes/dqpsk')];
   const wrong = (kind, record, its, change) => { const text = change(its); assert.notEqual(text, its); return untold(kind, record, told(text), data).join('\n'); };
   assert.deepEqual([untold('stage', stage, told(article), data), untold('mode', mode, told(message), data)], [[], []]);
-  assert.match(wrong('stage', stage, article, (x) => x.replace('<td class="px-3 py-2">200 Hz</td>', '<td class="px-3 py-2">900 Hz</td>')), /the table article-table-1 has no row that is exactly "10 ‰", "200 Hz"/);
+  assert.match(wrong('stage', stage, article, (x) => x.replace(/(<td class="px-3 py-2"[^>]*>)200 Hz(<\/td>)/, '$1900 Hz$2')), /the table article-table-1 has no row that is exactly "10 ‰", "200 Hz"/);
   assert.match(wrong('stage', stage, article, (x) => x.replaceAll('article-table-2', 'article-table-3')), /the table article-table-3 stands on the page, and the record has nothing for it/);
   assert.match(wrong('stage', { ...stage, article: undefined }, article, (x) => `${x} `), /the table article-table-1 stands on the page, and the record has nothing for it/);
   const row = /(<table id="message-table"[\s\S]*?<tbody>)(<tr[\s\S]*?<\/tr>)/;
