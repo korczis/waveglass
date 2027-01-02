@@ -107,9 +107,10 @@ function wholeOf(g) {
   }
   /** Samples by which the radio's clock went further from `a` to `b` than its numbers. */
   const drift = (a, b, rate) => ((b.at - a.at) * rate) / 1e6 - (endOf(b) - endOf(a));
-  /** How far the two may be apart and still count the same life of the radio. One that is started again under the same name
-   *  and whose numbers have come back to where they were has been away for that long at least, and for its start. */
-  const alike = (a, b, rate) => Math.abs(drift(a, b, rate)) <= Math.min((SPARE_MS * rate) / 1000, (RESTART_MS * rate) / 1000 + endOf(a));
+  /** How far the two may be apart and still count the same life of the radio. A run's name is never given twice: that is the
+   *  radio's word, and "Exact" rests on it. This is an extra for programs that break it: one that is started again under the
+   *  same name and whose numbers are back where they were has been away for that long at least, and for its start. */
+  const alike = (a, b, rate) => Math.abs(drift(a, b, rate)) < Math.min((SPARE_MS * rate) / 1000, (RESTART_MS * rate) / 1000 + endOf(a));
   /** How block `b` follows block `a` in one file. `old`: it came twice, or late, and holds nothing newer. `part`: another
    *  part begins with it, and where `about` is true nobody counted what is between. Numbers that go back, overlap, or
    *  stand still for two seconds while the radio's clock goes on are another run under the same name: a radio that was
@@ -123,7 +124,7 @@ function wholeOf(g) {
     if (endOf(b) <= endOf(a)) return b.at > a.at ? anew() : { old: true, gap: 0, ...doubt };
     const other = a.stream !== b.stream;
     const s = step(a, b, rate);
-    return drift(a, b, rate) > (SPARE_MS * rate) / 1000 || (s.had && !other) ? anew() : { ...s, part: other, ...doubt };
+    return drift(a, b, rate) >= (SPARE_MS * rate) / 1000 || (s.had && !other) ? anew() : { ...s, part: other, ...doubt };
   }
   /** Whether a file holds every sample from its first to the one at which the radio said that the recording ends. `a` is
    *  what was counted as it was written: `next` is the number after its last sample, `end` what the radio confirmed
@@ -184,7 +185,7 @@ function wholeOf(g) {
     let came = clocks();      // when it came, and before it when the recording began
     let lostAt = -Infinity;   // when a hole was seen last
     let lag = { best: Infinity, before: Infinity, until: 0 }; // the quickest way of a block, by the two clocks
-    let asking = null;        // what is asked for now: { since, off }
+    let asking = null;        // what is asked for now: { began, off, piece }
     let rest = 0;             // when a piece may be asked for again, after the way to the radio failed
     let trip = 0;             // how long the last piece took
     let quick = Infinity;     // and the quickest
@@ -322,6 +323,8 @@ function wholeOf(g) {
      *  newest minute, and a source may give nothing from before it was joined. */
     function past(it, t, from) {
       const { hole } = it;
+      // its answer is on the way, and says what the radio still had: that is waited for, and no longer than PATIENCE_MS
+      if (asking && asking.piece.run === hole.run && asking.piece.first < endOf(hole) && endOf(asking.piece) > hole.first) return 0;
       if (since(it.saw) > KEPT_MS) return hole.count; // by the clock here, whatever came since and whatever its numbers are
       let oldest = edge(it, t);
       if (from && from.run === hole.run) oldest = Math.max(oldest, from.first);
@@ -366,7 +369,7 @@ function wholeOf(g) {
     }
     /** One question. What it says is nothing where nobody answered, or somebody nonsense, and undefined where it was given up. */
     async function question(t, piece, read) {
-      const mine = { began: clocks(), off: new AbortController() };
+      const mine = { began: clocks(), off: new AbortController(), piece };
       asking = mine;
       let said = null;
       try { said = read(await again({ run: piece.run, first: piece.first, count: piece.count }, { signal: mine.off.signal })); } catch (_) { /* the way to the radio is gone, and may come back */ }

@@ -20,6 +20,7 @@ export function made(life, first, count) {
 /**
  * A radio that makes 20 ms of sound every 20 ms, or of `uneven` length and then at other times, and keeps the last `kept` samples; what it sends reaches `take` as the
  * line lets it. `tick()` turns the clock by 20 ms. `blocks` is every block made, in order, with the `life` it is of.
+ * `answers`: each that reached the page, with the `question` it was for and how many `blocks` were made when the radio gave it.
  * `settles`: spans of a retune, in which no sound is made and behind which another run begins. `loses`: times at which the
  * device lost samples. `restarts`: times at which the radio is started again and counts from 0 under the same name, also
  * right after it began: no radio of ours does that (native/radio/engine.rs names each run by its microsecond). It makes
@@ -29,7 +30,7 @@ export function made(life, first, count) {
  */
 export function line({ seed, take, rate = 48000, kept = 60 * 48000, loss = 0.02, row = 3, delay = [20, 60], twice = 0, dead = [], settles = [], loses = [], silent = 0, restarts = [], joins = [], mixed = 0, late = 0, uneven = false }) {
   const roll = dice(seed);
-  const world = { ms: 0, blocks: [], way: [], run: 1000, life: 0, next: 0, asked: 0, stream: 1 };
+  const world = { ms: 0, blocks: [], way: [], run: 1000, life: 0, next: 0, asked: 0, questions: 0, answers: [], stream: 1 };
   const N = rate / 50;
   let owed = 0; // made, and not yet a block
   const size = () => { if (!uneven) return N; owed += N; const n = roll() < 0.4 ? 0 : roll() < 0.5 ? owed : 1 + Math.floor(roll() * owed); owed -= n; return n; };
@@ -68,6 +69,7 @@ export function line({ seed, take, rate = 48000, kept = 60 * 48000, loss = 0.02,
   /** The radio's answer to a question, or none at all. */
   world.again = (piece) => new Promise((yes, no) => {
     world.asked += piece.count;
+    const question = world.questions++;
     if (within(dead)) { if (roll() < 0.5) no(new Error('the connection ended')); return; }
     if (roll() < silent) return;
     const way = () => roll.from(...delay);
@@ -76,7 +78,8 @@ export function line({ seed, take, rate = 48000, kept = 60 * 48000, loss = 0.02,
       const mine = world.blocks.filter(({ head: h, made: when }) => world.ms - when < (kept / rate) * 1000 && h.run === piece.run && h.first < piece.first + piece.count && h.first + h.count > piece.first);
       const cut = mine.map(({ head: h, life }) => { const from = Math.max(h.first, piece.first); const count = Math.min(h.first + h.count, piece.first + piece.count) - from; return { head: { ...h, first: from, count, at: h.at - ((h.first + h.count - from - count) * 1e6) / rate }, samples: made(life, from, count) }; });
       const now = { head: { run: world.run, count: 0, first: world.next, at: (1e9 + Math.max(said, world.ms)) * 1000 }, samples: new Uint8Array(0) };
-      world.way.push({ at: world.ms + way(), answer: () => (within(dead) ? null : yes([...cut, now])) });
+      const blocks = world.blocks.length;
+      world.way.push({ at: world.ms + way(), answer: () => { if (!within(dead)) { world.answers.push({ question, blocks }); yes([...cut, now]); } } });
     } });
   });
   return world;

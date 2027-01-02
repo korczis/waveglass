@@ -36,7 +36,8 @@ stood in the file or on the page.
   `proofs/Waveglass/Whole.lean` holds that every sample from the first one to the end is in such a file. Two outside
   reviews each found recordings called exact that lacked samples, as long as the word was put together from rules of
   its own in several places. A piece that was lost and came again in its place is the radio's own, so it takes nothing
-  from the verdict.
+  from the verdict. "Exact" rests on two words of the radio: that it never gives the name of a run twice, and the
+  number it confirms at Stop.
 - **A retune begins another part.** So do another receiver, a radio that was started again and another connection. The
   engine gives the sound a new run wherever it builds a new receiver, so no block holds the end of one station and the
   beginning of the next, neither in the store nor on the way over the internet. At first a retune kept its numbers,
@@ -48,7 +49,8 @@ stood in the file or on the page.
   does, and where that says nothing either, the length is told as not known.
 - **A run is never the one before it.** It is the microsecond it began in, and one more where two begin together. In
   seconds, as it was first, a radio started again at once gave the same number twice, and its new sound was taken for
-  sound that was there already. The page does not rely on it alone: numbers that go back or overlap, or that fall two
+  sound that was there already. For programs that break this word the page has a check by the radio's clock, which
+  is an extra and proves nothing: numbers that go back or overlap, or that fall two
   seconds behind the radio's clock, are another run to it. Started again under the same name, a radio is back at a
   number no sooner than after the time that the number stands for, and the 0.13 s and more that a start takes. Numbers
   that go on while its clock says so much more are written, and called not proven; so is a radio that was held up for
@@ -106,7 +108,8 @@ stood in the file or on the page.
   was lost at each loss without a word, and the gap stood too early.
 - **Nothing waits for ever.** A question nobody answers is given up after fifteen seconds and asked again while the
   recording runs. A hole is given up a minute after it was seen, by the clock of the page, whatever the radio's numbers
-  say: the radio has let go of it. A recording that ended closes with what came, by one deadline of the wall clock, also in a page that
+  say: the radio has let go of it. Only one that is asked for at that moment waits for its answer, as long as a question
+  may take. A recording that ended closes with what came, by one deadline of the wall clock, also in a page that
   the browser wakes once a minute: the place of what did not come is a counted gap. Until the file is there, the page
   asks before it is left. The tool `listen` asks for no more pieces once fifteen seconds have passed, and a radio that
   does not answer one question is not asked the next. On the page a piece belongs to the capture that asked for it: one

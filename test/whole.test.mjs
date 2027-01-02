@@ -211,7 +211,7 @@ test('at the end the radio says how far its numbers are: what is missing there i
   for (const [says, gaps] of [[[101 * N], []], [[0, RUN + 1], [[N, true]]], [[0, 0], [[N, true]]]]) {
     const still = make({ again: async () => [stands(...says)] });
     await live(still, [100], 100);
-    await wait(2000); // the radio settles, or its listener chose nothing
+    await wait(1900); // the radio settles, or its listener chose nothing
     assert.deepEqual((await ended(still)).gaps.map((x) => [x.at, x.about]), gaps, JSON.stringify(says));
   }
 });
@@ -430,20 +430,23 @@ async function recorded(seed, how, seconds, most) {
   while (world.ms < seconds * 1000) await step();
   recording = false;
   const stopped = world.ms;
+  const before = world.questions;
   let over = false;
   w.finish(most).then(() => { over = true; });
   for (let i = 0; i < 4200 && !over; i++) await step();
   assert.equal(over, true, `seed ${seed}: it closes`);
-  return { told: w.told(), all: file(), blocks: world.blocks, heard, stopped };
+  return { told: w.told(), all: file(), blocks: world.blocks, heard, stopped, confirmed: world.answers.find((a) => a.question >= before) };
 }
 /** All that the radio made from the first block that was heard, to the last of the run: of every life of it. */
 const since = ({ blocks, heard }) => blocks.slice(blocks.findIndex((b) => b.head.run === heard[0].run && b.head.first === heard[0].first && b.head.at === heard[0].at));
-/** Whether the file holds every sample from the first block heard to Stop, and to wherever it goes on behind it, each in
- *  its place and nothing between. */
-function whole({ all, blocks, heard, stopped }) {
+/** Whether the file holds every sample from the first block heard to the end, and to wherever it goes on behind it, each in
+ *  its place and nothing between. The end is where the radio stood as it gave the first answer after Stop, and Stop itself
+ *  where none came. */
+function whole({ all, blocks, heard, stopped, confirmed }) {
   if (!heard.length) return false;
   const sent = since({ blocks, heard });
-  const must = 2 * sent.filter((b) => b.made <= stopped).reduce((n, b) => n + b.head.count, 0);
+  const due = confirmed ? blocks.slice(0, confirmed.blocks) : blocks.filter((b) => b.made <= stopped);
+  const must = 2 * due.slice(blocks.length - sent.length).reduce((n, b) => n + b.head.count, 0);
   const made = floating(sent);
   return all.length >= must && all.length <= made.length && all.every((v, i) => made[i] === v);
 }
@@ -464,6 +467,13 @@ function placed({ told, all, blocks, heard }, why) {
   same(told.frames);
 }
 const GATE = Number(process.env.WHOLE_SEEDS || 120);
+test('the model judges a recording by the end the radio confirmed, not by the press of Stop', async () => {
+  const it = await recorded(1, { loss: 0, delay: [100, 100] }, 1);
+  assert.deepEqual([it.told.exact, it.told.frames > RATE, whole(it)], [true, true, true]);
+  assert.equal(whole({ ...it, all: it.all.slice(0, 2 * RATE) }), false, 'all that was made by Stop, and not what was confirmed');
+  assert.equal(whole({ ...it, all: it.all.slice(0, -2) }), false, 'to the sample');
+  assert.equal(whole({ ...it, all: it.all.slice(0, 2 * RATE), confirmed: undefined }), true, 'where nobody answered there is only Stop');
+});
 test('over any line: "Exact" never stands where the radio made a sample that is not there, and stands where nothing was in the way', async () => {
   const said = { exact: 0, held: 0, plain: 0 };
   for (let seed = Number(process.env.WHOLE_FROM || 1), end = seed + GATE; seed < end; seed++) {
@@ -862,6 +872,10 @@ test('numbers that go on while the radio\'s clock does not bear them out are wri
   const told = await ended(w);
   assert.deepEqual([told.doubt, told.exact, told.parts, told.gaps, told.frames], [true, false, 1, [], 2 * N]);
   assert.equal(Whole.joint(head(100 * N), { ...head(101 * N), at: head(101 * N).at + 300e3 }, RATE).doubt, undefined, 'a radio that has run for two seconds cannot be back there so soon');
+  // at the very limit it is not proven, and behind two seconds another run
+  const later = (ms, k = 1) => Whole.joint(head((k - 1) * N), { ...head(k * N), at: head(k * N).at + ms * 1000 }, RATE);
+  assert.deepEqual([149, 150].map((ms) => !!later(ms).doubt), [false, true]);
+  assert.deepEqual([1999, 2000].map((ms) => later(ms, 101).part), [false, true]);
 });
 test('a number past those a page can tell apart is no number: the block is refused where it is read, and proves nothing anywhere', async () => {
   const far = 2 ** 53;
@@ -892,12 +906,46 @@ test('the oldest hole is given up by the clock here, whatever comes and whatever
     most = Math.max(most, waits());
   }
   out = written.reduce((n, f) => n + f.length / 2, 0);
-  assert.ok(most <= 61 * RATE, `${most / RATE} s waited`);
-  assert.ok(out > 115 * RATE, `${out / RATE} s are written`);
+  // a minute, and as long as the question about it may take
+  assert.ok(most <= 76 * RATE, `${most / RATE} s waited`);
+  assert.ok(out > 100 * RATE, `${out / RATE} s are written`);
   assert.ok(w.told().parts > 30, 'each time it counts anew is another part');
   const told = await ended(w);
   assert.equal(told.exact, false);
   assert.equal(told.gaps[0].frames, N, 'what was written off is said');
+});
+test('a hole whose answer is on the way waits for it, also past the minute, and no longer than a question may take', async () => {
+  for (const answered of [true, false]) {
+    written = []; looks = null; clock = 0;
+    const way = []; const asked = []; const late = () => (clock >= 59500 ? 260 : 20);
+    const at = (ms, go) => way.push({ ms, go });
+    const w = make({ wall: () => 0, again: (p) => new Promise((yes) => {
+      asked.push(clock);
+      if (answered) at(clock + late(), () => { const said = gives(p); said.at(-1).head.at = 1e15 + clock * 1000; at(clock + late(), () => yes(said)); });
+    }) });
+    const step = async () => {
+      clock += 20; const k = clock / 20 - 1; top = (k + 1) * N;
+      // one block of 24 is missed, 124 times, so the line is calm no sooner than the first hole is a minute old: that one
+      // is lost, and the others come behind the next block
+      const missed = k % 24 === 4 && k <= 4 + 123 * 24;
+      if (k !== 4) at(clock + late() + (missed ? 40 : 0), () => w.take(floats(k * N, N), head(k * N)));
+      for (const it of way.splice(0)) if (it.ms <= clock) it.go(); else way.push(it);
+      if (looks) looks();
+      await turn();
+    };
+    while (clock < 72000) await step();
+    if (!answered) {
+      while (!w.told().gaps.length && clock < 90000) await step();
+      assert.ok(clock - asked[0] <= 15200, `${clock - asked[0]} ms after it was asked for`);
+      continue;
+    }
+    assert.equal(asked[0], 59680, 'its answer is here at 60200, when the hole is older than a minute');
+    let over = false;
+    w.finish().then(() => { over = true; });
+    while (!over) await step();
+    assert.deepEqual([w.told().gaps, w.told().exact], [[], true]);
+    assert.deepEqual(file(), floats(0, file().length / 2));
+  }
 });
 test('what waits behind a hole has a hard bound, however fast it comes, before the end is asked for and after', async () => {
   for (const over of [false, true]) {
