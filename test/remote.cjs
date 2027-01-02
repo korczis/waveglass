@@ -17,6 +17,7 @@ const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
 const { alone } = require('./no-radio.cjs');
+const { afterSound } = require('./after-sound.cjs');
 const connections = require('./connections.cjs');
 const { pane, radios, add, press, APART } = require('./panes.cjs');
 
@@ -352,11 +353,11 @@ const pages = () => new Promise((resolve) => {
     const there = await (await fetch(`${host.url}/api/params`)).json();
     assert.deepEqual([there.freq, there.listen], [98e6, 99.1e6]);
     await page.click('#btn-play');
-    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
-    await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.rds && /SIM FM 3/.test(window.__sdr.last.channel.rds.ps || ''), null, { timeout: 25000 });
+    await afterSound(page, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
+    await afterSound(page, 20, () => window.__sdr.last.channel && window.__sdr.last.channel.rds && /SIM FM 3/.test(window.__sdr.last.channel.rds.ps || ''));
     // a recording over the connection says whether it is whole, and is as long as it says
     await page.keyboard.press('r');
-    await page.waitForFunction(() => /^recording 0:0[2-9], .* of WAV · (whole so far|.* s asked for again)$/.test(document.getElementById('record-state').textContent), null, { timeout: 15000 });
+    await afterSound(page, 8, () => /^recording 0:0[2-9], .* of WAV · (whole so far|.* s asked for again)$/.test(document.getElementById('record-state').textContent));
     await page.keyboard.press('r');
     await page.waitForFunction(() => / · Exact: nothing was lost between the radio and this file$/.test(document.getElementById('record-state').textContent), null, { timeout: 30000 });
     // The local Flipper must not interrupt a radio playing over WebRTC.
@@ -405,7 +406,7 @@ const pages = () => new Promise((resolve) => {
     await state(/^reconnecting$/);
     await page.click('#btn-play'); // a sound asked for meanwhile comes with the connection, and stops when told to
     await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
-    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await afterSound(page, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
     await page.click('#btn-play');
     await page.waitForFunction(() => !window.__sdr.player);
     let n = await page.evaluate(() => window.__sdr.frames);
@@ -752,7 +753,7 @@ const pages = () => new Promise((resolve) => {
     await state(/^connected directly · \d+ ms · listening only: tuning needs its key$/);
     await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.schema === 'frame/1');
     await page.click('#btn-play');
-    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await afterSound(page, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
     await page.goto('about:blank');
     await page.goto(`${site.url}?remote=${CONFIG.radio}#${new URLSearchParams({ key: KEY })}`);
     await state(/^connected directly · \d+ ms · you may tune it$/);
@@ -787,7 +788,7 @@ const pages = () => new Promise((resolve) => {
     // nothing is chosen on the radio: Listen takes its strongest signal
     await page.waitForFunction(() => window.__sdr.params.listen === 0 && window.__sdr.signals.length > 1);
     await page.click('#btn-play');
-    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await afterSound(page, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
     assert.ok(await page.evaluate(() => { const s = window.__sdr; const at = s.signals.find((x) => Math.abs(x.hz - s.params.listen) < 1e5); return at && at.db > Math.max(...s.signals.map((x) => x.db)) - 6; }), 'a strong signal is heard');
     await page.evaluate(() => localStorage.clear());
     await stop(home);
@@ -1104,7 +1105,7 @@ const pages = () => new Promise((resolve) => {
   });
 
   await step('nothing but the press takes from a link: not Play after it was left, and not a key that comes while the radio plays', async () => {
-    const plays = () => page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 25000 });
+    const plays = () => afterSound(page, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
     await somebody(HELD);
     await link('remote=attic&module=airband', KEY);
     await state(MAY, CALLED);
@@ -1138,7 +1139,7 @@ const pages = () => new Promise((resolve) => {
   });
 
   await step('a listener whose station somebody else left goes on waiting for it over a key, and hears it when it is back', async () => {
-    const plays = () => page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 25000 });
+    const plays = () => afterSound(page, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
     await somebody(HELD);
     await page.evaluate(() => localStorage.clear());
     await link('remote=attic');

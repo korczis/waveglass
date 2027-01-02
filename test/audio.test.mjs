@@ -632,3 +632,66 @@ test('a browser that cannot run at 48 kHz schedules buffers too, and nobody need
   for (let i = 0; i < 13; i++) give(block(100));
   assert.ok(ctx.buffers.length < 14 && p.stats.dropped > 0);
 });
+
+test('what an agent hears is of one station: a piece that was asked for before a retune fills nothing after it', async () => {
+  const { capture } = window.WaveglassAudio;
+  const N = 960; const level = (v) => new Float32Array(2 * N).fill(v);
+  const bytes = (v) => { const b = new Uint8Array(4 * N); const d = new DataView(b.buffer); for (let i = 0; i < 2 * N; i++) d.setInt16(2 * i, v * 32768, true); return b; };
+  let take; let untapped = 0; const asked = [];
+  const now = () => Math.round((performance.timeOrigin + performance.now()) * 1000);
+  const head = (run, first) => ({ run, first, count: N, at: now() });
+  const again = (piece) => new Promise((yes) => { asked.push([piece, yes]); });
+  const player = { again, newest: () => null, raw(fn) { take = fn; return () => { untapped += 1; }; } };
+  const nap = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const heard = capture(0.4, { player, changed: () => false });
+  take(level(0.75), head(5, 0)); await nap(60); take(level(0.75), head(5, 2 * N)); // one block is lost
+  for (let k = 3; !asked.length; k++) { await nap(20); take(level(0.75), head(5, k * N)); if (k === 4) await nap(520); } // and asked for
+  await nap(30);
+  take(level(0.125), head(6, 0)); // the radio is at another station
+  asked[0][1]([{ head: { ...head(5, N) }, samples: bytes(0.75) }]); // and the piece of the old one comes
+  await nap(10);
+  for (let k = 1; k < 20; k++) { await nap(20); take(level(0.125), head(6, k * N)); }
+  await nap(30);
+  for (const [p, yes] of asked.slice(1)) yes([{ head: { run: p.run, count: 0, first: 20 * N, at: now() }, samples: new Uint8Array(0) }]);
+  const { samples, gaps, known } = await heard;
+  assert.deepEqual([samples.length, Math.max(...samples), Math.min(...samples), gaps, known, untapped], [2 * 20 * N, 0.125, 0.125, [], true, 1]);
+  const other = capture(0.02, { player, changed: () => true });
+  take(level(0.5)); // a radio without numbers
+  await assert.rejects(other, /tuned or changed while it was heard/);
+  // no player: the source itself, and one that fails is an error
+  const source = Object.assign(async (push) => { push(level(0.25)); }, {});
+  assert.deepEqual((await capture(0.02, { source, changed: () => false })).known, false);
+  await assert.rejects(capture(0.02, { source: async () => { throw new Error('gone'); }, changed: () => false }), /gone/);
+});
+test('an agent that hears nothing is told so, and one that hears too little gets what there is', async () => {
+  const { capture } = window.WaveglassAudio;
+  let take;
+  const player = { again: null, newest: () => null, raw(fn) { take = fn; return () => {}; } };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const none = capture(1, { player, changed: () => false });
+  const told = assert.rejects(none, /^Error: no audio arrived$/);
+  mock.timers.tick(16000);
+  await told;
+  const little = capture(1, { player, changed: () => false });
+  take(new Float32Array(960).fill(0.5));
+  mock.timers.tick(16000);
+  const { samples, known } = await little;
+  assert.deepEqual([samples.length, known], [960, false]);
+  // the sound of a server, by its address; and where the station is another one at the end, nothing of it is given out
+  globalThis.fetch = async () => served([new Uint8Array(3840).fill(1)]);
+  assert.equal((await capture(0.02, { source: '/api/audio', changed: () => false })).samples.length, 1920);
+  // in doubt whether it is one life of the radio nothing is said of what is missing
+  const doubted = capture(0.04, { player, changed: () => false });
+  const at = (ms) => ({ run: 3, count: 960, at: (1e9 + ms) * 1000 });
+  take(new Float32Array(1920).fill(0.5), { ...at(20), first: 0 });
+  take(new Float32Array(1920).fill(0.5), { ...at(500), first: 960 });
+  assert.equal((await doubted).known, false);
+  const lacks = capture(0.06, { player, changed: () => false });
+  take(new Float32Array(1920).fill(0.5), { ...at(20), first: 0 });
+  take(new Float32Array(1920).fill(0.5), { ...at(60), first: 1920 });
+  assert.deepEqual((await lacks).gaps, [{ at: 960, frames: 960, about: false }]);
+  // a listener who leaves is no failure of the source
+  const left = capture(0.02, { source: async (push, signal) => { push(new Float32Array(1920)); await new Promise((_, no) => { signal.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' }))); }); }, changed: () => false });
+  await left;
+  mock.timers.reset();
+});

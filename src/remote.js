@@ -80,12 +80,15 @@
       waiting.delete(said.n);
       if ('error' in said) w.no(new Error(said.error)); else w.yes(said.ok);
     };
-    const ask = (what, more) => within(new Promise((yes, no) => {
-      if (api.readyState !== 'open') { no(new Error('the connection ended')); return; }
+    const ask = (what, more) => {
       n += 1;
-      waiting.set(n, { yes, no });
-      api.send(JSON.stringify({ n, do: what, ...more }));
-    }), ASK_MS, silent);
+      const mine = n;
+      return within(new Promise((yes, no) => {
+        if (api.readyState !== 'open') { no(new Error('the connection ended')); return; }
+        waiting.set(mine, { yes, no });
+        api.send(JSON.stringify({ n: mine, do: what, ...more }));
+      }), ASK_MS, silent).finally(() => waiting.delete(mine)); // one that nobody answered leaves nothing behind
+    };
     /** A stream of the radio, item by item; what is late is dropped, not queued. */
     const open = (kind, onItem, onClose, late = 1000) => {
       const ch = pc.createDataChannel(kind, { ordered: true, ...(late && { maxPacketLifeTime: late }) });
@@ -105,7 +108,7 @@
       if (!pieces) {
         let got = [];
         let room = ANSWER; // whoever says more than was asked for is not listened to
-        let sent = 0; // and not answered yet
+        const sent = new Set(); // the questions that were sent and not answered yet
         const early = new Map(); // what is asked before the channel opens, by the number of the question
         const stop = open('again', (data) => {
           if (typeof data !== 'string') { room -= data.byteLength; if (room >= 0) for (const b of window.WaveglassWhole.parser()(new Uint8Array(data))) got.push(b); return; }
@@ -113,13 +116,13 @@
           const all = got;
           got = [];
           room = ANSWER;
-          sent -= 1;
+          if (!sent.delete(of)) return; // an answer has one end: another one, or one nobody asked for, makes no room for a question
           const w = asked.get(of);
           if (w) w.yes([...all, { head: { count: 0, ...now }, samples: new Uint8Array(0) }]); // else it was given up
         }, () => { pieces = null; unasked(); }, 0);
-        const send = (q) => { sent += 1; stop.ch.send(q); };
-        stop.ch.onopen = () => { for (const q of early.values()) send(q); early.clear(); };
-        pieces = { ask(of, q) { if (stop.ch.readyState === 'open') send(q); else early.set(of, q); }, forget: (of) => early.delete(of), owed: () => sent + early.size, stop };
+        const send = (of, q) => { sent.add(of); stop.ch.send(q); };
+        stop.ch.onopen = () => { for (const [of, q] of early) send(of, q); early.clear(); };
+        pieces = { ask(of, q) { if (stop.ch.readyState === 'open') send(of, q); else early.set(of, q); }, forget: (of) => early.delete(of), owed: () => sent.size + early.size, stop };
       }
       const { stop, forget, ask: put } = pieces;
       let given = false;

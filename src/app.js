@@ -2921,52 +2921,16 @@
         '8-15 kHz': band(8000, 15000) },
       stereo: { left_rms: r4(Math.sqrt(ls / n)), right_rms: r4(Math.sqrt(rs / n)), difference_rms: r4(Math.sqrt(ds / n)) } };
   }
-  // `seconds` of what the receiver hears: from the player when it plays, else from the source. A piece lost on the way
-  // is asked for again; what is missing for good is silence of its length, and is told. Everybody may tune the radio:
-  // the sound of another one, or of another station, is never told under this one's name.
+  /** What the receiver hears for so long, described, and what of it is missing (src/audio.js). */
   async function capture(seconds) {
-    const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
-    const need = Math.round(seconds * rate) * channels;
-    let blocks = []; let got = 0;
+    const { RATE: rate } = window.WaveglassAudio;
     const heard = () => JSON.stringify([state.params.freq, state.params.listen, mode()]);
-    const { src } = state; const station = heard();
-    const changed = () => state.src !== src || heard() !== station;
-    const from = state.player || state.src.audioSource();
-    const again = state.player || typeof from === 'function' ? from.again || null : window.WaveglassAudio.againAt(from);
-    const fresh = (after) => window.WaveglassWhole({ rate, channels, again, after, write(f32) { blocks.push(f32.slice()); got += f32.length; } });
-    let last = state.player && state.player.newest();
-    let whole = fresh(last);
-    const began = performance.now();
-    const abort = new AbortController();
-    await new Promise((resolve, reject) => {
-      let ends = false;
-      // in either case the caller waits so much longer at the most: what is not there by then is told as missing
-      const end = () => { if (!ends) { ends = true; whole.finish(15000).then(resolve); } };
-      const take = (f32, head) => {
-        // what still came of the station before is not a part of this one, and neither is the time between the two
-        if (last && head && !ends && (head.run !== last.run || head.stream !== last.stream) && performance.now() - began < 3000) { blocks = []; got = 0; whole = fresh(null); }
-        last = head;
-        whole.take(f32, head); if (whole.told().frames * channels >= need) end();
-      };
-      const timer = setTimeout(() => { if (whole.told().frames) end(); else reject(new Error('no audio arrived')); }, (seconds + 15) * 1000);
-      const done = () => clearTimeout(timer);
-      if (state.player) {
-        const untap = state.player.raw(take);
-        abort.signal.addEventListener('abort', untap);
-      } else {
-        window.WaveglassAudio.readSource(from, take, abort.signal)
-          .catch((e) => { if (e.name !== 'AbortError') reject(e); });
-      }
-      abort.signal.addEventListener('abort', done);
-    }).finally(() => abort.abort());
-    if (changed()) throw new Error('the radio was tuned or changed while it was heard: listen again');
-    const all = new Float32Array(got);
-    let at = 0;
-    for (const b of blocks) { all.set(b, at); at += b.length; }
-    const { gaps, known } = whole.told();
+    const { src, player } = state; const station = heard();
+    const { samples, gaps, known } = await window.WaveglassAudio.capture(seconds, { player, source: player ? null : src.audioSource(), changed: () => state.src !== src || heard() !== station });
     const seconds3 = (n) => Math.round((n / rate) * 1000) / 1000;
-    const of = gaps.filter((x) => x.at * channels < need).map((x) => ({ at_s: seconds3(x.at), seconds: x.frames ? seconds3(Math.min(x.frames, need / channels - x.at)) : null, about: x.about }));
-    return { ...describeAudio(all.subarray(0, need), rate), gaps: known ? of : null };
+    const need = Math.round(seconds * rate);
+    return { ...describeAudio(samples, rate),
+      gaps: known ? gaps.map((x) => ({ at_s: seconds3(x.at), seconds: x.frames ? seconds3(Math.min(x.frames, need - x.at)) : null, about: x.about })) : null };
   }
   const peaksOf = (f) => f.peaks.map((p) => ({ mhz: Math.round(p.hz / 100) / 1e4, dbfs: p.db,
     above_floor_db: Math.round(window.WaveglassFloor.above(f, p) * 10) / 10, station: (air.at(p.hz) || {}).name || null, interference: judged(p.hz, f) }));

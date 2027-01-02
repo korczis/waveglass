@@ -461,7 +461,10 @@ impl PeerConnectionEventHandler for Line {
                         let (host, channel, who) = (host.clone(), channel.clone(), who.clone());
                         tokio::spawn(async move {
                             let said = spawn_blocking(move || host.said(&asked.data, &who)).await.unwrap_or_default();
-                            let _ = channel.send_text(&said).await; // it may have left
+                            // it may have left, and one that is there and takes nothing ends here as with the other channels
+                            if timeout(reply, channel.send_text(&said)).await.is_err() {
+                                drop(channel.close().await);
+                            }
                         });
                     }
                     (DataChannelEvent::OnClosing | DataChannelEvent::OnClose, _) => break,

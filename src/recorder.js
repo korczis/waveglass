@@ -48,7 +48,8 @@
     if (number) said.push(`${number} gap${number > 1 ? 's' : ''}, ${three(lost / rate)} s in all, silence in their place: at ${at(told.gaps.filter((x) => !x.part), number)}.`);
     if (!told.known) said.push('What was lost before the numbers of its samples is not known: the radio gives none.');
     if (told.end) said.push('The end is not proven: the radio did not confirm that nothing is missing there.');
-    return said.join(' ') || 'It is not proven that nothing is missing.';
+    if (!said.length || (told.doubt && !joins)) said.push('It is not proven that nothing is missing.');
+    return said.join(' ');
   }
   /** The gaps of a file that are written one by one; the remark counts them all. A WAV counts its samples in 32 bits. */
   const marked = (gaps) => gaps.filter((x) => x.at < 2 ** 32).slice(0, MARKED);

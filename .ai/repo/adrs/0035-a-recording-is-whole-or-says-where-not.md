@@ -49,9 +49,11 @@ stood in the file or on the page.
 - **A run is never the one before it.** It is the microsecond it began in, and one more where two begin together. In
   seconds, as it was first, a radio started again at once gave the same number twice, and its new sound was taken for
   sound that was there already. The page does not rely on it alone: numbers that go back or overlap, or that fall two
-  seconds behind the radio's clock, are another run to it. A radio that would start again under the same name within
-  the first two seconds of a run, and whose numbers happened to go on exactly, could not be told by the page; ours
-  never gives a name twice.
+  seconds behind the radio's clock, are another run to it. Started again under the same name, a radio is back at a
+  number no sooner than after the time that the number stands for, and the 0.13 s and more that a start takes. Numbers
+  that go on while its clock says so much more are written, and called not proven; so is a radio that was held up for
+  as long in its first two seconds. Ours never gives a name twice. A number too large for a page to
+  tell it from the next one is refused where it is read.
 - **The live sound goes on as it did, and what it lost is asked for again.** A second copy of the sound over a channel
   that loses nothing would take another 1.5 Mbit/s all the time and hold up the first. So only what is missing is sent
   again: one piece at a time, a tenth of a second long, 19 kB. With a second, which was tried first, a listener on a line
@@ -73,7 +75,7 @@ stood in the file or on the page.
   It lies behind everything made by the press, so the recording goes on for as long as the question was on its way.
   What came meanwhile waits and is cut at that number. No clock takes part: a first version cut by the time of the
   blocks, and lost up to one of them where that time shook by a millisecond. The end is not confirmed where nobody
-  answers, or the answer is of another run, lies before what came, lies further on than time has passed, or says that
+  answers, or a retune, a restart or another connection was seen since, or the answer is of another run, lies before what came, lies further on than time has passed, or says that
   the radio's clock went on without its numbers. Then the time since the last block is a gap, "about", and the page and
   the file say that the end is not proven. The browser's own receiver of a server's channel cannot say what is still on
   its way to it, so the end of its recordings never is. A radio nobody listens to lets go of its sound. So whoever
@@ -83,7 +85,8 @@ stood in the file or on the page.
 - **No number is believed beyond the time that passed.** A gap is never longer than the time between the two blocks here,
   and two seconds for the network, and all of them together no longer than the time that passed and those two seconds:
   many blocks that claim a little each add up to nothing more. One of more than ten minutes, a computer that slept,
-  is told and not written: the file would be gigabytes of silence. Shorter ones are written ten seconds at a time, so
+  is told and not written: the file would be gigabytes of silence. In however many pieces a gap is given up, the file
+  holds ten minutes of it at the most. Shorter ones are written ten seconds at a time, so
   that the page goes on.
   Where blocks are put together without a clock (`joined`: the MCP tool, the tests) the reader says how many samples it
   wants, and no more than ten minutes of them all are silence, also for a reader who sets no bound; what is longer is
@@ -92,18 +95,22 @@ stood in the file or on the page.
 - **Everything has a bound.** An answer has fifteen seconds and a number of bytes that fits the question, on the page
   over HTTP and over the internet, and between two servers, however slowly it drips. One question of a recording is
   under way at a time; one that is given up is called off. Over the internet four questions at the most are without an
-  answer on the whole channel, those given up among them and whoever asked. The radio's side waits fifteen seconds for
-  the page to take an answer, and then ends the channel. The rest of an answer that is refused is not waited for. The
+  answer on the whole channel, those given up among them and whoever asked. An answer has one end there; another one changes nothing. The
+  radio's side waits fifteen seconds for the page to take an answer, of sound or of any other question, and then ends
+  the channel. No more than ninety seconds of sound wait behind a hole, whoever sends them: past that the oldest holes
+  are written off and told. The rest of an answer that is refused is not waited for. The
   gaps are told one by one up to 10 000, and the rest is counted. Bytes that are no numbered sound end the stream that
   brought them and are not gathered.
 - **The page's own receiver counts what it made.** It takes the channel in blocks of its own length, so a rest of the
   samples always waits. The rest outlives a connection, and is heard before a gap is counted: otherwise up to one block
   was lost at each loss without a word, and the gap stood too early.
 - **Nothing waits for ever.** A question nobody answers is given up after fifteen seconds and asked again while the
-  recording runs. A recording that ended closes with what came, by one deadline of the wall clock, also in a page that
+  recording runs. A hole is given up a minute after it was seen, by the clock of the page, whatever the radio's numbers
+  say: the radio has let go of it. A recording that ended closes with what came, by one deadline of the wall clock, also in a page that
   the browser wakes once a minute: the place of what did not come is a counted gap. Until the file is there, the page
   asks before it is left. The tool `listen` asks for no more pieces once fifteen seconds have passed, and a radio that
-  does not answer one question is not asked the next.
+  does not answer one question is not asked the next. On the page a piece belongs to the capture that asked for it: one
+  that comes after a retune is dropped. Opus and AAC wait for nothing: there is nobody to ask.
 - **The radio keeps the last minute**, 11.5 MB at most, in memory alone. It is emptied when nobody has listened for
   the time after which the device is let go of, and when the device is. A piece that would be older by the time it could
   come is not asked for, nor one from before the first block of a connection over the internet: of a long hole its end is

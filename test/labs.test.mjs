@@ -863,6 +863,57 @@ test('the names of the places: the lab\'s and the paper\'s are the profiles\', a
   const other = LABELS.qpsk.map((l, i) => (l ^ LABELS.qam[i]).toString(2).replace(/0/g, '').length);
   assert.deepEqual(other.sort(), [0, 0, 2, 2]);
 });
+test('the labs of steps and of turning tables: what a pointer tells, and the legend above the drawing on a phone', () => {
+  const chart = (id, s, width = 700) => labs[id].option(run(id, s), settings(labs[id], s), { ...ui, width });
+  const price = chart('steps', {});
+  assert.match(price.tooltip.formatter([0, 1, 2].map((k) => ({ data: price.series[k].data[10], seriesName: 'abc'[k] }))), /^5 dB<br>a: \d\.\de-\d<br>b: \d\.\de-\d<br>c: \d\.\de-\d$/);
+  assert.equal(price.yAxis.axisLabel.formatter(-2), '10^-2');
+  assert.deepEqual(['steps', 'stumble'].map((id) => chart(id, {}, 390).grid.top > chart(id, {}).grid.top), [true, true]);
+  assert.deepEqual([0, 8, 20].map((ebn0) => run('steps', { m: '4', ebn0 }).out.places.slice(0, 3)), ['1 :', '1 :', '< 1']);
+  assert.match(run('steps', { m: '8', ebn0: 0, slip: 22 }).out.product, /^\d\d %$/);
+  assert.equal(chart('passage', {}).tooltip.formatter([{ data: [0.6, 0.8] }]), '100 %');
+  assert.equal(chart('untwist', {}).tooltip.formatter([{ data: [0, 1] }]), '90°');
+});
+test('the labs of grids and of rings: what a pointer tells, in which words a share is given, and where no answer is', () => {
+  const chart = (id, s = {}) => labs[id].option(run(id, s), settings(labs[id], s), ui);
+  for (const id of ['lattice', 'weakbit', 'rings']) {
+    assert.equal(chart(id).tooltip.formatter([{ data: [12, -3], seriesName: 'x' }]), `${id === 'rings' ? '12.0' : '12 dB'}<br>x: 1.0e-3`);
+    assert.equal(chart(id).yAxis.axisLabel.formatter(-3), '10^-3');
+  }
+  assert.equal(chart('resting').tooltip.valueFormatter(0.123), '0.12');
+  assert.equal(chart('squeeze').tooltip.formatter([{ data: [0.6, 0.8] }]), '100 %');
+  const words = (id, s) => Object.values(run(id, s).out).join(' ');
+  for (const [id, strong, weak] of [['lattice', { esn0: 30 }, { table: 'qam-64', esn0: 10 }], ['weakbit', { esn0: 30 }, { n: '64', esn0: 10 }], ['rings', { esn0: 26, second: 2.5 }, { n: '32', esn0: 10 }]]) {
+    assert.ok(words(id, strong).includes('< 1 : 10⁹'), id);
+    assert.match(words(id, weak), /\d\d %/, id);
+  }
+  assert.deepEqual([{ n: '16' }, { n: '32' }].map((s) => chart('rings', s).series.length), [2, 3]);
+  assert.deepEqual([['apsk-32', -20], ['apsk-32', 20], ['apsk-16', 20], ['qam-16', 1]].map(([table, turn]) => run('resting', { table, turn }).out.word), ['✓', '✓', '–', '✓']);
+});
+test('a task takes every answer that fits its question, and not only the one it was written with', () => {
+  const answered = (id, task, s) => labs[id].tasks[task].done(run(id, s).num, settings(labs[id], s));
+  for (const [id, task, yes, no] of [
+    ['stumble', 0, [{ m: '2', kind: 'slip', at: 10 }, { m: '2', kind: 'slip', at: 2 }, { m: '8', kind: 'slip', at: 12, by: 3 }], [{ m: '2', kind: 'slip', at: 13 }, { kind: 'point', at: 24 }]], // 15 of 24 symbols lost, and 12
+    ['stumble', 1, [{ m: '2', kind: 'point', at: 5 }, { m: '8', kind: 'point', at: 9, by: 2 }], [{ m: '2', kind: 'point', at: 24 }]],
+    ['steps', 2, [9, 12, 22].map((slip) => ({ m: '8', ebn0: 16, slip })), [{ m: '8', ebn0: 16, slip: 8 }, { m: '8', ebn0: 16, slip: 0 }, { m: '4', ebn0: 16, slip: 22 }]],
+    ['untwist', 0, [{ off: -300 }, { off: 900 }, { off: 300, side: 'mirror' }], [{ off: 0 }, { off: 600 }]],
+    ['untwist', 1, [{ taken: 67.5, side: 'mirror' }], [{ taken: 67.5 }, { taken: 67.5, side: 'mirror', off: 600 }]], // 600 Hz leave two places and not three
+    ['untwist', 2, [{ mode: 'bpsk', off: -1200 }], [{ mode: 'bpsk', off: 1200 }, { mode: 'bpsk', off: 1200, side: 'mirror' }]],
+    ['rings', 0, [{ second: 2.5 }, { second: 2.4 }], [{ second: 3.15 }]],
+    ['lattice', 0, [{ turn: 8, esn0: 18 }, { turn: -8, esn0: 18 }], [{ turn: 8, esn0: 18, level: 5 }, { turn: 0, esn0: 18 }]],
+    ['rings', 2, [18, 22, 24].map((esn0) => ({ n: '32', second: 2.84, third: 1.86, esn0 })), [{ n: '32', second: 2.85, third: 1.86, esn0: 22 }, { n: '32', second: 2.84, third: 1.86, esn0: 17.5 }]]]) {
+    for (const s of yes) assert.equal(answered(id, task, s), true, `${id} ${task}: ${JSON.stringify(s)}`);
+    for (const s of no) assert.equal(answered(id, task, s), false, `${id} ${task}: ${JSON.stringify(s)}`);
+  }
+  // what a task holds still, it says
+  for (const task of labs.lattice.tasks) assert.match(task.ask, /right (level|phase)|level right/);
+  assert.ok(['steps', 'rings'].every((id) => labs[id].tasks.every((t) => !/2\.85/.test(t.ask))));
+  // the radii a task names are marks of its sliders
+  const marks = Object.fromEntries(labs.rings.controls.map((c) => [c.name, c]));
+  for (const [name, v] of [['second', 2.84], ['third', 1.86]]) { const steps = (v - marks[name].min) / marks[name].step; assert.ok(labs.rings.tasks[2].ask.includes(String(v))); assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9, `${name} ${v}`); }
+  for (const [esn0, times] of [[18, 12], [22, 260]]) { assert.ok(labs.rings.tasks[2].why.includes(`${times} times at`)); const { inner, outer } = run('rings', { n: '32', second: 2.84, third: 1.86, esn0 }).num; near(inner / outer, times, times / 30, `${esn0} dB`); }
+  near(5.27 / 2.84, 1.86, 0.005, 'the third ring over the second');
+});
 test('a lab made for a page of many is told so, and the page gets what it is made of', () => {
   const mode = { table: [[1000, 0], [-1000, 0]], steps: true, turn: 0.25 };
   const spec = labSpec('sequence', 'x', mode);

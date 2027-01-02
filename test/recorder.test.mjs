@@ -77,6 +77,7 @@ test('the gaps stand in the file: where, how long, and whether that was counted'
   assert.match(remark({ gaps: gaps.slice(0, 1), known: true, more, end: 'unknown' }, 48000), /^8 gaps, 2\.000 s in all.* The end is not proven: the radio did not confirm that nothing is missing there\.$/);
   assert.match(remark({ gaps: [], known: true, end: 'unknown' }, 48000), /^The end is not proven/);
   assert.equal(remark({ gaps: [], known: true, exact: false }, 48000), 'It is not proven that nothing is missing.', 'the one verdict decides, whatever else is not said');
+  assert.match(remark({ gaps: gaps.slice(0, 1), known: true, exact: false, doubt: true }, 48000), /^1 gap, .* It is not proven that nothing is missing\.$/);
   // another station or connection: another part, and its own mark
   const join = { at: 480, frames: 240, about: true, part: true };
   assert.equal(remark({ gaps: [join, gaps[0]], known: true }, 48000), '2 parts: the radio was tuned, started or connected again, with 0.005 s of silence between them: at 0.010 s for about 0.005 s. 1 gap, 1.000 s in all, silence in their place: at 2.000 s for 1.000 s.');

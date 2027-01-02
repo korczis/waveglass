@@ -347,6 +347,25 @@ test('an answer goes to the question it belongs to, once, and nobody is left wai
     world.radio = (q) => ({ ok: q.do === 'hello' ? { radio: RADIO, tune: false } : {} });
   }
 });
+test('a question that nobody answered in time leaves nothing behind', async () => {
+  const { p, s } = await connected();
+  const hello = world.radio;
+  world.radio = () => null;
+  const kept = new Set();
+  const { set } = Map.prototype;
+  Map.prototype.set = function put(k, v) { if (v && v.yes && v.no) kept.add(this); return Reflect.apply(set, this, [k, v]); };
+  const asked = run(s.status());
+  await turns();
+  Map.prototype.set = set;
+  assert.equal(kept.size, 1);
+  assert.deepEqual([...kept].map((m) => m.size), [1]);
+  await pass(15000);
+  assert.match((await asked).message, /did not answer/);
+  await turns();
+  assert.deepEqual([...kept].map((m) => m.size), [0]);
+  world.radio = hello;
+  s.close(); p.dropped();
+});
 test('a radio that is not there is called again until it answers, or something else is chosen', async () => {
   const p = pane();
   world.call = () => answer({ error: 'that radio is not waiting' }, { ok: false, status: 404 });
@@ -610,6 +629,19 @@ test('questions about lost pieces are few at a time, and one that is called off 
   assert.notEqual(now, open, 'and with the last of them the channel ended');
   now.say({ n: pc.asked.at(-1).n, now: { run: 7, first: 40, at: 1 } });
   assert.equal((await answered).length, 1);
+  // an answer has one end: what says it again, or ends what nobody asked, makes no room for more than four
+  const held = [1, 2, 3, 4].map(() => { const mine = new AbortController(); return [mine, run(again(piece, { signal: mine.signal }))]; });
+  await turns();
+  const alive = pc.channels.filter((c) => c.kind === 'again').at(-1);
+  const done = pc.asked.at(-4).n;
+  for (let i = 0; i < 6; i++) alive.say({ n: done, now: { run: 7, first: 40, at: 1 } });
+  alive.say({ n: 99999, now: { run: 7, first: 40, at: 1 } });
+  const fifth = run(again(piece)); await turns();
+  assert.match((await run(again(piece))).message, /^four questions are under way$/, 'one was answered, and one came instead');
+  for (const [mine] of held) mine.abort();
+  alive.say({ n: pc.asked.at(-1).n, now: { run: 7, first: 40, at: 1 } });
+  assert.equal((await fifth).length, 1);
+  for (const [, q] of held) await q;
   p.dropped();
 });
 test('a stream the radio ends while the connection stands is asked for anew, less and less often', async () => {

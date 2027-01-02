@@ -365,5 +365,46 @@
     };
   }
 
-  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, againAt, int16ToFloat };
+  /** `seconds` of what the receiver hears, { samples, gaps, known }: from the player when it plays, else from the source.
+   *  A piece lost on the way is asked for again; what is missing for good is silence of its length, and is told. Everybody
+   *  may tune the radio: `changed` says whether the station or the radio is another one than at the beginning, and sound
+   *  of two is never given out as one. */
+  async function capture(seconds, { player = null, source = null, changed }) {
+    const need = Math.round(seconds * RATE) * CHANNELS;
+    const again = player ? player.again : typeof source === 'function' ? source.again || null : againAt(source);
+    // a capture and its samples are one thing: what was asked for by one that was given up can fill nothing but that one
+    const fresh = (after) => {
+      const it = { blocks: [], got: 0 };
+      it.whole = window.WaveglassWhole({ rate: RATE, channels: CHANNELS, again, after, write(f32) { it.blocks.push(f32.slice()); it.got += f32.length; } });
+      return it;
+    };
+    let last = player && player.newest();
+    let now = fresh(last);
+    const began = performance.now();
+    const abort = new AbortController();
+    let timer = 0;
+    await new Promise((resolve, reject) => {
+      let ends = false;
+      // in either case the caller waits so much longer at the most: what is not there by then is told as missing
+      const end = () => { if (!ends) { ends = true; now.whole.finish(15000).then(resolve); } };
+      const take = (f32, head) => {
+        // what still came of the station before is not a part of this one, and neither is the time between the two
+        if (last && head && !ends && (head.run !== last.run || head.stream !== last.stream) && performance.now() - began < 3000) { now.whole.finish(0); now = fresh(null); }
+        last = head;
+        now.whole.take(f32, head);
+        if (now.whole.told().frames * CHANNELS >= need) end();
+      };
+      timer = setTimeout(() => { if (now.whole.told().frames) end(); else reject(new Error('no audio arrived')); }, (seconds + 15) * 1000);
+      if (player) abort.signal.addEventListener('abort', player.raw(take));
+      else readSource(source, take, abort.signal).catch((e) => { if (e.name !== 'AbortError') reject(e); });
+    }).finally(() => { clearTimeout(timer); abort.abort(); });
+    if (changed()) throw new Error('the radio was tuned or changed while it was heard: listen again');
+    const samples = new Float32Array(now.got);
+    let at = 0;
+    for (const b of now.blocks) { samples.set(b, at); at += b.length; }
+    const { gaps, known, doubt } = now.whole.told();
+    return { samples: samples.subarray(0, need), gaps: gaps.filter((x) => x.at * CHANNELS < need), known: known && !doubt };
+  }
+
+  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, againAt, capture, int16ToFloat };
 })();

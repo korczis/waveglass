@@ -352,6 +352,26 @@ fn an_answer_the_page_does_not_take_holds_nothing_up() {
 }
 
 #[test]
+fn an_answer_to_a_question_has_its_time_as_the_pieces_of_sound_have() {
+    for (reply, ends) in [(LONG, false), (Duration::ZERO, true)] {
+        let (radio, at) = (Radio::new(), place());
+        remote(&at, &settings(&radio, &at), Times { reply, ..quick() });
+        let (page, _) = Page::at(&at, KEY);
+        // what a question is called comes back with its answer: together more than what may wait for the line
+        let name = "n".repeat(50_000);
+        page.on.block_on(async {
+            for _ in 0..200 { let _ = page.api.send_text(&json!({ "n": name, "do": "hello" }).to_string()).await; }
+        });
+        if ends {
+            page.ends(&*page.api);
+            continue;
+        }
+        let all = page.hears(&*page.api, 200);
+        assert!(all.iter().all(|(_, said)| serde_json::from_slice::<Value>(said).unwrap()["n"] == name.as_str()), "each answer is whole");
+    }
+}
+
+#[test]
 fn a_radio_for_the_key_alone_refuses_the_others_and_gives_a_place_back() {
     let (radio, at) = (Radio::new(), place());
     remote(&at, &Settings { listen: "key".into(), callers: "1".into(), name: "By the sea".into(), ..settings(&radio, &at) }, quick());

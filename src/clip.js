@@ -26,7 +26,7 @@
     const seconds = (n) => { const s = Math.max(0.01, n / rate); return s.toFixed(s < 0.1 ? 2 : 1); };
     /** What is missing in a recording so far, or in all of it once it is over. */
     function missing(it, f, over, quiet = 0) {
-      const { waiting, known, end, exact } = it;
+      const { waiting, known, end, exact, doubt } = it;
       const { gaps: number, lost, open, left, joins, between } = g.WaveglassWhole.sum(it);
       const said = [];
       if (joins) said.push(say('{1} parts, for the radio was tuned, started or connected again, with {2} s of silence between them', joins + 1, seconds(between)));
@@ -40,7 +40,7 @@
       if (!known) said.push(say('this radio does not say what else was lost'));
       else if (!f.whole) said.push(say('as it was played'));
       else if (exact) said.push(say('Exact: nothing was lost between the radio and this file'));
-      else if (!said.length) said.push(over ? say('it is not proven that nothing is missing') : say('whole so far'));
+      else if (!said.length || (doubt && !joins)) said.push(over || doubt ? say('it is not proven that nothing is missing') : say('whole so far'));
       return said.join(' · ');
     }
     const stay = (ev) => { ev.preventDefault(); }; // leaving the page would lose what is being recorded

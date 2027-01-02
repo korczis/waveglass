@@ -203,6 +203,16 @@ test('what nobody knows the length of is said beside the gaps, and a block that 
   FORMATS.pop();
   assert.match(said(), /· it is not proven that nothing is missing$/);
 });
+test('numbers that the radio\'s clock does not bear out are told as not proven, while it records and after it', async () => {
+  next = { at: 0 };
+  clip.toggle();
+  play(1 / 50);
+  tap(new Float32Array(1920).fill(0.5), { run: 7, count: 960, first: 960, at: at(1920) + 300e3 }); // the number that is next, made later than it can have been
+  next.at = 1920;
+  assert.match(said(), /· it is not proven that nothing is missing$/);
+  await stop();
+  assert.match(said(), /· it is not proven that nothing is missing$/);
+});
 test('a lost piece is asked for again, also as the recording ends, and then it is whole', async () => {
   let gives;
   player.again = (piece) => new Promise((r) => { gives = () => r([...(piece.first === 48000 ? [{ head: { run: 7, count: 960, first: 48000, at: at(48960) }, samples: new Uint8Array(4 * 960) }] : []), stands()]); });
