@@ -101,12 +101,12 @@ test('CI builds once, every part tests that build, and it is published only when
   assert.deepEqual(only(/^ {10}name: built$/m), ['build'], 'one job hands the build on');
   assert.deepEqual(needs('deploy').sort(), before.sort(), 'the deploy needs every job');
   assert.deepEqual(needs('coverage').sort(), before.filter((id) => id !== 'coverage').sort(), 'the readings are of every job');
-  for (const { job, files } of want) {
+  for (const { job, files, node } of want) {
     if (job === 'build') continue;
     assert.deepEqual(needs(job), ['build'], job);
     assert.match(ci.get(job), /uses: \.\/\.github\/actions\/built\n/, `${job} reads the build`);
     assert.doesNotMatch(ci.get(job), /^ {4}(if|continue-on-error|strategy):/m, `${job} always runs`);
-    assert.ok(files.length, `${job} runs a browser suite`);
+    assert.ok(files.length || node, `${job} leaves what it ran`);
   }
 });
 test('the production check fetches the page with every part it names, and refuses a page that names none', () => {

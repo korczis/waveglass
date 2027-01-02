@@ -160,10 +160,10 @@
      column (data-label), so nothing is cut at the side. A long list stays a table that scrolls. */
   @media (width < 48rem) {
     .stacks, .stacks tbody, .stacks tr, .stacks td, .stacks tbody th { display: block; }
-    /* its head: the buttons that sort in a row above it; without buttons it is for who hears the page */
+    /* its head: the buttons that sort in a row above it; without a button or a link it is for who hears the page */
     .stacks thead, .stacks thead th { display: block; }
     .stacks thead tr { display: flex; flex-wrap: wrap; padding-block: 0; }
-    .stacks thead:not(:has(button)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .stacks thead:not(:has(button, a)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .stacks tbody th, .stacks td { padding-block: calc(var(--spacing) * 1); overflow-wrap: anywhere; }
     .stacks tr { padding-block: calc(var(--spacing) * 2); }
     .stacks td:empty { display: none; }

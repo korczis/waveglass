@@ -533,7 +533,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/gear.test.mjs` | test | The devices of the page: what the store allows, how a setting is held, the picture every surface reads, and the devices on this computer. |
 | `node --test test/graph-figure.test.mjs` | test | The figure around a node graph in jsdom, over a drawing the test holds. |
 | `node --test test/graph.test.mjs` | test | The node graphs over the real Cytoscape and the real ELK, without a canvas: what is laid out, drawn, said and moved, by mouse, wheel, fingers and keys. |
-| `node test/guest.cjs` | test | A guest's link in a real browser, from the command that prints it to the radio that lets it in and out. |
+| `node test/guest.cjs` | remote | A guest's link in a real browser, from the command that prints it to the radio that lets it in and out. |
 | `node --test test/hush.test.mjs` | test | The silence between two stations: a radio modelled with what its buffers still hold, heard through it. |
 | `node test/i18n.test.mjs` | test | The site in Czech: what a message is, how a page's words are put in another language and its names, code and quotes left alone. |
 | `node test/interference.test.mjs` | test | src/interference.js: which lines look like interference, off spectra drawn here: 1024 bins of noise as the server's display has it, and lines, voices and data on it. |
@@ -543,7 +543,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/keep-up.test.mjs` | test | A page that draws slower than its radio sends. |
 | `node --test test/knowledge.test.mjs` | test | The pages of the knowledge base: its texts, its quantities, where the radio opens a signal, and what a record's page says. |
 | `node --test test/labs.test.mjs` | test | The labs of the articles: each task is solved by its own answer and by nothing the lab opens with, and what a lab computes is what the article's equations say. |
-| `node test/landing.cjs` | test, verify | End-to-end test of the landing in a real browser, against the static site. |
+| `node test/landing.cjs` | remote, verify | End-to-end test of the landing in a real browser, against the static site. |
 | `node --test test/landing.test.mjs` | test | The landing's script in jsdom: the live band over the demo's own simulator, the matrix from its data, and the address that carries both. |
 | `node test/links.test.mjs` | pages | scripts/links.mjs on recorded answers: every verdict, each from the answers that cause it. |
 | `node --test test/listening-again.test.mjs` | build, test | What becomes of a listener's sound when somebody else retunes the shared radio, and the part of src/app.js that carries it out, with a player and a page made up here. |
@@ -570,14 +570,14 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/patience.test.mjs` | test | How the page waits for a radio it cannot reach now. |
 | `node test/plates.test.mjs` | test | scripts/plates.mjs derives the DSP chain's algoglyph plates and checks them. |
 | `node --test test/profile-editor.test.mjs` | test | The dialog of receivers of one's own over the page's own HTML in jsdom, every line and branch. |
-| `node test/profiles.cjs` | test | A receiver nobody knew when waveglass was built, put in while it runs, in a real browser. |
+| `node test/profiles.cjs` | remote | A receiver nobody knew when waveglass was built, put in while it runs, in a real browser. |
 | `node test/profiles.test.mjs` | build, test | node test/profiles.test.mjs: the receive profiles outside a browser: what the packages of this tree say. |
 | `node test/protocols.test.mjs` | build | The device protocols. |
 | `node test/proven.test.mjs` | test | The gate of project.proven-and-measured refuses what it must. |
 | `node --test test/pulse.test.mjs` | test | The band's pulse on a canvas that writes down its bars. |
 | `node --test test/quotes.test.mjs` | test | The check of quotations against their sources, over documents of its own: nothing is fetched. |
 | `node --test test/radio-key.test.mjs` | build | `just key` prints the owner's key from the Keychain. |
-| `node test/radios.cjs` | test, verify | The radio selector and the board in a real browser: a page of a public https site, a radio on this computer's own network, and the way from one to the other. |
+| `node test/radios.cjs` | remote, verify | The radio selector and the board in a real browser: a page of a public https site, a radio on this computer's own network, and the way from one to the other. |
 | `node --test test/radios.test.mjs` | test | The selector against the application's own DOM. |
 | `node --test test/rail.test.mjs` | test | The rail and its panes over the page's own HTML in jsdom, wide and on a phone. |
 | `node --test test/ramp.test.mjs` | test | The colours of the waterfall. |
@@ -590,7 +590,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/release.test.mjs` | test | The release script, replayed: what it publishes, what it keeps, what it refuses, and the record it writes from the archive a reader downloads. |
 | `node --test test/remote-keys.test.mjs` | test | Which key for a radio over the internet the page keeps: a new one only once the radio confirmed it, and never the answer to an older question. |
 | `node --test test/remote-open.test.mjs` | test | How a call to a radio over the internet comes to stand, with a connection played here. |
-| `node test/remote.cjs` | test | A radio behind NAT in a real browser. |
+| `node test/remote.cjs` | remote | A radio behind NAT in a real browser. |
 | `node --test test/remote.test.mjs` | test | A radio over the internet with a rendezvous, a radio and a browser's WebRTC made up here: no server is asked and no network is used. |
 | `node --test test/request.test.mjs` | test | The browser suites judge this tree's own build. |
 | `node --test test/room.test.mjs` | test | Devices shown on another computer, through a gate made of a few lines here; the real one is held to it by native/server/tests/rooms.rs and test/share.cjs. |
@@ -616,12 +616,14 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/surface-gates.test.mjs` | pages | The surface gates refuse what they must. |
 | `node --test test/survey.test.mjs` | test | The page's way to the memory of the radio, over the wasm it ships. |
 | `node --test test/symbols.test.mjs` | test | The receiver of symbols held to what the site says of it. |
+| `node --test test/tables.test.mjs` | test | The papers on QAM and on APSK held to the receiver of symbols itself. |
 | `node --test test/taken.test.mjs` | build, test | The card for a radio that works for its job, every line and branch, over the page's own HTML in jsdom. |
 | `node --test test/theme.test.mjs` | test | The dark mode of every page over jsdom, with Alpine's store as Alpine gives it. |
 | `node --test test/tips.test.mjs` | test | The tips over jsdom, which lays nothing out: the sizes are the test's, and so is the clock. |
 | `node test/told.test.mjs` | test | The pages of the reference say what their records hold. |
 | `node --test test/tree.test.mjs` | build, test | The tree and its protocol, and the bands in it: over the examples of docs/tree.md, over random paths and over every band there is. |
 | `node --test test/tuner.test.mjs` | test | The tuning bar over jsdom: the presets, the scan's button and words, and what each asks of the page. |
+| `node --test test/turns.test.mjs` | test | The papers on phase keying by steps and on tables that turn, held to the receiver of symbols itself. |
 | `node --test test/typed.test.mjs` | build, test | The numbers a person types and a link carries, against the cases of proofs/Waveglass/Typed.lean. |
 | `node --test test/ui-tested.test.mjs` | pages | The gate of project.every-control-tested against what it must refuse. |
 | `node test/ui.cjs` | pages | Every page of the site opens, and every control of every kind of page is used as a reader uses it. |
@@ -642,15 +644,16 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | --- | --- | --- | --- |
 | `ci.yml` | `rust` | Rust tests, coverage, costs |  |
 | `ci.yml` | `build` | Receiver, page (one build) |  |
-| `ci.yml` | `test` | Unit, gates, browser (remote radio, selector, landing) | build |
+| `ci.yml` | `test` | Unit, gates | build |
+| `ci.yml` | `remote` | Browser (remote radio, selector, landing) | build |
 | `ci.yml` | `sim` | Browser (simulated server) | build |
 | `ci.yml` | `demo` | Browser (static demo, devices) | build |
 | `ci.yml` | `radios` | Browser (bridges, many radios, aircraft) | build |
 | `ci.yml` | `entities-1` | Browser (entity pages 1 of 2, site bar) | build |
 | `ci.yml` | `entities-2` | Browser (entity pages 2 of 2) | build |
 | `ci.yml` | `pages` | Browser (every page, site audit) | build |
-| `ci.yml` | `coverage` | Changed lines ran under tests | rust, build, test, sim, demo, radios, entities-1, entities-2, pages |
-| `ci.yml` | `deploy` | Deploy Pages | rust, build, test, sim, demo, radios, entities-1, entities-2, pages, coverage |
+| `ci.yml` | `coverage` | Changed lines ran under tests | rust, build, test, remote, sim, demo, radios, entities-1, entities-2, pages |
+| `ci.yml` | `deploy` | Deploy Pages | rust, build, test, remote, sim, demo, radios, entities-1, entities-2, pages, coverage |
 | `ci.yml` | `verify` | Verify production | deploy |
 | `ci.yml` | `verify-entities` | Verify production (entity pages 2 of 2) | deploy |
 | `frequency-plan.yml` | `news` | Is the plan still what the regulator says? |  |
