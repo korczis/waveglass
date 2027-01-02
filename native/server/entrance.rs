@@ -531,7 +531,7 @@ impl Entrance {
     pub(crate) fn connected(&self, asked: &Asked) -> Result<Answer, No> {
         let Some(keys) = &self.keys else { return Err((404, "not found".into())) };
         if !matches!(keys.which(bearer(asked)), Some(Key::Token | Key::Admin)) {
-            return Err(untold());
+            return Err(untold()); // untested: a second lock, since the door asks for this key first (may)
         }
         let now = lock(&self.now);
         let all: Vec<(Takes, &Connection)> = now.connections.values().filter_map(|c| Some((c.takes?, c))).collect();

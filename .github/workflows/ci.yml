@@ -315,6 +315,11 @@ jobs:
           exit "$rc"
       - name: Leak scan (generic)
         run: scripts/leak-scan.sh
+      - name: Every other test file (read from test/, so none is left out)
+        run: |
+          others=$(for f in test/*.test.mjs; do grep -qF "node $f" .github/workflows/ci.yml || echo "$f"; done)
+          echo "$others"
+          NODE_V8_COVERAGE=$NODECOV node --test $others
       - name: The readings of every part are asked for, and a missing one is refused
         run: NODE_V8_COVERAGE=$NODECOV node test/readings.test.mjs
       - name: Node's coverage of the scripts, kept for the coverage job

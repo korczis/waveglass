@@ -852,7 +852,7 @@ impl Front {
                 let at = query(whole, "revision").parse().map_err(|_| (400, "?revision=: the one this change was made from".to_owned()))?;
                 self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) })
             }
-            _ => return none(), // untested: each way of `WAYS` has its arm above
+            _ => return none(), // untested: each way of WAYS has its arm above
         };
         let now = match now {
             // which field of a job is wrong, for a form to say it there
