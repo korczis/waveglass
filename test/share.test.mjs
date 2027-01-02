@@ -14,7 +14,9 @@ const { WaveglassGear: Gear, WaveglassFace: Face, WaveglassShare: Share, Wavegla
 // process would never end
 let over = false;
 finished(() => { over = true; });
-const later = (ms = 0) => new Promise((r) => { setTimeout(() => { if (!over) r(); }, ms); });
+// That many turns of this process, never only that much time: on a busy machine the time passes while the other side has
+// not had a turn.
+const later = async (turns = 0) => { for (let i = 0; i < Math.max(1, turns); i++) await new Promise((r) => { setTimeout(() => { if (!over) r(); }, Math.min(1, turns)); }); };
 const until = async (is, what) => { const end = Date.now() + 20_000; while (Date.now() < end) { if (is()) return; await later(3); } throw new Error(`never: ${what}`); };
 const store = () => { const { next } = store; store.next = null; if (next) return next; const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), size: () => m.size }; };
 globalThis.WaveglassPatience = { nap: () => later(1), pause: () => 1, chance: () => 0 };
@@ -1697,9 +1699,10 @@ test('a friend reads that a press was not made which was turned away while those
   const gate = place();
   const o = owner(gate.post, clock, null, { preset: 'at-once' });
   await o.does('btn-share');
+  const still = clock(); // the owner's last word stays fresh: where it is old, a press asks for a new one first
   const fails = [];
   let cut = false;
-  const f = side((id, who, what) => (cut && what.say.length ? new Promise((_, no) => { fails.push(() => no(new Error('lost'))); }) : gate.post(id, who, what)));
+  const f = side((id, who, what) => (cut && what.say.length ? new Promise((_, no) => { fails.push(() => no(new Error('lost'))); }) : gate.post(id, who, what)), () => still);
   await f.share.join(key(o));
   await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'here');
   await later(100); // a greeting is through

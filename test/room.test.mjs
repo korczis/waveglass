@@ -5,7 +5,9 @@ import { test } from 'node:test';
 import '../src/gear/room.js';
 
 const S = globalThis.WaveglassRoom;
-const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
+// That many turns of this process, never only that much time: on a busy machine the time passes while the other side has
+// not had a turn.
+const later = async (turns = 0) => { for (let i = 0; i < Math.max(1, turns); i++) await new Promise((r) => { setTimeout(r, Math.min(1, turns)); }); };
 const until = async (is, what) => { const end = Date.now() + 20_000; while (Date.now() < end) { if (await is()) return; await later(3); } throw new Error(`never: ${what}`); };
 
 /** The gate: two lists for each room. `down` makes it fail; `fails` a request of a guest, and `slow` what that waits for; `held` is a promise that what the host says waits for; `items` is all that passed, as it saw it. */
