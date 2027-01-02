@@ -109,6 +109,15 @@ test('CI builds once, every part tests that build, and it is published only when
     assert.ok(files.length || node, `${job} leaves what it ran`);
   }
 });
+test('every test file runs in CI: by its name, or in the step that takes all the others from the folder', () => {
+  const text = [...ci.values()].join('\n').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const step = 'others=$(for f in test/*.test.mjs; do grep -qF "node $f" .github/workflows/ci.yml || echo "$f"; done)';
+  assert.ok(text.includes(step) && text.includes('NODE_V8_COVERAGE=$NODECOV node --test $others\n'), 'the step that runs them is there');
+  // a name after `node` takes a file out of that step, so it must be a command that runs: in no comment, and alone on its line or after &&
+  const named = (t) => [...t.matchAll(/node (test\/[\w-]+\.test\.mjs)/g)].map((m) => m[1]).sort();
+  assert.deepEqual(named(read('.github/workflows/ci.yml')), named(text), 'a comment names one as if it ran');
+  for (const l of text.split('\n').filter((l) => named(l).length)) assert.match(l, /^\s*(?:- run: |run: )?(?:(?:[A-Z_]\w*=\S+ )*node [\w./-]+(?: --?[\w-]+| [\w./-]+)*(?: && |$))+$/, l);
+});
 test('the production check fetches the page with every part it names, and refuses a page that names none', () => {
   const step = ci.get('verify').split(/^ {6}- /m).find((s) => s.includes('node test/radios.cjs --url'));
   const run = step.slice(step.indexOf('run: |\n') + 7).replace(/^ {10}/gm, '').replace(/\$\{\{ [\w.]+ \}\}/g, 'x');

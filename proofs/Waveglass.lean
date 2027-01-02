@@ -28,6 +28,7 @@ import Waveglass.Decoder
 import Waveglass.Demo
 import Waveglass.Door
 import Waveglass.Drivers
+import Waveglass.Entrance
 import Waveglass.EvenRow
 import Waveglass.Evidence
 import Waveglass.Fan

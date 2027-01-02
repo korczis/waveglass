@@ -188,3 +188,9 @@ line that still moved. With that lifting off, 0 of 60. What a step needs the pic
 the target dragged the band from 98.000 to 96.898 MHz, and the click was judged against the new centre. `step` now ends
 every step through `rest()` of `test/own-page.cjs`: the mouse released, its click kept from the page, a paused picture running. A step
 that passed and left either is red, by name; a release that fails has a line of its own and is tried again after the next step.
+
+**A test that CI never runs looks like one that passes.** The coverage gate called three lines of `src/entrance.js` untested
+(#194) while `test/entrance.test.mjs` runs them: no job named that file. Nor did any name 56 others, 507 tests together, among them
+those of the remote call, the recorder and the USB radio; they were run by hand only. All passed when they were run (2027-01-02).
+CI now takes every test file it does not name from the folder itself, and `test/readings.test.mjs` refuses a workflow without
+that step. Before a line is given a second test, look in the job's log for the title of the first.

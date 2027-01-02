@@ -75,6 +75,7 @@ const tcpPort = () => new Promise((resolve) => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  const others = []; // what ran in the pages beside the first
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -341,9 +342,86 @@ const tcpPort = () => new Promise((resolve) => {
     await page.unroute('**/api/bridges*');
   });
 
+  await step('a private radio: the page enters with its key, listens, leaves, and is turned away', async () => {
+    const state = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-private-'));
+    const key = execFileSync(WAVEGLASS, ['listen-key', '--state', state], { env: alone({ WAVEGLASS_ROOT: ROOT }), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    const token = 'a tuning token of a good length';
+    const cellar = await serve([...sim, '--port', '0', '--page', PAGE, '--state', state, '--listen', 'key'], { WAVEGLASS_STATION: 'Cellar', WAVEGLASS_TOKEN: token });
+    // whoever runs it tuned it to a station: who only listens hears what is tuned
+    const tuned = await fetch(`${cellar.url}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ freq: 98e6, listen: 99.1e6, mode: 'wfm' }) });
+    assert.equal(tuned.status, 200, await tuned.text());
+    // a browser of its own: no session, no token, no step before it
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const own = await context.newPage();
+    const strangers = [];
+    own.on('request', (r) => { if (!r.url().startsWith(cellar.url) && /^http/.test(r.url())) strangers.push(r.url()); });
+    const read = coverage ? await require('./browser-coverage.cjs').record(own) : null;
+    const asks = () => own.waitForSelector('#entrance:not(.hidden)', { timeout: 20000 });
+    const plays = () => own.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params, null, { timeout: 20000 });
+    const enter = async (typed) => { await own.fill('#in-entrance', typed); await own.click('#btn-enter'); };
+    const status = () => own.evaluate(() => fetch('api/status').then((r) => r.status));
+
+    await own.goto(`${cellar.url}/?f=98.000`);
+    await asks();
+    assert.equal(await own.evaluate(() => document.activeElement.id), 'in-entrance', 'the reader is brought to the field');
+    assert.equal(await own.evaluate(() => document.documentElement.scrollWidth), 390, 'nothing stands past the screen');
+    assert.equal(await own.isVisible('#entrance-plain'), false, 'what goes to this computer is read by nobody on the way');
+    assert.doesNotMatch(await own.textContent('body'), /Cellar/, 'it is not said whose radio it is');
+    await own.screenshot({ path: path.join(OUT, 'private-asks.png') });
+    await enter('not the key');
+    await own.locator('#entrance-state', { hasText: 'does not open this radio' }).waitFor();
+    assert.deepEqual([await own.inputValue('#in-entrance'), await status()], ['', 401]);
+
+    await enter(key);
+    await plays();
+    assert.equal(await own.isVisible('#entrance'), false);
+    const [cookie] = await context.cookies();
+    const kept = await own.evaluate(() => [document.cookie, JSON.stringify(localStorage), JSON.stringify(sessionStorage), location.href].join(' '));
+    assert.ok(!kept.includes(key) && !kept.includes(cookie.value), 'no script finds the key or the session');
+    assert.deepEqual([cookie.httpOnly, cookie.sameSite, cookie.secure], [true, 'Strict', false]);
+    // the link named a frequency, and the key to listen tunes nothing: the page asks for the token, as with any radio that has one
+    await own.waitForSelector('#radio-panel #in-token');
+    await own.keyboard.press('Escape');
+    await own.waitForSelector('#radio-panel', { state: 'hidden' });
+    await own.click('#btn-play');
+    await own.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    // it listens and does not tune
+    assert.equal(await own.evaluate(() => fetch('api/tune', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"freq":101000000}' }).then((r) => r.status)), 401);
+    // the token, kept as ever, shows who is connected
+    await radios(own);
+    await own.fill('#in-token', token);
+    await own.click('#token-form button');
+    await own.evaluate(() => window.WaveglassApp.AGENT.status());
+    await own.waitForFunction(() => /See: 1, hear: 1/.test(document.getElementById('connected-sum').textContent), null, { timeout: 30000 });
+    assert.match(await own.textContent('#station-list'), /only with a key/);
+    // the page loaded again enters by its session
+    await own.reload();
+    await plays();
+    assert.equal(await own.isVisible('#entrance'), false);
+
+    await radios(own);
+    await own.click('#btn-entrance-leave');
+    await asks();
+    assert.deepEqual([await status(), (await context.cookies()).length], [401, 0]);
+    // a session that ends while the page is open: it is asked for its key again
+    await enter(key);
+    await plays();
+    await own.evaluate(() => fetch('api/leave', { method: 'POST' }));
+    await asks();
+    await enter(key);
+    await plays();
+    assert.deepEqual(strangers, [], 'the page of a private radio asks nobody else for anything');
+    await own.screenshot({ path: path.join(OUT, 'private-open.png') });
+    if (read) others.push(await read.stop());
+    await context.close();
+    await stop(cellar.child);
+    fs.rmSync(state, { recursive: true, force: true });
+  });
+
   await step('no script error', async () => assert.deepEqual(errors, []));
 
-  if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
+  if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(require('./browser-coverage.cjs').join([await coverage.stop(), ...others])));
   await browser.close();
   for (const c of children) c.kill();
   console.log(failures ? `bridges: ${failures} failed` : `bridges: all ${results.length} passed`);

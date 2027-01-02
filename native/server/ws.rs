@@ -16,6 +16,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 
+use crate::entrance::Held;
 use crate::hub::{Next, Reader};
 
 /// What may be subscribed to: a look ten times a second, that and more to draw, sound, the channel's IQ.
@@ -107,6 +108,8 @@ pub struct Opened {
     pub bridge: String,
     /// Samples a second, 4 bytes each; None for spectra, which go out as text.
     pub rate: Option<u32>,
+    /// Its place among those who are counted, where listening needs a key.
+    pub held: Option<Held>,
 }
 /// Opens a stream by the radio's id ("" for the default one) and the stream's name.
 pub type Open = dyn Fn(&str, &str) -> Result<Opened, String> + Send + Sync;

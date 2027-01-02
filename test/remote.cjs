@@ -207,7 +207,7 @@ const pages = () => new Promise((resolve) => {
     assert.deepEqual(all.attic, ['attic', 'Attic', 'simulated · Simulated radio · 1–6000 MHz · everyone listens', 'false']);
     assert.deepEqual(all.cellar, ['cellar', 'Simulated radio', 'simulated · 1–6000 MHz · only with its key', 'false']);
     const [asked] = await Promise.all([page.waitForRequest((r) => /\/radios\?/.test(r.url())), page.check('#remote-fit')]);
-    assert.match(asked.url(), /\/radios\?covers=98&mode=wfm$/);
+    assert.match(asked.url(), /\/radios\?covers=98&mode=wfm&private=1$/);
     // two radios and none chosen: a key would be kept for nobody
     await useKey(KEY);
     await state(/^choose the radio first/);

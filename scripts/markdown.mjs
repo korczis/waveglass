@@ -276,7 +276,7 @@ export function facts(paths, read) {
   return {
     program: all,
     questions,
-    routes: Object.entries(json('server/openapi.json', { paths: {} }).paths).flatMap(([path, ways]) => Object.entries(ways).map(([method, o]) => ({ method: method.toUpperCase(), path, about: o.summary || '' }))),
+    routes: Object.entries(json('server/openapi.json', { paths: {} }).paths).flatMap(([path, ways]) => Object.entries(ways).map(([method, o]) => ({ method: method.toUpperCase(), path, about: o.summary || '', key: o['x-key'] || '' }))),
     tools: tools.map((t) => ({ name: t.name, about: sentence(t.description) })),
     drivers: paths.filter((f) => /^drivers\/[\w-]+\.json$/.test(f)).sort().map((f) => ({ id: f.slice(8, -5), file: f, ...json(f) })),
     address: has(paths, 'server/address.json') ? address(read('server/address.json')) : [],
@@ -316,7 +316,8 @@ export function regions(paths, read) {
     '### Variables with no option', 'A secret is a variable alone: everybody on a machine can read the options of a running program. These commands take none of them as an option.',
     table(['Variable', 'Of', 'What it is'], alone),
     '## HTTP', 'The whole contract, with parameters and answers, is [`server/openapi.json`](../server/openapi.json).',
-    table(['Request', 'What it answers'], f.routes.map((r) => [tick(`${r.method} ${r.path}`), sentence(r.about)])),
+    'The last column says which key a request takes where listening needs one (`WAVEGLASS_LISTEN=key`): `listen` is any of the listening key, the tuning token and the admin key, or the session of a page that entered; `bearer` the same without the session; `token` the tuning token or the admin key; `tune` the tuning token, and at `waveglass serve` the admin key too (`waveglass bridge` and `web` take the token alone); `admin` the admin key alone; `none` no key.',
+    table(['Request', 'What it answers', 'Key'], f.routes.map((r) => [tick(`${r.method} ${r.path}`), sentence(r.about), tick(r.key)])),
     '## Tools for agents', 'The arguments and what each may change are in [`server/mcp.json`](../server/mcp.json).',
     table(['Tool', 'What it answers'], f.tools.map((t) => [tick(t.name), t.about])),
     '## Radios and devices',

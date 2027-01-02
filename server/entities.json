@@ -128,7 +128,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 49,
+   "count": 50,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -138,7 +138,7 @@
    "title": "Examples",
    "about": "What you can copy and run: programs that ask the radio server, and a band, a panel, a card, a driver, a job, a receiver and a device protocol of your own. Each is a file of the repository that a test reads or runs.",
    "source": "examples",
-   "count": 24,
+   "count": 25,
    "page": "https://korczis.github.io/waveglass/examples/",
    "api": "https://korczis.github.io/waveglass/api/examples.json"
   },
@@ -158,7 +158,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 38,
+   "count": 41,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   },
@@ -168,7 +168,7 @@
    "title": "Modules",
    "about": "The program, file by file: what each does, what it uses, what uses it, and what it is held to. For whoever wants to know how it is built.",
    "source": "scripts/modules.mjs",
-   "count": 301,
+   "count": 303,
    "page": "https://korczis.github.io/waveglass/modules/",
    "api": "https://korczis.github.io/waveglass/api/modules.json"
   },
@@ -178,7 +178,7 @@
    "title": "Decisions",
    "about": "Why waveglass is built the way it is: each decision in a plain sentence, with what was decided, what was rejected and what follows.",
    "source": ".ai/repo/adrs",
-   "count": 32,
+   "count": 33,
    "page": "https://korczis.github.io/waveglass/decisions/",
    "api": "https://korczis.github.io/waveglass/api/decisions.json"
   }
@@ -265,8 +265,8 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 22,
-    "cites": 22
+    "sections": 23,
+    "cites": 28
    },
    "relations": {
     "guide": [
@@ -277,6 +277,7 @@
     "feature": [
      "shared-server",
      "browser-receiver",
+     "private-radio",
      "sdr-bridges",
      "public-demo",
      "webusb-hackrf",
@@ -288,6 +289,11 @@
      "get-api-audio",
      "post-api-tune",
      "get-api-iq",
+     "post-api-enter",
+     "get-healthz",
+     "post-api-leave",
+     "get-api-ws",
+     "post-mcp",
      "get-api-bridges"
     ],
     "tool": [
@@ -10936,6 +10942,31 @@
   },
   {
    "kind": "feature",
+   "id": "private-radio",
+   "title": "Private radio",
+   "summary": "Let only those with a key see and hear your radio.",
+   "page": "https://korczis.github.io/waveglass/features/private-radio/",
+   "api": "https://korczis.github.io/waveglass/api/features/private-radio.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [
+     "status"
+    ],
+    "operation": [
+     "post-api-enter"
+    ],
+    "guide": [
+     "topology"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "sdr-bridges",
    "title": "Radio bridges",
    "summary": "Put a small radio bridge next to each antenna and open them all from one page.",
@@ -11736,6 +11767,31 @@
   },
   {
    "kind": "example",
+   "id": "private",
+   "title": "private.mjs",
+   "summary": "Whether a radio is private (WAVEGLASS_LISTEN=key), and what a program does with its key: it sends it as a bearer, and has no session.",
+   "page": "https://korczis.github.io/waveglass/examples/private/",
+   "api": "https://korczis.github.io/waveglass/api/examples/private.json",
+   "app": null,
+   "facts": {
+    "sort": "A program",
+    "file": "examples/private.mjs"
+   },
+   "relations": {
+    "feature": [],
+    "band": [],
+    "mode": [],
+    "protocol": [],
+    "driver": [],
+    "tool": [],
+    "operation": [
+     "get-api-connected",
+     "get-api-status"
+    ]
+   }
+  },
+  {
+   "kind": "example",
    "id": "protocols-weather-cellar-meter",
    "title": "cellar-meter",
    "summary": "An invented thermometer, as a protocol of one's own.",
@@ -11900,7 +11956,8 @@
    "relations": {
     "feature": [
      "flipper-zero",
-     "shared-server"
+     "shared-server",
+     "private-radio"
     ],
     "guide": [
      "topology"
@@ -12363,7 +12420,11 @@
    },
    "relations": {
     "feature": [],
+    "guide": [
+     "topology"
+    ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-examples-worker-rs",
      "native-server-front-rs",
      "native-server-gate-rs",
@@ -12392,10 +12453,87 @@
    "relations": {
     "feature": [],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-web-rs",
      "native-server-worker-rs"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-api-enter",
+   "title": "POST /api/enter",
+   "summary": "Enter with a key to listen: the page's way, where listening needs one",
+   "page": "https://korczis.github.io/waveglass/operations/post-api-enter/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-api-enter.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/api/enter",
+    "responses": "200 400 401 403 404 413 415 429"
+   },
+   "relations": {
+    "feature": [
+     "private-radio"
+    ],
+    "guide": [
+     "topology"
+    ],
+    "module": [
+     "native-server-entrance-rs",
+     "src-entrance-js"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-api-leave",
+   "title": "POST /api/leave",
+   "summary": "Leave: the session of this browser ends, and its running streams with it",
+   "page": "https://korczis.github.io/waveglass/operations/post-api-leave/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-api-leave.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/api/leave",
+    "responses": "200 403 404"
+   },
+   "relations": {
+    "feature": [],
+    "guide": [
+     "topology"
+    ],
+    "module": [
+     "native-server-entrance-rs",
+     "src-entrance-js"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-connected",
+   "title": "GET /api/connected",
+   "summary": "Who sees, hears and takes the raw signal, since when and from which address, where listening needs a key (the admin key or the tuning token)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-connected/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-connected.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/connected",
+    "responses": "200 401 404"
+   },
+   "relations": {
+    "feature": [],
+    "example": [
+     "private"
+    ],
+    "module": [
+     "native-server-entrance-rs",
+     "native-server-front-rs",
+     "native-server-web-rs",
+     "src-entrance-js"
     ]
    }
   },
@@ -12422,6 +12560,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-mcp-rs",
@@ -12449,6 +12588,7 @@
      "radio-selector"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "src-app-js"
     ]
@@ -12472,6 +12612,7 @@
      "many-radios"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-manage-rs",
      "src-setup-js",
@@ -12497,6 +12638,7 @@
      "many-radios"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-manage-rs",
      "src-setup-js",
@@ -12522,6 +12664,7 @@
      "many-radios"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-manage-rs",
      "src-setup-js",
@@ -12543,7 +12686,10 @@
     "responses": "200 401 403 503"
    },
    "relations": {
-    "feature": []
+    "feature": [],
+    "module": [
+     "native-server-entrance-rs"
+    ]
    }
   },
   {
@@ -12565,6 +12711,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-manage-rs"
     ]
@@ -12586,6 +12733,7 @@
    "relations": {
     "feature": [],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-manage-rs"
     ]
@@ -12610,12 +12758,14 @@
     ],
     "example": [
      "aircraft",
-     "crystal"
+     "crystal",
+     "private"
     ],
     "guide": [
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-mcp-rs",
@@ -12648,6 +12798,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-manage-rs",
      "native-server-mcp-rs",
@@ -12680,6 +12831,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -12703,6 +12855,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "scripts-answers-mjs"
     ]
@@ -12727,6 +12880,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -12750,6 +12904,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -12772,6 +12927,7 @@
      "receiver-settings"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-examples-worker-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
@@ -12803,6 +12959,7 @@
      "voice-squelch"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-mcp-rs",
      "native-server-web-rs",
@@ -12830,6 +12987,7 @@
      "voice-squelch"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-mcp-rs",
      "native-server-web-rs",
@@ -12854,6 +13012,7 @@
    "relations": {
     "feature": [],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -12874,6 +13033,7 @@
    "relations": {
     "feature": [],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-mcp-rs",
@@ -12900,6 +13060,7 @@
    "relations": {
     "feature": [],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-mcp-rs",
@@ -12928,6 +13089,7 @@
      "every-modulation"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -12953,6 +13115,7 @@
      "architecture"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -12979,6 +13142,7 @@
      "bands"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -13004,6 +13168,7 @@
      "module"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -13024,6 +13189,7 @@
    "relations": {
     "feature": [],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -13049,6 +13215,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -13071,6 +13238,7 @@
      "device-protocols"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-web-rs",
      "src-app-js"
@@ -13106,6 +13274,7 @@
      "architecture"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs"
     ]
    }
@@ -13141,6 +13310,7 @@
      "jobs"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-examples-worker-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
@@ -13172,6 +13342,7 @@
      "rust-radio"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-mcp-rs",
@@ -13211,6 +13382,7 @@
      "topology"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-mcp-rs",
@@ -13243,6 +13415,7 @@
      "topology"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-web-rs",
@@ -13272,6 +13445,7 @@
      "architecture"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-web-rs",
@@ -13302,6 +13476,7 @@
      "topology"
     ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-mcp-rs",
@@ -13328,7 +13503,11 @@
    },
    "relations": {
     "feature": [],
+    "guide": [
+     "topology"
+    ],
     "module": [
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-mcp-rs",
      "src-app-js",
@@ -13352,6 +13531,9 @@
    "relations": {
     "feature": [
      "agents"
+    ],
+    "guide": [
+     "topology"
     ]
    }
   },
@@ -15798,6 +15980,85 @@
   },
   {
    "kind": "module",
+   "id": "native-server-entrance-rs",
+   "title": "native/server/entrance.rs",
+   "summary": "Who may listen: everybody, or who holds a key.",
+   "page": "https://korczis.github.io/waveglass/modules/native-server-entrance-rs/",
+   "api": "https://korczis.github.io/waveglass/api/modules/native-server-entrance-rs.json",
+   "app": null,
+   "facts": {
+    "part": "The server",
+    "uses": 3,
+    "used_by": 7,
+    "proven": 11
+   },
+   "relations": {
+    "module": [
+     "native-server-front-rs",
+     "native-server-http-rs",
+     "native-server-supervisor-rs",
+     "native-server-gateway-rs",
+     "native-server-lib-rs",
+     "native-server-main-rs",
+     "native-server-mcp-rs",
+     "native-server-web-rs",
+     "native-server-ws-rs"
+    ],
+    "decision": [
+     "0034-listening-can-need-a-key"
+    ],
+    "operation": [
+     "get-healthz",
+     "get-readyz",
+     "post-api-enter",
+     "post-api-leave",
+     "get-api-connected",
+     "get-api-bridges",
+     "get-api-drivers",
+     "get-api-radios",
+     "post-api-radios",
+     "put-api-radios",
+     "get-api-radios-found",
+     "patch-api-radios-id",
+     "delete-api-radios-id",
+     "get-api-status",
+     "get-api-readings",
+     "get-api-survey",
+     "get-api-emissions",
+     "get-api-changes",
+     "get-api-explain",
+     "get-api-params",
+     "get-api-profiles",
+     "post-api-profiles",
+     "delete-api-profiles-id",
+     "get-api-plan",
+     "post-api-plan",
+     "get-api-algoglyph-modulations",
+     "get-api-dsp-chain",
+     "get-api-bands",
+     "get-api-module",
+     "get-api-modules",
+     "get-api-jobs",
+     "get-api-protocols",
+     "get-api-entities",
+     "post-api-tune",
+     "get-api-spectrum",
+     "get-api-stream",
+     "get-api-iq",
+     "get-api-recording",
+     "get-api-audio",
+     "get-api-ws"
+    ],
+    "band": [],
+    "driver": [],
+    "protocol": [],
+    "feature": [
+     "private-radio"
+    ]
+   }
+  },
+  {
+   "kind": "module",
    "id": "native-server-examples-worker-rs",
    "title": "native/server/examples/worker.rs",
    "summary": "The smallest worker: a radio process in a page of Rust, with no radio in it.",
@@ -15837,14 +16098,15 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 15,
-    "used_by": 4,
+    "uses": 16,
+    "used_by": 5,
     "proven": 4
    },
    "relations": {
     "module": [
      "native-server-crystals-rs",
      "native-server-drivers-rs",
+     "native-server-entrance-rs",
      "native-server-gateway-rs",
      "native-server-http-rs",
      "native-server-hub-rs",
@@ -15869,6 +16131,7 @@
     "operation": [
      "get-healthz",
      "get-readyz",
+     "get-api-connected",
      "get-api-bridges",
      "get-api-drivers",
      "get-api-radios",
@@ -15956,13 +16219,14 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 2,
+    "uses": 3,
     "used_by": 4,
     "proven": 2
    },
    "relations": {
     "module": [
      "native-server-discovery-rs",
+     "native-server-entrance-rs",
      "native-server-http-rs",
      "native-server-front-rs",
      "native-server-lib-rs",
@@ -16036,18 +16300,21 @@
    "facts": {
     "part": "The server",
     "uses": 0,
-    "used_by": 11,
+    "used_by": 14,
     "proven": 2
    },
    "relations": {
     "module": [
      "native-server-drivers-rs",
+     "native-server-entrance-rs",
      "native-server-examples-worker-rs",
      "native-server-front-rs",
      "native-server-gate-rs",
      "native-server-gateway-rs",
      "native-server-lib-rs",
      "native-server-main-rs",
+     "native-server-mcp-rs",
+     "native-server-remote-rs",
      "native-server-rendezvous-rs",
      "native-server-rooms-rs",
      "native-server-web-rs",
@@ -16268,7 +16535,7 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 26,
+    "uses": 27,
     "used_by": 1,
     "proven": 0
    },
@@ -16277,6 +16544,7 @@
      "native-server-crystals-rs",
      "native-server-discovery-rs",
      "native-server-drivers-rs",
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gate-rs",
      "native-server-gateway-rs",
@@ -16347,7 +16615,7 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 16,
+    "uses": 17,
     "used_by": 0,
     "proven": 0
    },
@@ -16356,6 +16624,7 @@
      "native-server-crystals-rs",
      "native-server-discovery-rs",
      "native-server-drivers-rs",
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gate-rs",
      "native-server-guests-rs",
@@ -16426,12 +16695,14 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 4,
+    "uses": 6,
     "used_by": 5,
     "proven": 1
    },
    "relations": {
     "module": [
+     "native-server-entrance-rs",
+     "native-server-http-rs",
      "native-server-jobs-rs",
      "native-server-modules-rs",
      "native-server-watch-rs",
@@ -16616,7 +16887,7 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 5,
+    "uses": 6,
     "used_by": 2,
     "proven": 6
    },
@@ -16626,6 +16897,7 @@
      "native-server-drivers-rs",
      "native-server-gateway-rs",
      "native-server-guests-rs",
+     "native-server-http-rs",
      "native-server-log-rs",
      "native-server-lib-rs",
      "native-server-main-rs"
@@ -16757,12 +17029,13 @@
    "facts": {
     "part": "The server",
     "uses": 1,
-    "used_by": 8,
+    "used_by": 9,
     "proven": 2
    },
    "relations": {
     "module": [
      "native-server-registry-rs",
+     "native-server-entrance-rs",
      "native-server-examples-worker-rs",
      "native-server-front-rs",
      "native-server-lib-rs",
@@ -16822,7 +17095,7 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 10,
+    "uses": 11,
     "used_by": 2,
     "proven": 4
    },
@@ -16832,6 +17105,7 @@
      "native-radio-tuning-rs",
      "native-server-discovery-rs",
      "native-server-drivers-rs",
+     "native-server-entrance-rs",
      "native-server-front-rs",
      "native-server-gateway-rs",
      "native-server-http-rs",
@@ -16847,6 +17121,7 @@
     "operation": [
      "get-healthz",
      "get-readyz",
+     "get-api-connected",
      "get-api-bridges",
      "get-api-status",
      "get-api-readings",
@@ -16944,12 +17219,13 @@
    "app": null,
    "facts": {
     "part": "The server",
-    "uses": 1,
+    "uses": 2,
     "used_by": 2,
     "proven": 3
    },
    "relations": {
     "module": [
+     "native-server-entrance-rs",
      "native-server-hub-rs",
      "native-server-front-rs",
      "native-server-lib-rs"
@@ -17469,7 +17745,7 @@
    "app": null,
    "facts": {
     "part": "The page",
-    "uses": 83,
+    "uses": 84,
     "used_by": 2,
     "proven": 0
    },
@@ -17500,6 +17776,7 @@
      "src-demo-js",
      "src-devices-js",
      "src-dsp-js",
+     "src-entrance-js",
      "src-floor-js",
      "src-front-end-js",
      "src-gear-add-js",
@@ -18422,6 +18699,40 @@
     "protocol": [],
     "feature": [
      "guides"
+    ]
+   }
+  },
+  {
+   "kind": "module",
+   "id": "src-entrance-js",
+   "title": "src/entrance.js",
+   "summary": "The entrance of a radio that is heard only with a key.",
+   "page": "https://korczis.github.io/waveglass/modules/src-entrance-js/",
+   "api": "https://korczis.github.io/waveglass/api/modules/src-entrance-js.json",
+   "app": null,
+   "facts": {
+    "part": "The page",
+    "uses": 0,
+    "used_by": 1,
+    "proven": 0
+   },
+   "relations": {
+    "module": [
+     "src-app-js"
+    ],
+    "decision": [
+     "0034-listening-can-need-a-key"
+    ],
+    "operation": [
+     "post-api-enter",
+     "post-api-leave",
+     "get-api-connected"
+    ],
+    "band": [],
+    "driver": [],
+    "protocol": [],
+    "feature": [
+     "private-radio"
     ]
    }
   },
@@ -23984,6 +24295,26 @@
     "decision": [
      "0031-a-receiver-follows-its-carrier"
     ]
+   }
+  },
+  {
+   "kind": "decision",
+   "id": "0034-listening-can-need-a-key",
+   "title": "ADR 0034: Listening can need a key, and the server then contacts nobody it was not told to",
+   "summary": "Listening can need a key. Then whoever has none sees and hears nothing, and the server announces itself to nobody; without that setting everything stays open as before.",
+   "page": "https://korczis.github.io/waveglass/decisions/0034-listening-can-need-a-key/",
+   "api": "https://korczis.github.io/waveglass/api/decisions/0034-listening-can-need-a-key.json",
+   "app": null,
+   "facts": {
+    "decided": "2026-12-27",
+    "state": "accepted"
+   },
+   "relations": {
+    "module": [
+     "native-server-entrance-rs",
+     "src-entrance-js"
+    ],
+    "decision": []
    }
   },
   {

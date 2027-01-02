@@ -23,6 +23,11 @@ provenance:
 - **A fresh worktree has no `src/wasm/*.wasm` and no `node_modules`.** Git ignores both. A commit that touches `src/`,
   `native/`, `proofs/`, `bench/` or `test/` runs the gate `proven`, which says what is not built and that
   `scripts/native.sh --no-tests` builds it. Copying the modules from a worktree whose `native/` is the same is quicker.
+- **A shim may run another Rust than `.rust-version` names.** An older one fails in a dependency, not in this code:
+  `use of unstable library feature` in `rtc-mdns` with 1.90 (2026-12-30). Put the pinned toolchain's own `bin` first on
+  `PATH`; `rustc --version` in `native/` says which one runs.
+- **`server/entities.json` is compiled into the server.** Written anew while the Rust tests run, it fails
+  `what_the_page_is_built_from_is_answered_without_a_radio` for no fault of the code: run that test again.
 - **A commit is asked less than a push.** `proven` tests the modules the commit can break and counts what it left; the
   rest, Lean for a changed module of `src/` too, is first asked by the push. `node scripts/proven.mjs` asks all of it now.
 - **`majordomus doctor` reads the hook file for its own call.** A hook that only calls another script fails it with

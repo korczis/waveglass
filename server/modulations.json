@@ -1,7 +1,7 @@
 {
  "about": "Every modulation algoglyph has or plans, by node scripts/modulations.mjs; do not edit.",
- "source": "https://raw.githubusercontent.com/korczis/algoglyph/a0a3f78dbc0e1baf497573af2ac07a544503eba7/crates/algoglyph-kernels/fixtures/dsp-modulations/reference.result.json",
- "revision": "a0a3f78dbc0e1baf497573af2ac07a544503eba7",
+ "source": "https://raw.githubusercontent.com/korczis/algoglyph/2dd4ccd8d86f35aa12fb4c771129252793229fbf/crates/algoglyph-kernels/fixtures/dsp-modulations/reference.result.json",
+ "revision": "2dd4ccd8d86f35aa12fb4c771129252793229fbf",
  "modulations": [
   {"id":"am","name":"AM (DSB-FC)","family":"analogue-amplitude","family_name":"Analogue amplitude","aliases":["dsb-fc","a3e","dsb"],"live":true,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
   {"id":"dsb-rc","name":"DSB-RC","family":"analogue-amplitude","family_name":"Analogue amplitude","aliases":[],"live":false,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
@@ -80,9 +80,9 @@
   {"id":"boc","name":"BOC(1,1)","family":"navigation","family_name":"Navigation subcarriers","aliases":["boc-1-1"],"live":false,"planned":false,"source":"Galileo Open Service Signal in Space ICD"},
   {"id":"cboc","name":"CBOC(6,1,1/11)","family":"navigation","family_name":"Navigation subcarriers","aliases":[],"live":false,"planned":false,"source":"Galileo Open Service Signal in Space ICD"},
   {"id":"altboc","name":"AltBOC(15,10)","family":"navigation","family_name":"Navigation subcarriers","aliases":[],"live":false,"planned":false,"source":"Galileo Open Service Signal in Space ICD"},
-  {"id":"afsk-fm","name":"AFSK over FM","family":"audio-subcarrier","family_name":"Audio subcarrier","aliases":["afsk-nfm","f2d"],"live":false,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
-  {"id":"afsk-am","name":"AFSK over AM","family":"audio-subcarrier","family_name":"Audio subcarrier","aliases":["a2d"],"live":false,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
-  {"id":"afsk-usb","name":"AFSK over SSB","family":"audio-subcarrier","family_name":"Audio subcarrier","aliases":["j2d","afsk-ssb"],"live":false,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
+  {"id":"afsk-fm","name":"AFSK over FM","family":"audio-subcarrier","family_name":"Audio subcarrier","aliases":["afsk-nfm","f2d"],"live":true,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
+  {"id":"afsk-am","name":"AFSK over AM","family":"audio-subcarrier","family_name":"Audio subcarrier","aliases":["a2d"],"live":true,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
+  {"id":"afsk-usb","name":"AFSK over SSB","family":"audio-subcarrier","family_name":"Audio subcarrier","aliases":["j2d","afsk-ssb"],"live":true,"planned":false,"source":"ITU Radio Regulations, Appendix 1 (classification of emissions)"},
   {"id":"fmcw","name":"FMCW","family":"radar","family_name":"Radar","aliases":[],"live":false,"planned":false,"source":"Skolnik, Radar Handbook, 3rd ed., chapter 8 (pulse compression radar)"},
   {"id":"chirp","name":"Chirp","family":"radar","family_name":"Radar","aliases":["lfm"],"live":false,"planned":false,"source":"Skolnik, Radar Handbook, 3rd ed., chapter 8 (pulse compression radar)"},
   {"id":"pulse-train","name":"Pulse train","family":"radar","family_name":"Radar","aliases":[],"live":false,"planned":false,"source":"Skolnik, Radar Handbook, 3rd ed., chapter 8 (pulse compression radar)"},

@@ -79,6 +79,10 @@ name = "guests"
 path = "tests/guests.rs"
 
 [[test]]
+name = "entrance"
+path = "tests/entrance.rs"
+
+[[test]]
 name = "gateway"
 path = "tests/gateway.rs"
 

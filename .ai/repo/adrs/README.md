@@ -57,6 +57,7 @@ The list is written by `node scripts/figures.mjs`:
 | [0031](0031-a-receiver-follows-its-carrier.md) A receiver of speech follows its carrier, and says what it hears | accepted |
 | [0032](0032-a-pane-belongs-to-an-output.md) A demodulator says what it gives, and the menu and the panes follow from it | proposed |
 | [0033](0033-one-correction-for-the-crystal.md) A radio's crystal has one correction, ours, applied where the hardware is tuned | accepted |
+| [0034](0034-listening-can-need-a-key.md) Listening can need a key, and the server then contacts nobody it was not told to | accepted |
 | [0036](0036-a-recording-is-read-in-pieces.md) A recording is read in pieces, twice from its beginning to its end | proposed |
 
 <!-- adrs:end -->
