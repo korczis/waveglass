@@ -248,8 +248,9 @@ impl Drop for Supervisor {
     }
 }
 
+/// For a radio's own process, on this machine and with its secret: past any proxy of the environment.
 fn agent(answer: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(answer)).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().proxy(None).timeout_global(Some(answer)).http_status_as_error(false).build().into()
 }
 
 /// 256 bits nobody can guess.

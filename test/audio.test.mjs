@@ -3,17 +3,19 @@
 // it reads. What they compute answers the cases of proofs/Waveglass/Player.lean and Blocks.lean.
 // With real sound: test/e2e.cjs. Run: node --test test/audio.test.mjs
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { runInThisContext } from 'node:vm';
 import '../src/cushion.js';
 import '../src/sound-delay.js';
 import '../src/hush.js';
+import '../src/whole.js';
 import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
+import { joined, NUMBERED, raw } from './numbered.mjs';
 
 globalThis.window = globalThis;
 await import('../src/audio.js');
-const { RATE, createPlayer, readSource, int16ToFloat } = window.WaveglassAudio;
+const { RATE, createPlayer, readSource, againAt, int16ToFloat } = window.WaveglassAudio;
 const DEPTH = { least: 0.6, most: 1.5, room: 0.5 }; // of these tests: what the page offers may change in src/sound-delay.js
 const turn = () => new Promise((r) => { setImmediate(r); });
 
@@ -214,7 +216,7 @@ test('samples of 16 bits become floats, and a split frame waits for the rest of 
   }
   assert.deepEqual([...int16ToFloat(Uint8Array.of(0, 128, 255, 127, 0, 64)).samples], [-1, 32767 / 32768, 0.5], 'mono, little-endian');
 });
-const served = (pieces, more = {}) => { let i = 0; return { ok: true, body: { getReader: () => ({ read: async () => ({ value: pieces[i], done: i++ >= pieces.length }) }) }, ...more }; };
+const served = (pieces, more = {}) => { let i = 0; return { ok: true, body: { cancel: async () => {}, getReader: () => ({ read: async () => ({ value: pieces[i], done: i++ >= pieces.length }) }) }, ...more }; };
 test('a stream at an address is read to its end, whole frames at a time', async () => {
   let call;
   globalThis.fetch = async (...a) => { call = a; return served([Uint8Array.of(0), Uint8Array.of(64, 0, 192), Uint8Array.of(0, 32, 0, 32)]); };
@@ -222,7 +224,75 @@ test('a stream at an address is read to its end, whole frames at a time', async 
   const { signal } = new AbortController();
   await readSource('/api/audio', (x) => got.push([...x]), signal);
   assert.deepEqual(got, [[0.5, -0.5], [0.25, 0.25]]);
-  assert.deepEqual(call, ['/api/audio', { signal, cache: 'no-store' }]);
+  assert.deepEqual(call, ['/api/audio?numbered=1', { signal, cache: 'no-store' }]);
+});
+test('a server that numbers its samples gives each block with its head, and a piece of them again', async () => {
+  const h = (first, count) => ({ run: 7, count, first, at: 9 });
+  const bytes = joined(raw(h(5, 1), [0, 64, 0, 192]), raw(h(0, 0), []), raw(h(9, 1), [0, 32, 0, 32]));
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(url); return served([bytes.slice(0, 30), bytes.slice(30)], { ...NUMBERED, arrayBuffer: async () => bytes.slice().buffer }); };
+  const got = [];
+  await readSource('/api/audio?bridge=a', (x, head) => got.push([[...x], head.first]), null);
+  assert.deepEqual(got, [[[0.5, -0.5], 5], [[0.25, 0.25], 9]]);
+  const piece = { run: 7, first: 5, count: 5 };
+  assert.deepEqual((await againAt('/api/audio?bridge=a')(piece)).map((b) => b.head.first), [5, 0, 9]);
+  await againAt('/api/audio')(piece);
+  assert.deepEqual(asked, ['/api/audio?bridge=a&numbered=1', '/api/audio/again?bridge=a&run=7&first=5&count=5', '/api/audio/again?run=7&first=5&count=5']);
+  // whatever is wrong with an answer, its body is let go of: a refusal, no sound, and one that breaks
+  let left = 0;
+  const cancel = async () => { left += 1; throw new Error('it ended by itself'); };
+  const body = (read) => ({ cancel, getReader: () => ({ read, cancel }) });
+  const nonsense = async () => ({ value: new Uint8Array(28).fill(255), done: false });
+  for (const [answer, why] of [[{ ok: false, status: 503, body: body() }, /HTTP 503$/], [{ ok: true, body: body(nonsense) }, /no numbered sound/], [{ ok: true, body: body(async () => { throw new Error('the line broke'); }) }, /the line broke/]]) {
+    const was = left;
+    globalThis.fetch = async () => answer;
+    await assert.rejects(againAt('/api/audio')(piece), why);
+    assert.equal(left, was + 1, String(why));
+  }
+  globalThis.fetch = async () => ({ ok: false, status: 503, body: body() });
+  await assert.rejects(readSource('/api/audio', () => assert.fail('played')), /HTTP 503$/);
+  assert.equal(left, 4);
+  globalThis.fetch = async () => ({ ok: false, status: 503 });
+  await assert.rejects(againAt('/api/audio')(piece), /^Error: \/api\/audio\/again: HTTP 503$/);
+});
+test('an answer about a lost piece is bounded in bytes and in time, and is called off by whoever asked', async () => {
+  const piece = { run: 7, first: 5, count: 5 };
+  let read = 0; let left = false;
+  globalThis.fetch = async () => ({ ok: true, ...NUMBERED, body: { getReader: () => ({ read: async () => { read += 1; return { value: new Uint8Array(1000), done: false }; }, cancel: async () => { left = true; } }) } });
+  await assert.rejects(againAt('/api/audio')(piece), /^Error: \/api\/audio\/again: more than was asked for$/);
+  assert.deepEqual([read, left], [5, true]);
+  const signals = [];
+  globalThis.fetch = (_, { signal }) => new Promise((_yes, no) => { signals.push(signal); signal.addEventListener('abort', () => no(new Error('called off'))); });
+  const off = new AbortController();
+  const given = assert.rejects(againAt('/api/audio')(piece, { signal: off.signal }), /called off/);
+  off.abort();
+  await given;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const late = assert.rejects(againAt('/api/audio')(piece), /called off/);
+    mock.timers.tick(14999);
+    assert.equal(signals[1].aborted, false);
+    mock.timers.tick(1);
+    await late;
+  } finally { mock.timers.reset(); }
+});
+test('who records gets every block as it came, before the page mutes any of it', async () => {
+  const { give, player: p } = await fed({ worklet: true });
+  const got = []; const heard = [];
+  const off = p.raw((f, head) => got.push([f[f.length - 1], head]));
+  p.tap((f) => heard.push(f[f.length - 1]));
+  p.tuned('a');
+  p.heard('a');
+  p.tuned('b'); // until the radio is there nothing is played
+  give(block(100), { first: 3 });
+  assert.deepEqual([got, heard, p.again, p.newest()], [[[0.5, { first: 3 }]], [0], null, { first: 3 }]);
+  off();
+  give(block(100));
+  assert.deepEqual([got.length, p.newest()], [1, null]);
+  const url = await createPlayer('/api/audio');
+  assert.equal(typeof url.again, 'function');
+  await p.stop();
+  await url.stop();
 });
 test('a server that refuses is said, and its words are not played', async () => {
   globalThis.fetch = async () => served([new TextEncoder().encode('{"error": "no radio"}')], { ok: false, status: 503 });
@@ -561,4 +631,67 @@ test('a browser that cannot run at 48 kHz schedules buffers too, and nobody need
   give(block(10));
   for (let i = 0; i < 13; i++) give(block(100));
   assert.ok(ctx.buffers.length < 14 && p.stats.dropped > 0);
+});
+
+test('what an agent hears is of one station: a piece that was asked for before a retune fills nothing after it', async () => {
+  const { capture } = window.WaveglassAudio;
+  const N = 960; const level = (v) => new Float32Array(2 * N).fill(v);
+  const bytes = (v) => { const b = new Uint8Array(4 * N); const d = new DataView(b.buffer); for (let i = 0; i < 2 * N; i++) d.setInt16(2 * i, v * 32768, true); return b; };
+  let take; let untapped = 0; const asked = [];
+  const now = () => Math.round((performance.timeOrigin + performance.now()) * 1000);
+  const head = (run, first) => ({ run, first, count: N, at: now() });
+  const again = (piece) => new Promise((yes) => { asked.push([piece, yes]); });
+  const player = { again, newest: () => null, raw(fn) { take = fn; return () => { untapped += 1; }; } };
+  const nap = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const heard = capture(0.4, { player, changed: () => false });
+  take(level(0.75), head(5, 0)); await nap(60); take(level(0.75), head(5, 2 * N)); // one block is lost
+  for (let k = 3; !asked.length; k++) { await nap(20); take(level(0.75), head(5, k * N)); if (k === 4) await nap(520); } // and asked for
+  await nap(30);
+  take(level(0.125), head(6, 0)); // the radio is at another station
+  asked[0][1]([{ head: { ...head(5, N) }, samples: bytes(0.75) }]); // and the piece of the old one comes
+  await nap(10);
+  for (let k = 1; k < 20; k++) { await nap(20); take(level(0.125), head(6, k * N)); }
+  await nap(30);
+  for (const [p, yes] of asked.slice(1)) yes([{ head: { run: p.run, count: 0, first: 20 * N, at: now() }, samples: new Uint8Array(0) }]);
+  const { samples, gaps, known } = await heard;
+  assert.deepEqual([samples.length, Math.max(...samples), Math.min(...samples), gaps, known, untapped], [2 * 20 * N, 0.125, 0.125, [], true, 1]);
+  const other = capture(0.02, { player, changed: () => true });
+  take(level(0.5)); // a radio without numbers
+  await assert.rejects(other, /tuned or changed while it was heard/);
+  // no player: the source itself, and one that fails is an error
+  const source = Object.assign(async (push) => { push(level(0.25)); }, {});
+  assert.deepEqual((await capture(0.02, { source, changed: () => false })).known, false);
+  await assert.rejects(capture(0.02, { source: async () => { throw new Error('gone'); }, changed: () => false }), /gone/);
+});
+test('an agent that hears nothing is told so, and one that hears too little gets what there is', async () => {
+  const { capture } = window.WaveglassAudio;
+  let take;
+  const player = { again: null, newest: () => null, raw(fn) { take = fn; return () => {}; } };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const none = capture(1, { player, changed: () => false });
+  const told = assert.rejects(none, /^Error: no audio arrived$/);
+  mock.timers.tick(16000);
+  await told;
+  const little = capture(1, { player, changed: () => false });
+  take(new Float32Array(960).fill(0.5));
+  mock.timers.tick(16000);
+  const { samples, known } = await little;
+  assert.deepEqual([samples.length, known], [960, false]);
+  // the sound of a server, by its address; and where the station is another one at the end, nothing of it is given out
+  globalThis.fetch = async () => served([new Uint8Array(3840).fill(1)]);
+  assert.equal((await capture(0.02, { source: '/api/audio', changed: () => false })).samples.length, 1920);
+  // in doubt whether it is one life of the radio nothing is said of what is missing
+  const doubted = capture(0.04, { player, changed: () => false });
+  const at = (ms) => ({ run: 3, count: 960, at: (1e9 + ms) * 1000 });
+  take(new Float32Array(1920).fill(0.5), { ...at(20), first: 0 });
+  take(new Float32Array(1920).fill(0.5), { ...at(500), first: 960 });
+  assert.equal((await doubted).known, false);
+  const lacks = capture(0.06, { player, changed: () => false });
+  take(new Float32Array(1920).fill(0.5), { ...at(20), first: 0 });
+  take(new Float32Array(1920).fill(0.5), { ...at(60), first: 1920 });
+  assert.deepEqual((await lacks).gaps, [{ at: 960, frames: 960, about: false }]);
+  // a listener who leaves is no failure of the source
+  const left = capture(0.02, { source: async (push, signal) => { push(new Float32Array(1920)); await new Promise((_, no) => { signal.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' }))); }); }, changed: () => false });
+  await left;
+  mock.timers.reset();
 });

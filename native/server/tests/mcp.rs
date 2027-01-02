@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::mcp::{describe, fresh_frame, serve, tuning, Api, PROTOCOL};
+use spectrum_core::sound::{Numbers, MEDIA};
+use waveglass::mcp::{describe, fresh_frame, missing, serve, stereo, tuning, Api, PROTOCOL};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
@@ -91,6 +92,13 @@ struct Fake {
 impl Fake {
     /// `answers(path)` gives the status and the body; `cut` promises more bytes than it sends.
     fn new(cut: bool, answers: impl Fn(&str) -> (u16, Vec<u8>) + Send + 'static) -> Self {
+        Self::of("application/json", cut, answers)
+    }
+    /// One that says what its answers are.
+    fn typed(media: &'static str, answers: impl Fn(&str) -> (u16, Vec<u8>) + Send + 'static) -> Self {
+        Self::of(media, false, answers)
+    }
+    fn of(media: &'static str, cut: bool, answers: impl Fn(&str) -> (u16, Vec<u8>) + Send + 'static) -> Self {
         let on = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", on.local_addr().unwrap());
         let got = Arc::new(Mutex::new(Vec::new()));
@@ -116,7 +124,7 @@ impl Fake {
                 log.lock().unwrap().push(head + String::from_utf8(body).unwrap().as_str());
                 let (status, body) = answers(path.split('?').next().unwrap());
                 let length = body.len() + if cut { 100 } else { 0 };
-                let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+                let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: {media}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
                 let _ = stream.write_all(&body);
             }
         });
@@ -185,12 +193,23 @@ fn an_agent_drives_the_simulated_radio() {
     // the station's tone, on the left alone
     let heard = a.tool("listen", json!({ "listen_mhz": 99.1, "seconds": 1.5 })).unwrap();
     assert!((heard["dominant_hz"].as_f64().unwrap() - 880.0).abs() < 15.0, "{heard}");
-    assert_eq!(heard["listen_mhz"], 99.1);
+    assert_eq!((&heard["listen_mhz"], &heard["gaps"]), (&json!(99.1), &json!([])), "nothing of it was lost");
     assert!(heard["stereo"]["right_rms"].as_f64() < heard["stereo"]["left_rms"].as_f64(), "{heard}");
+
+    // somebody else tunes the radio meanwhile: what was heard is of neither station, and is told as neither
+    let other = Api::new(&url, "", "");
+    let hand = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(2));
+        other.post("/api/tune", &json!({ "listen": 98_700_000 })).unwrap();
+    });
+    let refused = a.tool("listen", json!({ "seconds": 6 })).unwrap_err();
+    assert!(refused.contains("was tuned from 99.1 to 98.7 MHz while it was heard"), "{refused}");
+    hand.join().unwrap();
+    a.tool("tune", json!({ "listen_mhz": 99.1 })).unwrap();
 
     // the receiver answers while someone listens
     let other = Api::new(&url, "", "");
-    let listener = std::thread::spawn(move || other.audio(8.0).unwrap().len());
+    let listener = std::thread::spawn(move || other.audio(8.0).unwrap().samples.len() / 4);
     let r = a.until(8, "receiver", |r| r.as_ref().is_ok_and(|r| r["rds"]["ps"].as_str().is_some_and(|n| !n.trim().is_empty()))).unwrap();
     assert_eq!((&r["listen_mhz"], &r["mode"], &r["demodulated_in"]), (&json!(99.1), &json!("wfm"), &json!("server")));
     assert_eq!(r["rds"]["ps"].as_str().unwrap().trim(), "SIM FM 3");
@@ -217,8 +236,9 @@ fn an_agent_drives_the_simulated_radio() {
     a.tool("tune", json!({ "freq_mhz": 1090, "span_mhz": 2 })).unwrap();
     // A busy machine loses blocks (`lost`), and a pause of three seconds between two questions empties the list.
     // So they are gathered over the questions, by flight: a device's number is only its place in one list.
+    // The questions end as soon as all three are there; on a runner that lost 1879 blocks six of them had heard two.
     let (mut flights, mut heard) = (BTreeSet::new(), String::new());
-    for k in 1..=6 {
+    for k in 1..=18 {
         let told = a.tool("devices", json!({ "seconds": 10 })).unwrap();
         // the devices of 433 MHz may still stand in it: the table outlives a retune
         let devices: Vec<&Value> = told["devices"].as_array().unwrap().iter().filter(|d| d["protocol"] == "mode-s").collect();
@@ -358,7 +378,35 @@ fn a_radio_that_answers_badly_is_named_never_believed() {
     assert_eq!(radio.got.lock().unwrap().len(), 1);
     // audio that breaks off is described as far as it came: here not far enough
     let radio = Fake::new(true, |path| if path == "/api/audio" { (200, vec![0; 401]) } else { ok(json!({ "listen": 1 })) });
-    assert_eq!(Api::new(&radio.url, "", "").audio(0.5).unwrap().len(), 100);
+    let heard = Api::new(&radio.url, "", "").audio(0.5).unwrap();
+    assert_eq!((heard.samples.len(), missing(&heard)), (400, Value::Null), "a radio without numbers does not say what is lost");
+}
+
+#[test]
+fn what_an_agent_heard_is_asked_for_again_and_what_is_gone_is_told() {
+    // four blocks of half a second: the second and the third were lost on the way, and the radio still has one of them
+    let mut numbers = Numbers::new(48_000, 5);
+    let blocks: Vec<Vec<u8>> = (1..5u8).map(|n| numbers.block(&vec![n; 96_000], 0)).collect();
+    let (live, kept) = ([blocks[0].clone(), blocks[3].clone()].concat(), blocks[1].clone());
+    let radio = Fake::typed(MEDIA, move |path| (200, if path == "/api/audio" { live.clone() } else { kept.clone() }));
+    let heard = Api::new(&radio.url, "", "attic").audio(2.0).unwrap();
+    assert!(radio.last().starts_with("GET /api/audio/again?run=5&first=24000&count=48000&bridge=attic "), "{}", radio.last());
+    let want = [&vec![1; 96_000][..], &vec![2; 96_000], &vec![0; 96_000]].concat();
+    assert!(heard.samples[..want.len()] == want);
+    assert_eq!(missing(&heard), json!([{ "at_s": 1.0, "seconds": 0.5, "about": false }]));
+    // more was asked for than came before the stream broke off: the end is missing too
+    let short = Api::new(&radio.url, "", "attic").audio(3.0).unwrap();
+    assert_eq!(missing(&short), json!([{ "at_s": 1.0, "seconds": 0.5, "about": false }, { "at_s": 2.0, "seconds": 1.0, "about": true }]));
+    // a radio that does not answer the first question is not asked the others: each of them would be waited for
+    let few = [blocks[0].clone(), numbers.block(&[9; 4], 0), { numbers.pass(200_000, 48_000); numbers.block(&[9; 4], 0) }].concat();
+    let radio = Fake::typed(MEDIA, move |path| if path == "/api/audio" { (200, few.clone()) } else { (503, Vec::new()) });
+    assert_eq!(missing(&Api::new(&radio.url, "", "").audio(10.0).unwrap()).as_array().unwrap().len(), 3);
+    assert_eq!(radio.got.lock().unwrap().len(), 2, "the sound, and one question");
+    // another run, and no clock that says for how long
+    let runs = [Numbers::new(48_000, 5).block(&vec![1; 96_000], 9), Numbers::new(48_000, 6).block(&vec![1; 96_000], 9)].concat();
+    let radio = Fake::typed(MEDIA, move |_| (200, runs.clone()));
+    assert_eq!(missing(&Api::new(&radio.url, "", "").audio(1.0).unwrap()), json!([{ "at_s": 0.5, "seconds": null, "about": true }]));
+    assert_eq!(stereo(&(-32_768i16).to_le_bytes().repeat(2)), [[-1.0; 2]]);
 }
 
 #[test]

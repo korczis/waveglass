@@ -12,6 +12,7 @@ use spectrum_core::pace::Pace;
 use spectrum_core::plan::{Person, Plan, Sight};
 use spectrum_core::ring::Ring;
 use spectrum_core::settle::Settle;
+use spectrum_core::sound::{joined, Numbers, Piece, Store};
 use spectrum_core::signals::Hit;
 use spectrum_core::watch::{Frame, Watch};
 use spectrum_core::sweep::{Cycle, Stalest, Sweep, Tour, Windows};
@@ -70,6 +71,19 @@ fn main() {
     let t = Instant::now();
     for _ in 0..200 { black_box(ring.last(u64::MAX)); }
     figure("native/core/ring.rs: a minute cut out", t.elapsed().as_secs_f64() * 1e6 / 200.0, 5_000.0);
+
+    // the sound of a minute with its numbers, kept to be sent again; a piece of it; a recording put together
+    let (mut numbers, mut store, samples) = (Numbers::new(48_000, 1), Store::new(2_880_000, 48_000), vec![1; 3_840]);
+    let t = Instant::now();
+    for _ in 0..6_000 { store.put(numbers.block(&samples, 0)); }
+    figure("native/core/sound.rs: a minute numbered and kept", t.elapsed().as_secs_f64() * 1e6 / 2.0, 200_000.0);
+    let t = Instant::now();
+    for n in 0..1_000 { black_box(store.cut(Piece { run: 1, first: 3_000_000 + n * 1_000, count: 4_800 })); }
+    figure("native/core/sound.rs: a piece cut out", t.elapsed().as_secs_f64() * 1e6 / 1e3, 500.0);
+    let ten: Vec<Vec<u8>> = (0..500).map(|_| numbers.block(&samples, 0)).enumerate().filter(|(n, _)| n % 9 > 0).map(|(_, b)| b).collect();
+    let t = Instant::now();
+    black_box(joined(ten, 48_000, u64::MAX));
+    figure("native/core/sound.rs: ten seconds put together", t.elapsed().as_secs_f64() * 1e6, 100_000.0);
     let mut watch = Watch::new(10_000, |_| 6_250);
     let (db, hits) = (vec![-80.0; 1024], (0..32).map(|k| Hit { hz: 99_100_000 + k * 25_000, db: -40.0, snr: 40.0, name: None }).collect::<Vec<_>>());
     for at in 0..2_000 { watch.see(&Frame { at: at * 100, freq: 100_000_000, rate: 2_400_000, db: &db, hits: &hits }); }

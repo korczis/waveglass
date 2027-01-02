@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { ours } = require('./request.cjs');
 const { meant, simulated: noRadio } = require('./no-radio.cjs');
+const { afterSound } = require('./after-sound.cjs');
 const { own, said, shared, join } = require('./own-page.cjs');
 const { chooseBand, showBand, pane, forget, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
 
@@ -218,7 +219,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.keyboard.press('Space');
     }
     await page.waitForFunction(() => window.__sdr.player && window.__sdr.audio && window.__sdr.audio.received > 1.0, null, { timeout: 20000 });
-    await page.waitForFunction(() => (window.__sdr.audioRms || 0) > 0.02, null, { timeout: 10000 });
+    await afterSound(page, 10, () => (window.__sdr.audioRms || 0) > 0.02);
     // after a retune the player still holds up to half a second of the old channel and the filters
     // settle: wait for the tone, within a deadline, rather than for a fixed time
     let p = await audioProbe(page);
@@ -821,7 +822,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const sel = `#memories-list button[data-recall="${dial}"]`;
     await pane(page, 'memories');
     assert.ok(await page.isVisible('#memories-empty'));
-    if (simulated) await page.waitForFunction(() => document.getElementById('rds-ps').textContent === 'SIM FM 3', null, { timeout: 15000 });
+    if (simulated) await afterSound(page, 20, () => document.getElementById('rds-ps').textContent === 'SIM FM 3');
     await page.locator('#spectrum-title').click();
     await page.keyboard.press('s');
     await page.waitForSelector(sel);
@@ -1345,7 +1346,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.fill('#goto', '99.1');
       await page.press('#goto', 'Enter');
       await page.waitForFunction(() => window.__sdr.params.listen === 99100000 && window.__sdr.last.listen === 99100000 && window.__sdr.last.channel);
-      await page.waitForFunction(() => document.getElementById('rds-ps').textContent === 'SIM FM 3', null, { timeout: 20000 });
+      await afterSound(page, 20, () => document.getElementById('rds-ps').textContent === 'SIM FM 3');
       assert.equal(await page.textContent('#rds-pi'), 'PI C0DE');
       assert.equal(await page.textContent('#rds-pty'), 'Pop music');
       await page.waitForFunction(() => document.getElementById('stereo-badge').textContent === 'STEREO', null, { timeout: 10000 });
@@ -1627,7 +1628,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const unknown = await call('tune', { frequency: 99.1 });
     assert.ok(unknown.error && /unknown argument\(s\): frequency/.test(unknown.value), unknown.value);
     if (simulated) {
-      await page.waitForFunction(() => ((window.__sdr.last.channel || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
+      await afterSound(page, 20, () => ((window.__sdr.last.channel || {}).rds || {}).ps === 'SIM FM 3');
       const rx = (await call('receiver')).value;
       assert.equal(rx.rds.ps, 'SIM FM 3');
       assert.equal(rx.demodulated_in, 'server');
@@ -1642,6 +1643,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(Math.abs(heard.dominant_hz - 880) < 40, `listen: dominant ${heard.dominant_hz} Hz`);
       // 99.1 MHz is the left-only stereo test: its tone on the left, the right far down
       assert.ok(heard.stereo.right_rms < 0.1 * heard.stereo.left_rms, JSON.stringify(heard.stereo));
+      // somebody else tunes the radio meanwhile: what was heard is told under neither name
+      const hand = call('listen', { seconds: 4 });
+      await page.waitForTimeout(1000);
+      await page.evaluate(() => window.__sdr.src.tune({ listen: 98.7e6 }));
+      const other = await hand;
+      assert.ok(other.error && /tuned or changed while it was heard/.test(other.value), JSON.stringify(other));
+      const back = (await call('listen', { listen_mhz: 99.1, seconds: 1 })).value;
+      assert.deepEqual([back.listen_mhz, back.gaps], [99.1, []], JSON.stringify(back));
     }
     const nfm = (await call('tune', { mode: 'nfm' })).value;
     assert.equal(nfm.mode, 'nfm');
@@ -1688,7 +1697,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => /channel -?\d+\.\d dBFS in 150\.0 kHz/.test(document.getElementById('honesty').textContent), null, { timeout: 5000 });
     // a new width changes the receiver's filter and nothing after it: RDS keeps counting
     if (simulated) {
-      await page.waitForFunction(() => (((window.__sdr.last.channel || {}).rds || {}).blocks || 0) > 60, null, { timeout: 15000 });
+      await afterSound(page, 20, () => (((window.__sdr.last.channel || {}).rds || {}).blocks || 0) > 60);
     }
     const rdsBlocks = () => page.evaluate(() => (((window.__sdr.last.channel || {}).rds || {}).blocks || 0));
     const blocksBefore = await rdsBlocks();
@@ -1863,7 +1872,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => /wasm in a Worker, in this browser/.test(document.getElementById('station-list').textContent), null, { timeout: 10000 });
       if (simulated) {
         // the readings under the frequency are the browser's: the station's RDS, stereo, its tone
-        await page.waitForFunction(() => ((window.__sdr.local || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
+        await afterSound(page, 20, () => ((window.__sdr.local || {}).rds || {}).ps === 'SIM FM 3');
         await page.waitForFunction(() => document.getElementById('rds-ps').textContent === 'SIM FM 3');
         await page.waitForFunction(() => document.getElementById('stereo-badge').textContent === 'STEREO', null, { timeout: 10000 });
         await listenAndHear(880, 'WFM in the browser');
@@ -1886,7 +1895,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await page.waitForFunction(() => window.__sdr.local && !window.__sdr.local.rds && window.__sdr.local.pilot === 0, null, { timeout: 10000 });
         await listenAndHear(660, 'the next station, in the browser');
         await page.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 99.1 }));
-        await page.waitForFunction(() => ((window.__sdr.local || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
+        await afterSound(page, 20, () => ((window.__sdr.local || {}).rds || {}).ps === 'SIM FM 3');
       } else {
         await listenAndHear(0, 'live, in the browser');
       }
@@ -1936,16 +1945,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
       let opened = 0;
       // the first request fails; the next go through to the server
-      await ctx.route('**/api/iq', (route) => (++opened === 1 ? route.abort() : route.continue()));
+      await ctx.route('**/api/iq*', (route) => (++opened === 1 ? route.abort() : route.continue()));
       await page.check('#rx-browser');
       await page.waitForFunction(() => window.__sdr.player && window.__sdr.perf && window.__sdr.perf.reconnects === 1 && window.__sdr.localBlocks > 0, null, { timeout: 20000 });
       await page.waitForFunction(() => / · 1 reconnect$/.test(document.getElementById('rx-cost').textContent));
       assert.equal(await page.isChecked('#rx-browser'), true, 'one failure: still in this browser');
-      await ctx.unroute('**/api/iq');
+      await ctx.unroute('**/api/iq*');
       // every request fails: after three failures in a row the server's receiver takes over
       await page.check('#rx-server');
       await page.waitForFunction(() => window.__sdr.player && !window.__sdr.local);
-      await ctx.route('**/api/iq', (route) => route.abort());
+      await ctx.route('**/api/iq*', (route) => route.abort());
       await page.check('#rx-browser');
       await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && window.__sdr.fellBack, null, { timeout: 20000 });
       await page.locator('#tune-error', { hasText: /^back on the server's receiver/ }).waitFor();
@@ -1953,7 +1962,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.doesNotMatch(page.url(), /[?&]rx=/);
       await page.waitForFunction(() => window.__sdr.player && window.__sdr.audio && window.__sdr.audio.running, null, { timeout: 10000 });
       } finally {
-        await ctx.unroute('**/api/iq');
+        await ctx.unroute('**/api/iq*');
       }
     });
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {
@@ -2044,13 +2053,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.textContent('#record-state'), 'R records what you hear, for as long as you like.', 'no call to listen first while it plays');
     const began = Date.now();
     await page.keyboard.press('r');
-    await page.waitForFunction(() => /^recording 0:0[1-9], .* of WAV$/.test(document.getElementById('record-state').textContent), null, { timeout: 10000 });
+    await afterSound(page, 6, () => /^recording 0:0[1-9], .* of WAV · whole so far$/.test(document.getElementById('record-state').textContent));
     assert.equal(await page.getAttribute('#btn-record', 'aria-pressed'), 'true');
     assert.equal(await page.isDisabled('#btn-record-format'), true, 'the format of what is being recorded stands');
     await page.keyboard.press('ArrowRight'); // to the next channel and back
     await page.waitForTimeout(500);
     await page.keyboard.press('ArrowLeft');
-    await page.waitForFunction(() => /^recording 0:1[1-9]/.test(document.getElementById('record-state').textContent), null, { timeout: 25000 });
+    await afterSound(page, 15, () => /^recording 0:1[1-9]/.test(document.getElementById('record-state').textContent));
     await page.click('#btn-record');
     await page.waitForSelector('#clip-link:not(.hidden)');
     const took = (Date.now() - began) / 1000;
@@ -2059,14 +2068,19 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const buf = await (await fetch(a.href)).arrayBuffer();
       const v = new DataView(buf);
       const tag = (o) => String.fromCharCode(...new Uint8Array(buf, o, 4));
-      let sum = 0; const n = (buf.byteLength - 44) / 2;
+      let sum = 0; const n = v.getUint32(40, true) / 2;
+      const tail = new TextDecoder().decode(new Uint8Array(buf, 44 + 2 * n));
       for (let i = 0; i < n; i++) { const x = v.getInt16(44 + 2 * i, true) / 32768; sum += x * x; }
-      return { riff: tag(0), wave: tag(8), rate: v.getUint32(24, true), bits: v.getUint16(34, true), said: v.getUint32(40, true) === 2 * n,
+      return { riff: tag(0), wave: tag(8), rate: v.getUint32(24, true), bits: v.getUint16(34, true), said: v.getUint32(4, true) === buf.byteLength - 8, tail,
         channels: v.getUint16(22, true), seconds: n / v.getUint16(22, true) / v.getUint32(24, true), rms: Math.sqrt(sum / n), name: a.download };
     });
     assert.equal(wav.riff + wav.wave, 'RIFFWAVE');
     assert.deepEqual([wav.rate, wav.bits, wav.channels, wav.said], [48000, 16, 2, true]);
     assert.ok(wav.seconds > 10.9 && wav.seconds < took + 3, `clip of ${wav.seconds} s in ${took} s`);
+    // each change of station begins another part, and no file of several is called exact
+    assert.match(wav.tail, /3 parts: the radio was tuned, started or connected again/);
+    assert.doesNotMatch(wav.tail, /Whole|not proven|\d gaps?, /);
+    assert.match(await page.textContent('#record-state'), / · 3 parts, for the radio was tuned, started or connected again, with \d+\.\d+ s of silence between them$/);
     assert.ok(wav.rms > 0.01, `the clip carries the audio (rms ${wav.rms})`);
     assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);
     assert.equal(await page.getAttribute('#oscilla-link', 'href'), 'https://korczis.github.io/oscilla/#m=analyzer');
@@ -2079,6 +2093,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await scope.close();
     await page.click('#clip-close');
     assert.equal(await page.isVisible('#clip-link'), false);
+    // who stops listening ends the recording too: the sound goes on unheard until the radio has said where it ends
+    await page.keyboard.press('r');
+    await afterSound(page, 6, () => /^recording 0:0[1-9], /.test(document.getElementById('record-state').textContent));
+    await page.click('#btn-play');
+    await page.waitForFunction(() => / · Exact: nothing was lost between the radio and this file$/.test(document.getElementById('record-state').textContent), null, { timeout: 30000 });
+    await page.click('#clip-close');
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !document.getElementById('btn-record').disabled, null, { timeout: 10000 });
   });
 
   await step('the step, the de-emphasis and the shortcuts, each by its own control', async () => {
@@ -2135,7 +2157,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.click(`#record-formats [data-format="${f.id}"]`);
       assert.equal(await page.textContent('#record-format'), f.label);
       await page.click('#btn-record');
-      await page.waitForFunction(() => /^recording 0:0[2-9]/.test(document.getElementById('record-state').textContent), null, { timeout: 15000 });
+      await afterSound(page, 6, () => /^recording 0:0[2-9]/.test(document.getElementById('record-state').textContent));
       await page.click('#btn-record');
       await page.waitForFunction((x) => document.getElementById('clip-link').download.endsWith(x) && !document.getElementById('clip-link').classList.contains('hidden'), `.${f.extension}`);
       const got = await page.evaluate(async () => {
@@ -2445,7 +2467,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.goto(`${URL}?f=98.400&sr=2&m=wfm&listen=97.7`);
       await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 2 && window.__sdr.params.rate === 2e6 && window.__sdr.params.listen === 97.7e6, null, { timeout: 20000 });
       await p.click('#btn-play');
-      await p.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+      await afterSound(p, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
       const first = await read();
       // the server refuses what its receiver cannot do, and takes the farthest it can
       const post = (body) => fetch(`${URL}api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -2517,7 +2539,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
           const { audio } = window.__sdr; const { least, most, room } = window.WaveglassDelays[k];
           return audio.running && audio.buffered > least * 0.75 - 0.1 && audio.buffered <= most + room + 0.02;
         }, id, { timeout: 20000 });
-        const listens = async () => { await p.click('#btn-play'); await p.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 }); };
+        const listens = async () => { await p.click('#btn-play'); await afterSound(p, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01); };
         await p.goto(`${URL}?f=98.000&m=wfm&listen=99.1`);
         await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.listen === 99.1e6);
         await pane(p, 'sound');
@@ -2608,7 +2630,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(Date.now() - plays > 700, 'the second that came was heard first');
       assert.deepEqual(await p.evaluate(() => [!!window.__sdr.player, document.getElementById('play-label').textContent, document.getElementById('radio-state').textContent]), [false, 'Listen', 'stopped']);
       await p.click('#btn-play');
-      await p.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+      await afterSound(p, 10, () => window.__sdr.player && window.__sdr.audioRms > 0.01);
       assert.equal(await p.isVisible('#tune-error'), false);
     }).finally(() => page.evaluate((x) => window.__sdr.src.tune({ freq: x.freq, rate: x.rate, listen: x.listen, mode: x.mode }), before));
   });

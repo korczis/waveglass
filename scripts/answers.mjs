@@ -34,6 +34,9 @@ export const ASK = {
   'get /api/explain': { query: { bridge: 'mast', mhz: STATION } },
   'get /api/module': { query: { mhz: 446.1 } },
   'get /api/readings': { query: { limit: 3, bridge: 'sensors' } },
+  'post /api/enter': { body: { key: 'the listening key' }, none: 'Only a private radio has an entrance. Its page gets the session in a cookie, and as the answer the seconds until it ends.' },
+  'post /api/leave': { none: 'Only a private radio has an entrance, and there the answer says that this browser has left.' },
+  'get /api/connected': { admin: true, none: 'It names who is connected to a private radio, and the radio these answers come from is open.' },
   'post /api/radios': { admin: true, body: { id: 'garden', name: 'Garden', driver: 'sim', enabled: false } },
   'get /api/radios': { admin: true },
   'get /api/radios/found': { admin: true, none: 'It looks for the devices plugged into the computer it runs on, and the simulated radio is none.' },
@@ -46,6 +49,7 @@ export const ASK = {
   'get /api/iq': { none: 'It goes on for as long as the radio delivers, and holds samples, not text: signed 16-bit numbers, little-endian, I and Q in turn.' },
   'get /api/recording': { none: 'It is an archive of samples, not text: a SigMF recording.' },
   'get /api/audio': { none: 'It does not end and holds sound, not text: 48 kHz, 16 bits, two channels.' },
+  'get /api/audio/again': { query: { run: 1, first: 0, count: 4800 }, none: 'It holds sound, not text: blocks of numbered samples. Take `run` and `first` from the head of a block that `GET /api/audio` sends with `numbered=1`: of another run the radio has nothing.' },
   'get /api/ws': { none: 'It becomes a WebSocket, which `curl` does not show.' },
   'post /mcp': { body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'peaks', arguments: {} } } },
 };

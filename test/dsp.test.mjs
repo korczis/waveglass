@@ -9,6 +9,7 @@ import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
 import { load } from './load.mjs';
 import { cases } from './lean-cases.mjs';
+import { joined as together, NUMBERED, raw } from './numbered.mjs';
 import { how, kinds, registry } from './receivers.mjs';
 import { sent } from './symbols-air.mjs';
 
@@ -16,6 +17,7 @@ globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
 globalThis.document = { getElementById: (id) => id === 'agdsp-wasm' && { textContent: `\n${wasm.toString('base64')}\n` } };
 await import('../src/floor.js');
+await import('../src/whole.js');
 await import('../src/dsp.js');
 const Dsp = window.WaveglassDsp;
 const x = await Dsp.load();
@@ -324,7 +326,7 @@ function worker() {
   // between the two stands the rules' code, when the page has it: rules.test.mjs runs that in its own place
   const [, factory, air] = /^'use strict';\((function factory[\s\S]*?\n\})\)\(self\);[\s\S]*?\((function air[\s\S]*)\)\(self\);$/.exec(program);
   const said = [];
-  const self = { postMessage: (m, give) => said.push(give ? { ...m, perf: { ...m.perf } } : m) };
+  const self = { WaveglassWhole: globalThis.WaveglassWhole, postMessage: (m, give) => said.push(give ? { ...m, perf: { ...m.perf } } : m) };
   inPlace('src/dsp.js', factory)(self);
   inPlace('src/dsp.js', air)(self);
   const later = [];
@@ -429,7 +431,7 @@ async function net(tries, plan) {
     const now = tries.shift();
     if (!Array.isArray(now)) { if (now instanceof Error) throw now; return now; }
     const pieces = now.slice();
-    return { ok: true, body: { getReader: () => ({ read: async () => ({ value: pieces[0], done: !pieces.length, ...(pieces.shift() && {}) }) }) } };
+    return { ok: true, ...(now.numbered && NUMBERED), body: { getReader: () => ({ read: async () => ({ value: pieces[0], done: !pieces.length, ...(pieces.shift() && {}) }) }) } };
   });
   globalThis.setTimeout.mock.mockImplementation((fn, ms) => { w.later.push(ms); setImmediate(fn); });
   await w.tell({ module, plan: { ...NFM, url: '/api/iq', block: 4000, retryMs: 5, ...plan } });
@@ -448,12 +450,61 @@ test('however the network cuts the server\'s channel, its blocks are the same, a
     const pieces = lengths.map((n) => channel.slice(at, at += n));
     const { said } = await net([pieces], { retries: 0 });
     const blocks = said.filter((m) => m.frames).map((m) => m.frames);
-    assert.equal(blocks.length, counts.reduce((a, b) => a + b, 0), line);
+    const full = counts.reduce((a, b) => a + b, 0);
+    const left = lengths.reduce((a, b) => a + b, 0) - 16000 * full; // what filled no block is heard as the stream is given up
+    assert.equal(blocks.length, full + (left > 3 ? 1 : 0), line);
     const one = Dsp.receiver(x, how('nfm'), RATE, 0);
     const whole = [];
-    for (let i = 0; i < blocks.length; i++) whole.push(one.frames(new Int16Array(channel.slice(i * 16000, (i + 1) * 16000).buffer)));
+    for (let i = 0; i < blocks.length; i++) whole.push(one.frames(new Int16Array(channel.slice(i * 16000, i < full ? (i + 1) * 16000 : full * 16000 + left - (left % 4)).buffer)));
     assert.deepEqual(joined(blocks), joined(whole), line);
   }
+});
+test('the page\'s own sound says which it is: by the numbers of the IQ, and by nothing where it has none', async () => {
+  const SIZE = 16000; // 4000 samples of the channel are 480 of the sound
+  const piece = (first, run = 7) => raw({ run, count: 4000, first, at: 0 }, channel.slice(0, SIZE));
+  const heads = (said) => said.filter((m) => m.frames).map((m) => m.head);
+  const one = Object.assign([together(piece(0), piece(4000)), together(raw({ run: 0, count: 0, first: 0, at: 0 }, []), piece(12000)), piece(12000 + 8000)], { numbered: true });
+  const two = Object.assign([piece(40000), piece(5, 8)], { numbered: true }); // the stream ended and came back, then the radio lost some
+  const { said, asked } = await net([one, two, new Error('gone')], { retries: 0, url: '/api/iq?bridge=a' });
+  assert.deepEqual(new Set(asked), new Set(['/api/iq?bridge=a&numbered=1']));
+  const got = heads(said);
+  assert.deepEqual(got.map((h) => h.first), [0, 480, 1440, 2400, 4800, 0]);
+  assert.deepEqual([got.every((h) => h.count === 480), new Set(got.slice(0, 5).map((h) => h.run)).size, got[5].run > got[4].run], [true, 1, true]);
+  assert.deepEqual(heads((await net([[channel.slice(0, SIZE)]], { retries: 0 })).said).map((h) => h.run), [0], 'an older server');
+  // the page's own radio says how many samples it dropped
+  const w = worker();
+  await w.tell({ module, plan: { ...NFM, feed: true } });
+  for (const lost of [undefined, 4000, 0]) await w.tell({ iq: new Int8Array(8000), at: 0, lost });
+  assert.deepEqual(heads(w.said).map((h) => h.first), [0, 960, 1440]);
+});
+test('what waits for a whole block outlives the connection, and a gap stands where it is, whatever the sizes of the blocks', async () => {
+  // the line cuts the channel into 30 ms (12000 samples) and the receiver takes 50 ms (20000) at a time
+  const many = (() => { const tx = Dsp.transmitter(x, 'nfm', RATE, 0, -6, 1000, 2500); return new Uint8Array(Int16Array.from(tx.make(10 * 12000), (v) => Math.round(v * 32767)).buffer); })();
+  const piece = (k, run = 7) => raw({ run, count: 12000, first: k * 12000, at: 0 }, many.slice(k * 48000, (k + 1) * 48000));
+  const sound = (said) => said.filter((m) => m.frames).map((m) => m.head);
+  const as = (...parts) => Object.assign(parts, { numbered: true });
+  const ms = (h) => [h.first / 48, h.count / 48];
+  const plan = { retries: 1, block: 20000 };
+  const gone = [new Error('gone'), new Error('gone')];
+  // 180 ms without a gap, over three connections: all 180 are there, also what fills no block, and the same as over one
+  const cut = (await net([as(piece(0), piece(1)), as(piece(2)), as(piece(3), piece(4), piece(5)), ...gone], plan)).said;
+  const one = (await net([as(together(...[0, 1, 2, 3, 4, 5].map((k) => piece(k)))), ...gone], plan)).said;
+  assert.deepEqual(sound(cut).map(ms), [[0, 50], [50, 50], [100, 50], [150, 30]]);
+  assert.deepEqual([new Set(sound(cut).map((h) => h.run)).size, new Set(sound(cut).map((h) => h.stream)).size, new Set(sound(one).map((h) => h.stream)).size], [1, 2, 1], 'another connection is told');
+  assert.deepEqual(joined(cut.filter((m) => m.frames).map((m) => m.frames)), joined(one.filter((m) => m.frames).map((m) => m.frames)));
+  // 90 ms, then 60 ms lost, in one connection and over two: what waited is heard before the gap, which begins at 90 ms
+  for (const tries of [[as(piece(0), piece(1), piece(2), piece(5), piece(6))], [as(piece(0), piece(1), piece(2)), as(piece(5), piece(6))]]) {
+    const heads = sound((await net([...tries, ...gone], plan)).said);
+    assert.deepEqual(heads.map(ms), [[0, 50], [50, 40], [150, 50], [200, 10]], `${tries.length}`);
+  }
+  // another run, and a server that numbers no more: what waited is still of the run before
+  const other = sound((await net([as(piece(0), piece(1), raw({ run: 8, count: 12000, first: 0, at: 0 }, many.slice(0, 48000)), raw({ run: 8, count: 12000, first: 12000, at: 0 }, many.slice(0, 48000))), ...gone], plan)).said);
+  assert.deepEqual([other.map(ms), new Set(other.map((h) => h.run)).size], [[[0, 50], [50, 10], [0, 50], [50, 10]], 2]);
+  const old = sound((await net([as(piece(0), piece(1)), [many.slice(0, 80000)], ...gone], plan)).said);
+  assert.deepEqual([old.map(ms), old.at(-1).run], [[[0, 50], [50, 10], [0, 50]], 0]);
+  // a block that comes again after the connection is heard once
+  const twice = sound((await net([as(piece(0), piece(1)), as(piece(1), piece(2), piece(3)), ...gone], plan)).said);
+  assert.deepEqual(twice.map(ms), [[0, 50], [50, 50], [100, 20]], 'and what fills no block is heard as the stream is given up');
 });
 test('a stream that ends is opened again, and given up after so many empty ones in a row, as proven', async () => {
   for (const [[retries, , brought], tries, line] of guards('Blocks', 'tries')) {
@@ -490,11 +541,13 @@ test('a page without the rules has a Worker that receives as usual', async () =>
 test('what the server said is said, three tries more a second apart unless the plan says otherwise, and the bytes of a second counted', async () => {
   let now = 0;
   mock.method(performance, 'now', () => { now += 300; return now; });
-  const refused = { ok: false, status: 503 };
+  let left = 0;
+  const refused = { ok: false, status: 503, body: { cancel: async () => { left += 1; throw new Error('it ended by itself'); } } };
   const { said, later } = await net([Array(6).fill(channel.slice(0, 16000)), refused, refused, refused, refused], { retries: undefined, retryMs: undefined });
   assert.equal(said.at(-1).error, '/api/iq: HTTP 503');
   assert.deepEqual(said.filter((m) => m.note).map((m) => m.note), ['reconnecting: the server ended the IQ stream', ...Array(3).fill('reconnecting: /api/iq: HTTP 503')]);
   assert.deepEqual(later, [1000, 1000, 1000, 1000]);
+  assert.equal(left, 4, 'the words of a refusal are not waited for');
   assert.ok(said.some((m) => m.perf && m.perf.bps > 10000), JSON.stringify(said.map((m) => m.perf)));
   const odd = await net([{ ok: true, body: { getReader() { throw null; } } }, new Error('gone')], { retries: 1 }); // eslint-disable-line no-throw-literal
   assert.equal(odd.said[0].note, 'reconnecting: null');
@@ -511,10 +564,11 @@ function source(plan, ...on) {
   let poll; let every;
   mock.method(globalThis, 'setInterval', (fn, ms) => { poll = fn; every = ms; return 77; });
   const cleared = mock.method(globalThis, 'clearInterval', () => {});
-  const done = Dsp.receive(plan, ...on)((f) => heard.push(f), stop.signal);
+  const its = Dsp.receive(plan, ...on);
+  const done = its((f) => heard.push(f), stop.signal);
   done.catch(() => {});
   Dsp.air = kept;
-  return { w: made[0], stop, heard, done, cleared, poll: () => poll(), every: () => every };
+  return { its, w: made[0], stop, heard, done, cleared, poll: () => poll(), every: () => every };
 }
 test('a source hands its Worker the module and the plan, again when it changes, and its sound to the player', async () => {
   let plan = { feed: true, listen: 1 };
@@ -533,6 +587,39 @@ test('a source hands its Worker the module and the plan, again when it changes, 
   s.stop.abort();
   await s.done;
   assert.deepEqual([workers, s.w.ended, s.cleared.mock.calls[0].arguments], [[s.w, null], 1, [77]]);
+});
+test('a recording that ends asks the Worker where its numbers stand: of a radio of the page it says so, of a server\'s channel it cannot', async () => {
+  const s = source(() => ({}), () => {});
+  assert.ok(s.its.again.from().run > 1e300, 'nothing is given a second time');
+  const [one, two] = [s.its.again(), s.its.again()];
+  assert.deepEqual(s.w.got.slice(-2), [{ stands: true }, { stands: true }]);
+  const head = { run: 7, count: 0, first: 480, at: 9, stream: 1 };
+  s.w.onmessage({ data: { stands: head } });
+  s.w.onmessage({ data: { stands: null } });
+  assert.deepEqual([(await one).map((b) => b.head), await two], [[head], []]);
+  const late = s.its.again();
+  s.stop.abort();
+  await s.done;
+  await assert.rejects(late, /the sound ended/);
+  await assert.rejects(s.its.again(), /there is no sound/);
+  // and what the Worker answers: behind all the sound it has sent
+  const w = worker();
+  const feed = { ...NFM, feed: true };
+  await w.tell({ module, plan: feed });
+  await w.tell({ iq: new Int8Array(8000), at: 0 });
+  await w.tell({ stands: true });
+  assert.deepEqual([w.said[0].head.run, w.said.at(-1).stands.first, w.said.at(-1).stands.count], [w.said.at(-1).stands.run, 480, 0]);
+  // another station, or another receiver, is another part; a gap that was counted is none, and neither is another width
+  await w.tell({ plan: { ...feed, epoch: 1, how: how('nfm', { width: 9000 }) } });
+  await w.tell({ iq: new Int8Array(8000), at: 0 });
+  assert.equal(w.said.at(-1).head.run, w.said[0].head.run);
+  await w.tell({ plan: { ...feed, listen: 2 } });
+  await w.tell({ iq: new Int8Array(8000), at: 0 });
+  assert.ok(w.said.at(-1).head.run > w.said[0].head.run);
+  const from = worker();
+  await from.tell({ plan: { ...NFM, url: '/api/iq' } });
+  await from.tell({ stands: true });
+  assert.deepEqual(from.said, [{ stands: null }]);
 });
 test('another hang reaches the receiver in its Worker, and is held by a squelch that heard the voice', async () => {
   const BLOCK_S = 0.1;

@@ -22,6 +22,7 @@ Each is `server/native/waveglass <command>`; `--help` after one lists what it ta
 | `find` | The devices plugged in, as JSON |
 | `read <file>` | Reads a recording from a file: a Flipper's .sub, or the samples of a HackRF, rtl_433 or URH |
 | `admin-key` | Makes the key that manages the radios, and shows it this once |
+| `listen-key` | Makes the key that listening needs with WAVEGLASS_LISTEN=key, and shows it this once |
 | `radio` | Manages the radios of a running server |
 | `radio list` | The radios, and how each fares |
 | `radio add <id> <driver> [<KEY=VALUE>...]` | Adds a radio, switched off; serial=&lt;serial> tells its device from another |
@@ -60,8 +61,10 @@ An option wins over its variable.
 | `--addr` | `WAVEGLASS_ADDR` | `127.0.0.1` | `serve`, `bridge`, `web` | The address to listen on; several separated by commas |
 | `--port` | `WAVEGLASS_PORT` | `8073` | `serve`, `bridge`, `web` | The port to listen on |
 | `--origins` | `WAVEGLASS_ORIGINS` |  | `serve`, `bridge`, `web` | Sites whose pages may use the radio, https://host separated by commas |
+| `--listen` | `WAVEGLASS_LISTEN` | `all` | `serve`, `bridge`, `web` | Who may see and hear the radio: all, or key, who holds the one `waveglass listen-key` made |
+| `--callers` | `WAVEGLASS_CALLERS` |  | `serve`, `bridge`, `web` | Whose word counts on where a request comes from, for the limit on wrong keys: &lt;address of a proxy>=&lt;the header it sets>, such as 127.0.0.1=X-Forwarded-For; several separated by commas [default: nobody's, the connection says it] |
 | `--guest-presses` | `WAVEGLASS_GUEST_PRESSES` |  | `serve`, `bridge`, `web` | What a guest's press does on a device shared from the served page, until its owner chooses there [default: at-once] |
-| `--state` | `WAVEGLASS_STATE` |  | `serve`, `bridge`, `read`, `admin-key`, `driver`, `protocol` | The folder that remembers the radios, the drivers of one's own and the admin key's digest [default: ~/.local/state/waveglass] |
+| `--state` | `WAVEGLASS_STATE` |  | `serve`, `bridge`, `web`, `read`, `admin-key`, `listen-key`, `driver`, `protocol` | The folder that remembers the radios, the drivers of one's own and the digests of the admin key and the listening key [default: ~/.local/state/waveglass] |
 | `--page` | `WAVEGLASS_PAGE` |  | `serve` | The page served at /: the radio, not the landing [default: dist/app/index.html of the installation] |
 | `--only` | `WAVEGLASS_ONLY` |  | `serve` | &lt;id>=&lt;address>:&lt;port>, an address that is one radio and manages nothing; several separated by commas |
 | `--worker` | `WAVEGLASS_WORKER` |  | `serve` | Another program for the radios, started as &lt;program> worker &lt;id> &lt;arguments> |
@@ -125,12 +128,13 @@ A secret is a variable alone: everybody on a machine can read the options of a r
 
 | Variable | Of | What it is |
 | --- | --- | --- |
-| `WAVEGLASS_TOKEN` | `serve`, `bridge`, `mcp`, `remote`, `survey`, `emissions`, `changes`, `explain` | the token a tuning needs |
+| `WAVEGLASS_TOKEN` | `serve`, `bridge`, `web`, `mcp`, `remote`, `survey`, `emissions`, `changes`, `explain` | the token a tuning needs |
 | `WAVEGLASS_SCOUT` | `serve`, `bridge` | 0: the names of the band's other stations are not read in the background |
 | `WAVEGLASS_KEEP_S` | `serve`, `bridge` | how many of the last seconds of a channel are kept, 0 to 600 [default: 30] |
 | `WAVEGLASS_SERVICES` | `serve`, `bridge` | the systemd units the station card shows, separated by commas [default: waveglass] |
 | `WAVEGLASS_SOAPYSDR` | `serve`, `bridge` | the SoapySDR library to load |
 | `WAVEGLASS_STATION` | `bridge` | the name it is shown by, without it the host's |
+| `WAVEGLASS_LISTEN_KEY` | `web`, `mcp`, `remote`, `survey`, `emissions`, `changes`, `explain` | the key to listen with, shown to the bridges of --bridges that ask for one |
 | `WAVEGLASS_ADMIN_KEY` | `radio` | the key `waveglass admin-key` made |
 | `WAVEGLASS_REMOTE_SECRET` | `remote` | what it shows the rendezvous, 32 characters or more |
 | `WAVEGLASS_REMOTE_KEY` | `remote` | the key to tune, 16 characters or more |
@@ -144,46 +148,52 @@ A secret is a variable alone: everybody on a machine can read the options of a r
 
 The whole contract, with parameters and answers, is [`server/openapi.json`](../server/openapi.json).
 
-| Request | What it answers |
-| --- | --- |
-| `GET /healthz` | The process answers |
-| `GET /readyz` | The radio is present and, while streaming, delivering frames |
-| `GET /api/bridges` | The radios this server reaches, the default one first: its own, or the bridges of its configuration and those it heard by UDP broadcast (also the MCP tool bridges) |
-| `GET /api/drivers` | The types of radio this server knows: the shipped records and those of its drivers folder, each with its ways to be connected and its settings; with the admin key also the files that make no record, and why |
-| `GET /api/radios` | The radios this server runs, each with its settings and how it fares, and what every driver takes (the server of many radios; admin key) |
-| `POST /api/radios` | Add a radio (admin key) |
-| `PUT /api/radios` | Import the radios in place of all: a new one starts switched off, a job it did not have is kept stopped, and no switch that powers an antenna is taken over (admin key) |
-| `GET /api/radios/found` | The devices plugged in that a driver knows, each with the radio set up for it; it takes seconds (admin key) |
-| `PATCH /api/radios/{id}` | Change what is named of a radio: its name, driver, device, whether it is on, the tuning it starts with, and its job, which work starts and stops (admin key) |
-| `DELETE /api/radios/{id}` | Remove a radio (admin key) |
-| `GET /api/status` | Device, services, versions, worker state, limits, served revision |
-| `GET /api/readings` | What a radio's decode job kept: its devices and their readings, the newest first |
-| `GET /api/survey` | How much of its range a scanning radio looked at, and what it found, in stretches |
-| `GET /api/emissions` | The signals a scanning radio found, the strongest first |
-| `GET /api/changes` | What a scanning radio found new, and what is gone, since a time |
-| `GET /api/explain` | What a scanning radio knows of one frequency, and on what grounds |
-| `GET /api/params` | Current tuning |
-| `GET /api/profiles` | The receive profiles and blocks a radio has |
-| `POST /api/profiles` | Install a receive profile while the server runs |
-| `DELETE /api/profiles/{id}` | Take one's own receive profile out |
-| `GET /api/plan` | What runs: the profile, its blocks, each value and whose it is |
-| `POST /api/plan` | What a tuning would come to, with nothing changed |
-| `GET /api/algoglyph-modulations` | Every modulation algoglyph has or plans (server/modulations.json; also the MCP tool modulations) |
-| `GET /api/dsp-chain` | The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain) |
-| `GET /api/bands` | Every band with its centre, mode, span, channels, parts and the panels of its view, evaluated from bands/*.rhai (server/bands.json; the MCP tool presets answers the short form) |
-| `GET /api/module` | What the page does with one frequency: the band it leads to and by what, its receiver, decoders and panels (also the MCP tool module) |
-| `GET /api/modules` | Every module a frequency can lead to: the bands of bands/*.rhai, then those of the frequency plan, each with its decoders (server/modules.json) |
-| `GET /api/jobs` | The kinds of job a radio can have, and what each takes: every field with its place in the job, its bounds or its options and its unit (server/jobs.json). |
-| `GET /api/protocols` | Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai, and those of the server's own folder |
-| `GET /api/entities` | Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, drivers, features, examples, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity) |
-| `POST /api/tune` | Change the shared tuning (validated, rate-limited) |
-| `GET /api/spectrum` | One fresh spectrum frame (starts the radio if it is idle) |
-| `GET /api/stream` | Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1 |
-| `GET /api/iq` | The channel at `listen` itself, for a receiver in the browser: brought to 400 kS/s by algoglyph's channelizer (passing 130 kHz either side, so every mode and width fits), little-endian signed 16-bit I then Q, full scale 32767, about 1.6 MB/s while connected; it ends if the radio delivers nothing for 10 s |
-| `GET /api/recording` | The last seconds of the channel at `listen`, though they are over: one SigMF archive (sigmf.org) of the same samples as /api/iq. |
-| `GET /api/audio` | Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian |
-| `GET /api/ws` | Several streams of several radios on one WebSocket, from waveglass serve. |
-| `POST /mcp` | The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. |
+The last column says which key a request takes where listening needs one (`WAVEGLASS_LISTEN=key`): `listen` is any of the listening key, the tuning token and the admin key, or the session of a page that entered; `bearer` the same without the session; `token` the tuning token or the admin key; `tune` the tuning token, and at `waveglass serve` the admin key too (`waveglass bridge` and `web` take the token alone); `admin` the admin key alone; `none` no key.
+
+| Request | What it answers | Key |
+| --- | --- | --- |
+| `GET /healthz` | The process answers | `none` |
+| `GET /readyz` | The radio is present and, while streaming, delivering frames | `listen` |
+| `POST /api/enter` | Enter with a key to listen: the page's way, where listening needs one | `none` |
+| `POST /api/leave` | Leave: the session of this browser ends, and its running streams with it | `none` |
+| `GET /api/connected` | Who sees, hears and takes the raw signal, since when and from which address, where listening needs a key (the admin key or the tuning token) | `token` |
+| `GET /api/bridges` | The radios this server reaches, the default one first: its own, or the bridges of its configuration and those it heard by UDP broadcast (also the MCP tool bridges) | `listen` |
+| `GET /api/drivers` | The types of radio this server knows: the shipped records and those of its drivers folder, each with its ways to be connected and its settings; with the admin key also the files that make no record, and why | `listen` |
+| `GET /api/radios` | The radios this server runs, each with its settings and how it fares, and what every driver takes (the server of many radios; admin key) | `admin` |
+| `POST /api/radios` | Add a radio (admin key) | `admin` |
+| `PUT /api/radios` | Import the radios in place of all: a new one starts switched off, a job it did not have is kept stopped, and no switch that powers an antenna is taken over (admin key) | `admin` |
+| `GET /api/radios/found` | The devices plugged in that a driver knows, each with the radio set up for it; it takes seconds (admin key) | `admin` |
+| `PATCH /api/radios/{id}` | Change what is named of a radio: its name, driver, device, whether it is on, the tuning it starts with, and its job, which work starts and stops (admin key) | `admin` |
+| `DELETE /api/radios/{id}` | Remove a radio (admin key) | `admin` |
+| `GET /api/status` | Device, services, versions, worker state, limits, served revision | `listen` |
+| `GET /api/readings` | What a radio's decode job kept: its devices and their readings, the newest first | `listen` |
+| `GET /api/survey` | How much of its range a scanning radio looked at, and what it found, in stretches | `listen` |
+| `GET /api/emissions` | The signals a scanning radio found, the strongest first | `listen` |
+| `GET /api/changes` | What a scanning radio found new, and what is gone, since a time | `listen` |
+| `GET /api/explain` | What a scanning radio knows of one frequency, and on what grounds | `listen` |
+| `GET /api/params` | Current tuning | `listen` |
+| `GET /api/profiles` | The receive profiles and blocks a radio has | `listen` |
+| `POST /api/profiles` | Install a receive profile while the server runs | `admin` |
+| `DELETE /api/profiles/{id}` | Take one's own receive profile out | `admin` |
+| `GET /api/plan` | What runs: the profile, its blocks, each value and whose it is | `listen` |
+| `POST /api/plan` | What a tuning would come to, with nothing changed | `listen` |
+| `GET /api/algoglyph-modulations` | Every modulation algoglyph has or plans (server/modulations.json; also the MCP tool modulations) | `listen` |
+| `GET /api/dsp-chain` | The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain) | `listen` |
+| `GET /api/bands` | Every band with its centre, mode, span, channels, parts and the panels of its view, evaluated from bands/*.rhai (server/bands.json; the MCP tool presets answers the short form) | `listen` |
+| `GET /api/module` | What the page does with one frequency: the band it leads to and by what, its receiver, decoders and panels (also the MCP tool module) | `listen` |
+| `GET /api/modules` | Every module a frequency can lead to: the bands of bands/*.rhai, then those of the frequency plan, each with its decoders (server/modules.json) | `listen` |
+| `GET /api/jobs` | The kinds of job a radio can have, and what each takes: every field with its place in the job, its bounds or its options and its unit (server/jobs.json). | `listen` |
+| `GET /api/protocols` | Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai, and those of the server's own folder | `listen` |
+| `GET /api/entities` | Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, drivers, features, examples, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity) | `listen` |
+| `POST /api/tune` | Change the shared tuning (validated, rate-limited) | `tune` |
+| `GET /api/spectrum` | One fresh spectrum frame (starts the radio if it is idle) | `listen` |
+| `GET /api/stream` | Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1 | `listen` |
+| `GET /api/iq` | The channel at `listen` itself, for a receiver in the browser: brought to 400 kS/s by algoglyph's channelizer (passing 130 kHz either side, so every mode and width fits), little-endian signed 16-bit I then Q, full scale 32767, about 1.6 MB/s while connected; it ends if the radio delivers nothing for 10 s | `listen` |
+| `GET /api/recording` | The last seconds of the channel at `listen`, though they are over: one SigMF archive (sigmf.org) of the same samples as /api/iq. | `listen` |
+| `GET /api/audio` | Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian | `listen` |
+| `GET /api/audio/again` | A piece of the sound that was lost on its way, once more: the blocks the radio still has of it, numbered as in /api/audio?numbered=1 and cut to the sample. | `listen` |
+| `GET /api/ws` | Several streams of several radios on one WebSocket, from waveglass serve. | `listen` |
+| `POST /mcp` | The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. | `bearer` |
 
 ## Tools for agents
 
@@ -412,6 +422,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/core/Cargo.toml --test pure` | rust | The core decides and does nothing else: no dependency, no clock, thread, file or network. |
 | `cargo test --manifest-path native/core/Cargo.toml --test ring` | rust | What the ring keeps, what it lets go, and what a cut says of itself. |
 | `cargo test --manifest-path native/core/Cargo.toml --test settle` | rust | How many samples are passed over after a retune, until those of the new frequency arrive. |
+| `cargo test --manifest-path native/core/Cargo.toml --test sound` | rust | Sound that says which it is: numbered, lost in part, asked for again and put together. |
 | `cargo test --manifest-path native/core/Cargo.toml --test sweep` | rust | The sweep of a wide range, what it records, and who has the radio. |
 | `cargo test --manifest-path native/core/Cargo.toml --test watch` | rust | Signals over time, by hand: who comes, stays, goes, comes back, and who was only not looked at. |
 | `cargo test --manifest-path native/json/Cargo.toml --test json` | rust | What a page and a wasm module hand each other, driven through the raw interface as the page drives it. |
@@ -432,6 +443,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/server/Cargo.toml --test crystals` | rust | The corrections of crystals this computer keeps: which device has which, and what a broken file comes to. |
 | `cargo test --manifest-path native/server/Cargo.toml --test discovery` | rust | Discovery over real UDP on the loopback, and what the table refuses. |
 | `cargo test --manifest-path native/server/Cargo.toml --test drivers` | rust | Drivers of one's own: the examples, what is refused, and the command line. |
+| `cargo test --manifest-path native/server/Cargo.toml --test entrance` | rust | Who may listen: the servers themselves over real sockets, with the simulated radio. |
 | `cargo test --manifest-path native/server/Cargo.toml --test front` | rust | The server of many radios over real sockets, each radio a real process of the simulated one. |
 | `cargo test --manifest-path native/server/Cargo.toml --test gate` | rust | The gate and its uplink over real sockets: what passes, what is refused, and what comes back by itself after either end was away. |
 | `cargo test --manifest-path native/server/Cargo.toml --test gateway` | rust | The web server's way to other radios, over real sockets: what a bridge may answer besides the truth, and what a beacon can and cannot bring about. |
@@ -452,6 +464,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `cargo test --manifest-path native/server/Cargo.toml --test supervisor` | rust | Radios as processes: switched on and off at any moment, killed, broken, two at one device, and none left over. |
 | `cargo test --manifest-path native/server/Cargo.toml --test watch` | rust | The server's digest of a watched band, held to the cases the page's is held to. |
 | `cargo test --manifest-path native/server/Cargo.toml --test web` | rust | `waveglass bridge` and `waveglass web`: the programs themselves, with the simulated radio. |
+| `cargo test --manifest-path native/server/Cargo.toml --test whole` | rust | A recording over a line that loses packets is what the radio made, bit for bit, where the line can carry it; where it cannot. |
 | `cargo test --manifest-path native/server/Cargo.toml --test worker` | rust | One radio behind its server's API: every answer, each refusal, and its end. |
 | `cargo test --manifest-path native/server/Cargo.toml --test ws` | rust | The WebSocket on a real connection: the bytes a browser would send, and those nobody should. |
 | `cargo test --manifest-path native/sigmf/Cargo.toml --test sigmf` | rust | A cut written and read again, what a stranger's tools make of it, and what is refused. |
@@ -514,6 +527,7 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node test/entities.test.mjs` | test | The entity pages: the routes yield exactly one page per entity of each source, the build wrote exactly those pages. |
 | `node --test test/entity-parts.test.mjs` | test | The parts of test/entities.cjs together are the whole. |
 | `node --test test/entity.test.mjs` | test | What a page of the site mounts in jsdom. |
+| `node --test test/entrance.test.mjs` | test | The entrance of a private radio in the page, over the page's own elements. |
 | `node test/even-row.test.mjs` | test | src/even-row.js: the lines of a spectrum and the rows among them, by itself: no station, no dial. |
 | `node test/examples.cjs` | entities-2 | The examples a contributor starts from. |
 | `node test/existence.test.mjs` | test | The existence gate refuses what it must: proven on fixture trees broken one way at a time, not only run on the tree it passes. |
@@ -636,6 +650,8 @@ The jobs are those of the next table; one that no job runs needs what CI has not
 | `node --test test/wave.test.mjs` | test | The drawing of a wave, over every record of the knowledge base and the page's own wasm. |
 | `node test/waveform.test.mjs` | build | The burst waveform: the OOK step line a record draws from its own example.runs. |
 | `node --test test/webmcp.test.mjs` | build, test | The page as an MCP server for an agent in its browser, with the tools of server/mcp.json. |
+| `node --test test/whole-example.test.mjs` | build | The example that records a whole WAV from a server, against a stand-in for one that loses a block on the way. |
+| `node --test test/whole.test.mjs` | test | A recording that is whole or says where it is not. |
 | `node --test test/words.test.mjs` | test | What a page says while it runs: messages with their values, plural forms, and a server's English heard in the reader's language. |
 
 ## Jobs of CI
@@ -698,6 +714,7 @@ needs to set them by hand.
 | `CHROME` | the browser suites | the browser, where it is not `/usr/bin/google-chrome` |
 | `WG_COVERAGE` | the browser suites | a file for which lines of `src/` ran |
 | `WG_WAIT_MS` | `test/e2e.cjs` | a shorter wait for an element that is missing, while a change is in work |
+| `WHOLE_SEEDS`, `WHOLE_FROM` | `test/whole.test.mjs` | over how many made lines a recording is judged, and the first of them; a longer search than the usual one |
 | `MIN_FREE_GIB` | the browser suites | the disk space, GiB, they need free before they start |
 | `WAVEGLASS_REAL_RADIO` | the suites for real hardware | `yes` lets them open a device; no other suite can |
 | `XDG_STATE_HOME` | `test/real-radio.mjs` | the folder for its notes of tunings that were not put back, where it is not `~/.local/state` |

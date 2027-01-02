@@ -14,6 +14,7 @@ import '../src/allocations.js';
 import '../src/modules.js';
 import '../src/auto-receiver.js';
 import '../src/listening-again.js';
+import '../src/whole.js';
 import '../src/modulations.js';
 import '../src/band-editor.js';
 import '../src/band-path.js';
@@ -73,6 +74,8 @@ const DRAWN = { kind: 'frequency', hertz: 9600, channel: 25000, labels: {} };
 const ROUNDS = 200000;
 
 let sink = 0;
+let recording = null;
+const BLOCK_OF_SOUND = new Float32Array(1920);
 const order = globalThis.WaveglassOrder.create();
 const steady = globalThis.WaveglassSteady();
 // a row of sixteen lines and eight more beside it, as they stand after a minute: every fifth look searches
@@ -253,6 +256,8 @@ export const FIGURES = [
   { module: 'src/modules.js', name: 'the module of a frequency', bound: 500000, run: (i) => { sink += globalThis.WaveglassModules.resolve(EVERY_BAND, { freq: 1e6 + (i * 7919e3) % 5.9e9, listen: 0, rate: 8e6 }).by.length; }, rounds: 5000 },
   { module: 'src/auto-receiver.js', name: 'whether the receiver changes with the band', bound: 20000, run: (i) => { const at = { hand: false, now: 'nfm', band: EVERY_BAND[i % EVERY_BAND.length] }; sink += (globalThis.WaveglassAutoReceiver.next(at, kinds) || '').length + globalThis.WaveglassAutoReceiver.silent(at, kinds); }, rounds: 50000 },
   // each tuning of the radio
+  // fifty times a second while somebody records
+  { module: 'src/whole.js', name: 'a block of a recording', bound: 100000, run: (i) => { if (!(i % 3000)) recording = globalThis.WaveglassWhole({ rate: 48000, channels: 2, write: (f) => { sink += f.length; } }); recording.take(BLOCK_OF_SOUND, { run: 1, count: 960, first: (i % 3000) * 960, at: 0 }); } },
   { module: 'src/listening-again.js', name: 'what a tuning is to the sound', bound: 5000, run: (i) => { sink += globalThis.WaveglassListeningAgain.next({ waits: 99.1e6, plays: false, own: false, moved: true, was: 0, now: i % 2 ? 99.1e6 : 0, hears: i % 2 > 0 }).waits; } },
   { module: 'src/modulations.js', name: 'the menu of every modulation', bound: 5000000, run: () => { sink += globalThis.WaveglassModulations.menu(EVERY_MODULATION, kinds, { esc: String, word: String, say: String }).length; }, rounds: 200 },
   // twice a second

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use spectrum_core::block::Join;
+use spectrum_core::sound::{holes, split, step, Head, Piece, HEAD};
 use waveglass_dsp::C32;
 use waveglass_radio::crystal::{self, Nowhere};
 use waveglass_radio::engine::{wrong, Kind, No, Radio, Settings, Times};
@@ -59,9 +60,9 @@ fn a_band_is_shown_heard_and_named() {
     assert!(f["peaks"].as_array().unwrap().iter().all(|p| p["above"].as_f64().unwrap() >= 5.9), "{}", f["peaks"]);
     assert!(f["peaks"].as_array().unwrap().iter().any(|p| p["name"] == "SIM FM 3" && (p["hz"].as_f64().unwrap() - 99.1e6).abs() < 1e5), "{}", f["peaks"]);
     assert!(f["between"].is_null() && f["channel"]["bandwidth"] == 220_000 && f["simulated"] == true);
-    assert_eq!(iq.next(WAIT).unwrap().len(), 32_000);
-    let sound = audio.next(WAIT).unwrap();
-    assert!(sound.len() % 4 == 0 && sound.iter().any(|b| *b != 0));
+    let (raw, sound) = (iq.next(WAIT).unwrap(), audio.next(WAIT).unwrap());
+    assert_eq!((raw.len(), split(&raw).unwrap().0.count), (HEAD + 32_000, 8_000));
+    assert!(split(&sound).unwrap().1.iter().any(|b| *b != 0));
 
     // a width goes to the running receiver, which keeps its RDS; another mode is another receiver
     tune(&radio, json!({ "width": 150_000 }));
@@ -219,6 +220,83 @@ fn the_device_is_open_only_while_somebody_reads() {
     assert_eq!(dev.did.lock().unwrap().join(", "), "rate 2400000, freq 98000000, manual, TUNER 30, biastee false, start, stop");
     frame(&radio.read(Kind::Frames));
     assert_eq!(dev.opened.load(SeqCst), 2);
+}
+
+/// The heads of the next blocks of a reader.
+fn heads(r: &Reader, count: usize) -> Vec<Head> {
+    (0..count).map(|_| split(&r.next(WAIT).expect("a block")).unwrap().0).collect()
+}
+/// The first head of a later run than `was`.
+fn another(r: &Reader, was: u64) -> Head {
+    std::iter::repeat_with(|| heads(r, 1)[0]).take(5000).find(|h| h.run > was).expect("another run")
+}
+
+#[test]
+fn every_sample_of_sound_has_its_number_and_a_retune_begins_another_run() {
+    let (radio, dev) = fake();
+    tune(&radio, json!({ "listen": 98_100_000 }));
+    let (frames, audio, iq) = (radio.read(Kind::Frames), radio.read(Kind::Audio), radio.read(Kind::Iq));
+    let follow = |heads: &[Head], rate: u32| heads.windows(2).all(|w| w[0].run == w[1].run && step(&w[0], &w[1], rate).gap == 0 && w[0].at <= w[1].at);
+    let before = heads(&audio, 5);
+    assert!(follow(&before, 48_000) && follow(&heads(&iq, 3), 400_000), "{before:?}");
+    // another station, another centre, another receiver: whatever was heard under the one is over, and the numbers begin again
+    let mut runs = vec![before[0]];
+    for update in [json!({ "freq": 98_200_000 }), json!({ "listen": 98_150_000 }), json!({ "mode": "nfm" }), json!({ "fft": 2048 })] {
+        tune(&radio, update.clone());
+        let was = runs[runs.len() - 1];
+        let first = another(&audio, was.run);
+        assert!(first.first == 0 && first.at >= was.at, "{update}: {first:?}");
+        runs.push(first);
+    }
+    another(&iq, runs[3].run); // and so do the numbers of the channel's IQ
+    until(&frames, "the new centre", |f| f["freq"] == 98_200_000);
+    // what changes neither leaves them as they are
+    tune(&radio, json!({ "width": 12_500 }));
+    let over = heads(&audio, 10);
+    assert!(follow(&over, 48_000) && over[0].run == runs[4].run, "{over:?}");
+
+    // a device that lost samples does not say how many: the numbers begin again, and the clock tells how long it was
+    dev.gives.store(usize::MAX, SeqCst);
+    soon("a loss is counted", || radio.state()["overflows"].as_u64() > Some(0));
+    dev.gives.store(8192, SeqCst);
+    let after = another(&audio, runs[4].run);
+    assert!(after.first == 0 && after.at >= over[9].at, "{after:?}");
+}
+
+#[test]
+fn a_radio_started_again_at_once_gives_another_run() {
+    // the program ends and is there again within the same second: its first sample is not the one that is there already
+    let runs: Vec<u64> = (0..3).map(|_| {
+        let (radio, _dev) = fake();
+        tune(&radio, json!({ "listen": 98_100_000 }));
+        let first = heads(&radio.read(Kind::Audio), 1)[0];
+        assert_eq!(first.first, 0);
+        first.run
+    }).collect();
+    assert!(runs.windows(2).all(|w| w[0] < w[1]), "{runs:?}");
+}
+
+#[test]
+fn a_piece_of_the_sound_is_given_again_until_nobody_listens() {
+    let (radio, _dev) = fake();
+    tune(&radio, json!({ "listen": 98_100_000 }));
+    let (frames, audio) = (radio.read(Kind::Frames), radio.read(Kind::Audio));
+    let blocks: Vec<Vec<u8>> = (0..5).map(|_| audio.next(WAIT).unwrap().to_vec()).collect();
+    let (from, lost) = (split(&blocks[0]).unwrap().0, holes(&[blocks[0].clone(), blocks[4].clone()], 9));
+    assert_eq!(lost.len(), 1);
+    // the blocks, and where the numbers stand
+    let given = |piece| { let mut there = radio.again(piece); let now = Head::read(&there.split_off(there.len() - HEAD)).unwrap(); (there, now) };
+    let (there, now) = given(lost[0]);
+    assert!(there == blocks[1..4].concat(), "the same blocks, bit for bit");
+    assert!(now.run == from.run && now.count == 0 && now.first >= split(&blocks[4]).unwrap().0.end(), "{now:?}");
+    assert!(given(Piece { run: from.run + 1, ..lost[0] }).0.is_empty(), "of another run it knows nothing");
+    // nobody listens and the radio is still watched: the sound goes, and what nobody made has its numbers
+    drop(audio);
+    soon("the sound is let go of", || { frame(&frames); given(lost[0]).0.is_empty() });
+    let back = heads(&radio.read(Kind::Audio), 1)[0];
+    let away = step(&split(&blocks[4]).unwrap().0, &back, 48_000);
+    // how many passed is the device's doing: on a busy machine this one gives fewer than the clock would have
+    assert!(back.run == from.run && away.gap >= 48_000 / 50 && !away.about, "{away:?}");
 }
 
 #[test]

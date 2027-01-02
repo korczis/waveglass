@@ -92,7 +92,8 @@ const key = (o) => o.$('share-link').value.slice(5).split(' ')[0];
 
 test('a link is made, a friend sees the screen and wishes a button, and the owner presses it once or drops it', async () => {
   const gate = place();
-  const o = owner(gate.post);
+  const start = Date.now();
+  const o = owner(gate.post, () => start + ahead); // 'not at once' is judged by this clock: on a busy machine the second would be over
   assert.deepEqual([o.hidden('share-on'), o.hidden('share-bar'), gate.rooms.size], [true, true, 0]);
   await o.does('btn-share');
   assert.deepEqual([o.hidden('share-on'), o.$('share-link').selected, Room.good(key(o))], [false, true, true]);

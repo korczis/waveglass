@@ -57,7 +57,7 @@ globalThis.Worker = class {
   }
   terminate() {}
 };
-for (const f of ['bands', 'rules', 'profiles', 'gear/params', 'carrier', 'devices', 'dsp', 'demo', 'gear/local', 'crystal', 'usb']) await import(`../src/${f}.js`);
+for (const f of ['bands', 'rules', 'profiles', 'gear/params', 'carrier', 'devices', 'whole', 'dsp', 'demo', 'gear/local', 'crystal', 'usb']) await import(`../src/${f}.js`);
 await import('./fake-hackrf.js');
 
 const fake = globalThis.__fakeHackrf;

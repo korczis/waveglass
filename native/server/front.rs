@@ -15,12 +15,14 @@ use std::sync::{Arc, Weak, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
+use spectrum_core::sound::{self, Head, Parser, Piece};
 
 pub use crate::http::digest;
 
 use crate::drivers::{may_switch, own_word, powering, still, Drivers, Gate, JUDGED, SHORT};
 use crate::profiles::{self, Own, Profiles};
 use crate::protocols::{self, Protocols};
+use crate::entrance::{needs, unmanaged, Entrance, Needs, Place, Takes};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
@@ -30,6 +32,7 @@ use crate::modules;
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::runner::{self, Reach, Runner, Tuned};
 use crate::supervisor::{Process, Supervisor, Times, View, Way, SECRET_HEADER};
+use crate::worker::{numbered as heads, AGAIN};
 use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
 
 /// The schema of a frame (contract.rs).
@@ -55,8 +58,6 @@ const QUIET: Duration = Duration::from_secs(5);
 /// The arguments of SoapySDR that tell one device from another. Any other may set something: SoapyAirspy and SoapySDRPlay
 /// write what they are opened with as settings, their bias tee among them (Settings.cpp of either, read 2026-12-29).
 const TELLS: [&str; 5] = ["serial", "label", "index", "tuner", "mode"];
-/// Left and right, or I and Q: a stream is cut between these only.
-const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
 const DOCUMENTS: [(&str, &str); 8] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
@@ -77,10 +78,14 @@ impl Kind {
     /// The streams of a WebSocket, in the order of ws::STREAMS.
     const ALL: [Self; STREAMS.len()] = [Self::Frames, Self::Smooth, Self::Audio, Self::Iq];
     fn path(self) -> &'static str {
-        match self { Self::Frames => "/api/stream", Self::Smooth => "/api/stream?smooth=1", Self::Audio => "/api/audio", Self::Iq => "/api/iq" }
+        match self { Self::Frames => "/api/stream", Self::Smooth => "/api/stream?smooth=1", Self::Audio => "/api/audio?numbered=1", Self::Iq => "/api/iq?numbered=1" }
     }
     fn name(self) -> &'static str {
         STREAMS[self as usize]
+    }
+    /// What its reader takes, as the entrance counts them.
+    fn takes(self) -> Takes {
+        match self { Self::Frames | Self::Smooth => Takes::Sees, Self::Audio => Takes::Hears, Self::Iq => Takes::Raw }
     }
     /// Samples a second.
     fn rate(self) -> Option<u32> {
@@ -129,6 +134,8 @@ pub struct Settings {
     pub presses: Option<&'static str>,
     /// The token a tuning needs; "" for none.
     pub token: String,
+    /// Whether listening needs a key, and who is here.
+    pub entrance: Entrance,
     /// The SHA-256 of the admin key in hex; "" and nobody manages.
     pub admin: String,
     /// The program that prints the devices plugged in, a JSON list of their SoapySDR arguments.
@@ -163,6 +170,11 @@ pub struct Front {
 /// waits for them.
 fn holds(whole: &str) -> bool {
     query(whole, "holds") != "0"
+}
+
+/// Whether the blocks are asked for with their heads.
+fn numbered(whole: &str) -> bool {
+    whole.split_once('?').is_some_and(|(_, query)| heads(query))
 }
 
 /// The streams of every radio, and what a job needs to run on one.
@@ -326,7 +338,8 @@ fn nothing_else(body: &Map<String, Value>) -> Result<(), Refused> {
 impl Front {
     /// The radios of the file start at once.
     pub fn new(set: Settings, registry: Registry, supervisor: Supervisor) -> Arc<Self> {
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
+        // the radios are programs of this machine, asked with their secret: no proxy of the environment stands between
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).proxy(None).build().into();
         let supervisor = Arc::new(supervisor);
         let streams = Arc::new(Streams { supervisor: supervisor.clone(), drivers: set.drivers.clone(), hubs: Mutex::default(), agent: agent.clone() });
         let jobs = Runner::new(streams.clone(), runner::Times::default());
@@ -343,26 +356,32 @@ impl Front {
     pub fn answer(&self, asked: &mut Asked, only: Option<&str>) -> Answer {
         let origin = asked.header("origin").to_owned();
         let named = self.set.origins.contains(&origin);
-        let mut answer = self.route(asked, &origin, named, only).unwrap_or_else(no).with("Cache-Control", "no-store");
+        let own = origin.is_empty() || own_page(&origin, asked.header("host"));
+        // the address of one radio manages nothing, and does not tell its guests who is at the others
+        let lacks: &[Needs] = if only.is_some() { &[Needs::Token, Needs::Admin] } else { &[] };
+        let routed = self.set.entrance.guard(asked, own, lacks, |asked, place| self.route(asked, &origin, named, only, place));
+        let mut answer = routed.unwrap_or_else(no).with("Cache-Control", "no-store");
         if !self.set.origins.is_empty() {
             answer = answer.with("Vary", "Origin");
         }
         if named { answer.with("Access-Control-Allow-Origin", &origin) } else { answer }
     }
 
-    fn route(&self, asked: &mut Asked, origin: &str, named: bool, only: Option<&str>) -> Result<Answer, No> {
+    fn route(&self, asked: &mut Asked, origin: &str, named: bool, only: Option<&str>, place: Option<&Place>) -> Result<Answer, No> {
         let whole = asked.path.clone();
         let path = whole.split('?').next().unwrap_or_default();
         let bridge = query(&whole, "bridge");
         let own = origin.is_empty() || own_page(origin, asked.header("host"));
-        if only.is_none() && (path == "/api/radios" || path.starts_with("/api/radios/")) {
+        // a preflight needs no key at a private server, so it asks for none: it would tell a right one from a wrong one
+        let preflight = asked.method == "OPTIONS" && self.set.entrance.closed();
+        if !preflight && only.is_none() && (path == "/api/radios" || path.starts_with("/api/radios/")) {
             if !own {
                 return Err((403, "only this server's own page manages its radios".into()));
             }
             self.admin(asked)?;
             return self.manage(asked, path, &whole);
         }
-        if only.is_none() && asked.method != "GET" && (path == "/api/profiles" || path.starts_with("/api/profiles/")) {
+        if !preflight && only.is_none() && asked.method != "GET" && (path == "/api/profiles" || path.starts_with("/api/profiles/")) {
             if !own {
                 return Err((403, "only this server's own page manages its profiles".into()));
             }
@@ -382,7 +401,7 @@ impl Front {
             }
             // neither is held back by a browser's own rule for pages of other sites, so both ask here
             (_, "/api/ws" | "/mcp") if !own && !named => Err((403, "this site may not use this radio: --origins names those that may".into())),
-            ("GET", "/api/ws") => self.socket(asked, only),
+            ("GET", "/api/ws") => self.socket(asked, only, place),
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
             ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang"), self.set.presses),
@@ -390,6 +409,8 @@ impl Front {
             ("GET", "/assets/maplibre-gl.js" | "/assets/maplibre-gl.css") =>
                 map_asset(&self.set.page, path),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
+            // the one address of a radio for guests does not tell them who is at the others
+            ("GET", "/api/connected") if only.is_none() => self.set.entrance.connected(asked),
             // what the page offers as a type of radio; what is wrong with a file stays with who runs the server
             ("GET", "/api/drivers") if only.is_none() => {
                 let mut said = json!({ "schema": "waveglass-drivers/1", "drivers": self.drivers(&self.set.drivers.all()) });
@@ -435,9 +456,16 @@ impl Front {
                 let (status, said) = self.ask(&radio, path, None)?;
                 Ok(Answer::new(status, JSON, said))
             }
-            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, holds(&whole)),
-            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio, true),
-            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq, true),
+            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, holds(&whole), false),
+            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio, true, numbered(&whole)),
+            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq, true, numbered(&whole)),
+            // it is listening: whoever may not hear the radio may not ask for this either
+            ("GET", "/api/audio/again") => {
+                let piece = Piece::asked(whole.split_once('?').map_or("", |(_, q)| q)).ok_or((400, AGAIN.into()))?;
+                let (status, said) = self.ask(&self.radio(&bridge, only)?, &piece.path(), None)?;
+                // a worker of somebody's own may know no such question: its refusal is no sound
+                Ok(Answer::new(status, if status == 200 { sound::MEDIA } else { JSON }, said))
+            }
             ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
             ("GET", _) => document(&self.set.root, &whole).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
@@ -596,7 +624,10 @@ impl Front {
 
     fn tune(&self, asked: &Asked, radio: &Radio, sent: &[u8]) -> Result<Answer, No> {
         let admin = self.admin(asked).is_ok();
-        if !self.set.token.is_empty() && !admin && !same(asked.header("authorization"), &format!("Bearer {}", self.set.token)) {
+        if !admin {
+            self.set.entrance.tunes(asked)?;
+        }
+        if !self.set.token.is_empty() && !admin && !same(asked.bearer(), &self.set.token) {
             return Err((401, "tuning needs the bearer token".into()));
         }
         let mut update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
@@ -685,9 +716,9 @@ impl Front {
 
     // ---- streams ----------------------------------------------------------------------------------
 
-    fn stream(&self, radio: &Result<Radio, No>, kind: Kind, holds: bool) -> Result<Answer, No> {
+    fn stream(&self, radio: &Result<Radio, No>, kind: Kind, holds: bool, numbered: bool) -> Result<Answer, No> {
         match radio.clone().and_then(|r| self.join(&r, kind, holds)) {
-            Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, QUIET, out)).with("X-Accel-Buffering", "no")),
+            Ok(reader) => Ok(Answer::flow(if numbered { sound::MEDIA } else { kind.media() }, move |out| flow(&reader, kind, numbered, QUIET, out)).with("X-Accel-Buffering", "no")),
             // an EventSource gives up on any other answer than a stream: told in one, it asks again
             Err((_, why)) if kind.tells() => Ok(Answer::new(200, kind.media(), said(&why))),
             Err(why) => Err(why),
@@ -695,18 +726,18 @@ impl Front {
     }
 
     /// Several streams on one connection (ws.rs).
-    fn socket(&self, asked: &Asked, only: Option<&str>) -> Result<Answer, No> {
+    fn socket(&self, asked: &Asked, only: Option<&str>, place: Option<&Place>) -> Result<Answer, No> {
         let key = asked.header("sec-websocket-key");
         if !asked.header("upgrade").eq_ignore_ascii_case("websocket") || asked.header("sec-websocket-version") != "13" || key.is_empty() {
             return Err((400, "this address speaks WebSocket, version 13".into()));
         }
-        let (me, only) = (self.me.clone(), only.map(str::to_owned));
+        let (me, only, place) = (self.me.clone(), only.map(str::to_owned), place.cloned());
         let open = move |bridge: &str, stream: &str| {
             let kind = Kind::ALL.into_iter().find(|k| k.name() == stream).ok_or_else(|| format!("no stream {stream:?}: frames, smooth, audio or iq"))?;
             let front = me.upgrade().ok_or("the server ends")?;
             let radio = front.radio(bridge, only.as_deref()).map_err(|(_, why)| why)?;
             let reader = front.join(&radio, kind, true).map_err(|(_, why)| why)?;
-            Ok(Opened { reader, bridge: radio.id, rate: kind.rate() })
+            Ok(Opened { reader, bridge: radio.id, rate: kind.rate(), held: place.as_ref().map(|p| p.hold(Some(kind.takes()))) })
         };
         let answer = Answer::talk("websocket", move |stream, rest| speak(stream, rest, &open, QUIET)).with("Sec-WebSocket-Accept", &accept(key));
         let offered = asked.header("sec-websocket-protocol").split(',').any(|p| p.trim() == PROTOCOL);
@@ -723,12 +754,13 @@ impl Front {
         if !asked.header("content-type").starts_with(JSON) {
             return Err((415, "a message is application/json".into()));
         }
-        let token = asked.header("authorization").strip_prefix("Bearer ").unwrap_or_default().to_owned();
+        let token = asked.bearer().to_owned();
         let here = asked.here().map_err(|e| (500, e.to_string()))?;
         let Ok(msg @ Value::Object(_)) = serde_json::from_slice(&body(asked, TUNE_MAX)?) else {
             return Ok(say(400, &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "one JSON-RPC message a request" } })));
         };
-        let api = mcp::Api::new(&format!("http://{here}"), &token, bridge);
+        // where listening needs a key the tools show the asker's own, which has just opened the entrance
+        let api = mcp::Api::new(&format!("http://{here}"), &token, bridge).listening(if self.set.entrance.closed() { &token } else { "" }).direct();
         Ok(mcp::handle(&api, &msg).map_or_else(|| Answer::empty(202), |said| say(200, &said)))
     }
 
@@ -743,11 +775,8 @@ impl Front {
     // ---- management -------------------------------------------------------------------------------
 
     fn admin(&self, asked: &Asked) -> Result<(), No> {
-        if self.set.admin.is_empty() {
-            return Err((403, "nobody manages this server's radios yet: `waveglass admin-key` on its machine makes the key".into()));
-        }
-        let key = asked.header("authorization").strip_prefix("Bearer ").unwrap_or("");
-        if same(&digest(key), &self.set.admin) { Ok(()) } else { Err((401, "managing the radios needs the admin key".into())) }
+        let key = asked.bearer();
+        if !key.is_empty() && !self.set.admin.is_empty() && same(&digest(key), &self.set.admin) { Ok(()) } else { Err(unmanaged(&self.set.admin)) }
     }
 
     fn manage(&self, asked: &mut Asked, path: &str, whole: &str) -> Result<Answer, No> {
@@ -758,6 +787,10 @@ impl Front {
         }
         if method == "GET" && id == "found" {
             return self.found();
+        }
+        let none = || Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into()));
+        if needs(&method, path).is_none() {
+            return none();
         }
         let mut sent = Map::new();
         if method != "DELETE" {
@@ -831,7 +864,7 @@ impl Front {
                 let at = query(whole, "revision").parse().map_err(|_| (400, "?revision=: the one this change was made from".to_owned()))?;
                 self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) })
             }
-            _ => return Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into())),
+            _ => return none(), // untested: each way of `WAYS` has its arm above
         };
         let now = match now {
             // which field of a job is wrong, for a form to say it there
@@ -968,17 +1001,18 @@ pub(crate) fn said(why: &str) -> String {
     format!("data: {}\n\n", json!({ "schema": FRAME, "error": why }))
 }
 
-/// A hub's items to one reader, until either leaves.
-fn flow(reader: &Reader, kind: Kind, quiet: Duration, out: &mut dyn Write) -> io::Result<()> {
+/// A hub's items to one reader, until either leaves. Sound and IQ go without their heads to who did not ask for them.
+fn flow(reader: &Reader, kind: Kind, numbered: bool, quiet: Duration, out: &mut dyn Write) -> io::Result<()> {
     let mut any = false;
     loop {
         match reader.next(quiet) {
             Next::Item { item, .. } => {
                 any = true;
-                out.write_all(&item)?;
+                out.write_all(if numbered || kind.tells() { &item } else { sound::bare(&item) })?;
             }
             Next::Quiet => match kind {
                 Kind::Frames | Kind::Smooth => out.write_all(b": keepalive\n\n")?,
+                _ if numbered => out.write_all(&Head::default().bytes())?,
                 Kind::Audio => out.write_all(&[0; 200])?,
                 Kind::Iq => {} // zeros would be demodulated as signal
             },
@@ -995,6 +1029,7 @@ fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), B
     if answer.status() != 200 {
         return Ok(());
     }
+    let media = answer.headers().get("content-type").and_then(|m| m.to_str().ok()).unwrap_or_default().to_owned();
     let mut from = BufReader::with_capacity(1 << 16, answer.into_body().into_reader());
     if kind.tells() {
         let mut line = Vec::new();
@@ -1012,15 +1047,15 @@ fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), B
         }
         return Ok(());
     }
-    let (mut part, mut held) = ([0; 1 << 14], Vec::new());
+    // a worker of somebody's own may send the samples alone: then they are numbered here, and nobody knows what it lost
+    let (mut part, mut blocks) = ([0; 1 << 14], Parser::new(&media, 48_000));
     loop {
         let n = from.read(&mut part)?;
-        held.extend_from_slice(&part[..n]);
-        let whole = held.len() - held.len() % SAMPLE;
-        if n == 0 || (whole > 0 && !feed.put(&held[..whole])) {
+        // a head without samples only says that the radio is there
+        let whole = blocks.push(&part[..n], 0).ok_or("no numbered sound")?;
+        if n == 0 || !whole.into_iter().all(|block| block.len() == sound::HEAD || feed.put(block)) || !feed.wanted() {
             return Ok(());
         }
-        held.drain(..whole);
     }
 }
 
@@ -1040,6 +1075,7 @@ impl Site {
         }
         let presses = guest_presses(&env("WAVEGLASS_GUEST_PRESSES"))?;
         std::fs::create_dir_all(state).map_err(|e| format!("{}: {e}", state.display()))?;
+        let entrance = Entrance::open(&env("WAVEGLASS_LISTEN"), state, &env("WAVEGLASS_TOKEN"), &env("WAVEGLASS_CALLERS"))?;
         let mut ways: Vec<(String, Option<String>)> = or("WAVEGLASS_ADDR", "127.0.0.1").split(',').map(str::trim)
             .map(|a| if a.contains(':') { format!("[{a}]") } else { a.into() })
             .map(|a| (format!("{a}:{}", or("WAVEGLASS_PORT", "8073")), None)).collect();
@@ -1063,7 +1099,7 @@ impl Site {
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
         let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
         profiles.read().1.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), presses, token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), protocols: protocols.clone(), origins: words("WAVEGLASS_ORIGINS"), presses, token: env("WAVEGLASS_TOKEN"), entrance, admin, find: find(program.clone()) };
         let supervisor = supervised(Default::default(), root, program, drivers, profiles, protocols);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
@@ -1084,11 +1120,19 @@ impl Site {
     }
 }
 
+/// A process of this server's own is not told what the server was told for itself, its keys before all.
+fn untold(c: &mut Command) {
+    for own in ["TOKEN", "LISTEN", "LISTEN_KEY", "ADMIN_KEY", "REMOTE_KEY", "REMOTE_SECRET", "RELAY_KEY", "RELAY_TOKEN", "GATE_SECRET", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE"] {
+        c.env_remove(format!("WAVEGLASS_{own}"));
+    }
+}
+
 /// The look for devices, by the program that is a radio too.
 pub fn find(program: PathBuf) -> Find {
     Box::new(move || {
         let mut c = Command::new(&program);
         c.arg("find");
+        untold(&mut c);
         c
     })
 }
@@ -1110,9 +1154,7 @@ pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: 
             .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string())
             .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority()).env(protocols::DIR_ENV, protocols.dir())
             .env(crate::crystals::DIR_ENV, profiles.dir().with_file_name("crystals"));
-        for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
-            c.env_remove(format!("WAVEGLASS_{own}"));
-        }
+        untold(&mut c);
         Ok(c)
     }
 }
@@ -1136,22 +1178,22 @@ mod tests {
 
     /// What a reader of a radio that says nothing gets, then its end: the radio stops when the reader had its
     /// first word, however slow the machine is, or after a second when it gets none.
-    fn silent(kind: Kind) -> Vec<u8> {
+    fn silent(kind: Kind, numbered: bool) -> Vec<u8> {
         let (tell, told) = std::sync::mpsc::channel();
         let told = Mutex::new(told);
         let hub = Hub::new(kind.bounds(), move |_| {
             let _ = told.lock().unwrap().recv_timeout(Duration::from_secs(1));
         });
         let mut out = Told(Vec::new(), tell);
-        flow(&hub.join().unwrap(), kind, Duration::from_millis(600), &mut out).unwrap();
+        flow(&hub.join().unwrap(), kind, numbered, Duration::from_millis(600), &mut out).unwrap();
         out.flush().unwrap();
         out.0
     }
 
     #[test]
     fn a_silent_radio_keeps_its_readers_and_no_iq_is_made_up() {
-        assert_eq!(silent(Kind::Frames), [b": keepalive\n\n", said("the radio stopped before its first frame").as_bytes()].concat());
-        assert_eq!((silent(Kind::Audio), silent(Kind::Iq)), (vec![0; 200], vec![]));
+        assert_eq!(silent(Kind::Frames, false), [b": keepalive\n\n", said("the radio stopped before its first frame").as_bytes()].concat());
+        assert_eq!((silent(Kind::Audio, false), silent(Kind::Audio, true), silent(Kind::Iq, false)), (vec![0; 200], vec![0; sound::HEAD], vec![]));
     }
 
     #[test]
@@ -1164,6 +1206,22 @@ mod tests {
         let hub = Hub::new(Kind::Iq.bounds(), move |feed| assert!(pump(&agent, &way, Kind::Iq, feed).is_ok()));
         assert_eq!(hub.join().unwrap().next(Duration::from_secs(5)), Next::Over);
         server.stop();
+    }
+
+    #[test]
+    fn a_worker_that_sends_the_samples_alone_is_heard_too() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let way = Way { base: format!("http://{}", listener.local_addr().unwrap()), secret: String::new() };
+        std::thread::spawn(move || {
+            let mut to = listener.accept().unwrap().0;
+            assert!(to.read(&mut [0; 4096]).unwrap() > 0);
+            to.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/L16; rate=48000; channels=2\r\nConnection: close\r\n\r\nleftmore+").unwrap();
+        });
+        let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
+        let hub = Hub::new(Kind::Audio.bounds(), move |feed| assert!(pump(&agent, &way, Kind::Audio, feed).is_ok()));
+        let Next::Item { item, .. } = hub.join().unwrap().next(Duration::from_secs(5)) else { panic!("no sound") };
+        let (head, samples) = sound::split(&item).unwrap();
+        assert_eq!((head.run, head.first, head.count, samples), (0, 0, 2, &b"leftmore"[..]));
     }
 
     #[test]

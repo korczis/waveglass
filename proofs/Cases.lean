@@ -308,6 +308,30 @@ def main : IO Unit := do
             let act := match a.act with | .none => "" | .start => "start" | .stop => "stop"
             let told := match a.told with | .none => "" | .gone => "gone" | .elsewhere => "elsewhere"
             IO.println s!"[\"again\",{waits},{plays},{own},{moved},{was},{now},{hears},{a.waits},\"{act}\",\"{told}\"]"
+  -- blocks of numbered sound: how one follows another, in one run and in two
+  let a : Whole.Head := ⟨7, 960, 9600, 5000000⟩
+  for run in [7, 8] do
+    for count in [1, 960, 4800] do
+      for first in [0, 9599, 9600, 10559, 10560, 10561, 58560] do
+        for clock in [4000000, 5020000, 5020021, 6300000] do
+          let s := Whole.step a ⟨run, count, first, clock⟩ 48000
+          IO.println s!"[\"follows\",{a.run},{a.count},{a.first},{a.at_},{run},{count},{first},{clock},{s.gap},{s.about},{s.had}]"
+  -- samples nobody made sound of, at the rates of radios
+  for r in [2000000, 2400000, 8000000, 1024000] do
+    for ns in ([[1], [41, 1], [8192, 8192, 1000], [1, 1, 1, 131072]] : List (List Nat)) do
+      IO.println s!"[\"passed\",48000,{r},{ns},{(ns.foldl (Whole.pass 48000 r) (0, 0)).1}]"
+  -- what a listener may have of a piece, by the sample they began at
+  for began in [0, 99, 100, 101, 149, 150, 900] do
+    let p := Whole.since 100 150 began
+    IO.println s!"[\"since\",100,50,{began},{p.1},{p.2}]"
+  -- the verdict over a file of blocks (run, first, count), at every end the radio may give
+  for bs in ([[], [(7, 100, 50)], [(7, 100, 50), (7, 150, 10)], [(7, 100, 50), (7, 151, 10)], [(7, 100, 50), (7, 149, 10)], [(7, 100, 50), (8, 150, 10)], [(7, 100, 50), (7, 100, 50)]] : List (List (Nat × Nat × Nat))) do
+    let s := (bs.map fun b => (⟨b.1, b.2.2, b.2.1, 0⟩ : Whole.Head)).foldl Whole.write ⟨0, false, 0, 0⟩
+    let blocks := String.intercalate "," (bs.map fun b => s!"[{b.1},{b.2.1},{b.2.2}]")
+    IO.println s!"[\"audited\",[{blocks}],null,null,{Whole.audit s none}]"
+    for run in [7, 8] do
+      for first in [99, 150, 151, 160, 161] do
+        IO.println s!"[\"audited\",[{blocks}],{run},{first},{Whole.audit s (some (run, first))}]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]

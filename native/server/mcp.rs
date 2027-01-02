@@ -10,8 +10,11 @@ use std::time::{Duration, Instant};
 
 use algoglyph_kernels::dsp::measure::fft;
 use serde_json::{json, Map, Value};
+use spectrum_core::sound::{holes, joined, Gap, HEAD, Parser, Whole, MEDIA};
 
 use waveglass_survey::{Survey, QUESTIONS};
+use crate::entrance::untuned;
+use crate::http::proxy;
 use crate::watch::Watch;
 
 /// The version of MCP `initialize` answers with, whatever the agent asked for.
@@ -22,6 +25,9 @@ const HOME: &str = "http://127.0.0.1:8073";
 const AUDIO_RATE: usize = 48_000;
 /// Two channels of 16 bits.
 const FRAME_BYTES: usize = 4;
+/// Pieces of a sound asked for again at most, and for how long: what is missing after them is told as a gap.
+const PIECES: usize = 32;
+const PIECES_TIME: Duration = Duration::from_secs(15);
 /// How long one may listen (server/mcp.json says the same): audio, and the devices of a band.
 const AUDIO_S: (f64, f64) = (0.5, 10.0);
 const DEVICES_S: (f64, f64) = (1.0, 60.0);
@@ -60,10 +66,16 @@ fn round(v: f64, places: i32) -> f64 {
     (v * p).round() / p
 }
 
+fn agent(proxy: Option<ureq::Proxy>) -> ureq::Agent {
+    ureq::Agent::config_builder().http_status_as_error(false).proxy(proxy).build().into()
+}
+
 /// The radio's HTTP API.
 pub struct Api {
     base: String,
     token: String,
+    /// The key to listen with, "" for none.
+    listen: String,
     bridge: String,
     agent: ureq::Agent,
     /// What this radio has shown so far, for the questions of native/survey.
@@ -74,12 +86,27 @@ pub struct Api {
 impl Api {
     /// The API at `base`, or at port 8073 of this machine when that is empty. `token` goes with what changes the
     /// radio, and `bridge` with every request, unless they are empty. Nothing is asked yet; what the radio shows is
-    /// remembered for as long as this value lives.
+    /// remembered for as long as this value lives. With a token an http address is asked past any proxy of the
+    /// environment, which would be given it; an https one, and any without a token, is asked through it as before.
     pub fn new(base: &str, token: &str, bridge: &str) -> Self {
         let base = if base.is_empty() { HOME } else { base };
-        Self { base: base.trim_end_matches('/').into(), token: token.into(), bridge: bridge.into(),
-            agent: ureq::Agent::config_builder().http_status_as_error(false).build().into(),
+        Self { base: base.trim_end_matches('/').into(), token: token.into(), listen: String::new(), bridge: bridge.into(),
+            agent: agent(if token.is_empty() { ureq::Proxy::try_from_env() } else { proxy(base) }),
             seen: Mutex::new(Survey::new(&BANDS)), began: Instant::now() }
+    }
+
+    /// The same with the key of a server where listening needs one: it goes with every request but a tune,
+    /// which needs the token. No proxy of the environment stands between then: it would be given the key. With an empty
+    /// one nothing changes.
+    pub fn listening(mut self, key: &str) -> Self {
+        self.listen = key.into();
+        if key.is_empty() { self } else { self.direct() }
+    }
+
+    /// The same past any proxy of the environment.
+    pub(crate) fn direct(mut self) -> Self {
+        self.agent = agent(None);
+        self
     }
 
     fn at(&self, path: &str) -> String {
@@ -101,36 +128,44 @@ impl Api {
 
     /// What GET of `path` answers, within 15 s. A refusal is the error, in the radio's own words.
     pub fn get(&self, path: &str) -> Told {
-        let req = self.agent.get(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build();
+        let req = self.shows(self.agent.get(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build(), &self.listen);
         Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call())
     }
 
     /// The same for POST, with the token.
     pub fn post(&self, path: &str, body: &Value) -> Told {
-        let mut req = self.agent.post(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build()
+        let req = self.agent.post(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build()
             .header("Content-Type", "application/json");
-        if !self.token.is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", self.token));
-        }
-        Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.send(body.to_string()))
+        let tune = path == "/api/tune";
+        let req = self.shows(req, if self.token.is_empty() && !tune { &self.listen } else { &self.token });
+        let told = Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.send(body.to_string()));
+        if tune { told.map_err(untuned) } else { told }
     }
 
-    fn open(&self, path: &str, seconds: f64) -> Result<impl Read, String> {
+    /// A request with this key, or as it is without one.
+    fn shows<B>(&self, req: ureq::RequestBuilder<B>, key: &str) -> ureq::RequestBuilder<B> {
+        if key.is_empty() { req } else { req.header("Authorization", format!("Bearer {key}")) }
+    }
+
+    /// The media type a stream says it has, and the stream.
+    fn open(&self, path: &str, seconds: f64) -> Result<(String, impl Read), String> {
         let req = self.agent.get(self.at(path)).config()
             .timeout_global(Some(Duration::from_secs_f64(seconds + 15.0))).build();
+        let req = self.shows(req, &self.listen);
         let res = if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call()
             .map_err(|e| format!("the radio does not answer: {e}"))?;
         if !res.status().is_success() {
             return Err(Self::answer(Ok(res)).err().unwrap_or_default());
         }
-        Ok(res.into_body().into_reader())
+        let media = res.headers().get("content-type").and_then(|m| m.to_str().ok()).unwrap_or_default().to_owned();
+        Ok((media, res.into_body().into_reader()))
     }
 
     /// Every frame of `seconds` of watching. The radio hears a band for devices only while someone
     /// watches it, and a burst that falls between two single frames is lost. It keeps no job waiting: one that waits
     /// for the radio starts meanwhile, and then the frames are of its band.
     pub fn watch(&self, seconds: f64, mut each: impl FnMut(&Value)) -> Result<(), String> {
-        let lines = BufReader::new(self.open(&unheld("/api/stream", &self.get("/api/status").unwrap_or_default()), seconds)?).lines();
+        let lines = BufReader::new(self.open(&unheld("/api/stream", &self.get("/api/status").unwrap_or_default()), seconds)?.1).lines();
         let end = Instant::now() + Duration::from_secs_f64(seconds);
         let mut any = false;
         for line in lines.map_while(Result::ok) {
@@ -163,15 +198,50 @@ impl Api {
         seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.watch(seconds, |f| each(f.clone())))
     }
 
-    /// `seconds` of what the receiver hears, or as much of it as came.
-    pub fn audio(&self, seconds: f64) -> Result<Vec<[f32; 2]>, String> {
-        let need = (seconds * AUDIO_RATE as f64) as usize * FRAME_BYTES;
-        let mut raw = Vec::with_capacity(need);
+    /// `seconds` of what the receiver hears, or as much of it as came, and what is missing in it: a piece lost on the way
+    /// is asked for again, and what the radio no longer has is silence of its length.
+    pub fn audio(&self, seconds: f64) -> Result<Whole, String> {
+        let need = (seconds * AUDIO_RATE as f64) as u64;
+        let (media, mut from) = self.open("/api/audio?numbered=1", seconds)?;
+        let (mut parser, mut blocks, mut part, mut came) = (Parser::new(&media, AUDIO_RATE as u32), Vec::new(), [0; 1 << 14], 0);
         // a stream that breaks off is described as far as it came
-        let _ = self.open("/api/audio", seconds)?.take(need as u64).read_to_end(&mut raw);
-        let sample = |low, high| f32::from(i16::from_le_bytes([low, high])) / 32_768.0;
-        Ok(raw.as_chunks::<FRAME_BYTES>().0.iter().map(|[a, b, c, d]| [sample(*a, *b), sample(*c, *d)]).collect())
+        while came < need {
+            let Some(more) = from.read(&mut part).ok().filter(|n| *n > 0).and_then(|n| parser.push(&part[..n], 0)) else { break };
+            came += more.iter().map(|b| (b.len().saturating_sub(HEAD) / FRAME_BYTES) as u64).sum::<u64>();
+            // a head alone only says that the radio is there
+            blocks.extend(more.into_iter().filter(|b| b.len() > HEAD));
+        }
+        let began = Instant::now();
+        for piece in holes(&blocks, PIECES) {
+            let mut again = Vec::new();
+            let there = self.open(&piece.path(), 0.0).and_then(|(_, answer)| answer.take(1 << 20).read_to_end(&mut again).map_err(|e| e.to_string()));
+            // a radio that does not answer one question is not asked the next: each would be waited for
+            let Some(more) = there.ok().and_then(|_| Parser::new(MEDIA, 0).push(&again, 0)) else { break };
+            blocks.extend(more);
+            if began.elapsed() > PIECES_TIME { break }
+        }
+        let mut whole = joined(blocks, AUDIO_RATE as u32, need);
+        let there = (whole.samples.len() / FRAME_BYTES) as u64;
+        // a stream that broke off lacks its end
+        if whole.known && there < need {
+            whole.gaps.push(Gap { at: there, count: need - there, about: true, left: false });
+        }
+        Ok(whole)
     }
+}
+/// 16-bit samples as numbers from -1 to 1, left and right.
+pub fn stereo(samples: &[u8]) -> Vec<[f32; 2]> {
+    let sample = |low, high| f32::from(i16::from_le_bytes([low, high])) / 32_768.0;
+    samples.as_chunks::<FRAME_BYTES>().0.iter().map(|[a, b, c, d]| [sample(*a, *b), sample(*c, *d)]).collect()
+}
+/// What is missing in a sound, as an agent reads it: null where nobody knows, since the radio's program is older than
+/// the numbers. A length that is null is known to nobody.
+pub fn missing(whole: &Whole) -> Value {
+    if !whole.known {
+        return Value::Null;
+    }
+    let seconds = |n: u64| round(n as f64 / AUDIO_RATE as f64, 3);
+    json!(whole.gaps.iter().map(|g| json!({ "at_s": seconds(g.at), "seconds": (g.count > 0).then(|| seconds(g.count)), "about": g.about })).collect::<Vec<_>>())
 }
 
 /// Stereo audio in words an agent reads: level, dominant frequency, where the energy is, each channel.
@@ -211,7 +281,7 @@ fn unheld(path: &str, status: &Value) -> String {
 }
 
 /// The newest frame of the current tuning: just after a retune the newest one can still be of the
-/// old band, so this waits, up to `wait`, for one whose centre and rate match.
+/// old band, so this waits, up to `wait`, for one whose centre, rate and station match.
 pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
     let status = get("/api/status")?;
     let asked = &status["params"];
@@ -221,7 +291,7 @@ pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
         if let Some(e) = f["error"].as_str() {
             return Err(e.into());
         }
-        if (num(&f["freq"]), num(&f["rate"])) == (num(&asked["freq"]), num(&asked["rate"])) || Instant::now() > end {
+        if ["freq", "rate", "listen"].iter().all(|k| num(&f[*k]) == num(&asked[*k])) || Instant::now() > end {
             return Ok(f);
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -422,7 +492,17 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             if hz == 0.0 {
                 return Err("no channel: pass listen_mhz inside the tuned band".into());
             }
-            let mut told = describe(&api.audio(seconds)?)?;
+            if args["listen_mhz"].is_number() {
+                frame()?; // until then the sound is of the station before
+            }
+            let heard = api.audio(seconds)?;
+            // everybody may tune the radio, and the sound of another station is not told under this one's name
+            let now = num(&api.get("/api/params")?["listen"]);
+            if now != hz {
+                return Err(format!("the radio was tuned from {} to {} MHz while it was heard: ask again", hz / 1e6, now / 1e6));
+            }
+            let mut told = describe(&stereo(&heard.samples))?;
+            told["gaps"] = missing(&heard);
             told["listen_mhz"] = json!(hz / 1e6);
             Ok(told)
         }

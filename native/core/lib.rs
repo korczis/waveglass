@@ -4,6 +4,7 @@
 //! times whole milliseconds the caller gives.
 //! [`block::Block`] says which samples are which, for all that keeps state between them;
 //! [`ring::Ring`] keeps the last of them, [`pace::Pace`] tells a source that gives old ones again,
+//! [`sound::Numbers`] tells which samples of a sound they are, to whoever holds only some of them,
 //! and [`settle::Settle`] which of them came before the radio was at its new frequency.
 #![deny(missing_docs)]
 
@@ -17,5 +18,6 @@ pub mod plan;
 pub mod ring;
 pub mod settle;
 pub mod signals;
+pub mod sound;
 pub mod sweep;
 pub mod watch;

@@ -18,10 +18,12 @@ use std::thread::spawn;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{Piece, MEDIA};
 use ureq::http::{Response, Uri};
-use ureq::{Agent, Body, BodyReader};
+use ureq::{Agent, Body, BodyReader, RequestBuilder};
 
 use crate::discovery::{announced, Table, ABOUT};
+use crate::entrance::untuned;
 use crate::http::Answer;
 
 /// The spectrum frame this server's page reads.
@@ -44,6 +46,8 @@ pub struct Times {
     pub ask: Duration,
     /// The whole answer to that, however slowly it drips.
     pub about: Duration,
+    /// And a piece of the sound that is asked for again: the page waits no longer for it.
+    pub again: Duration,
     /// How often one address and port heard is asked who it is.
     pub prove_every: Duration,
     /// Between two such questions, whomever they go to.
@@ -56,7 +60,7 @@ pub struct Times {
 impl Default for Times {
     fn default() -> Self {
         let s = Duration::from_secs;
-        Self { connect: s(3), read: s(15), ready: s(25), ask: s(5), about: s(5), prove_every: s(10), prove_gap: Duration::from_millis(250), prove_max: 4, proof: s(30) }
+        Self { connect: s(3), read: s(15), ready: s(25), ask: s(5), about: s(5), again: s(15), prove_every: s(10), prove_gap: Duration::from_millis(250), prove_max: 4, proof: s(30) }
     }
 }
 
@@ -98,6 +102,21 @@ fn tenth(d: Duration) -> f64 {
     (d.as_secs_f64() * 10.0).round() / 10.0
 }
 
+/// A key that no log shows.
+#[derive(Clone, Default)]
+struct Key(String);
+impl std::fmt::Debug for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_empty() { "none" } else { "kept" })
+    }
+}
+impl Key {
+    /// A request with it, or as it is without one.
+    fn with<B>(&self, asked: RequestBuilder<B>) -> RequestBuilder<B> {
+        if self.0.is_empty() { asked } else { asked.header("Authorization", format!("Bearer {}", self.0)) }
+    }
+}
+
 /// A radio behind the HTTP API at a base address, http://host:port or https://.
 #[derive(Clone, Debug)]
 pub struct Bridge {
@@ -106,10 +125,13 @@ pub struct Bridge {
     pub name: String,
     /// Only a bridge of the configuration is given a viewer's token.
     configured: bool,
+    /// What it is shown where listening needs a key.
+    key: Key,
     /// Tuning needs a token.
     guarded: bool,
     ready: Duration,
     about: Duration,
+    again: Duration,
     agent: Agent,
 }
 
@@ -137,11 +159,29 @@ impl Bridge {
         // a bridge is on this network or named by its owner: no proxy of the environment stands between
         let agent = Agent::config_builder().http_status_as_error(false).max_redirects(0).max_idle_connections(0).proxy(None)
             .timeout_connect(Some(times.connect)).timeout_recv_response(Some(times.read)).timeout_per_read(Some(times.read)).build().into();
-        Ok(Self { base: base.trim_end_matches('/').into(), name: name.into(), configured, guarded, ready: times.ready, about: times.about, agent })
+        Ok(Self { base: base.trim_end_matches('/').into(), name: name.into(), configured, key: Key::default(), guarded, ready: times.ready, about: times.about, again: times.again, agent })
+    }
+
+    /// The same bridge, shown `key` with every request but a tune: one where listening needs a key. A bridge that was only heard
+    /// is shown none.
+    pub fn listening(mut self, key: &str) -> Self {
+        if self.configured {
+            self.key = Key(key.into());
+        }
+        self
     }
 
     fn silent(&self) -> Refused {
         Refused::new(503, format!("the radio bridge {} does not answer", self.name))
+    }
+
+    /// What it gives and does not explain: only 200 is an answer. A 401 is about the key this server lends, never about who asks here.
+    fn given(&self, answer: Result<Response<Body>, ureq::Error>) -> Result<Response<Body>, Refused> {
+        match answer {
+            Ok(a) if a.status() == 200 => Ok(a),
+            Ok(a) if a.status() == 401 => Err(Refused::new(503, format!("the radio {} does not take the listening key of this server", self.name))),
+            _ => Err(self.silent()),
+        }
     }
 
     /// The object a bridge answered with; its refusal, as the radio itself says it.
@@ -165,12 +205,12 @@ impl Bridge {
     }
 
     fn get(&self, path: &str) -> Result<Value, Refused> {
-        self.object(self.agent.get(format!("{}{path}", self.base)).call(), 200)
+        self.object(self.key.with(self.agent.get(format!("{}{path}", self.base))).call(), 200)
     }
 
     /// Who it says it is, held to the beacon's schema; an error for a server that is no bridge.
     pub fn about(&self) -> Result<Value, String> {
-        let asked = self.agent.get(format!("{}/api/bridges", self.base)).config().timeout_global(Some(self.about)).build().call();
+        let asked = self.key.with(self.agent.get(format!("{}/api/bridges", self.base)).config().timeout_global(Some(self.about)).build()).call();
         let said = self.object(asked, 200).map_err(|no| no.error)?;
         let one = said["bridges"].as_array().filter(|all| all.len() == 1).map(|all| &all[0]).filter(|b| b.is_object());
         let one = one.ok_or_else(|| format!("{} is not one radio's server", self.name))?;
@@ -193,7 +233,7 @@ impl Bridge {
 
     /// Whether the radio is present and delivers, and what it says of that.
     pub fn ready(&self) -> Result<(bool, Value), Refused> {
-        let asked = self.agent.get(format!("{}/readyz", self.base)).config().timeout_recv_response(Some(self.ready)).timeout_per_read(Some(self.ready)).build().call();
+        let asked = self.key.with(self.agent.get(format!("{}/readyz", self.base)).config().timeout_recv_response(Some(self.ready)).timeout_per_read(Some(self.ready)).build()).call();
         self.object(asked, 503).map(|why| (why["ok"] == true, why))
     }
 
@@ -203,37 +243,63 @@ impl Bridge {
     }
     /// What a tuning would come to there.
     pub fn plan(&self, update: &Value) -> Result<Value, Refused> {
-        self.object(self.agent.post(format!("{}/api/plan", self.base)).header("Content-Type", "application/json").send(update.to_string()), 200)
+        self.object(self.key.with(self.agent.post(format!("{}/api/plan", self.base))).header("Content-Type", "application/json").send(update.to_string()), 200)
     }
-    /// Changes the tuning; `authorization` is the credential as it was presented.
+    /// Changes the tuning; `authorization` is the credential as it was presented. The key to listen with never goes with
+    /// it: that is this server's own, and who asks may have none.
     pub fn tune(&self, update: &Value, authorization: &str) -> Result<Value, Refused> {
         // anyone on the network could have announced it to collect tokens
         if !self.configured && self.guarded {
             return Err(Refused::new(401, format!("tuning {} needs a token, and a token goes only to a bridge of this server's configuration: add it to --bridges", self.name)));
         }
-        let mut asked = self.agent.post(format!("{}/api/tune", self.base)).header("Content-Type", "application/json");
-        if self.configured && !authorization.is_empty() {
-            asked = asked.header("Authorization", authorization);
-        }
-        self.object(asked.send(update.to_string()), 200)
+        let asked = self.agent.post(format!("{}/api/tune", self.base)).header("Content-Type", "application/json");
+        let asked = if self.configured && !authorization.is_empty() { asked.header("Authorization", authorization) } else { asked };
+        self.object(asked.send(update.to_string()), 200).map_err(|no| Refused { error: untuned(no.error), ..no })
     }
 
     /// The channel's last seconds as a file, passed on as it comes.
     pub fn recording(&self, seconds: &str) -> Result<Answer, Refused> {
-        self.agent.get(format!("{}{}", self.base, back(seconds))).call().map(passed).map_err(|_| self.silent())
+        let answer = self.key.with(self.agent.get(format!("{}{}", self.base, back(seconds)))).call().map_err(|_| self.silent())?;
+        if answer.status() == 401 { self.given(Ok(answer)).map(passed) } else { Ok(passed(answer)) }
     }
 
     /// Opens a stream, which starts the radio when nobody read it. It blocks until the bridge answers; the error is
     /// a 503, whatever the bridge said.
     pub fn stream(&self, kind: Kind) -> Result<Stream, Refused> {
+        self.opened(kind, false)
+    }
+    /// The same with the number of each sample (spectrum_core::sound). A bridge from before that sends what it always
+    /// did, and [`Stream::media`] says which it is.
+    pub fn numbered(&self, kind: Kind) -> Result<Stream, Refused> {
+        self.opened(kind, true)
+    }
+    /// What the radio still has of a piece of the sound, as blocks.
+    pub fn again(&self, piece: Piece) -> Result<Vec<u8>, Refused> {
+        let asked = self.key.with(self.agent.get(format!("{}{}", self.base, piece.path())).config().timeout_global(Some(self.again)).build()).call();
+        let mut answer = self.given(asked)?;
+        answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(|_| self.silent())
+    }
+    fn opened(&self, kind: Kind, numbered: bool) -> Result<Stream, Refused> {
         let path = match kind {
+            Kind::Audio if numbered => "/api/audio?numbered=1",
+            Kind::Iq if numbered => "/api/iq?numbered=1",
             Kind::Frames => "/api/stream",
             Kind::Smooth => "/api/stream?smooth=1",
             Kind::Audio => "/api/audio",
             Kind::Iq => "/api/iq",
         };
-        let answer = self.agent.get(format!("{}{path}", self.base)).call().ok().filter(|a| a.status() == 200).ok_or_else(|| self.silent())?;
-        Ok(Stream { from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: matches!(kind, Kind::Frames | Kind::Smooth) })
+        let answer = self.given(self.key.with(self.agent.get(format!("{}{path}", self.base))).call())?;
+        let media = if answer.headers().get("content-type").is_some_and(|m| m == MEDIA) { MEDIA } else { media(kind) };
+        Ok(Stream { media, from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: matches!(kind, Kind::Frames | Kind::Smooth) })
+    }
+}
+
+/// What a stream without numbers is called.
+fn media(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Frames | Kind::Smooth => "text/event-stream",
+        Kind::Audio => "audio/L16; rate=48000; channels=2",
+        Kind::Iq => "application/octet-stream",
     }
 }
 
@@ -257,8 +323,15 @@ pub fn passed(answer: Response<Body>) -> Answer {
 /// ends when the bridge ends, breaks off or falls silent. Dropped, it ends the connection, so the bridge
 /// knows that nobody listens.
 pub struct Stream {
+    media: &'static str,
     from: BufReader<BodyReader<'static>>,
     frames: bool,
+}
+impl Stream {
+    /// What it is called: [`MEDIA`] where its samples are numbered.
+    pub fn media(&self) -> &'static str {
+        self.media
+    }
 }
 impl Iterator for Stream {
     type Item = Option<Vec<u8>>;
@@ -376,8 +449,12 @@ impl Gateway {
     /// one for each configured bridge asks who it is every `ask`, and one proves those heard. An error when an
     /// address is none; a bridge that does not answer is no error.
     pub fn new(configured: &[&str], table: Arc<Table>, times: Times) -> Result<Self, String> {
+        Self::listening(configured, table, times, "")
+    }
+    /// The same, where the configured bridges are shown `key`; those only heard never are.
+    pub fn listening(configured: &[&str], table: Arc<Table>, times: Times, key: &str) -> Result<Self, String> {
         let configured = configured.iter().zip(1..).map(|(base, n)| {
-            let bridge = Bridge::new(base, &n.to_string(), true, false, &times)?;
+            let bridge = Bridge::new(base, &n.to_string(), true, false, &times)?.listening(key);
             Ok(Arc::new(Configured { id: format!("configured-{n}"), bridge, said: Mutex::default() }))
         }).collect::<Result<Vec<_>, String>>()?;
         let (over, proofs) = (Arc::new(Over::default()), Arc::new(Mutex::<Proofs>::default()));

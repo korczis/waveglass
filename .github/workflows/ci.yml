@@ -137,6 +137,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/voice-bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modulations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/module-example.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/whole-example.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-path.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-editor.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-view.test.mjs

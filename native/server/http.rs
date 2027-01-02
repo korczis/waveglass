@@ -5,7 +5,7 @@
 //! nobody waits for another's thread. What a stranger can take is bounded: connections, the size of a head
 //! and of a body, and the time to send them.
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -33,6 +33,12 @@ pub type Said = (u16, Option<String>);
 /// A refusal with its reason, as JSON.
 pub(crate) fn refused(status: u16, why: &str) -> Said {
     (status, Some(json!({ "error": why }).to_string()))
+}
+
+/// The environment's proxy for who asks at `url` with a secret: only over https, which it carries unread. An http
+/// address, on this machine or another, is asked directly.
+pub(crate) fn proxy(url: &str) -> Option<ureq::Proxy> {
+    url.get(..8).filter(|scheme| scheme.eq_ignore_ascii_case("https://")).and_then(|_| ureq::Proxy::try_from_env())
 }
 
 /// The SHA-256 of a secret, in hex: what a public host is told of it.
@@ -109,6 +115,23 @@ impl Answer {
     pub fn talk(name: &str, talk: impl FnOnce(TcpStream, Vec<u8>) -> io::Result<()> + Send + 'static) -> Self {
         Self { status: 101, headers: Vec::new(), body: Body::Talk(Box::new(talk)) }.with("Upgrade", name)
     }
+    /// An answer that goes on after its head, a stream or another protocol, makes `what` and drops it when it is over.
+    /// Any other is as it was, and makes none.
+    pub(crate) fn keeping<T: Send + 'static>(mut self, what: impl FnOnce() -> T) -> Self {
+        self.body = match self.body {
+            Body::Flow(flow) => { let kept = what(); Body::Flow(Box::new(move |out| { let _kept = kept; flow(out) })) }
+            Body::Talk(talk) => { let kept = what(); Body::Talk(Box::new(move |stream, rest| { let _kept = kept; talk(stream, rest) })) }
+            whole => whole,
+        };
+        self
+    }
+    /// The same with other bytes in a whole body.
+    pub(crate) fn mended(mut self, mend: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Self {
+        if let Body::Whole(raw) = self.body {
+            self.body = Body::Whole(mend(raw));
+        }
+        self
+    }
     /// A header; what would end its line is left out.
     pub fn with(mut self, name: &'static str, value: &str) -> Self {
         self.headers.push((name, value.chars().filter(|c| !c.is_control()).collect()));
@@ -151,7 +174,7 @@ pub enum Unread {
 }
 
 impl Asked {
-    fn read(stream: TcpStream) -> Option<Self> {
+    pub(crate) fn read(stream: TcpStream) -> Option<Self> {
         let mut stream = Until(stream, Instant::now() + SEND);
         let (mut raw, mut part) = (Vec::new(), [0; 4096]);
         loop {
@@ -174,6 +197,10 @@ impl Asked {
     pub fn header(&self, name: &str) -> &str {
         self.headers.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v)
     }
+    /// The key it shows as a bearer, or "". The name of a scheme is the same in small letters and large (RFC 9110, 11.1); a key is not.
+    pub fn bearer(&self) -> &str {
+        self.header("authorization").split_once(' ').filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer")).map_or("", |(_, key)| key)
+    }
 
     /// The last one of that name: what a proxy added stands behind what its client sent.
     pub fn last_header(&self, name: &str) -> &str {
@@ -188,6 +215,11 @@ impl Asked {
     /// This server's own address, as the asker reached it.
     pub fn here(&self) -> io::Result<SocketAddr> {
         self.stream.0.local_addr()
+    }
+
+    /// Where the asker is, and the connection to it: who shuts that one down ends the answer.
+    pub(crate) fn line(&self) -> io::Result<(IpAddr, TcpStream)> {
+        Ok((self.stream.0.peer_addr()?.ip(), self.stream.0.try_clone()?))
     }
 
     fn more(&mut self) -> Result<(), Unread> {

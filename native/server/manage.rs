@@ -26,7 +26,8 @@ pub struct Server {
 
 impl Server {
     fn ask(&self, method: &str, path: &str, body: &Value) -> Result<Value, String> {
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
+        // every request has the admin key: no proxy of the environment stands between, wherever the server is
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).proxy(None).build().into();
         let sent = ureq::http::Request::builder().method(method).uri(format!("{}{path}", self.url.trim_end_matches('/')))
             .header("Authorization", format!("Bearer {}", self.key)).header("Content-Type", "application/json")
             .body(if body.is_null() { String::new() } else { body.to_string() }).map_err(|e| e.to_string())?;

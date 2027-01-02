@@ -13,6 +13,7 @@ use std::thread::{sleep, spawn};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{split, Head, MEDIA};
 use tokio::runtime::Runtime;
 use tokio::sync::watch;
 use tokio::time::timeout;
@@ -38,15 +39,21 @@ struct Radio {
     asked: Arc<Mutex<Vec<String>>>,
     /// It answers; else it hangs up.
     on: Arc<AtomicBool>,
+    /// It numbers its sound, and there is none: every now and then it says so.
+    still: Arc<AtomicBool>,
+    /// What it calls numbered sound is none.
+    wild: Arc<AtomicBool>,
+    /// It numbers its sound and has a second of it for whoever asks.
+    full: Arc<AtomicBool>,
 }
 impl Radio {
     fn new() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let radio = Self { at: format!("http://{}", listener.local_addr().unwrap()), asked: Arc::default(), on: Arc::new(AtomicBool::new(true)) };
-        let (asked, on) = (radio.asked.clone(), radio.on.clone());
+        let radio = Self { at: format!("http://{}", listener.local_addr().unwrap()), asked: Arc::default(), on: Arc::new(AtomicBool::new(true)), still: Arc::default(), wild: Arc::default(), full: Arc::default() };
+        let (asked, on, still, wild, full) = (radio.asked.clone(), radio.on.clone(), radio.still.clone(), radio.wild.clone(), radio.full.clone());
         spawn(move || for stream in listener.incoming() {
-            let (asked, on) = (asked.clone(), on.clone());
-            spawn(move || one(stream.unwrap(), &asked, &on));
+            let (asked, on, still, wild, full) = (asked.clone(), on.clone(), still.clone(), wild.clone(), full.clone());
+            spawn(move || one(stream.unwrap(), &asked, &on, still.load(SeqCst), wild.load(SeqCst), full.load(SeqCst)));
         });
         radio
     }
@@ -54,7 +61,7 @@ impl Radio {
         self.asked.lock().unwrap().join("\n")
     }
 }
-fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
+fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool, still: bool, wild: bool, full: bool) {
     let mut from = BufReader::new(to.try_clone().unwrap());
     let (mut head, mut length) = (String::new(), 0);
     while from.read_line(&mut head).unwrap() > 2 {
@@ -70,7 +77,13 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
     let path = head.split(' ').nth(1).unwrap().to_owned();
     let token = head.lines().find(|l| l.to_lowercase().starts_with("authorization")).unwrap_or("").to_owned();
     asked.lock().unwrap().push(format!("{path} {token} {}", String::from_utf8_lossy(&body)));
-    let _ = to.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+    let media = if still || wild || full { MEDIA } else { "text/plain" };
+    let _ = to.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: {media}\r\nConnection: close\r\n\r\n").as_bytes());
+    let sound = |first, count: u32| Head { run: 9, count, first, at: 1 }.with(&vec![1; count as usize * 4]);
+    if path.starts_with("/api/audio/again") {
+        let _ = to.write_all(&[sound(0, 48_000), sound(48_000, 0)].concat());
+        return;
+    }
     let said = match path.as_str() {
         "/api/bridges" => json!({ "bridges": [{ "id": "b1", "name": "Bench", "driver": "sim", "device": "Simulated radio", "simulated": true,
             "frame": "frame/1", "tune_needs_token": false }] }),
@@ -88,7 +101,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
             let mut n = 0_u8;
             while on.load(SeqCst) { // frames and a word of silence, or sound in pieces of no whole block
                 n = n.wrapping_add(1);
-                let part = if path == "/api/stream" { format!(": keepalive\n\ndata: {{\"schema\":\"frame/1\",\"n\":{n}}}\n\n").into_bytes() } else { vec![n; 5000] };
+                let part = if full { sound(u64::from(n) * 960, 960) } else if wild { vec![255; 5000] } else if still { Head::default().bytes().to_vec() } else if path == "/api/stream" { format!(": keepalive\n\ndata: {{\"schema\":\"frame/1\",\"n\":{n}}}\n\n").into_bytes() } else { vec![n; 5000] };
                 if to.write_all(&part).is_err() {
                     return asked.lock().unwrap().push(format!("{path} left"));
                 }
@@ -117,7 +130,7 @@ fn place() -> Place {
 }
 impl Place {
     fn radios(&self) -> Vec<Value> {
-        ask("GET", &format!("{}/radios", self.1), "", "").2["radios"].as_array().unwrap().clone()
+        ask("GET", &format!("{}/radios?private=1", self.1), "", "").2["radios"].as_array().unwrap().clone()
     }
     fn call(&self, offer: &Value) -> (u16, Value) {
         let (status, _, said) = ask("POST", &format!("{}/radios/attic/call", self.1), &offer.to_string(), "");
@@ -237,6 +250,28 @@ fn once_there_is_room(at: &Place, offer: &Value) -> Value {
 }
 
 #[test]
+fn a_private_radio_is_shown_the_key_to_listen_and_the_token_to_tune() {
+    for key in ["", "a key to listen"] {
+        let (radio, at) = (Radio::new(), place());
+        remote(&at, &Settings { token: "hush".into(), listen_key: key.into(), ..settings(&radio, &at) }, quick());
+        let (mut page, _) = Page::at(&at, KEY);
+        assert_eq!(page.ask("tuning", Value::Null)["ok"]["freq"], 98_000_000);
+        assert_eq!(page.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
+        let asked = radio.asked().to_lowercase();
+        let shown = |path: &str| asked.lines().filter(|l| l.starts_with(path)).map(|l| l.split_once(' ').unwrap().1.trim().to_owned()).collect::<Vec<_>>();
+        let bearer = if key.is_empty() { String::new() } else { format!("authorization: bearer {key}") };
+        for path in ["/api/status", "/api/params"] {
+            assert!(!shown(path).is_empty() && shown(path).iter().all(|s| *s == bearer), "{asked}");
+        }
+        assert!(shown("/api/tune").iter().all(|s| s.starts_with("authorization: bearer hush ")), "{asked}");
+        // everybody at the rendezvous reads what it says of itself: a private one its id alone, and the rest to who was let in
+        let (known, told) = (at.radios(), page.ask("hello", Value::Null)["ok"]["radio"].clone());
+        assert_eq!(told["driver"], "sim");
+        if key.is_empty() { assert_eq!(known, [told]); } else { assert_eq!(known, [json!({ "schema": "waveglass-remote-radio/1", "id": "attic", "name": "attic", "listen": told["listen"], "tune": "key" })]); }
+    }
+}
+
+#[test]
 fn everybody_sees_and_hears_and_only_the_key_tunes() {
     let (radio, at) = (Radio::new(), place());
     remote(&at, &Settings { token: "hush".into(), ..settings(&radio, &at) }, quick());
@@ -278,10 +313,84 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     assert_eq!(owner.send("no question"), json!({ "n": null, "error": "a question is a JSON object with n and do", "code": 400 }));
     let sound = owner.opens("audio");
     assert!(owner.hears(&*sound, 25).iter().all(|(text, block)| !text && block.len() == BLOCK));
+    owner.on.block_on(sound.close()).unwrap();
+    // a radio without numbers: they are given on the way, of run 0, and nothing of it can be had again
+    let sound = owner.opens("sound");
+    let heads: Vec<_> = owner.hears(&*sound, 25).iter().map(|(text, block)| { assert!(!text); split(block).expect("numbered").0 }).collect();
+    assert!(heads[0].first == 0 && heads.iter().all(|h| (h.run, h.count as usize * 4) == (0, BLOCK)), "{heads:?}");
+    let again = owner.opens("again");
+    owner.on.block_on(async {
+        while !matches!(timeout(LONG, again.poll()).await.expect("it opens"), Some(DataChannelEvent::OnOpen)) {}
+        again.send_text("no question").await.unwrap();
+        again.send_text(r#"{"n":5,"run":0,"first":960,"count":960}"#).await.unwrap();
+    });
+    let (text, end) = owner.hears(&*again, 1).remove(0);
+    assert_eq!((text, serde_json::from_slice::<Value>(&end).unwrap()), (true, json!({ "n": 5, "now": { "run": 0, "first": 0, "at": 0 } })), "there is no more");
+    assert!(owner.ask("hello", Value::Null)["ok"]["sound"] == 1 && !radio.asked().contains("/again"));
+    owner.on.block_on(sound.close()).unwrap();
+    // and while a radio says nothing, a guest who left is noticed all the same: the radio would be held for them for ever
+    radio.still.store(true, SeqCst);
+    let left = || radio.asked().matches("/api/audio?numbered=1 left").count();
+    until("the radio is told that nobody listens", || left() == 1);
+    let still = owner.opens("sound");
+    until("the still radio is heard", || radio.asked().matches("/api/audio?numbered=1 ").count() >= 3);
+    owner.on.block_on(still.close()).unwrap();
+    until("the guest is gone", || left() == 2);
+    radio.still.store(false, SeqCst);
+    // what is no numbered sound ends the channel, and nothing of it is gathered: the page opens another
+    radio.wild.store(true, SeqCst);
+    let wild = owner.opens("sound");
+    owner.ends(&*wild);
+    until("nobody listens to it", || left() == 3);
+    radio.wild.store(false, SeqCst);
     let secrets = owner.opens("secrets");
     owner.ends(&*secrets); // no other stream is given
-    owner.on.block_on(sound.close()).unwrap();
-    until("the radio is told that nobody listens", || radio.asked().contains("/api/audio left"));
+    until("the radio is told that nobody listens", || radio.asked().contains("/api/audio left") && radio.asked().contains("/api/audio?numbered=1 left"));
+}
+
+#[test]
+fn an_answer_the_page_does_not_take_holds_nothing_up() {
+    for (reply, ends) in [(LONG, false), (Duration::ZERO, true)] {
+        let (radio, at) = (Radio::new(), place());
+        radio.full.store(true, SeqCst);
+        remote(&at, &settings(&radio, &at), Times { reply, ..quick() });
+        let (page, _) = Page::at(&at, KEY);
+        let sound = page.opens("sound");
+        page.hears(&*sound, 1);
+        let again = page.opens("again");
+        page.on.block_on(async {
+            while !matches!(timeout(LONG, again.poll()).await.expect("it opens"), Some(DataChannelEvent::OnOpen)) {}
+            // six seconds of sound in one go: more than what may wait for the line
+            for n in 0..6 { again.send_text(&json!({ "n": n, "run": 9, "first": 0, "count": 48_000 }).to_string()).await.unwrap(); }
+        });
+        if ends {
+            page.ends(&*again);
+            continue;
+        }
+        let all = page.hears(&*again, 6 * (48_000 * 4 / BLOCK + 1));
+        assert_eq!(all.iter().filter(|(text, _)| *text).count(), 6, "each answer is whole, and its end says whose it is");
+        assert_eq!(all.iter().filter_map(|(text, b)| (!text).then(|| split(b).unwrap().0.count)).sum::<u32>(), 6 * 48_000);
+    }
+}
+
+#[test]
+fn an_answer_to_a_question_has_its_time_as_the_pieces_of_sound_have() {
+    for (reply, ends) in [(LONG, false), (Duration::ZERO, true)] {
+        let (radio, at) = (Radio::new(), place());
+        remote(&at, &settings(&radio, &at), Times { reply, ..quick() });
+        let (page, _) = Page::at(&at, KEY);
+        // what a question is called comes back with its answer: together more than what may wait for the line
+        let name = "n".repeat(50_000);
+        page.on.block_on(async {
+            for _ in 0..200 { let _ = page.api.send_text(&json!({ "n": name, "do": "hello" }).to_string()).await; }
+        });
+        if ends {
+            page.ends(&*page.api);
+            continue;
+        }
+        let all = page.hears(&*page.api, 200);
+        assert!(all.iter().all(|(_, said)| serde_json::from_slice::<Value>(said).unwrap()["n"] == name.as_str()), "each answer is whole");
+    }
 }
 
 #[test]
@@ -577,6 +686,15 @@ fn the_program_takes_its_settings_from_the_environment() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), format!("remote: Simulated radio waits for callers at {} (listen: key)\n", at.1));
     assert_eq!(String::from_utf8_lossy(&out.stderr), "waveglass remote: the rendezvous refuses this radio: no radio of that id and secret is enrolled here\n");
     assert!(String::from_utf8_lossy(&run("").stderr).starts_with("waveglass remote: WAVEGLASS_REMOTE_ID"));
+    // to let everybody listen to a radio that asks for a key is the operator's choice, and it is said
+    let warned = |listen: &str, key: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("remote").env("WAVEGLASS_REMOTE_RADIO", &radio.at).env("WAVEGLASS_RENDEZVOUS", &at.1).env("WAVEGLASS_LISTEN_KEY", key)
+            .env("WAVEGLASS_STUN", "").env("WAVEGLASS_REMOTE_ID", "cellar").env("WAVEGLASS_REMOTE_LISTEN", listen).env("WAVEGLASS_REMOTE_SECRET", SECRET).env("WAVEGLASS_REMOTE_KEY", KEY).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(!said.contains("sesame"), "{said}");
+        said.contains("lets every caller of the rendezvous listen")
+    };
+    assert_eq!([warned("all", "sesame"), warned("key", "sesame"), warned("all", "")], [true, false, false]);
 }
 
 #[test]

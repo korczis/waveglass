@@ -104,7 +104,8 @@ export const TOLD = {
   },
   operation: {
     method: (v) => fact('Method', v.toUpperCase()), path: (v) => fact('Path', v), summary: (v) => fact('What it does', v), description: (v) => fact('More exactly', v),
-    security: (v, o) => fact('Key', /admin key/.test(o.summary) ? 'the admin key of the server, as a bearer token' : flag(v.length, 'the bearer token, when the server sets WAVEGLASS_TOKEN', 'none')), tags: out('they sort the operations in Swagger UI'), operationId: out('it is the address of the page'),
+    security: (v, o) => fact('Key', /admin key/.test(o.summary) ? 'the admin key of the server, as a bearer token' : flag(v.length, 'the bearer token, when the server sets WAVEGLASS_TOKEN', 'none')),
+    'x-key': (v) => fact('At a private radio', { none: 'no key', listen: 'any of its keys, or the session of a page that entered', bearer: 'any of its keys, shown as a bearer: a session does not do', token: 'the tuning token or the admin key', tune: 'the tuning token, and at waveglass serve the admin key too', admin: 'the admin key alone' }[v]), tags: out('they sort the operations in Swagger UI'), operationId: out('it is the address of the page'),
     parameters: (v, o, d) => parameters(d.openapi, o).map((p) => row('parameters', p.name, flag(p.required, 'yes', 'no'), p.description || `${p.name} has no description in server/openapi.json`)),
     responses: (v, o, d) => [...Object.entries(v).map(([status, r]) => row('operation-responses', status, r.description)),
       ...Object.values((v[200] || {}).content || {}).slice(0, 1).flatMap((c) => (c.schema ? fields(d.openapi, c.schema) : [])).map((f) => field('answer', f))],

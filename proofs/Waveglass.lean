@@ -28,6 +28,7 @@ import Waveglass.Decoder
 import Waveglass.Demo
 import Waveglass.Door
 import Waveglass.Drivers
+import Waveglass.Entrance
 import Waveglass.EvenRow
 import Waveglass.Evidence
 import Waveglass.Fan
@@ -113,6 +114,7 @@ import Waveglass.Waterfall
 import Waveglass.Waves
 import Waveglass.Ways
 import Waveglass.Web
+import Waveglass.Whole
 import Waveglass.Width
 import Waveglass.Words
 import Waveglass.Ws

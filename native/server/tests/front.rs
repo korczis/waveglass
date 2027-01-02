@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{holes, split, Head, Parser, Piece, HEAD, MEDIA};
 use waveglass::front::{began, digest, find, own_page, supervised, Front, Settings, Site as Program};
 use waveglass::gateway::{Bridge, Kind};
 use waveglass::http::Server;
@@ -58,7 +59,7 @@ fn run_by(program: PathBuf, name: &str, radios: Value, token: &str, admin: &str,
     let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
     let profiles = Arc::new(Profiles::open(dir.0.join("profiles")).unwrap());
     let protocols = Arc::new(waveglass::protocols::Protocols::new(root.clone(), dir.0.join("protocols")));
-    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], presses: None, token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let set = Settings { protocols: protocols.clone(), profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], presses: None, token: token.into(), entrance: Default::default(), admin: admin.into(), find: looks(dir.0.join("found")) };
     let front = Front::new(set, Registry::open(file), supervised(times, root, program, drivers, profiles, protocols));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
@@ -164,6 +165,20 @@ fn two_radios_are_one_server_and_each_answers_for_itself() {
     let radio = get(&format!("{}/api/status?bridge=a", s.base)).1["radio"].clone();
     assert_eq!((&radio["listeners"], &radio["iq_listeners"], &radio["streaming"]), (&json!(2), &json!(0), &json!(true)));
     send("GET", &format!("{}/api/iq?bridge=a", s.base), &[], "").2.into_reader().read_exact(&mut [0; 40_000]).unwrap();
+    // with their numbers for who asks: the blocks follow one another, and one is given again as it was
+    let (_, heads, body) = send("GET", &format!("{}/api/audio?bridge=a&numbered=1", s.base), &[], "");
+    assert!(heads.contains(&("content-type".into(), MEDIA.into())));
+    let (mut raw, mut blocks) = (vec![0; 40_000], Parser::new(MEDIA, 48_000));
+    body.into_reader().read_exact(&mut raw).unwrap();
+    let blocks = blocks.push(&raw, 0).unwrap();
+    assert!(blocks.len() > 1 && holes(&blocks, 9).is_empty());
+    let one = split(&blocks[1]).unwrap().0;
+    let (status, _, body) = send("GET", &format!("{}{}&bridge=a", s.base, Piece { run: one.run, first: one.first, count: one.count }.path()), &[], "");
+    let mut again = Vec::new();
+    body.into_reader().read_to_end(&mut again).unwrap();
+    let now = Head::read(&again.split_off(again.len() - HEAD)).unwrap();
+    assert!(status == 200 && again == blocks[1] && now.run == one.run && now.first >= one.end(), "{now:?}");
+    assert_eq!(get(&format!("{}/api/audio/again?bridge=a&run=1", s.base)).0, 400);
     let (status, heads, body) = send("GET", &format!("{}/api/recording?bridge=a&seconds=0.02", s.base), &[], "");
     assert!(status == 200 && heads.iter().any(|(n, v)| n == "content-disposition" && v.contains(".sigmf")), "{heads:?}");
     let mut file = Vec::new();
@@ -745,7 +760,7 @@ fn a_damaged_file_a_radio_that_does_not_start_and_half_a_body_are_said() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     std::fs::write(dir.0.join("admin.sha256"), digest(KEY) + "\n").unwrap();
     let env = |more: &'static [(&str, &str)]| move |name: &str| {
-        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_WORKER", "false")], more].concat();
+        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_WORKER", "false"), ("WAVEGLASS_LISTEN", "all")], more].concat();
         all.iter().rev().find(|(n, _)| *n == name).map_or(String::new(), |(_, v)| (*v).into())
     };
     let with = |site: Program, look: &dyn Fn(&str)| std::thread::scope(|all| {

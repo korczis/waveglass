@@ -11,14 +11,16 @@ import '../src/cushion.js';
 import '../src/sound-delay.js';
 import '../src/patience.js';
 import '../src/remote-keys.js';
+import '../src/whole.js';
 import { guards } from './guards.mjs';
+import { raw } from './numbered.mjs';
 
 const PAGE = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
 const { window } = new JSDOM(PAGE, { url: 'https://radio.example/app/', pretendToBeVisual: true });
 const { document } = window;
 Object.assign(globalThis, { window, document, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window) });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassDelays', 'WaveglassRemoteKeys']) window[k] = globalThis[k];
+for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassDelays', 'WaveglassRemoteKeys', 'WaveglassWhole']) window[k] = globalThis[k];
 window.isSecureContext = true;
 Object.defineProperty(document.getElementById('remote'), 'offsetParent', { get: () => (looking ? document.body : null) });
 let looking = false;
@@ -114,10 +116,10 @@ const LISTENS = /^connected directly · 21 ms · listening only: tuning needs it
 const TUNES = /^connected directly · 21 ms · you may tune it$/;
 
 /** The pane, over a page that keeps what it is told. */
-function pane({ config = CONFIG, wants = () => null, join = async () => {} } = {}) {
+function pane({ config = CONFIG, wants = () => null, join = async () => {}, closed } = {}) {
   const page = { sources: [], left: 0, changed: 0, danger: false, select: globalThis.WaveglassRadioChoice() };
   for (const id of ['btn-remote-leave', 'btn-remote-forget', 'remote-fit', 'remote-key-form', 'btn-remote-share']) $(id).replaceWith($(id).cloneNode(true)); // without the listeners of the pane before
-  page.remotes = window.WaveglassRemotes({ $, config, say, word: (t) => t.toUpperCase(), heard: (t) => t, danger: (el, on) => { page.danger = on; }, wants, select: page.select,
+  page.remotes = window.WaveglassRemotes({ $, closed, config, say, word: (t) => t.toUpperCase(), heard: (t) => t, danger: (el, on) => { page.danger = on; }, wants, select: page.select,
     join: async (s) => { page.sources.push(s); await join(s); }, leave: async () => { page.select(); page.left += 1; }, changed: () => { page.changed += 1; } });
   return Object.assign(page, page.remotes);
 }
@@ -147,6 +149,25 @@ test('a key needs a secure page', () => {
   assert.equal($('in-remote-key').disabled, true);
   assert.match($('remote-key-help').textContent, /secure page/);
 });
+test('a radio that says no more than its name in public is listed by it, and with its key', async () => {
+  pane();
+  world.listed = [{ id: 'attic', name: 'Attic', listen: 'key', tune: 'key' }];
+  looking = true;
+  for (let i = 0; i < 20; i++) await pass(1000);
+  assert.deepEqual(way.items.map((r) => [r.name, r.about]), [['ATTIC', 'only with its key']]);
+});
+test('the page of a private radio asks the meeting place for nothing until the reader does', async () => {
+  pane({ closed: () => true });
+  world.listed = [RADIO];
+  looking = true;
+  for (let i = 0; i < 20; i++) await pass(1000);
+  assert.deepEqual(world.lists, []);
+  assert.match($('remote-none').textContent, /^The radio of this page is private/);
+  $('remote-fit').dispatchEvent(new window.Event('change'));
+  await turns();
+  await pass(1000);
+  assert.deepEqual([world.lists, $('remote-none').classList.contains('hidden')], [['?private=1'], true]);
+});
 test('the list is read while it is looked at, every 15 s, for what is tuned if so asked', async () => {
   let wanted = null;
   const p = pane({ wants: () => wanted });
@@ -155,7 +176,7 @@ test('the list is read while it is looked at, every 15 s, for what is tuned if s
   assert.deepEqual(world.lists, [], 'nobody looks');
   looking = true;
   await pass(1000);
-  assert.deepEqual(world.lists, ['']);
+  assert.deepEqual(world.lists, ['?private=1']);
   assert.deepEqual(way.items.map((r) => r.about), ['HACKRF · 1–6000 MHz · everyone listens', 'simulated · 24–1766 MHz · only with its key']);
   assert.equal($('remote-none').classList.contains('hidden'), true);
   for (let i = 0; i < 15; i++) await pass(1000);
@@ -167,7 +188,7 @@ test('the list is read while it is looked at, every 15 s, for what is tuned if s
   wanted = { covers: '98', mode: 'wfm' };
   $('remote-fit').dispatchEvent(new window.Event('change'));
   await turns();
-  assert.deepEqual(world.lists.slice(2), ['', '?covers=98&mode=wfm']);
+  assert.deepEqual(world.lists.slice(2), ['?private=1', '?covers=98&mode=wfm&private=1']);
   // a meeting place that does not answer is said, and no longer once it does
   for (const gone of [async () => { throw new Error('offline'); }, async () => ({ ok: true, json: async () => { throw new Error('not JSON'); } }), async () => answer({ error: 'busy' }, { ok: false, status: 503 })]) {
     world.list = gone;
@@ -345,6 +366,25 @@ test('an answer goes to the question it belongs to, once, and nobody is left wai
     world.radio = (q) => ({ ok: q.do === 'hello' ? { radio: RADIO, tune: false } : {} });
   }
 });
+test('a question that nobody answered in time leaves nothing behind', async () => {
+  const { p, s } = await connected();
+  const hello = world.radio;
+  world.radio = () => null;
+  const kept = new Set();
+  const { set } = Map.prototype;
+  Map.prototype.set = function put(k, v) { if (v && v.yes && v.no) kept.add(this); return Reflect.apply(set, this, [k, v]); };
+  const asked = run(s.status());
+  await turns();
+  Map.prototype.set = set;
+  assert.equal(kept.size, 1);
+  assert.deepEqual([...kept].map((m) => m.size), [1]);
+  await pass(15000);
+  assert.match((await asked).message, /did not answer/);
+  await turns();
+  assert.deepEqual([...kept].map((m) => m.size), [0]);
+  world.radio = hello;
+  s.close(); p.dropped();
+});
 test('a radio that is not there is called again until it answers, or something else is chosen', async () => {
   const p = pane();
   world.call = () => answer({ error: 'that radio is not waiting' }, { ok: false, status: 404 });
@@ -486,6 +526,142 @@ test('a connection the browser calls lost has five seconds to return; then the r
   await pass(1250);
   await until(() => p.left === 1);
   assert.deepEqual([state(), p.danger, p.chosen()], ['this radio needs its key', true, '']);
+});
+test('a radio that numbers its sound gives a lost piece again, on a channel that drops nothing', async () => {
+  const hello = world.radio;
+  world.radio = (q) => (q.do === 'hello' ? { ok: { ...hello(q).ok, sound: 1 } } : q.do ? hello(q) : null);
+  const { p, s, pc } = await connected();
+  const got = [];
+  const source = s.audioSource();
+  source((x, head) => got.push([[...x], head]), new AbortController().signal);
+  const of = (kind) => pc.channels.filter((c) => c.kind === kind);
+  const head = { run: 7, count: 1, first: 40, at: 9 };
+  const block = raw(head, [0, 64, 0, 192]);
+  of('sound')[0].say(block.buffer);
+  const { stream } = got[0][1]; // which connection brought it
+  head.stream = stream;
+  assert.deepEqual([got, of('sound')[0].options, of('audio').length, of('again').length], [[[[0.5, -0.5], head]], { ordered: true, maxPacketLifeTime: 1000 }, 0, 0]);
+  const piece = { run: 7, first: 30, count: 10 };
+  const stands = { run: 7, first: 900, at: 11 };
+  const end = (n) => ({ n, now: stands });
+  // two ask at once, the recorder and a tool of the page: the answers come in the order of the questions
+  assert.deepEqual(source.again.from(), head, 'nothing is given from before the first block of this connection');
+  const other = { run: 7, first: 60, count: 1 };
+  const [first, also] = [source.again(piece), source.again(other)];
+  const [ch] = of('again');
+  assert.deepEqual([of('again').length, ch.options], [1, { ordered: true }]);
+  const [one, two] = pc.asked.slice(-2);
+  assert.deepEqual([{ ...one, n: 0 }, { ...two, n: 0 }, one.n === two.n], [{ n: 0, ...piece }, { n: 0, ...other }, false]);
+  ch.say(raw({ ...head, first: 33 }, [0, 0, 0, 0]).buffer);
+  ch.say(end(one.n - 1)); // the end of an answer nobody waits for any more: what came before it is nobody's
+  for (const m of [block.buffer, end(one.n), raw({ ...head, first: 60 }, [0, 0, 0, 0]).buffer, end(two.n)]) ch.say(m);
+  assert.deepEqual((await first).map((b) => b.head).map(({ stream: _, ...h }) => h), [{ run: 7, count: 1, first: 40, at: 9 }, { count: 0, ...stands }]);
+  assert.deepEqual((await also).map((b) => b.head.first), [60, 900]);
+  // a radio that says more than anybody asks for fills no memory: the page listens again after the end of the answer
+  const flood = raw({ ...head, count: 48000 }, new Uint8Array(4 * 48000)).buffer;
+  const much = source.again(piece);
+  for (let i = 0; i < 20; i++) ch.say(flood);
+  ch.say(end(pc.asked.at(-1).n));
+  assert.equal((await much).filter((b) => b.head.count).length, 1);
+  const after = source.again(piece);
+  ch.say(block.buffer);
+  ch.say(end(pc.asked.at(-1).n));
+  assert.equal((await after).length, 2);
+  // the first is asked as the channel opens, and one that ends is opened anew
+  ch.readyState = 'connecting';
+  const second = source.again(piece);
+  const early = pc.asked.length;
+  ch.readyState = 'open';
+  ch.onopen();
+  assert.equal(pc.asked.length, early + 1);
+  ch.onclose();
+  assert.match((await run(second)).message, /the connection ended/);
+  const third = run(source.again(piece));
+  assert.equal(of('again').length, 2);
+  await pass(15000);
+  assert.match((await third).message, /did not answer/);
+  const last = run(source.again(piece));
+  pc.end();
+  assert.match((await last).message, /the connection ended/);
+  assert.equal(source.again.from(), null, 'another connection begins anew');
+  p.dropped();
+});
+test('two who listen share the one channel of sound there may be, and the last of them closes it', async () => {
+  const hello = world.radio;
+  world.radio = (q) => (q.do === 'hello' ? { ok: { ...hello(q).ok, sound: 1 } } : q.do ? hello(q) : null);
+  const { p, s, pc } = await connected();
+  const of = (kind) => pc.channels.filter((c) => c.kind === kind);
+  const ends = [new AbortController(), new AbortController()];
+  const got = [[], []];
+  const over = ends.map((e, i) => s.audioSource()((x) => { got[i].push([...x]); x.fill(0); }, e.signal)); // a player mutes what it is given
+  const block = raw({ run: 7, count: 1, first: 40, at: 9 }, [0, 64, 0, 192]).buffer;
+  assert.equal(of('sound').length, 1);
+  of('sound')[0].say(block);
+  ends[0].abort(); await over[0];
+  of('sound')[0].say(block);
+  assert.deepEqual(got, [[[0.5, -0.5]], [[0.5, -0.5], [0.5, -0.5]]]);
+  ends[1].abort(); await over[1];
+  s.audioSource()(() => {}, new AbortController().signal);
+  assert.equal(of('sound').length, 2, 'whoever listens next opens it anew');
+  p.dropped();
+});
+test('questions about lost pieces are few at a time, and one that is called off is not sent any more', async () => {
+  const hello = world.radio;
+  world.radio = (q) => (q.do === 'hello' ? { ok: { ...hello(q).ok, sound: 1 } } : q.do ? hello(q) : null);
+  const { p, s, pc } = await connected();
+  const { again } = s.audioSource();
+  const piece = { run: 7, first: 30, count: 10 };
+  const first = run(again(piece));
+  const ch = pc.channels.find((c) => c.kind === 'again');
+  ch.readyState = 'connecting';
+  const off = new AbortController();
+  const calledOff = run(again(piece, { signal: off.signal }));
+  const more = [run(again(piece)), run(again(piece))];
+  assert.match((await run(again(piece))).message, /^four questions are under way$/);
+  off.abort();
+  assert.match((await calledOff).message, /^nobody waits for it$/);
+  const sent = pc.asked.length;
+  ch.readyState = 'open';
+  ch.onopen();
+  assert.equal(pc.asked.length, sent + 2);
+  await pass(15000);
+  for (const q of [first, ...more]) assert.match((await q).message, /did not answer/);
+  // a radio that answers none of them keeps none of them: the channel ends with the last, and the next one opens another
+  const next = run(again(piece));
+  assert.equal(pc.channels.filter((c) => c.kind === 'again').length, 2);
+  await pass(15000); await next;
+  // one that is given up is still answered: whoever asks next waits behind it, however many they are
+  const before = pc.asked.length;
+  const two = [];
+  for (let i = 0; i < 24; i++) { // two who take turns, each giving up as the other begins
+    const mine = new AbortController();
+    two.push([mine, run(again(piece, { signal: mine.signal }))]);
+    if (i) two[i - 1][0].abort();
+    await turns();
+  }
+  assert.ok(pc.asked.length - before <= 4 * (pc.channels.filter((c) => c.kind === 'again').length - 2), `${pc.asked.length - before} questions`);
+  two.at(-1)[0].abort();
+  for (const [, q] of two) assert.ok((await q).message);
+  const open = pc.channels.filter((c) => c.kind === 'again').at(-1);
+  const answered = run(again(piece));
+  const now = pc.channels.filter((c) => c.kind === 'again').at(-1);
+  assert.notEqual(now, open, 'and with the last of them the channel ended');
+  now.say({ n: pc.asked.at(-1).n, now: { run: 7, first: 40, at: 1 } });
+  assert.equal((await answered).length, 1);
+  // an answer has one end: what says it again, or ends what nobody asked, makes no room for more than four
+  const held = [1, 2, 3, 4].map(() => { const mine = new AbortController(); return [mine, run(again(piece, { signal: mine.signal }))]; });
+  await turns();
+  const alive = pc.channels.filter((c) => c.kind === 'again').at(-1);
+  const done = pc.asked.at(-4).n;
+  for (let i = 0; i < 6; i++) alive.say({ n: done, now: { run: 7, first: 40, at: 1 } });
+  alive.say({ n: 99999, now: { run: 7, first: 40, at: 1 } });
+  const fifth = run(again(piece)); await turns();
+  assert.match((await run(again(piece))).message, /^four questions are under way$/, 'one was answered, and one came instead');
+  for (const [mine] of held) mine.abort();
+  alive.say({ n: pc.asked.at(-1).n, now: { run: 7, first: 40, at: 1 } });
+  assert.equal((await fifth).length, 1);
+  for (const [, q] of held) await q;
+  p.dropped();
 });
 test('a stream the radio ends while the connection stands is asked for anew, less and less often', async () => {
   const { s } = await connected();

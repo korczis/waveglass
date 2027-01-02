@@ -14,6 +14,7 @@ use spectrum_core::interference::{Band, Interference, Row, Sight};
 use spectrum_core::pace::{Pace, HELD};
 use spectrum_core::ring::{Piece, Ring};
 use spectrum_core::settle::Settle;
+use spectrum_core::sound::{self, Numbers, Store};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::carrier;
 use waveglass_dsp::devices::Devices;
@@ -49,6 +50,8 @@ const BETWEEN: u32 = 3;
 pub const CHANNEL_BYTES: usize = COMPOSITE_RATE as usize * 4;
 /// 20 ms of the channel's IQ in bytes: a queue's length is then its age.
 const IQ_BLOCK: usize = CHANNEL_BYTES / 50;
+/// Samples of sound kept to be sent again: the last minute, 11.5 MB at most.
+const AGAIN: u64 = 60 * AUDIO_RATE as u64;
 /// Spectra in one read: enough for an average, short enough to be a moment.
 const SPECTRA: usize = 8;
 /// The most blocks that wait for the receiver of devices, however short they are.
@@ -141,10 +144,11 @@ pub enum Kind {
     Frames,
     /// Frames, and spectra only to draw between them.
     Smooth,
-    /// The channel listened to: 16-bit little-endian samples at 48 kHz, left and right. Nothing comes while
-    /// `listen` is 0.
+    /// The channel listened to: 16-bit little-endian samples at 48 kHz, left and right, each block behind its
+    /// head (`spectrum_core::sound`). Nothing comes while `listen` is 0.
     Audio,
-    /// The same channel before its demodulation: 16-bit little-endian I and Q at 400 kS/s, 20 ms an item.
+    /// The same channel before its demodulation: 16-bit little-endian I and Q at 400 kS/s, 20 ms an item,
+    /// behind a head as the sound's.
     Iq,
 }
 
@@ -214,6 +218,10 @@ struct Inner {
     kept: Mutex<(Ring<Item>, f64)>,
     /// How often the samples were counted anew.
     epochs: AtomicU32,
+    /// The newest run of the numbers that sound and IQ carry.
+    runs: AtomicU64,
+    /// The last sound, for who lost a piece of it on the way.
+    again: Mutex<Store<Item>>,
 }
 /// A radio and its thread, if it has one now. A clone is the same radio.
 ///
@@ -288,7 +296,7 @@ impl Radio {
         Self(Arc::new(Inner {
             set, tuning, crystal: Mutex::default(), tuned: AtomicU64::new(0), profiles, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
             thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(), kept,
-            epochs: AtomicU32::new(0),
+            epochs: AtomicU32::new(0), runs: AtomicU64::new(0), again: Mutex::new(Store::new(AGAIN, AUDIO_RATE)),
         }))
     }
 
@@ -383,6 +391,12 @@ impl Radio {
     pub fn last(&self, seconds: f64) -> (Vec<Piece<Item>>, f64) {
         let kept = lock(&self.0.kept);
         (kept.0.last((seconds.max(0.0) * f64::from(COMPOSITE_RATE)).round() as u64), kept.1)
+    }
+
+    /// What is kept of a piece of the sound, as blocks, and after them where its numbers stand. Kept is the last minute, in memory, and
+    /// nothing once nobody listened for [`Times::idle`].
+    pub fn again(&self, piece: sound::Piece) -> Vec<u8> {
+        lock(&self.0.again).answer(piece)
     }
 
     /// A reader from now on, with the radio running for it.
@@ -525,6 +539,14 @@ struct Work<'a> {
     cut: u64,
     /// Which tuning it works by.
     number: u64,
+    /// The numbers of the sound and of the channel's IQ. Samples that nobody counted begin another run, and so does
+    /// whatever another receiver makes: no block holds the end of one station and the beginning of the next.
+    sound: Numbers,
+    raw: Numbers,
+    /// When the block that is worked on came, in microseconds since 1970: a head says that, not when it was done.
+    came: u64,
+    /// Since when nobody listens.
+    unheard: Option<Instant>,
     heard: Arc<Mutex<Value>>,
 }
 
@@ -534,7 +556,7 @@ impl<'a> Work<'a> {
         Ok(Self {
             i, look: analyzer(i, t)?, lines: Interference::default(), receiver: Kept(None), rules: Ruled::default(), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
             scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
-            settling: None, cut: 0, number: 0, heard,
+            settling: None, cut: 0, number: 0, sound: Numbers::new(AUDIO_RATE, i.new_run()), raw: Numbers::new(COMPOSITE_RATE, i.new_run()), came: micros(), unheard: None, heard,
         })
     }
 
@@ -542,6 +564,18 @@ impl<'a> Work<'a> {
     fn broken(&mut self) {
         (self.epoch, self.taken) = (self.i.epochs.fetch_add(1, Relaxed), 0);
         self.channel = Kept(None);
+    }
+
+    /// The device lost samples, and does not say how many.
+    fn lost(&mut self) {
+        lock(&self.i.state).overflows += 1;
+        self.broken();
+        self.anew();
+    }
+
+    /// The numbers begin again.
+    fn anew(&mut self) {
+        (self.sound, self.raw) = (Numbers::new(AUDIO_RATE, self.i.new_run()), Numbers::new(COMPOSITE_RATE, self.i.new_run()));
     }
 
     /// Everything one block of the radio gives. Of samples that may be of the frequency before, only the number
@@ -553,6 +587,7 @@ impl<'a> Work<'a> {
         self.taken += iq.len() as u64;
         let iq = &iq[past..];
         if iq.is_empty() {
+            self.here();
             return Ok(());
         }
         self.settling = None;
@@ -568,15 +603,19 @@ impl<'a> Work<'a> {
         }
         // points are drawn, not heard: whoever sees the frames is enough of a reader for them
         let points = t.plan.gives.iter().any(|g| g == "symbols");
+        self.forget();
         if t.listen != 0 && (i.audio.readers() > 0 || (points && i.frames.readers() > 0)) {
             self.listen(t, iq)?;
         } else {
             self.receiver = Kept(None);
+            if t.listen != 0 { self.sound.pass(iq.len() as u64, t.rate); }
+            self.here();
         }
         if t.listen != 0 && (i.iq.readers() > 0 || i.set.keep > 0) {
             self.cut(t, iq, which.first)?;
         } else {
             self.channel = Kept(None);
+            if t.listen != 0 { self.raw.pass(iq.len() as u64, t.rate); }
         }
         if asked >= self.next && iq.len() >= t.fft {
             let smooth = if i.between.readers() > 0 { BETWEEN } else { 1 };
@@ -595,10 +634,26 @@ impl<'a> Work<'a> {
         Ok(())
     }
 
+    /// Where the numbers of the sound stand, said once all of this block has its numbers: who asks while the sound of it
+    /// is still being made hears of the block before.
+    fn here(&self) {
+        lock(&self.i.again).here(self.sound.here(self.came));
+    }
+
+    /// The sound that was kept goes once nobody has listened for a while: it was for them.
+    fn forget(&mut self) {
+        if self.i.audio.readers() > 0 {
+            self.unheard = None;
+        } else if self.unheard.get_or_insert_with(Instant::now).elapsed() > self.i.set.times.idle {
+            lock(&self.i.again).clear();
+        }
+    }
+
     /// One receiver for every listener, fed every sample.
     fn listen(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
         let Some(how) = How::of(&t.plan) else {
             self.receiver = Kept(None); // a band only looked at
+            self.here();
             return Ok(());
         };
         let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, how))?;
@@ -610,7 +665,13 @@ impl<'a> Work<'a> {
             let mut out = Vec::new();
             pcm(&self.audio, r.channels(), &mut out);
             lock(&self.i.state).audio += out.len() as f64 / 4.0 / f64::from(AUDIO_RATE);
-            self.i.audio.put(out);
+            let block: Item = self.sound.block(&out, self.came).into();
+            {
+                let mut again = lock(&self.i.again);
+                again.put(block.clone());
+                again.here(self.sound.here(self.came));
+            }
+            self.i.audio.put(block);
         }
         Ok(())
     }
@@ -632,7 +693,7 @@ impl<'a> Work<'a> {
                 kept.0.put(which, block.clone()).map_err(|why| format!("the channel's samples: {why:?}"))?;
                 kept.1 = unix();
             }
-            self.i.iq.put(block);
+            self.i.iq.put(self.raw.block(&block, self.came));
         }
         lock(&self.i.state).iq += whole as f64 / 4.0 / f64::from(COMPOSITE_RATE);
         Ok(())
@@ -702,6 +763,10 @@ impl<'a> Work<'a> {
     }
 }
 
+/// Microseconds since 1970.
+fn micros() -> u64 {
+    (unix() * 1e6) as u64
+}
 fn nanos(of: Duration) -> u64 {
     of.as_nanos().min(u128::from(u64::MAX)) as u64
 }
@@ -787,6 +852,13 @@ impl Inner {
     fn readers(&self) -> usize {
         self.frames.readers() + self.audio.readers() + self.iq.readers()
     }
+    /// The number of another run: the time in microseconds, so that a program started again gives none twice, however
+    /// quickly it was, and one more where two begin together.
+    fn new_run(&self) -> u64 {
+        let now = micros();
+        let was = self.runs.fetch_update(Relaxed, Relaxed, |was| Some((was + 1).max(now))).unwrap_or_default();
+        (was + 1).max(now)
+    }
     fn over(&self) -> bool {
         lock(&self.thread).1
     }
@@ -796,6 +868,7 @@ impl Inner {
         loop {
             let said = self.receive();
             lock(&self.state).streaming = false;
+            *lock(&self.again) = Store::new(AGAIN, AUDIO_RATE); // the device is let go of, and the sound with it
             if let Err(why) = said {
                 { let mut s = lock(&self.state); s.error = Some(why.clone()); s.retries += 1; }
                 self.frames.put(event(&wrong(&why)));
@@ -880,12 +953,12 @@ impl Inner {
                     if pace.races(n, t.rate, nanos(heard - std::mem::replace(&mut last, heard))) {
                         return Err("the radio gave the same samples again: it is opened anew".into());
                     }
+                    work.came = micros();
                     work.block(&t, &room[..n], asked)?;
                 }
                 got => {
                     if matches!(got, Got::Lost(_)) {
-                        lock(&self.state).overflows += 1;
-                        work.broken();
+                        work.lost();
                     }
                     if heard.elapsed() > self.set.times.silent {
                         return Err("the radio stopped sending samples".into());
@@ -902,6 +975,9 @@ impl Inner {
             dev.stop()?;
         }
         configure(dev, &self.set.record, new, Some(was))?;
+        if restart || !receiver_stays(was, new) {
+            work.anew();
+        }
         if centre(new) != centre(was) {
             if !restart {
                 self.drain(dev, work, room);
@@ -930,6 +1006,7 @@ impl Inner {
                     read += n as u64;
                 }
                 Got::Nothing => return,
+                // what is read away here is passed over anyway: it is no sound, and no gap in it
                 Got::Lost(_) => {
                     lock(&self.state).overflows += 1;
                     work.broken();

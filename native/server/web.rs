@@ -10,11 +10,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{Piece, MEDIA};
 use waveglass_radio::engine::Radio;
 use waveglass_radio::tuning::Record;
 
 use crate::discovery::{beacon, routes, Announcer, Listener, Table, EVERY, HERE};
 use crate::drivers::{still, Drivers, Gate, JUDGED};
+use crate::entrance::{Entrance, Needs};
 use crate::front::{body, document, no, own_page, page, query, said, same, say, No, TUNE_MAX};
 use crate::gateway::{self, Bridge, Gateway, Kind, Refused, Stream};
 use crate::http::{Answer, Asked, Server};
@@ -57,7 +59,7 @@ impl Own {
         about
     }
     fn answer(&self, asked: &mut Asked) -> Result<Answer, No> {
-        if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
+        if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.bearer(), &self.token) {
             return Err((401, "tuning needs the bearer token".into()));
         }
         let gate = Gate::Bridge { allowed: self.antenna_power };
@@ -122,6 +124,8 @@ pub struct Web {
     pub root: PathBuf,
     /// The sites whose pages may read this server's answers and tune from a browser.
     pub origins: Vec<String>,
+    /// Whether listening needs a key, and who is here.
+    pub entrance: Entrance,
     /// What the page takes for a guest's press where its reader has not chosen (`front::PRESSES`).
     pub presses: Option<&'static str>,
 }
@@ -148,18 +152,17 @@ fn relay(from: Stream, kind: Kind, out: &mut dyn Write) -> io::Result<()> {
     }
     Ok(())
 }
-fn stream(bridge: Result<Bridge, Refused>, kind: Kind) -> Answer {
-    let media = match kind {
-        Kind::Frames | Kind::Smooth => "text/event-stream",
-        Kind::Audio => "audio/L16; rate=48000; channels=2",
-        Kind::Iq => "application/octet-stream",
-    };
-    match bridge.and_then(|b| b.stream(kind)) {
-        Ok(from) => Answer::flow(media, move |out| relay(from, kind, out)).with("X-Accel-Buffering", "no"),
+fn stream(bridge: Result<Bridge, Refused>, kind: Kind, numbered: bool) -> Answer {
+    match bridge.and_then(|b| if numbered { b.numbered(kind) } else { b.stream(kind) }) {
+        // a bridge from before the numbers sends none, and the answer is called what it is
+        Ok(from) => Answer::flow(from.media(), move |out| relay(from, kind, out)).with("X-Accel-Buffering", "no"),
         // an EventSource gives up on any other answer than a stream: told in one, it asks again
-        Err(why) if matches!(kind, Kind::Frames | Kind::Smooth) => Answer::new(200, media, said(&why.error)),
+        Err(why) if matches!(kind, Kind::Frames | Kind::Smooth) => Answer::new(200, "text/event-stream", said(&why.error)),
         Err(why) => refuse(&why),
     }
+}
+fn numbered(asked: &Asked) -> bool {
+    query(&asked.path, "numbered") == "1"
 }
 fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> Result<Answer, No> {
     let bridge = gateway.find(id);
@@ -179,9 +182,13 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
             Ok((ok, why)) => say(if ok { 200 } else { 503 }, &why),
             Err(why) => refuse(&why),
         },
-        "/api/stream" => stream(bridge, if query(&asked.path, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
-        "/api/audio" => stream(bridge, Kind::Audio),
-        "/api/iq" => stream(bridge, Kind::Iq),
+        "/api/stream" => stream(bridge, if query(&asked.path, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }, false),
+        "/api/audio" => stream(bridge, Kind::Audio, numbered(asked)),
+        "/api/iq" => stream(bridge, Kind::Iq, numbered(asked)),
+        "/api/audio/again" => match Piece::asked(asked.path.split_once('?').map_or("", |(_, q)| q)) {
+            Some(piece) => bridge.and_then(|b| b.again(piece)).map_or_else(|why| refuse(&why), |blocks| Answer::new(200, MEDIA, blocks)),
+            None => return Err((400, worker::AGAIN.into())),
+        },
         "/api/recording" => bridge.and_then(|b| b.recording(&query(&asked.path, "seconds"))).unwrap_or_else(|why| refuse(&why)),
         _ => return Err((404, "not found".into())),
     })
@@ -192,7 +199,8 @@ impl Web {
     pub fn answer(&self, asked: &mut Asked) -> Answer {
         let origin = asked.header("origin").to_owned();
         let named = self.origins.contains(&origin);
-        let mut answer = self.route(asked, &origin, named).unwrap_or_else(no).with("Cache-Control", "no-store");
+        let own = origin.is_empty() || own_page(&origin, asked.header("host"));
+        let mut answer = self.entrance.guard(asked, own, &[Needs::Admin], |asked, _| self.route(asked, &origin, named)).unwrap_or_else(no).with("Cache-Control", "no-store");
         if !self.origins.is_empty() {
             answer = answer.with("Vary", "Origin");
         }
@@ -210,8 +218,10 @@ impl Web {
             // a browser sends a plain POST for any site without asking first, and names the site; a program names none
             ("POST", "/api/tune") if !origin.is_empty() && !named && !own_page(origin, asked.header("host")) =>
                 return Err((403, "this site may not tune this radio: --origins names those that may".into())),
+            // who listens here does not tune, whatever a bridge behind this server would let them
+            ("POST", "/api/tune") => self.entrance.tunes(asked)?,
             // a plan is only looked at, so a site that may not tune may still ask
-            ("POST", "/api/tune" | "/api/plan") | ("GET", _) => {}
+            ("POST", "/api/plan") | ("GET", _) => {}
             _ => return Err((404, "not found".into())),
         }
         match (path, &self.page) {
@@ -219,8 +229,12 @@ impl Web {
             ("/rhai.wasm" | "/profile.wasm", Some(at)) => return crate::front::file(&at.with_file_name(&path[1..]), "application/wasm"),
             ("/assets/maplibre-gl.js" | "/assets/maplibre-gl.css", Some(at)) =>
                 return crate::front::map_asset(at, path),
+            // what needs no key says nothing of the radio, also not whether an id is its own
+            ("/" | "/index.html" | "/rhai.wasm" | "/profile.wasm" | "/assets/maplibre-gl.js" | "/assets/maplibre-gl.css", None) if self.entrance.closed() =>
+                return Err((404, "not found".into())),
             ("/healthz", _) => return Ok(say(200, &json!({ "ok": true }))),
             ("/api/bridges", _) => return Ok(self.bridges(&id)),
+            ("/api/connected", _) if asked.method == "GET" => return self.entrance.connected(asked),
             _ => {}
         }
         // the radio's program may read protocols of one's own beside the shipped ones: it says which, here or elsewhere
@@ -257,15 +271,15 @@ pub struct Beacons {
     pub to: Ipv4Addr,
 }
 
-/// The bridges of a web server, and what hears them.
-pub fn elsewhere(bridges: &[String], beacons: Option<Beacons>, times: gateway::Times) -> Result<(Radios, Option<Listener>), String> {
+/// The bridges of a web server, and what hears them. `key` is shown to those of the settings: "" for none.
+pub fn elsewhere(bridges: &[String], beacons: Option<Beacons>, times: gateway::Times, key: &str) -> Result<(Radios, Option<Listener>), String> {
     if bridges.is_empty() && beacons.is_none() {
         return Err("a web server needs radios: --discover, --bridges, or both".into());
     }
     let table = Arc::new(Table::default());
     let hears = beacons.map(|b| Listener::new(table.clone(), SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, b.port), HERE).map_err(|e| format!("the beacons' port {}: {e}", b.port))).transpose()?;
     let named: Vec<&str> = bridges.iter().map(String::as_str).collect();
-    Ok((Radios::Far(Gateway::new(&named, table, times)?), hears))
+    Ok((Radios::Far(Gateway::listening(&named, table, times, key)?), hears))
 }
 
 /// Says that a radio is here, from every address its servers answer on, until what it returns is dropped.

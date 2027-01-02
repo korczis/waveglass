@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use spectrum_core::sound::{split, Head, Piece, HEAD, MEDIA};
 use waveglass::drivers::{judged_on, Drivers};
 use waveglass::http::{Answer, Asked};
 use waveglass::web::{announce, elsewhere, listen, origins, run, Beacons, Own, Radios, Web};
@@ -106,6 +107,19 @@ fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
     // a station is chosen: until then there is no sound to send
     assert_eq!(some(at, "/api/audio", 4096).0, "audio/L16; rate=48000; channels=2");
     assert_eq!(some(at, "/api/iq", 4096).0, "application/octet-stream");
+    // with their numbers for who asks, and a piece of it again
+    assert_eq!(some(at, "/api/iq?numbered=1", 4096).0, MEDIA);
+    let mut heard = agent().get(format!("{at}/api/audio?numbered=1")).call().unwrap().into_body().into_reader();
+    let mut head = [0; HEAD];
+    heard.read_exact(&mut head).unwrap();
+    let head = Head::read(&head).unwrap();
+    let piece = Piece { run: head.run, first: head.first, count: 1 };
+    let again = agent().get(format!("{at}{}", piece.path())).call().unwrap().into_body().read_to_vec().unwrap();
+    let (one, now) = again.split_at(HEAD + 4);
+    assert_eq!(split(one).map(|(h, _)| (h.run, h.first, h.count)), Some((piece.run, piece.first, 1)));
+    assert!(Head::read(now).is_some_and(|n| n.run == head.run && n.count == 0 && n.first >= head.end()));
+    assert_eq!(get(at, "/api/audio/again?run=1").0, 400);
+    drop(heard);
     kept(at, "/api/recording?seconds=0.02");
     assert_eq!(get(at, "/api/recording?seconds=a%26b").0, 400);
     assert_eq!(get(at, "/api/params").1["freq"].as_f64(), Some(98.4e6));
@@ -159,7 +173,7 @@ fn a_bridge_and_a_web_server_are_two_programs() {
     drop(bridge);
     let (kind, raw) = some(&web.1, "/api/stream", 85);
     assert!(kind == "text/event-stream" && String::from_utf8_lossy(&raw).contains("does not answer"), "{}", String::from_utf8_lossy(&raw));
-    for path in ["/api/audio", "/api/iq", "/api/recording", "/api/status", "/readyz"] {
+    for path in ["/api/audio", "/api/iq", "/api/audio/again?run=1&first=0&count=1", "/api/recording", "/api/status", "/readyz"] {
         assert_eq!(get(&web.1, path).0, 503, "{path}");
     }
 }
@@ -246,8 +260,8 @@ fn a_page_that_is_not_there_is_not_found_whatever_the_presses_are() {
     use waveglass::front::PROGRAM;
     let dir = std::env::temp_dir().join(format!("waveglass-presses-here-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("app")).unwrap();
-    let (radios, _) = elsewhere(&["http://127.0.0.1:9".into()], None, Default::default()).unwrap();
-    let web = Arc::new(Web { radios, page: Some(dir.join("app/index.html")), root: ROOT.into(), origins: Vec::new(), presses: Some("confirm") });
+    let (radios, _) = elsewhere(&["http://127.0.0.1:9".into()], None, Default::default(), "").unwrap();
+    let web = Arc::new(Web { radios, page: Some(dir.join("app/index.html")), root: ROOT.into(), origins: Vec::new(), presses: Some("confirm"), entrance: Default::default() });
     let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
     let at = format!("http://{}", servers[0].addr());
     let its = servers.clone();
@@ -305,10 +319,10 @@ fn a_radio_and_its_web_server_end_when_they_are_told() {
     assert!(at[1].is_ipv6());
     let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let beacons = Beacons { port: udp, to: std::net::Ipv4Addr::LOCALHOST };
-    let (far, hears) = elsewhere(&[], Some(beacons), Default::default()).unwrap();
-    let web = |radios, page| Arc::new(Web { radios, page, root: ROOT.into(), origins: origins(SITE).unwrap(), presses: None });
+    let (far, hears) = elsewhere(&[], Some(beacons), Default::default(), "").unwrap();
+    let web = |radios, page| Arc::new(Web { radios, page, root: ROOT.into(), origins: origins(SITE).unwrap(), presses: None, entrance: Default::default() });
     // a token goes to a bridge of the settings alone, never to one that was only heard
-    let (known, _) = elsewhere(&[format!("http://{}", at[0])], None, Default::default()).unwrap();
+    let (known, _) = elsewhere(&[format!("http://{}", at[0])], None, Default::default(), "").unwrap();
     let (there, set) = (Arc::new(listen("127.0.0.1", 0).unwrap()), Arc::new(listen("127.0.0.1", 0).unwrap()));
     let dist = std::env::temp_dir().join(format!("waveglass-map-{}", std::process::id()));
     std::fs::create_dir(&dist).unwrap();
@@ -356,7 +370,7 @@ fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
         let own = Own::open("driver=sim", "", allowed, &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
         let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
         at.push(format!("http://{}", servers[0].addr()));
-        let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: ROOT.into(), origins: Vec::new(), presses: None });
+        let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: ROOT.into(), origins: Vec::new(), presses: None, entrance: Default::default() });
         let runs = servers.clone();
         ends.push((servers, std::thread::spawn(move || run(web, &runs))));
     }
@@ -411,8 +425,8 @@ fn what_a_bridge_says_goes_on_as_it_came() {
     }));
     let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
     let far = format!("http://{}", servers[0].addr());
-    let (radios, _) = elsewhere(&[at], None, Default::default()).unwrap();
-    let web = Arc::new(Web { radios, page: None, root: ROOT.into(), origins: origins(SITE).unwrap(), presses: None });
+    let (radios, _) = elsewhere(&[at], None, Default::default(), "").unwrap();
+    let web = Arc::new(Web { radios, page: None, root: ROOT.into(), origins: origins(SITE).unwrap(), presses: None, entrance: Default::default() });
     let threads = { let servers = servers.clone(); std::thread::spawn(move || run(web, &servers)) };
     let (_, raw) = some(&far, "/api/stream", 28);
     assert_eq!(String::from_utf8(raw).unwrap(), ": keepalive\n\ndata: {\"n\":1}\n\n");

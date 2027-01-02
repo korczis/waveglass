@@ -10,7 +10,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use waveglass::worker::{device, flow, found, radio, run, said, snapshot, Host, RECORD_ENV};
+use spectrum_core::sound::{Head, Numbers, Piece, HEAD, MEDIA};
+use waveglass::worker::{AGAIN, device, flow, found, radio, run, said, snapshot, Host, RECORD_ENV};
 use waveglass_radio::engine::Kind;
 use waveglass_radio::fan::Fan;
 use waveglass_radio::tuning::Record;
@@ -112,13 +113,28 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
 
     let f = w.get("/api/spectrum").1;
     assert_eq!((&f["schema"], f["db"].as_array().unwrap().len()), (&json!("frame/1"), 1024));
-    for (path, media) in [("/api/stream", "text/event-stream"), ("/api/stream?smooth=1", "text/event-stream"), ("/api/audio", "audio/L16; rate=48000; channels=2"), ("/api/iq", "application/octet-stream")] {
+    for (path, media) in [("/api/stream", "text/event-stream"), ("/api/stream?smooth=1", "text/event-stream"), ("/api/audio", "audio/L16; rate=48000; channels=2"), ("/api/iq", "application/octet-stream"),
+        ("/api/audio?numbered=1", MEDIA), ("/api/iq?numbered=1", MEDIA)] {
         let (status, body) = w.send("GET", path, "");
         let of = body.content_length().is_none() && body.mime_type() == media.split(';').next();
         let mut some = [0; 4000];
         body.into_reader().read_exact(&mut some).unwrap();
         assert!(status == 200 && of && some.iter().any(|b| *b != 0), "{path}");
     }
+    // a block says which samples it holds, and is given again while somebody listens
+    let mut heard = w.send("GET", "/api/audio?numbered=1", "").1.into_reader();
+    let mut head = [0; HEAD];
+    heard.read_exact(&mut head).unwrap();
+    let head = Head::read(&head).unwrap();
+    let mut samples = vec![0; head.count as usize * 4];
+    heard.read_exact(&mut samples).unwrap();
+    let (status, again) = w.send("GET", &Piece { run: head.run, first: head.first, count: head.count }.path(), "");
+    let media = again.mime_type().unwrap().to_owned();
+    let mut again = again.into_with_config().read_to_vec().unwrap();
+    let now = Head::read(&again.split_off(again.len() - HEAD)).unwrap();
+    assert_eq!((status, media, again, now.run, now.count), (200, MEDIA.to_owned(), head.with(&samples), head.run, 0));
+    assert!(now.first >= head.end() && now.at >= head.at, "{now:?}");
+    for query in ["", "?run=1&first=0", "?run=1&first=0&count=48001"] { assert_eq!(w.get(&format!("/api/audio/again{query}")), (400, json!({ "error": AGAIN })), "{query}"); }
     // what is over is still there, as a file any program opens
     let (status, body) = w.send("GET", "/api/recording?seconds=0.05", "");
     let file = body.into_with_config().limit(1 << 20).read_to_vec().unwrap();
@@ -161,15 +177,19 @@ fn a_stream_with_nothing_to_say_says_that_and_iq_ends() {
         }
         fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
     }
-    for (kind, want) in [(Kind::Frames, b"x: keepalive\n\n".to_vec()), (Kind::Audio, [&b"x"[..], &[0; 200]].concat())] {
+    let block = Numbers::new(48_000, 3).block(b"left", 0);
+    // whoever asks for no numbers gets the bytes there always were
+    for (kind, numbered, want) in [(Kind::Frames, false, [&block[..], b": keepalive\n\n"].concat()), (Kind::Audio, false, [&b"left"[..], &[0; 200]].concat()), (Kind::Audio, true, [&block[..], &[0; HEAD]].concat())] {
         let (r, mut out) = (fan.join(4), Few(2, Vec::new()));
-        fan.put(*b"x");
-        assert!(flow(&r, kind, now, &mut out).is_err());
+        fan.put(block.clone());
+        assert!(flow(&r, kind, numbered, now, &mut out).is_err());
         assert_eq!(out.1, want);
     }
-    let (r, mut out) = (fan.join(4), Few(9, Vec::new()));
-    fan.put(*b"x");
-    assert!(flow(&r, Kind::Iq, now, &mut out).is_ok() && out.1 == b"x", "made up samples would be heard");
+    for (numbered, want) in [(false, b"left".to_vec()), (true, block.clone())] {
+        let (r, mut out) = (fan.join(4), Few(9, Vec::new()));
+        fan.put(block.clone());
+        assert!(flow(&r, Kind::Iq, numbered, now, &mut out).is_ok() && out.1 == want, "made up samples would be heard");
+    }
 }
 
 #[test]

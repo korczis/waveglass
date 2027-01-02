@@ -4,12 +4,13 @@
     "title": "waveglass",
     "version": "1",
     "summary": "A browser window onto a software-defined radio, and a WFM, NFM, AM, USB and LSB receiver. Receive only.",
-    "description": "One radio is shared by every viewer, listener and agent: a tune changes it for all of them, and the last change wins. Tuning is rate-limited and, when the server sets WAVEGLASS_TOKEN, needs that bearer token. A server may reach several radios (/api/bridges): `bridge` in the query names one."
+    "description": "One radio is shared by every viewer, listener and agent: a tune changes it for all of them, and the last change wins. Tuning is rate-limited and, when the server sets WAVEGLASS_TOKEN, needs that bearer token. A server may reach several radios (/api/bridges): `bridge` in the query names one. With WAVEGLASS_LISTEN=key everything but the page and its files, /healthz and the entrance (/api/enter, /api/leave) needs a key too. `x-key` of each operation says which: `listen`, any of the listening key, the tuning token and the admin key as a bearer, or the session a browser got at /api/enter; `bearer`, the same without the session; `token`, the tuning token or the admin key; `tune`, the tuning token, and at `waveglass serve` the admin key too (`bridge` and `web` take the token alone); `admin`, the admin key alone; `none`, no key. Without one the answer is 401 with \"listen\": \"key\"; five wrong keys from one address get every key from it 429 for a minute, with Retry-After."
   },
   "paths": {
     "/healthz": {
       "get": {
         "summary": "The process answers",
+        "x-key": "none",
         "responses": {
           "200": {
             "description": "ok"
@@ -20,6 +21,7 @@
     "/readyz": {
       "get": {
         "summary": "The radio is present and, while streaming, delivering frames",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "ready"
@@ -35,9 +37,212 @@
         ]
       }
     },
+    "/api/enter": {
+      "post": {
+        "summary": "Enter with a key to listen: the page's way, where listening needs one",
+        "x-key": "none",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The listening key, the tuning token or the admin key"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "a session that listens and does nothing else, in a cookie no script reads",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The session: HttpOnly, SameSite=Strict, and Secure behind HTTPS",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ends_s"
+                  ],
+                  "properties": {
+                    "ends_s": {
+                      "type": "integer",
+                      "description": "Seconds until the session ends"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no key in it"
+          },
+          "401": {
+            "description": "this key does not open this radio; the answer waits its turn"
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own"
+          },
+          "404": {
+            "description": "this server asks for no key to listen: WAVEGLASS_LISTEN is all"
+          },
+          "413": {
+            "description": "more than a key"
+          },
+          "415": {
+            "description": "not sent as application/json"
+          },
+          "429": {
+            "description": "five wrong keys came from this address: for a minute none is looked at, the right one neither (Retry-After says how long)"
+          }
+        }
+      }
+    },
+    "/api/leave": {
+      "post": {
+        "summary": "Leave: the session of this browser ends, and its running streams with it",
+        "x-key": "none",
+        "responses": {
+          "200": {
+            "description": "left, also where there was no session",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The empty cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own"
+          },
+          "404": {
+            "description": "this server asks for no key to listen: WAVEGLASS_LISTEN is all"
+          }
+        }
+      }
+    },
+    "/api/connected": {
+      "get": {
+        "summary": "Who sees, hears and takes the raw signal, since when and from which address, where listening needs a key (the admin key or the tuning token)",
+        "x-key": "token",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "whose streams run now; who asks for whole answers one by one is not in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "now",
+                    "sessions",
+                    "sees",
+                    "hears",
+                    "raw",
+                    "connected"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "waveglass-connected/1",
+                      "description": "The name of this answer's form"
+                    },
+                    "now": {
+                      "type": "number",
+                      "description": "Unix time of the answer"
+                    },
+                    "sessions": {
+                      "type": "integer",
+                      "description": "Sessions of browsers that have not ended"
+                    },
+                    "sees": {
+                      "type": "integer",
+                      "description": "Streams of the spectrum that run now"
+                    },
+                    "hears": {
+                      "type": "integer",
+                      "description": "Streams of the sound that run now"
+                    },
+                    "raw": {
+                      "type": "integer",
+                      "description": "Streams of the raw signal that run now, recordings on their way among them"
+                    },
+                    "connected": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "takes",
+                          "since",
+                          "from",
+                          "by"
+                        ],
+                        "properties": {
+                          "takes": {
+                            "enum": [
+                              "sees",
+                              "hears",
+                              "raw"
+                            ],
+                            "description": "The spectrum, the sound, or the raw signal"
+                          },
+                          "since": {
+                            "type": "number",
+                            "description": "Unix time"
+                          },
+                          "from": {
+                            "type": "string",
+                            "description": "The address of the other end: behind web, remote or a proxy, that program's, unless WAVEGLASS_CALLERS names the proxy; of an agent at /mcp, this server's own"
+                          },
+                          "by": {
+                            "enum": [
+                              "session",
+                              "key"
+                            ],
+                            "description": "A browser that entered, or a program that shows a key"
+                          }
+                        }
+                      },
+                      "description": "Each of these streams"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "told to who holds the tuning token or the admin key"
+          },
+          "404": {
+            "description": "this server asks for no key to listen: WAVEGLASS_LISTEN is all"
+          }
+        }
+      }
+    },
     "/api/bridges": {
       "get": {
         "summary": "The radios this server reaches, the default one first: its own, or the bridges of its configuration and those it heard by UDP broadcast (also the MCP tool bridges)",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the radios",
@@ -91,6 +296,7 @@
     "/api/drivers": {
       "get": {
         "summary": "The types of radio this server knows: the shipped records and those of its drivers folder, each with its ways to be connected and its settings; with the admin key also the files that make no record, and why",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the records by their names, without what only the server needs",
@@ -132,6 +338,7 @@
     "/api/radios": {
       "get": {
         "summary": "The radios this server runs, each with its settings and how it fares, and what every driver takes (the server of many radios; admin key)",
+        "x-key": "admin",
         "security": [
           {
             "bearer": []
@@ -158,6 +365,7 @@
       },
       "post": {
         "summary": "Add a radio (admin key)",
+        "x-key": "admin",
         "security": [
           {
             "bearer": []
@@ -197,6 +405,7 @@
       },
       "put": {
         "summary": "Import the radios in place of all: a new one starts switched off, a job it did not have is kept stopped, and no switch that powers an antenna is taken over (admin key)",
+        "x-key": "admin",
         "security": [
           {
             "bearer": []
@@ -258,6 +467,7 @@
     "/api/radios/found": {
       "get": {
         "summary": "The devices plugged in that a driver knows, each with the radio set up for it; it takes seconds (admin key)",
+        "x-key": "admin",
         "security": [
           {
             "bearer": []
@@ -322,6 +532,7 @@
     "/api/radios/{id}": {
       "patch": {
         "summary": "Change what is named of a radio: its name, driver, device, whether it is on, the tuning it starts with, and its job, which work starts and stops (admin key)",
+        "x-key": "admin",
         "security": [
           {
             "bearer": []
@@ -445,6 +656,7 @@
       },
       "delete": {
         "summary": "Remove a radio (admin key)",
+        "x-key": "admin",
         "security": [
           {
             "bearer": []
@@ -502,6 +714,7 @@
     "/api/status": {
       "get": {
         "summary": "Device, services, versions, worker state, limits, served revision",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "status",
@@ -586,6 +799,7 @@
     "/api/readings": {
       "get": {
         "summary": "What a radio's decode job kept: its devices and their readings, the newest first",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "readings",
@@ -627,6 +841,7 @@
     "/api/survey": {
       "get": {
         "summary": "How much of its range a scanning radio looked at, and what it found, in stretches",
+        "x-key": "listen",
         "parameters": [
           {
             "name": "from_mhz",
@@ -701,6 +916,7 @@
     "/api/emissions": {
       "get": {
         "summary": "The signals a scanning radio found, the strongest first",
+        "x-key": "listen",
         "parameters": [
           {
             "name": "from_mhz",
@@ -791,6 +1007,7 @@
     "/api/changes": {
       "get": {
         "summary": "What a scanning radio found new, and what is gone, since a time",
+        "x-key": "listen",
         "parameters": [
           {
             "name": "limit",
@@ -855,6 +1072,7 @@
     "/api/explain": {
       "get": {
         "summary": "What a scanning radio knows of one frequency, and on what grounds",
+        "x-key": "listen",
         "parameters": [
           {
             "name": "mhz",
@@ -906,6 +1124,7 @@
     "/api/params": {
       "get": {
         "summary": "Current tuning",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "tuning",
@@ -931,6 +1150,7 @@
     "/api/profiles": {
       "get": {
         "summary": "The receive profiles and blocks a radio has",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the registry",
@@ -954,6 +1174,7 @@
       },
       "post": {
         "summary": "Install a receive profile while the server runs",
+        "x-key": "admin",
         "description": "The package is a Rhai script that answers a map (docs/examples/profiles). It is checked whole, against every other installed one, before anything is published; every radio of the server then has it. Needs the admin key: Authorization: Bearer <key>. A package with rules (expressions in the place of a decision) is refused with the code carries_rules, and its rules are in the refusal, until it is sent with accept_rules: whoever puts it in has seen them.",
         "requestBody": {
           "required": true,
@@ -1032,6 +1253,7 @@
     "/api/profiles/{id}": {
       "delete": {
         "summary": "Take one's own receive profile out",
+        "x-key": "admin",
         "parameters": [
           {
             "name": "id",
@@ -1080,6 +1302,7 @@
     "/api/plan": {
       "get": {
         "summary": "What runs: the profile, its blocks, each value and whose it is",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the plan that runs",
@@ -1103,6 +1326,7 @@
       },
       "post": {
         "summary": "What a tuning would come to, with nothing changed",
+        "x-key": "listen",
         "requestBody": {
           "required": true,
           "content": {
@@ -1148,6 +1372,7 @@
     "/api/algoglyph-modulations": {
       "get": {
         "summary": "Every modulation algoglyph has or plans (server/modulations.json; also the MCP tool modulations)",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the modulations by family, and the algoglyph revision they were read from",
@@ -1189,6 +1414,7 @@
     "/api/dsp-chain": {
       "get": {
         "summary": "The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain)",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the stages, each with `plate.url` where the plate is live in algoglyph's catalogue, and the catalogue revision and date they were read from",
@@ -1237,6 +1463,7 @@
     "/api/bands": {
       "get": {
         "summary": "Every band with its centre, mode, span, channels, parts and the panels of its view, evaluated from bands/*.rhai (server/bands.json; the MCP tool presets answers the short form)",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the bands in the order the radio lists them",
@@ -1282,6 +1509,7 @@
     "/api/module": {
       "get": {
         "summary": "What the page does with one frequency: the band it leads to and by what, its receiver, decoders and panels (also the MCP tool module)",
+        "x-key": "listen",
         "parameters": [
           {
             "name": "mhz",
@@ -1364,6 +1592,7 @@
     "/api/modules": {
       "get": {
         "summary": "Every module a frequency can lead to: the bands of bands/*.rhai, then those of the frequency plan, each with its decoders (server/modules.json)",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the modules in the order they are tried",
@@ -1405,6 +1634,7 @@
     "/api/jobs": {
       "get": {
         "summary": "The kinds of job a radio can have, and what each takes: every field with its place in the job, its bounds or its options and its unit (server/jobs.json). A form is drawn from it",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the kinds, and the parts of a tuning they name",
@@ -1456,6 +1686,7 @@
     "/api/protocols": {
       "get": {
         "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai, and those of the server's own folder",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the protocols by name",
@@ -1509,6 +1740,7 @@
     "/api/entities": {
       "get": {
         "summary": "Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, drivers, features, examples, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "the kinds with their counts, and every entity with its page, its file of the static API and, where the radio can act on it, the link that tunes the radio to it",
@@ -1552,6 +1784,7 @@
     "/api/tune": {
       "post": {
         "summary": "Change the shared tuning (validated, rate-limited)",
+        "x-key": "tune",
         "security": [
           {},
           {
@@ -1631,6 +1864,7 @@
     "/api/spectrum": {
       "get": {
         "summary": "One fresh spectrum frame (starts the radio if it is idle)",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "a frame",
@@ -1659,6 +1893,7 @@
     "/api/stream": {
       "get": {
         "summary": "Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "event stream; a radio or a bridge that does not answer is an event with `error` and no `db`",
@@ -1689,11 +1924,13 @@
     "/api/iq": {
       "get": {
         "summary": "The channel at `listen` itself, for a receiver in the browser: brought to 400 kS/s by algoglyph's channelizer (passing 130 kHz either side, so every mode and width fits), little-endian signed 16-bit I then Q, full scale 32767, about 1.6 MB/s while connected; it ends if the radio delivers nothing for 10 s",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "IQ stream",
             "content": {
-              "application/octet-stream": {}
+              "application/octet-stream": {},
+              "application/vnd.waveglass.numbered-2": {}
             }
           },
           "503": {
@@ -1703,6 +1940,20 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/bridge"
+          },
+          {
+            "name": "numbered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "default": 0
+            },
+            "description": "With 1 each block comes behind a head of 28 bytes, little-endian: run u64, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that the radio was retuned or started again, or that samples were lost and nobody counted them: the numbers begin anew. The number of a run is never given twice, and a recording is called exact on that word. A radio with an older program sends the bare samples, and the media type says which it is"
           }
         ]
       }
@@ -1710,6 +1961,7 @@
     "/api/recording": {
       "get": {
         "summary": "The last seconds of the channel at `listen`, though they are over: one SigMF archive (sigmf.org) of the same samples as /api/iq. A radio keeps the newest 30 s (WAVEGLASS_KEEP_S) while somebody watches or hears it. A retune and lost samples begin a capture, whose core:global_index says how many are missing; docs/waveglass.sigmf-ext.md describes a loss nobody counted",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "SigMF archive",
@@ -1747,11 +1999,13 @@
     "/api/audio": {
       "get": {
         "summary": "Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian",
+        "x-key": "listen",
         "responses": {
           "200": {
             "description": "PCM stream",
             "content": {
-              "audio/L16": {}
+              "audio/L16": {},
+              "application/vnd.waveglass.numbered-2": {}
             }
           },
           "503": {
@@ -1761,14 +2015,85 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/bridge"
+          },
+          {
+            "name": "numbered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "default": 0
+            },
+            "description": "With 1 each block comes behind a head of 28 bytes, little-endian: run u64, count u32, first u64 (the number of its first sample, those lost included), at u64 (when the last was made, microseconds since 1970). A head with count 0 says that nothing came. Another run means that the radio was retuned or started again, or that samples were lost and nobody counted them: the numbers begin anew. The number of a run is never given twice, and a recording is called exact on that word. A radio with an older program sends the bare samples, and the media type says which it is"
           }
         ],
         "description": "A receiver that gives points (PSK, QAM, APSK) has no sound: while one runs nothing is sent here, and its points are in the frames of /api/stream, in `channel.symbols`."
       }
     },
+    "/api/audio/again": {
+      "get": {
+        "summary": "A piece of the sound that was lost on its way, once more: the blocks the radio still has of it, numbered as in /api/audio?numbered=1 and cut to the sample. The answer ends with a head of count 0 that says where the numbers stand now, run 0 for not known. The radio keeps the last minute in memory, while somebody listens; so whoever may listen can have up to a minute from before they began. Whoever may not hear the radio may not ask for this either",
+        "x-key": "listen",
+        "responses": {
+          "200": {
+            "description": "the blocks there are, which may be none, and the head of count 0",
+            "content": {
+              "application/vnd.waveglass.numbered-2": {}
+            }
+          },
+          "400": {
+            "description": "run, first and count say which samples, a second of them at most"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Of which run, as its blocks say"
+          },
+          {
+            "name": "first",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The number of the first sample"
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 48000
+            },
+            "description": "How many samples"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      }
+    },
     "/api/ws": {
       "get": {
         "summary": "Several streams of several radios on one WebSocket, from waveglass serve. Send {\"subscribe\": {\"id\": 1, \"stream\": \"frames\", \"bridge\": \"attic\"}} (stream: frames, smooth, audio or iq; id: a number of yours; at most 8 at once) and {\"unsubscribe\": 1}. A frame comes as text, {id, seq, missed, frame}. Audio and IQ come as binary: 24 bytes little-endian (id u32, seq u32, missed u32, samples a second u32, position u64 in samples since the subscription, the lost ones included), then the samples as /api/audio and /api/iq send them",
+        "x-key": "listen",
         "responses": {
           "101": {
             "description": "the connection is a WebSocket; its first message is hello, with the protocol waveglass.v1"
@@ -1785,6 +2110,7 @@
     "/mcp": {
       "post": {
         "summary": "The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. Tuning needs the token as everywhere, in Authorization",
+        "x-key": "bearer",
         "parameters": [
           {
             "$ref": "#/components/parameters/bridge"

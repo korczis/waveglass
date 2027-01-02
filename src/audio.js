@@ -90,22 +90,63 @@
 
   // Little-endian 16-bit PCM to floats, whole frames only (`channels` samples each); the bytes
   // of a split frame are carried to the next chunk.
-  // Feed `push` the source's audio (frames of CHANNELS floats, interleaved) until it ends or
-  // `signal` aborts: the server's 16-bit PCM stream at a URL, or the demo's generator function.
+  // Feed `push` the source's audio (frames of CHANNELS floats, interleaved), each block with its head
+  // (src/whole.js) where the source numbers its samples, until it ends or `signal` aborts: the server's
+  // 16-bit PCM stream at a URL, or the demo's generator function.
   async function readSource(source, push, signal) {
     if (typeof source === 'function') { await source(push, signal); return; }
-    const res = await fetch(source, { signal, cache: 'no-store' });
-    if (!res.ok) throw new Error(`${source}: HTTP ${res.status}`); // a refusal's words are no sound
+    const res = await fetch(`${source}${source.includes('?') ? '&' : '?'}numbered=1`, { signal, cache: 'no-store' });
+    if (!res.ok) { res.body?.cancel().catch(() => {}); throw new Error(`${source}: HTTP ${res.status}`); } // a refusal's words are no sound
     const reader = res.body.getReader();
+    // a server from before the numbers sends what it always did
+    const blocks = res.headers?.get('content-type') === window.WaveglassWhole.MEDIA && window.WaveglassWhole.parser();
     let carry = null;
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (blocks) {
+        for (const b of blocks(value)) if (b.head.count) push(int16ToFloat(b.samples, null, CHANNELS).samples, b.head);
+        continue;
+      }
       const r = int16ToFloat(value, carry, CHANNELS);
       carry = r.carry;
       if (r.samples.length) push(r.samples);
     }
   }
+
+  /** What the radio at `source` still has of a piece of its sound: [{ head, samples }]. It has so long and so many
+   *  bytes for it, and `signal` calls it off. */
+  const ASK_MS = 15000;
+  const againAt = (source) => async ({ run, first, count }, { signal } = {}) => {
+    const [path, query] = source.split('?');
+    const off = new AbortController();
+    const end = () => off.abort();
+    const late = setTimeout(end, ASK_MS);
+    if (signal) signal.addEventListener('abort', end);
+    const nothing = () => {};
+    let refused = nothing; // whatever is wrong with an answer, the rest of it is not waited for
+    try {
+      const res = await fetch(`${path}/again?${query ? `${query}&` : ''}run=${run}&first=${first}&count=${count}`, { cache: 'no-store', signal: off.signal });
+      refused = () => res.body?.cancel();
+      if (!res.ok) throw new Error(`${path}/again: HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      refused = () => reader.cancel();
+      const read = window.WaveglassWhole.parser();
+      const out = [];
+      let room = window.WaveglassWhole.answer(count);
+      for (let got = await reader.read(); !got.done; got = await reader.read()) {
+        room -= got.value.length;
+        if (room < 0) throw new Error(`${path}/again: more than was asked for`);
+        for (const b of read(got.value)) out.push(b);
+      }
+      refused = nothing;
+      return out;
+    } finally {
+      Promise.resolve(refused()).catch(() => {}); // it may have ended by itself
+      clearTimeout(late);
+      if (signal) signal.removeEventListener('abort', end);
+    }
+  };
 
   function int16ToFloat(bytes, carry, channels = 1) {
     let data = bytes;
@@ -270,8 +311,13 @@
     const abort = new AbortController();
     // Taps see every block before it is handed to the engine (which takes its buffer).
     const taps = new Set();
+    // and these before the page mutes anything, with the head that says which samples they are
+    const raw = new Set();
+    let newest = null;
     const hush = window.WaveglassHush({ rate: RATE });
-    const push = (f32) => {
+    const push = (f32, head) => {
+      for (const t of raw) t(f32, head);
+      newest = head || null;
       hush.pass(f32);
       stats.received += f32.length / CHANNELS / RATE;
       for (const t of taps) t(f32);
@@ -305,6 +351,11 @@
         station = key;
       },
       tap(fn) { taps.add(fn); return () => taps.delete(fn); },
+      raw(fn) { raw.add(fn); return () => raw.delete(fn); },
+      /** The head of the block that came last: a recording that begins now lacks what is lost after it. */
+      newest: () => newest,
+      /** Asks the radio for a piece again; null where the source keeps nothing. */
+      again: typeof source === 'function' ? source.again || null : againAt(source),
       stream() {
         const to = ctx.createMediaStreamDestination();
         sound.connect(to);
@@ -314,5 +365,46 @@
     };
   }
 
-  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, int16ToFloat };
+  /** `seconds` of what the receiver hears, { samples, gaps, known }: from the player when it plays, else from the source.
+   *  A piece lost on the way is asked for again; what is missing for good is silence of its length, and is told. Everybody
+   *  may tune the radio: `changed` says whether the station or the radio is another one than at the beginning, and sound
+   *  of two is never given out as one. */
+  async function capture(seconds, { player = null, source = null, changed }) {
+    const need = Math.round(seconds * RATE) * CHANNELS;
+    const again = player ? player.again : typeof source === 'function' ? source.again || null : againAt(source);
+    // a capture and its samples are one thing: what was asked for by one that was given up can fill nothing but that one
+    const fresh = (after) => {
+      const it = { blocks: [], got: 0 };
+      it.whole = window.WaveglassWhole({ rate: RATE, channels: CHANNELS, again, after, write(f32) { it.blocks.push(f32.slice()); it.got += f32.length; } });
+      return it;
+    };
+    let last = player && player.newest();
+    let now = fresh(last);
+    const began = performance.now();
+    const abort = new AbortController();
+    let timer = 0;
+    await new Promise((resolve, reject) => {
+      let ends = false;
+      // in either case the caller waits so much longer at the most: what is not there by then is told as missing
+      const end = () => { if (!ends) { ends = true; now.whole.finish(15000).then(resolve); } };
+      const take = (f32, head) => {
+        // what still came of the station before is not a part of this one, and neither is the time between the two
+        if (last && head && !ends && (head.run !== last.run || head.stream !== last.stream) && performance.now() - began < 3000) { now.whole.finish(0); now = fresh(null); }
+        last = head;
+        now.whole.take(f32, head);
+        if (now.whole.told().frames * CHANNELS >= need) end();
+      };
+      timer = setTimeout(() => { if (now.whole.told().frames) end(); else reject(new Error('no audio arrived')); }, (seconds + 15) * 1000);
+      if (player) abort.signal.addEventListener('abort', player.raw(take));
+      else readSource(source, take, abort.signal).catch((e) => { if (e.name !== 'AbortError') reject(e); });
+    }).finally(() => { clearTimeout(timer); abort.abort(); });
+    if (changed()) throw new Error('the radio was tuned or changed while it was heard: listen again');
+    const samples = new Float32Array(now.got);
+    let at = 0;
+    for (const b of now.blocks) { samples.set(b, at); at += b.length; }
+    const { gaps, known, doubt } = now.whole.told();
+    return { samples: samples.subarray(0, need), gaps: gaps.filter((x) => x.at * CHANNELS < need), known: known && !doubt };
+  }
+
+  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, againAt, capture, int16ToFloat };
 })();

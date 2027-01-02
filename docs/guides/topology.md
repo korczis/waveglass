@@ -51,6 +51,8 @@ point of the [shared server](feature:shared-server).
   `WAVEGLASS_TOKEN` a tuning request must carry it: the page asks for it once and keeps it. A page
   follows what another viewer or an agent tunes. Where nothing can be heard there, it stops the
   sound, says why, and begins again when the station is back.
+- **A private radio**: with `WAVEGLASS_LISTEN=key` everything above needs a key. The next part says how to turn that on and
+  what it does not protect against. The host then sends no beacons, and the page asks no other server of its own accord.
 - **Demodulate in the browser** (`rx=browser`) moves the receiver into the page: the host sends
   the channel itself ([the IQ stream](operation:get-api-iq): {{dsp_rate_ks}} kS/s, 16-bit I and Q,
   {{iq_mbps}} MB/s) and a Web Worker demodulates it with algoglyph's receiver as wasm; after three
@@ -66,6 +68,62 @@ point of the [shared server](feature:shared-server).
 
 The host listens on its loopback by default (port {{port}}); `--addr` names the addresses to
 listen on, so the proxy, or the network, reaches it only where you say.
+
+## A private radio: listening needs a key
+
+The token guards the tuning. Whoever reaches the host still sees and hears the radio, unless listening needs a key too
+([the feature](feature:private-radio)). It is off until you turn it on, and then it takes three steps where the server runs:
+
+```sh
+server/native/waveglass listen-key               # the key, shown once; the server keeps its digest
+export WAVEGLASS_TOKEN=$(openssl rand -hex 16)   # 16 characters or more: it opens listening too
+WAVEGLASS_LISTEN=key server/native/waveglass serve
+```
+
+Give the key to whoever may listen. The page asks for it once ([entering](operation:post-api-enter)) and gets a session of
+12 hours that only listens. A program shows the key with every request, as `Authorization: Bearer …`; `waveglass mcp`, `web`,
+`remote` and the questions read it from `WAVEGLASS_LISTEN_KEY`. A new `listen-key` and a restart make the old key and every
+session void.
+
+Each way to the radio, and what it asks for then:
+
+- **The page and its files**, [whether the server runs](operation:get-healthz), entering and [leaving](operation:post-api-leave):
+  no key. They say nothing of the radio. The simulated radio and the decoder in those files are the same for everybody.
+- **The spectrum, the sound, the raw signal and the recordings**, over HTTP or [one WebSocket](operation:get-api-ws), the
+  readings of a job, the survey, the status and every document of the server: a key or a session. A path nobody has decided
+  about is closed.
+- **Agents** at [the MCP address](operation:post-mcp): a key. A session does not do.
+- **[A tune](operation:post-api-tune)**: the tuning token. The listening key never tunes. The radios, and receivers of your own,
+  are changed with the admin key alone.
+- **Beacons**: the host sends none, and a web server asks nobody it only heard.
+- **A web server before this radio**: it shows the key to the bridges you named, and does not start with it while it is open
+  itself.
+- **The meeting place**: `waveglass remote` is a program you start yourself, with the key. Whom it lets in is its own setting:
+  with `WAVEGLASS_REMOTE_LISTEN=all` everybody there listens, key or not, and it says so when it starts. The meeting place,
+  its gate and the relay never have the key. Everybody there reads the radio's id and the name you gave it
+  (`WAVEGLASS_REMOTE_NAME`), and not which radio it is or what it receives. Update the meeting place before you start
+  `remote` for a private radio: an older one refuses it. A page from before private radios does not list it.
+- **A Flipper you share by link**: it has nothing to do with the radio's key. Whoever has that link uses that device.
+  While you share one, the page talks to the gate of the meeting place.
+
+What it does not protect against:
+
+- **The way there.** Over plain HTTP the key and the sound can be read by whoever is between, and the page says so. Put a TLS proxy or
+  a VPN in front. The proxy has to keep the `Host` header, or the page cannot enter.
+- **A key passed on.** It names nobody. Whoever has it listens until you make a new one and start the server
+  again.
+- **Guessing from many places.** After five different wrong keys from one address no key from it is looked at for a minute, the right
+  one neither. So everybody at one address shares that limit, and behind a proxy everybody does: a guesser among them keeps the
+  others from entering, and from tuning too. Whoever has entered goes on listening. Against many addresses only a long key holds. The one that `listen-key` makes is 256
+  bits of chance; the tuning token is as good as you made it, and the server says at its start when it looks thought of.
+- **A proxy the server was not told of.** With `WAVEGLASS_CALLERS=127.0.0.1=X-Forwarded-For` each caller behind it has a limit of their own:
+  the address the proxy asks from, and the header in which it says who asked. It is off until you set it. The header counts from that
+  address alone, and of several values the last one, so name a header the proxy writes itself. Any other program at that
+  address is believed too.
+- **Crowding out.** A server has 256 connections for everybody and 64 sessions; one more ends the oldest. Who opens many
+  connections without any key can keep others from getting one.
+- **Whoever controls the machine**, and another service on the same host name: browsers send it the session's cookie.
+- **Being found.** The port is open, and a receiver radiates a little itself.
 
 ## Radio bridges and a web server
 
@@ -319,6 +377,12 @@ A live stream has no use for old sound. The channels of [Jesup et al., 2021](#re
 packet up after a time, and waveglass sets it to {{late_s}} s. The listener then hears gaps and not the past. The
 radio's side does the same before the packet leaves: when 256 KiB wait on a channel, what is live is dropped, in
 whole blocks of 20 ms, so that left and right never change places.
+
+A recording is another matter: it can wait. So the page asks the radio for the sound with its numbers, one
+for every 20 ms. A number that is missing is a piece that is missing, of known length and place. While somebody records,
+the page asks for it again over a channel that loses nothing, one piece at a time, and only while the live sound flows.
+The radio keeps the last minute for that. What comes too late even so is silence of its length in the file, and counted,
+unless it is longer than ten minutes: then only its length is told.
 
 <!-- lab:uplink -->
 
