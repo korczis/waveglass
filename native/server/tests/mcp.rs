@@ -236,8 +236,9 @@ fn an_agent_drives_the_simulated_radio() {
     a.tool("tune", json!({ "freq_mhz": 1090, "span_mhz": 2 })).unwrap();
     // A busy machine loses blocks (`lost`), and a pause of three seconds between two questions empties the list.
     // So they are gathered over the questions, by flight: a device's number is only its place in one list.
+    // The questions end as soon as all three are there; on a runner that lost 1879 blocks six of them had heard two.
     let (mut flights, mut heard) = (BTreeSet::new(), String::new());
-    for k in 1..=6 {
+    for k in 1..=18 {
         let told = a.tool("devices", json!({ "seconds": 10 })).unwrap();
         // the devices of 433 MHz may still stand in it: the table outlives a retune
         let devices: Vec<&Value> = told["devices"].as_array().unwrap().iter().filter(|d| d["protocol"] == "mode-s").collect();
