@@ -1945,16 +1945,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
       let opened = 0;
       // the first request fails; the next go through to the server
-      await ctx.route('**/api/iq', (route) => (++opened === 1 ? route.abort() : route.continue()));
+      await ctx.route('**/api/iq*', (route) => (++opened === 1 ? route.abort() : route.continue()));
       await page.check('#rx-browser');
       await page.waitForFunction(() => window.__sdr.player && window.__sdr.perf && window.__sdr.perf.reconnects === 1 && window.__sdr.localBlocks > 0, null, { timeout: 20000 });
       await page.waitForFunction(() => / · 1 reconnect$/.test(document.getElementById('rx-cost').textContent));
       assert.equal(await page.isChecked('#rx-browser'), true, 'one failure: still in this browser');
-      await ctx.unroute('**/api/iq');
+      await ctx.unroute('**/api/iq*');
       // every request fails: after three failures in a row the server's receiver takes over
       await page.check('#rx-server');
       await page.waitForFunction(() => window.__sdr.player && !window.__sdr.local);
-      await ctx.route('**/api/iq', (route) => route.abort());
+      await ctx.route('**/api/iq*', (route) => route.abort());
       await page.check('#rx-browser');
       await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && window.__sdr.fellBack, null, { timeout: 20000 });
       await page.locator('#tune-error', { hasText: /^back on the server's receiver/ }).waitFor();
@@ -1962,7 +1962,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.doesNotMatch(page.url(), /[?&]rx=/);
       await page.waitForFunction(() => window.__sdr.player && window.__sdr.audio && window.__sdr.audio.running, null, { timeout: 10000 });
       } finally {
-        await ctx.unroute('**/api/iq');
+        await ctx.unroute('**/api/iq*');
       }
     });
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {

@@ -32,6 +32,7 @@
   "0031": "A receiver of speech stays silent when nobody speaks, follows a station that is a little off its frequency, and tells you what it hears.",
   "0032": "The proposal: each receiver says what it gives, sound, points or data, and the page derives from that which receivers it offers and what it draws.",
   "0033": "Every radio is a little off its frequency. One number for each device puts that right where the radio is tuned: in the program that drives it, or in the page when the page drives it.",
+  "0035": "A recording from the radio says whether it is whole: what was lost on the way is asked for again, and what stays missing is silence of the right length, counted and told.",
   "0036": "The proposal: a recording may be of any length, because it is read twice in small pieces, so the memory it takes does not grow with it."
  }
 }

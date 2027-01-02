@@ -251,16 +251,16 @@ async function serve() {
   });
   await step('where the channel does not reach this browser, the points come from the server\'s receiver, and the page says so', async () => {
     const gone = (route) => route.abort();
-    await context.route('**/api/iq', gone);
+    await context.route('**/api/iq*', gone);
     try {
       await open(`${digital(at)}&rx=browser`);
       await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && /^the receiver stopped: /.test(document.getElementById('radio-state').textContent), null, { timeout: 30000 });
-      await context.unroute('**/api/iq', gone);
+      await context.unroute('**/api/iq*', gone);
       await drawn(page, 'the server\'s receiver, fallen back to', { where: 'server' });
       await page.click('#mode-group [data-mode="nfm"]');
       await receives('waveglass.profile.analog.fm.voice');
     } finally {
-      await context.unroute('**/api/iq', gone);
+      await context.unroute('**/api/iq*', gone);
       await open(`${at}/?${THERE}&m=nfm`); // back to the station of the steps after this
     }
   });

@@ -24162,7 +24162,7 @@
    "kind": "decision",
    "id": "0035-a-recording-is-whole-or-says-where-not",
    "title": "ADR 0035: A recording is whole, or says where it is not",
-   "summary": "A recording is whole, or says where it is not.",
+   "summary": "A recording from the radio says whether it is whole: what was lost on the way is asked for again, and what stays missing is silence of the right length, counted and told.",
    "page": "https://korczis.github.io/waveglass/decisions/0035-a-recording-is-whole-or-says-where-not/",
    "api": "https://korczis.github.io/waveglass/api/decisions/0035-a-recording-is-whole-or-says-where-not.json",
    "app": null,
