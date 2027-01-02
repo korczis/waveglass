@@ -383,10 +383,10 @@ fn three_keys_open_listening_and_nothing_like_them() {
         }
     }
     let digested = digest(LISTEN);
-    for wrong in ["Bearer ", "Bearer", "", LISTEN, "Basic a key made by chance", "bearer a key made by chance", "Bearer a key made by chanc", "Bearer a key made by chance ", &bearer(&digested)] {
-        // a header's own spaces are cut off by whoever reads it, so that one is the key itself
-        let is = wrong.trim_end() == bearer(LISTEN);
-        assert_eq!(get(&s.at, "/api/status", &[("Authorization", wrong)]).0 == 200, is, "{wrong:?}");
+    for shown in ["Bearer ", "Bearer", "", LISTEN, "Basic a key made by chance", "bearer a key made by chance", "BEARER a key made by chance", "bearer A KEY MADE BY CHANCE", "Bearera key made by chance", "Bearer a key made by chanc", "Bearer a key made by chance ", &bearer(&digested)] {
+        // a header's own spaces are cut off by whoever reads it, so that one is the key itself; the scheme is read in any letters
+        let is = ["Bearer", "bearer", "BEARER"].iter().any(|scheme| shown.trim_end() == format!("{scheme} {LISTEN}"));
+        assert_eq!(get(&s.at, "/api/status", &[("Authorization", shown)]).0 == 200, is, "{shown:?}");
     }
 }
 
@@ -769,6 +769,14 @@ fn a_private_radio_is_reached_with_its_key_by_who_was_given_it() {
     assert_eq!(near.tune(&json!({ "freq": 99e6 }), "").unwrap_err().error, "tuning needs the bearer token");
     assert!(near.tune(&json!({ "freq": 99e6, "listen": 99_100_000 }), &bearer(TOKEN)).is_ok()); // a station is chosen: until then there is no sound
     assert_eq!(bridge("").status().unwrap_err().status, 401);
+    // the sound, its lost pieces and its last seconds say that it is this server's key that is not taken
+    let no = bridge("another key").numbered(Kind::Audio).err().unwrap();
+    assert!(no.status == 503 && no.error.contains("attic does not take the listening key of this server"), "{no:?}");
+    assert_eq!(bridge("another key").recording("1").err(), Some(no));
+    // the name of the scheme is read in any letters, by each of the three who ask for a key
+    let small = format!("bearer {LISTEN}");
+    assert_eq!(get(&radio.at, "/api/params", &[("Authorization", &small)]).0, 200);
+    assert_eq!(ask(&radio.at, "POST", "/api/tune", &[("Authorization", &format!("BEARER {TOKEN}"))], r#"{"freq":99000000}"#).0, 200);
     // lost sound is sound: it is given again to who may hear it
     let piece = spectrum_core::sound::Piece { run: 1, first: 0, count: 10 };
     assert!(near.again(piece).is_ok() && bridge("").again(piece).is_err());

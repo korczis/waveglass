@@ -198,9 +198,6 @@ impl Keys {
         is.into_iter().flatten().next()
     }
 }
-fn bearer(asked: &Asked) -> &str {
-    asked.header("authorization").strip_prefix("Bearer ").unwrap_or_default()
-}
 
 /// Who asks: where from, and by which session. It counts what they take for as long as they take it.
 #[derive(Clone)]
@@ -426,7 +423,7 @@ impl Entrance {
             _ if preflight || needs == Some(Needs::Nothing) => return route(asked, None),
             _ => {}
         }
-        let key = match bearer(asked) {
+        let key = match asked.bearer() {
             "" => None,
             shown => match self.tried(keys, asked, shown)? { Ok(key) => key, Err(shut) => return Ok(shut) },
         };
@@ -523,7 +520,7 @@ impl Entrance {
     pub(crate) fn tunes(&self, asked: &Asked) -> Result<(), No> {
         match &self.keys {
             Some(keys) if keys.token.is_empty() => Err((403, "with WAVEGLASS_LISTEN=key nobody tunes without a token: set WAVEGLASS_TOKEN where the server runs".into())),
-            Some(keys) if keys.which(bearer(asked)) != Some(Key::Token) => Err((401, "tuning needs the bearer token".into())),
+            Some(keys) if keys.which(asked.bearer()) != Some(Key::Token) => Err((401, "tuning needs the bearer token".into())),
             _ => Ok(()),
         }
     }
@@ -531,7 +528,7 @@ impl Entrance {
     /// Who takes what of the radio, since when and from which address: for who holds the tuning token or the admin key.
     pub(crate) fn connected(&self, asked: &Asked) -> Result<Answer, No> {
         let Some(keys) = &self.keys else { return Err((404, "not found".into())) };
-        if !matches!(keys.which(bearer(asked)), Some(Key::Token | Key::Admin)) {
+        if !matches!(keys.which(asked.bearer()), Some(Key::Token | Key::Admin)) {
             return Err(untold());
         }
         let now = lock(&self.now);

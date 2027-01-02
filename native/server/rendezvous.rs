@@ -243,7 +243,7 @@ impl Desk {
             return refused(404, "not found");
         };
         // digests are compared: how long it takes says nothing about the secret
-        let given = digest(asked.header("authorization").strip_prefix("Bearer ").unwrap_or(""));
+        let given = digest(asked.bearer());
         if act != "call" && self.seats().get(id).is_none_or(|s| s.digest != given) {
             return refused(401, "no radio of that id and secret is enrolled here");
         }

@@ -218,7 +218,7 @@ impl Gate {
         }
         if ours {
             // digests are compared: how long it takes says nothing about the secret
-            if digest(asked.header("authorization").strip_prefix("Bearer ").unwrap_or("")) != self.digest {
+            if digest(asked.bearer()) != self.digest {
                 return refused(401, "that is not the uplink's secret");
             }
         }

@@ -627,7 +627,7 @@ impl Front {
         if !admin {
             self.set.entrance.tunes(asked)?;
         }
-        if !self.set.token.is_empty() && !admin && !same(asked.header("authorization"), &format!("Bearer {}", self.set.token)) {
+        if !self.set.token.is_empty() && !admin && !same(asked.bearer(), &self.set.token) {
             return Err((401, "tuning needs the bearer token".into()));
         }
         let mut update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
@@ -754,7 +754,7 @@ impl Front {
         if !asked.header("content-type").starts_with(JSON) {
             return Err((415, "a message is application/json".into()));
         }
-        let token = asked.header("authorization").strip_prefix("Bearer ").unwrap_or_default().to_owned();
+        let token = asked.bearer().to_owned();
         let here = asked.here().map_err(|e| (500, e.to_string()))?;
         let Ok(msg @ Value::Object(_)) = serde_json::from_slice(&body(asked, TUNE_MAX)?) else {
             return Ok(say(400, &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "one JSON-RPC message a request" } })));
@@ -775,7 +775,7 @@ impl Front {
     // ---- management -------------------------------------------------------------------------------
 
     fn admin(&self, asked: &Asked) -> Result<(), No> {
-        let key = asked.header("authorization").strip_prefix("Bearer ").unwrap_or("");
+        let key = asked.bearer();
         if !key.is_empty() && !self.set.admin.is_empty() && same(&digest(key), &self.set.admin) { Ok(()) } else { Err(unmanaged(&self.set.admin)) }
     }
 

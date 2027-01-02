@@ -41,7 +41,7 @@ to go on as it is, so the mode is turned on, never assumed.
 4. **Wrong keys are counted by address**, and compared in constant time: after a few of them every key from there is refused for a while.
 5. **Who is connected is in sight:** how many see, hear and take the raw signal, since when and from which address,
    for whoever holds the tuning token or the admin key. Its limits: it counts running streams, not whole answers that a
-   program asks for again and again; an agent's stream at `/mcp` stands under the server's own address, and one that
+   program asks for again and again, `/api/recording` and the lost pieces of `/api/audio/again` among them; an agent's stream at `/mcp` stands under the server's own address, and one that
    comes through a proxy, `web` or `remote` under that program's.
 6. **With `key`, the server announces itself to nobody** (no beacon), and the page loads nothing from a third party: a
    map without tiles says why. The remote side is a program of its own and is started or not; it gets the key by

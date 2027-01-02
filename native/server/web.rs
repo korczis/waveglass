@@ -59,7 +59,7 @@ impl Own {
         about
     }
     fn answer(&self, asked: &mut Asked) -> Result<Answer, No> {
-        if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
+        if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.bearer(), &self.token) {
             return Err((401, "tuning needs the bearer token".into()));
         }
         let gate = Gate::Bridge { allowed: self.antenna_power };

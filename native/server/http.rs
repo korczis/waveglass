@@ -197,6 +197,10 @@ impl Asked {
     pub fn header(&self, name: &str) -> &str {
         self.headers.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v)
     }
+    /// The key it shows as a bearer, or "". The name of a scheme is the same in small letters and large (RFC 9110, 11.1); a key is not.
+    pub fn bearer(&self) -> &str {
+        self.header("authorization").split_once(' ').filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer")).map_or("", |(_, key)| key)
+    }
 
     /// The last one of that name: what a proxy added stands behind what its client sent.
     pub fn last_header(&self, name: &str) -> &str {

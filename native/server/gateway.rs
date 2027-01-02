@@ -175,6 +175,15 @@ impl Bridge {
         Refused::new(503, format!("the radio bridge {} does not answer", self.name))
     }
 
+    /// What it gives and does not explain: only 200 is an answer. A 401 is about the key this server lends, never about who asks here.
+    fn given(&self, answer: Result<Response<Body>, ureq::Error>) -> Result<Response<Body>, Refused> {
+        match answer {
+            Ok(a) if a.status() == 200 => Ok(a),
+            Ok(a) if a.status() == 401 => Err(Refused::new(503, format!("the radio {} does not take the listening key of this server", self.name))),
+            _ => Err(self.silent()),
+        }
+    }
+
     /// The object a bridge answered with; its refusal, as the radio itself says it.
     fn object(&self, answer: Result<Response<Body>, ureq::Error>, also: u16) -> Result<Value, Refused> {
         let mut answer = answer.map_err(|_| self.silent())?;
@@ -250,7 +259,8 @@ impl Bridge {
 
     /// The channel's last seconds as a file, passed on as it comes.
     pub fn recording(&self, seconds: &str) -> Result<Answer, Refused> {
-        self.key.with(self.agent.get(format!("{}{}", self.base, back(seconds)))).call().map(passed).map_err(|_| self.silent())
+        let answer = self.key.with(self.agent.get(format!("{}{}", self.base, back(seconds)))).call().map_err(|_| self.silent())?;
+        if answer.status() == 401 { self.given(Ok(answer)).map(passed) } else { Ok(passed(answer)) }
     }
 
     /// Opens a stream, which starts the radio when nobody read it. It blocks until the bridge answers; the error is
@@ -265,8 +275,8 @@ impl Bridge {
     }
     /// What the radio still has of a piece of the sound, as blocks.
     pub fn again(&self, piece: Piece) -> Result<Vec<u8>, Refused> {
-        let asked = self.key.with(self.agent.get(format!("{}{}", self.base, piece.path())).config().timeout_global(Some(self.again)).build()).call().ok().filter(|a| a.status() == 200);
-        let mut answer = asked.ok_or_else(|| self.silent())?;
+        let asked = self.key.with(self.agent.get(format!("{}{}", self.base, piece.path())).config().timeout_global(Some(self.again)).build()).call();
+        let mut answer = self.given(asked)?;
         answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(|_| self.silent())
     }
     fn opened(&self, kind: Kind, numbered: bool) -> Result<Stream, Refused> {
@@ -278,7 +288,7 @@ impl Bridge {
             Kind::Audio => "/api/audio",
             Kind::Iq => "/api/iq",
         };
-        let answer = self.key.with(self.agent.get(format!("{}{path}", self.base))).call().ok().filter(|a| a.status() == 200).ok_or_else(|| self.silent())?;
+        let answer = self.given(self.key.with(self.agent.get(format!("{}{path}", self.base))).call())?;
         let media = if answer.headers().get("content-type").is_some_and(|m| m == MEDIA) { MEDIA } else { media(kind) };
         Ok(Stream { media, from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: matches!(kind, Kind::Frames | Kind::Smooth) })
     }
